@@ -191,7 +191,9 @@ export component Viewer inherits Rectangle {
     callback command(Command);
     callback stop-slideshow();
     callback clear-filter();
-    Timer { interval: 5s; running: root.slideshow && !root.paused; triggered => { root.advance(1); } }
+    // Seconds between slides, 2 to 60.
+    in property <int> slide-seconds: 5;
+    Timer { interval: Math.max(2, root.slide-seconds) * 1s; running: root.slideshow && !root.paused; triggered => { root.advance(1); } }
     HorizontalLayout {
         x: 0px;
         y: 0px;
@@ -302,7 +304,7 @@ export component Viewer inherits Rectangle {
                         Action { text: root.paused ? "Play" : "Pause"; width: 76px; focus-on-click: false; clicked => { root.paused = !root.paused; } }
                         Action { text: "Next"; width: 76px; focus-on-click: false; clicked => { root.advance(1); } }
                         Caption {
-                            text: (root.selected + 1) + " / " + root.rows.length + (root.selected >= 0 ? " · " + root.rows[root.selected].name : "") + (root.paused ? " · paused" : " · every 5 seconds");
+                            text: (root.selected + 1) + " / " + root.rows.length + (root.selected >= 0 ? " · " + root.rows[root.selected].name : "") + (root.paused ? " · paused" : " · every " + root.slide-seconds + " seconds");
                             horizontal-stretch: 1;
                         }
                         Caption { text: "Space pause · ← → move · Esc exit"; color: Theme.muted; font-size: 11px; }

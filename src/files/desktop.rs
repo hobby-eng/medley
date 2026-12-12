@@ -1,6 +1,14 @@
 //! The desktop's own programs for a photo: the ones registered for its type, and the file
 //! manager. Medley only asks GLib's `gio` and the file manager's D-Bus service; it passes the
 //! public photo path and nothing else.
+//!
+//! Grants (CORE-55): every call starts a child with Medley's environment and working folder
+//! and no open descriptors beyond the standard three, since Rust opens files close-on-exec.
+//! Programs are named by absolute path, never looked up in `PATH`. "Open with" runs what a
+//! `.desktop` file in the XDG data folders names, so whoever can write those folders as this
+//! account chooses that program; such an account can already run programs as the user. The
+//! service that owns `org.freedesktop.FileManager1` on the session bus learns the photo path.
+//! None of this runs while StegoCode is open, since the viewer windows are hidden then.
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

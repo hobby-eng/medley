@@ -353,6 +353,7 @@ export component RenameAllDialog inherits DialogFrame {
 export component SettingsDialog inherits DialogFrame {
     in-out property <int> theme;
     in-out property <int> depth;
+    in-out property <int> slide-seconds;
     in-out property <string> keys;
     in property <string> default-keys;
     in-out property <string> problem;
@@ -379,6 +380,10 @@ export component SettingsDialog inherits DialogFrame {
         }
         Caption { text: "Detail level"; height: 16px; font-size: 11px; }
         Seg { items: ["Simple", "Advanced"]; current <=> root.depth; }
+        HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "Seconds between slides"; horizontal-stretch: 1; }
+            SpinBox { width: 128px; minimum: 2; maximum: 60; value <=> root.slide-seconds; }
+        }
         Rule {}
         Heading { text: "StegoCode shortcut"; height: 24px; font-size: 13px; }
         Text { text: "The keys that open StegoCode from the viewer or the editor: one to three steps, the first with Ctrl or Alt, each next one within two seconds."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }

@@ -11,6 +11,8 @@ pub struct Settings {
     /// 0 Simple, 1 Advanced.
     pub depth: i32,
     pub menu_visible: bool,
+    /// Seconds between slides, 2 to 60.
+    pub slide_seconds: i32,
     /// The key sequence that opens StegoCode, such as `Ctrl+F5, P`.
     pub stegocode_keys: String,
 }
@@ -22,6 +24,7 @@ impl Settings {
             theme: 3,
             depth: 0,
             menu_visible: true,
+            slide_seconds: 5,
             stegocode_keys: stegocode_keys.to_owned(),
         }
     }
@@ -48,6 +51,11 @@ impl Settings {
                 }
                 "detail" => settings.depth = i32::from(value == "advanced"),
                 "menu" => settings.menu_visible = value != "hidden",
+                "slide-seconds" => {
+                    if let Ok(seconds @ 2..=60) = value.parse() {
+                        settings.slide_seconds = seconds;
+                    }
+                }
                 "stegocode-keys" if !value.is_empty() => settings.stegocode_keys = value.to_owned(),
                 _ => {}
             }
@@ -57,7 +65,7 @@ impl Settings {
 
     fn text(&self) -> String {
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nstegocode-keys = {}\n",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\nstegocode-keys = {}\n",
             self.theme,
             if self.depth == 1 {
                 "advanced"
@@ -65,18 +73,39 @@ impl Settings {
                 "simple"
             },
             if self.menu_visible { "shown" } else { "hidden" },
+            self.slide_seconds,
             self.stegocode_keys
         )
     }
 
     /// Writes the file: a new file beside the old one replaces it in one step.
+    ///
+    /// Grants (CORE-55): the folder and the file are created for the owner only (0700, 0600),
+    /// so other local accounts cannot read the StegoCode sequence or plant settings. Anyone who
+    /// runs as this account can still read and change them; the sequence is no secret.
     pub fn save(&self) -> Result<(), String> {
+        use std::io::Write;
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
         let path = file().ok_or("No home folder for the settings.")?;
         if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(folder)
+                .map_err(|e| e.to_string())?;
         }
         let staged = path.with_extension("txt.new");
-        std::fs::write(&staged, self.text()).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&staged);
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(&staged)
+            .map_err(|e| e.to_string())?;
+        file.write_all(self.text().as_bytes())
+            .and_then(|()| file.sync_all())
+            .map_err(|e| e.to_string())?;
         std::fs::rename(&staged, &path).map_err(|e| e.to_string())
     }
 }
@@ -98,6 +127,7 @@ mod tests {
         settings.theme = 4;
         settings.depth = 1;
         settings.menu_visible = false;
+        settings.slide_seconds = 9;
         settings.stegocode_keys = "Ctrl+F5, P".into();
         let text = settings.text();
         assert_eq!(Settings::parse(&text, Settings::new("Ctrl+F5")), settings);

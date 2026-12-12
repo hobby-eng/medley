@@ -100,7 +100,9 @@ pub type Renames = Vec<(PathBuf, PathBuf)>;
 
 /// Renames by the plan and returns the pairs done. Photos that take a name another photo of the
 /// batch leaves first move to a temporary name, so swaps and shifts work. A failure stops the
-/// batch and says which photos already changed.
+/// batch and says which photos already changed. Temporary names are random, and every
+/// step links before it unlinks, so a name another process takes meanwhile is refused, never
+/// replaced (CORE-55).
 pub fn apply(plan: &[(PathBuf, PathBuf)]) -> Result<Renames, (Renames, String)> {
     let moving: Vec<&(PathBuf, PathBuf)> = plan.iter().filter(|(from, to)| from != to).collect();
     let sources: HashSet<&Path> = moving.iter().map(|(from, _)| from.as_path()).collect();

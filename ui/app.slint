@@ -109,6 +109,8 @@ export component Main inherits Window {
     in-out property <bool> photo-full;
     in-out property <bool> slideshow;
     in-out property <bool> slide-paused;
+    in-out property <int> slide-seconds: 5;
+    changed slide-seconds => { root.preferences-changed(); }
     // 0 fits the photo; otherwise screen pixels per photo pixel.
     in-out property <float> photo-zoom;
     // Which menu to open: 1 File, 2 Edit, 3 View, 4 Image, 5 Tools, 6 Help.
@@ -534,7 +536,7 @@ export component Main inherits Window {
                 view <=> root.browser-view; sort <=> root.browser-sort; group <=> root.browser-group;
                 folders-visible: root.folders-visible; details-visible: root.details-visible;
                 fullscreen-photo: root.photo-full; slideshow: root.slideshow;
-                paused <=> root.slide-paused; zoom <=> root.photo-zoom;
+                paused <=> root.slide-paused; zoom <=> root.photo-zoom; slide-seconds: root.slide-seconds;
                 select(i) => { root.browser-select(i); }
                 advance(delta) => { root.step-photo(delta); }
                 folder(i) => { root.folder-select(i); }
@@ -642,7 +644,7 @@ export component Main inherits Window {
     }
     settings-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(48px, (root.height - 600px) / 2); width: 520px;
         SettingsDialog {
-            theme: Theme.v; depth <=> root.depth;
+            theme: Theme.v; depth <=> root.depth; slide-seconds <=> root.slide-seconds;
             keys <=> root.settings-keys; problem <=> root.settings-problem; default-keys: root.default-stegocode-keys;
             changed theme => { Theme.v = self.theme; }
             describe(text, ctrl, alt, shift) => { return root.describe-key(text, ctrl, alt, shift); }

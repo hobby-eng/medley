@@ -322,11 +322,12 @@ impl Worker {
         }
         let bytes = Arc::new(files::read_preview(&path)?);
         let image = decode_bytes(&bytes)?;
-        let native = u64::from(image.width()) * u64::from(image.height()) <= 16_000_000;
+        // Photos up to 40 megapixels show every pixel; larger ones show at 4K screen size.
+        let native = u64::from(image.width()) * u64::from(image.height()) <= 40_000_000;
         let shown = if native {
             pixels(&image, image.width(), image.height())
         } else {
-            pixels(&image, 1100, 700)
+            pixels(&image, 3840, 2160)
         };
         if self.selection.load(Ordering::Relaxed) != g {
             return Ok(());
