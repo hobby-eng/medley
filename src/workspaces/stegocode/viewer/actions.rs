@@ -141,6 +141,7 @@ impl Library {
         // The pairs hold at once: in a swap, one photo takes the name another one leaves.
         self.items.rename_all(&done);
         self.follow_renames(&done);
+        let relink = self.relink_albums(ui, &done);
         let moved: HashMap<&PathBuf, &PathBuf> = done.iter().map(|(from, to)| (from, to)).collect();
         let renamed: Vec<PathBuf> = done.iter().map(|(_, to)| to.clone()).collect();
         self.relist_unknown(&renamed);
@@ -162,13 +163,15 @@ impl Library {
             "Renamed {changed} {}.",
             if changed == 1 { "photo" } else { "photos" }
         );
-        ui.set_browser_status(
-            match problem {
-                Some(problem) => format!("{summary} Stopped: {problem}"),
-                None => summary,
-            }
-            .into(),
-        );
+        let mut message = summary;
+        for part in [problem.map(|p| format!("Stopped: {p}")), relink]
+            .into_iter()
+            .flatten()
+        {
+            message.push(' ');
+            message.push_str(&part);
+        }
+        ui.set_browser_status(message.into());
     }
 }
 

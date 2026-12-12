@@ -1,0 +1,817 @@
+//! Albums, collections and favorites in the viewer: the Browse lists, the Collections panel, the
+//! Add to album menu, opening an album or every favorite, the star, and the name and plan dialogs.
+//! The album files belong to `crate::albums`; moving files and finding missing photos live in
+//! `relocate`. The lists that show albums, collections, tags and dates are filled in `lists`.
+mod lists;
+
+use super::{Library, Main, Organizer, Request, browse, order::Narrow};
+use crate::albums::{self, Id, Link, Shelf, Store};
+use crate::files;
+use crate::workspaces::stegocode::Command;
+use slint::{ComponentHandle, Model, SharedString};
+use std::{
+    cell::RefCell,
+    collections::{BTreeSet, HashSet},
+    path::PathBuf,
+    rc::Rc,
+};
+
+/// What the main area lists, as `Organizer.browse` numbers it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Pane {
+    Photos = 0,
+    Albums = 1,
+    Collections = 2,
+    Tags = 3,
+    Dates = 4,
+}
+
+/// What a row of the Albums list or the Collections panel opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Opening {
+    AllFavorites,
+    Collection(Id),
+    Album(Id),
+}
+
+/// A plan waiting for its confirmation in the plan dialog.
+pub(super) enum Plan {
+    Move(Vec<(PathBuf, files::moves::Step)>),
+    DeleteAlbum(Id),
+    DeleteCollection(Id),
+}
+
+/// The organizing state of one window.
+pub(super) struct Organizing {
+    /// `None` when there is no home folder to keep albums in.
+    store: Option<Store>,
+    shelf: Shelf,
+    /// Every photo with a star, for the marks on the rows.
+    favorites: HashSet<PathBuf>,
+    /// What the rows of the Albums list, the Collections list and the Collections panel open.
+    album_rows: Vec<Opening>,
+    collection_rows: Vec<Id>,
+    shelf_rows: Vec<Opening>,
+    /// The collection whose albums the Albums list shows.
+    collection: Option<Id>,
+    /// The Add to album menu: each collection with its album ids, then the loose albums.
+    picks: Vec<(Id, Vec<Id>)>,
+    loose: Vec<Id>,
+    /// What the photo list shows instead of a folder: an album, or every favorite.
+    shown: Option<Opening>,
+    /// An album or Favorites whose links the worker checks now, with its name and a note for the
+    /// status line.
+    pending: Option<(u64, Opening, String, Option<String>)>,
+    /// The keys behind the rows of the Tags and Dates lists, and the open years and months.
+    tag_keys: Vec<String>,
+    date_keys: Vec<String>,
+    open_dates: BTreeSet<String>,
+    /// The album or collection whose menu was opened last.
+    menu_album: Option<Id>,
+    menu_collection: Option<Id>,
+    /// What the name dialog saves: the album or collection it edits, the collection a new album
+    /// goes into, and whether the new album takes the chosen photos.
+    editing: Option<Id>,
+    into: Option<Id>,
+    with_photos: bool,
+    pub plan: Option<Plan>,
+}
+
+impl Organizing {
+    pub(super) fn new(store: Option<Store>) -> Self {
+        Self {
+            store,
+            shelf: Shelf::default(),
+            favorites: HashSet::new(),
+            album_rows: Vec::new(),
+            collection_rows: Vec::new(),
+            shelf_rows: Vec::new(),
+            collection: None,
+            picks: Vec::new(),
+            loose: Vec::new(),
+            shown: None,
+            pending: None,
+            tag_keys: Vec::new(),
+            date_keys: Vec::new(),
+            open_dates: BTreeSet::new(),
+            menu_album: None,
+            menu_collection: None,
+            editing: None,
+            into: None,
+            with_photos: false,
+            plan: None,
+        }
+    }
+
+    /// The store, or why there is none.
+    pub(super) fn store(&self) -> Result<Store, albums::Error> {
+        self.store.clone().ok_or(albums::Error::NoFolder)
+    }
+
+    /// The album the photo list shows.
+    pub(super) fn album(&self) -> Option<&Id> {
+        match &self.shown {
+            Some(Opening::Album(id)) => Some(id),
+            _ => None,
+        }
+    }
+
+    pub(super) fn is_favorite(&self, path: &std::path::Path) -> bool {
+        self.favorites.contains(path)
+    }
+}
+
+/// `n` things, as a person reads it.
+pub(super) fn count(n: usize, one: &str, many: &str) -> String {
+    if n == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{n} {many}")
+    }
+}
+
+impl Library {
+    /// Makes Favorites when the store has none yet, then fills the lists.
+    pub(super) fn start_albums(&mut self, ui: &Main) {
+        if let Ok(store) = self.organizing.store()
+            && let Err(error) = store.ensure_favorites()
+        {
+            ui.set_browser_status(error.to_string().into());
+        }
+        self.reload_albums(ui);
+    }
+
+    /// Shows a Browse list, or the photos again.
+    ///
+    /// Feature: browse-photos, browse-albums, browse-collections, browse-tags, browse-dates
+    /// Help: The Browse menu lists the albums, the collections, the tags or the dates of the
+    /// listed photos in place of the photos (Alt+1 to Alt+5). The dates form a tree of years,
+    /// months and days that opens as far as you like. A click on a row shows its photos.
+    fn show_pane(&mut self, ui: &Main, pane: Pane) {
+        match pane {
+            Pane::Albums => {
+                self.organizing.collection = None;
+                self.reload_albums(ui);
+            }
+            Pane::Collections => self.reload_albums(ui),
+            Pane::Tags | Pane::Dates => self.fill_counts(ui),
+            Pane::Photos => {}
+        }
+        ui.global::<Organizer>().set_browse(pane as i32);
+    }
+
+    /// Feature: open-album
+    /// Help: A click on an album, or Open album in its menu, lists its photos wherever they are.
+    /// Photos that are no longer where the album says show as missing.
+    ///
+    /// Lists an album's photos, or every favorite, in place of the folder. The worker first finds
+    /// out which photos are where the links say; the others show as missing and are not read.
+    /// `note` is added to the status line once the photos show.
+    fn open(&mut self, ui: &Main, opening: Opening, note: Option<String>) {
+        let (name, links) = match &opening {
+            Opening::Collection(id) => {
+                self.organizing.collection = Some(id.clone());
+                self.fill_albums(ui);
+                ui.global::<Organizer>().set_browse(Pane::Albums as i32);
+                return;
+            }
+            Opening::AllFavorites => (
+                "All favorites".to_owned(),
+                self.organizing.shelf.all_favorites(),
+            ),
+            Opening::Album(id) => match self.organizing.store().and_then(|store| store.album(id)) {
+                Ok(album) => (album.name().to_owned(), album.photos().to_vec()),
+                Err(error) => {
+                    ui.set_browser_status(error.to_string().into());
+                    return;
+                }
+            },
+        };
+        ui.set_browser_status(format!("Opening {name}…").into());
+        let g = self.next_scan();
+        self.organizing.pending = Some((g, opening, name, note));
+        self.send(ui, Request::CheckLinks(g, links));
+    }
+
+    /// Shows the photos of the album or of Favorites that the worker checked.
+    pub(super) fn show_links(&mut self, ui: &Main, g: u64, links: &[(PathBuf, bool)]) {
+        if self.organizing.pending.as_ref().map(|p| p.0) != Some(g) {
+            return;
+        }
+        let Some((_, opening, name, note)) = self.organizing.pending.take() else {
+            return;
+        };
+        let (present, missing) = self.list_links(links);
+        self.organizing.shown = Some(opening);
+        let global = ui.global::<Organizer>();
+        global.set_in_album(self.organizing.album().is_some());
+        global.set_missing(i32::try_from(missing).unwrap_or(i32::MAX));
+        global.set_browse(Pane::Photos as i32);
+        self.open_folder = None;
+        self.show_tree(ui);
+        self.fill_shelf(ui);
+        self.refresh(ui);
+        ui.set_browser_location(name.as_str().into());
+        let photos = count(present, "photo", "photos");
+        let mut message = match missing {
+            0 => format!("{name} · {photos}"),
+            n => format!(
+                "{name} · {photos} · {n} missing: Find missing photos looks for them by name \
+                 and size."
+            ),
+        };
+        if let Some(note) = note {
+            message = format!("{note} {message}");
+        }
+        ui.set_browser_status(message.into());
+    }
+
+    /// Opens again the album or Favorites whose link check a cancelled folder choice stopped;
+    /// `message`, why the folder did not open, stays in the status line before the album's.
+    pub(super) fn resume_opening(&mut self, ui: &Main, message: String) {
+        if let Some((_, opening, _, note)) = self.organizing.pending.take() {
+            let note = match note {
+                Some(note) => format!("{message} {note}"),
+                None => message,
+            };
+            self.open(ui, opening, Some(note));
+        }
+    }
+
+    /// Lists the shown album, or every favorite, again; `note` goes before its status.
+    pub(super) fn reopen(&mut self, ui: &Main, note: Option<String>) {
+        if let Some(shown) = self.organizing.shown.clone() {
+            self.open(ui, shown, note);
+        }
+    }
+
+    /// Replaces the list with these photos; returns how many are where the links say and how many
+    /// are missing.
+    fn list_links(&mut self, links: &[(PathBuf, bool)]) -> (usize, usize) {
+        self.items.clear();
+        self.holding.clear();
+        self.visible.clear();
+        self.position.clear();
+        self.duplicates = None;
+        self.narrow = None;
+        self.layout.scroll_to(0.0);
+        let mut present = Vec::new();
+        let mut missing = 0;
+        for (path, there) in links {
+            if !self.items.add(path.clone()) {
+                continue;
+            }
+            if *there {
+                present.push(path.clone());
+            } else if let Some(item) = self.items.get_mut(path) {
+                missing += 1;
+                item.known = true;
+                item.failed = true;
+                item.row.dims = "Missing".into();
+                item.structure = "Not found where the album says. Find missing photos looks for \
+                                  it by name and size."
+                    .into();
+            }
+        }
+        self.show_favorites();
+        let found = present.len();
+        self.thumbnails.list(self.scan_id(), present);
+        (found, missing)
+    }
+
+    /// Forgets the album or the favorites when the list shows a folder or chosen photos again.
+    pub(super) fn leave_references(&mut self, ui: &Main) {
+        self.organizing.shown = None;
+        self.organizing.pending = None;
+        self.narrow = None;
+        let global = ui.global::<Organizer>();
+        global.set_in_album(false);
+        global.set_missing(0);
+        global.set_browse(Pane::Photos as i32);
+        self.fill_shelf(ui);
+    }
+
+    /// Marks the listed photos that have a star.
+    pub(super) fn show_favorites(&mut self) {
+        for item in 0..self.items.len() {
+            let favorite = self.organizing.favorites.contains(self.items[item].path());
+            if self.items[item].row.favorite != favorite {
+                self.items[item].row.favorite = favorite;
+                if let Some(photo) = self.photo_of(item) {
+                    self.rows.set_row_data(photo, self.items[item].row.clone());
+                }
+            }
+        }
+    }
+
+    /// Tells the menus whether every photo a command acts on has a star.
+    pub(super) fn show_starred(&self, ui: &Main) {
+        let targets = self.targets();
+        let starred = !targets.is_empty() && targets.iter().all(|p| self.organizing.is_favorite(p));
+        ui.global::<Organizer>().set_starred(starred);
+    }
+
+    /// The photos a command for "these photos" acts on, with their sizes for album links, and
+    /// how many could not be read. A size the facts gave is used as it is; only the others are
+    /// asked of the system.
+    fn links(&self) -> (Vec<Link>, usize) {
+        let mut unreadable = 0;
+        let links = self
+            .targets()
+            .into_iter()
+            .filter_map(|path| {
+                let known = self
+                    .items
+                    .find(&path)
+                    .map(|i| &self.items[i])
+                    .filter(|item| item.known && item.size_bytes > 0)
+                    .map(|item| item.size_bytes);
+                match known.or_else(|| std::fs::metadata(&path).ok().map(|info| info.len())) {
+                    Some(size) => Some(Link::new(path, size)),
+                    None => {
+                        unreadable += 1;
+                        None
+                    }
+                }
+            })
+            .collect();
+        (links, unreadable)
+    }
+
+    /// The note for photos that could not be read and were left out.
+    fn left_out(unreadable: usize) -> String {
+        match unreadable {
+            0 => String::new(),
+            n => format!(
+                " {} could not be read and stayed out.",
+                count(n, "photo", "photos")
+            ),
+        }
+    }
+
+    /// Stars the photos, or takes their stars off when every one has a star.
+    ///
+    /// Feature: toggle-star
+    /// Help: The star (.) puts the selected photos into Favorites without a category; pressing
+    /// it again takes them out of Favorites. All favorites in Browse shows every starred photo.
+    fn toggle_star(&mut self, ui: &Main) {
+        let targets = self.targets();
+        let starred = !targets.is_empty() && targets.iter().all(|p| self.organizing.is_favorite(p));
+        let (links, unreadable) = if starred {
+            (Vec::new(), 0)
+        } else {
+            self.links()
+        };
+        let result = self.organizing.store().and_then(|store| {
+            if starred {
+                store.unstar(&targets)
+            } else {
+                store.star(&links)
+            }
+        });
+        let message = match &result {
+            Ok(n) if starred => format!("Took the star off {}.", count(*n, "photo", "photos")),
+            Ok(n) => format!(
+                "Starred {}; they are in Favorites.{}",
+                count(*n, "photo", "photos"),
+                Self::left_out(unreadable)
+            ),
+            Err(error) => error.to_string(),
+        };
+        self.reload_albums(ui);
+        // Photos leave All favorites only when their stars are really off.
+        if starred && result.is_ok() && self.organizing.shown == Some(Opening::AllFavorites) {
+            self.drop_listed(ui, &targets);
+        }
+        ui.set_browser_status(message.into());
+    }
+
+    /// Takes photos out of the list, as when they left the album it shows.
+    fn drop_listed(&mut self, ui: &Main, paths: &[PathBuf]) {
+        let gone: HashSet<&std::path::Path> = paths.iter().map(PathBuf::as_path).collect();
+        self.items.retain(|item| !gone.contains(item.path()));
+        self.holding = (0..self.items.len())
+            .filter(|i| self.items[*i].thumb.is_some())
+            .collect();
+        self.visible.clear();
+        self.position.clear();
+        self.refresh(ui);
+    }
+
+    /// The album chosen in the Add to album menu.
+    fn chosen_album(&self, ui: &Main) -> Option<Id> {
+        let global = ui.global::<Organizer>();
+        let album = usize::try_from(global.get_choice_album()).ok()?;
+        match usize::try_from(global.get_choice_collection()) {
+            Ok(c) => self.organizing.picks.get(c)?.1.get(album).cloned(),
+            Err(_) => self.organizing.loose.get(album).cloned(),
+        }
+    }
+
+    /// The collection chosen in a menu, or none.
+    fn chosen_collection(&self, ui: &Main) -> Option<Id> {
+        let index = usize::try_from(ui.global::<Organizer>().get_choice_collection()).ok()?;
+        self.organizing.picks.get(index).map(|(id, _)| id.clone())
+    }
+
+    /// Adds the chosen photos to an album; the files stay where they are.
+    ///
+    /// Feature: add-to-album
+    /// Help: Right-click one or several photos and choose Add to album, then a collection and an
+    /// album in it, an album that stands alone, or New album. The photos stay where they are.
+    fn add_to_album(&mut self, ui: &Main, album: &Id) {
+        let (links, unreadable) = self.links();
+        let name = self
+            .organizing
+            .shelf
+            .album(album)
+            .map(|a| a.name().to_owned())
+            .unwrap_or_default();
+        let message = match self
+            .organizing
+            .store()
+            .and_then(|store| store.add(album, &links))
+        {
+            Ok(0) => format!("{name} holds these photos already."),
+            Ok(n) => format!(
+                "Added {} to {name}. The files stay where they are.{}",
+                count(n, "photo", "photos"),
+                Self::left_out(unreadable)
+            ),
+            Err(error) => error.to_string(),
+        };
+        self.reload_albums(ui);
+        ui.set_browser_status(message.into());
+    }
+
+    /// Takes the chosen photos out of the album the list shows.
+    ///
+    /// Feature: remove-from-album
+    /// Help: In an album, Remove from album takes the selected photos out of it. The files stay.
+    fn remove_from_album(&mut self, ui: &Main) {
+        let Some(album) = self.organizing.album().cloned() else {
+            return;
+        };
+        let paths = self.targets();
+        match self
+            .organizing
+            .store()
+            .and_then(|store| store.remove(&album, &paths))
+        {
+            Ok(n) => {
+                self.reload_albums(ui);
+                self.drop_listed(ui, &paths);
+                let photos = count(n, "photo", "photos");
+                ui.set_browser_status(
+                    format!("Took {photos} out of the album. The files stay where they are.")
+                        .into(),
+                );
+            }
+            Err(error) => ui.set_browser_status(error.to_string().into()),
+        }
+    }
+
+    /// Feature: new-album, album-properties, new-collection, rename-collection
+    /// Help: New album makes an album, from the selected photos when you start it from them.
+    /// Albums carry categories, which work like tags for albums. A collection holds albums, and
+    /// Name and categories or Rename collection change them later.
+    ///
+    /// Opens the name dialog: `kind` as `Organizer.dialog` numbers it, 5 for a new category of
+    /// Favorites.
+    fn ask_names(&mut self, ui: &Main, kind: i32, editing: Option<Id>) {
+        let o = &mut self.organizing;
+        let (name, categories) = match (kind, editing.as_ref()) {
+            (2, Some(id)) => o
+                .shelf
+                .album(id)
+                .map(|a| (a.name().to_owned(), a.categories().join(", ")))
+                .unwrap_or_default(),
+            (4, Some(id)) => (
+                o.shelf
+                    .collection(id)
+                    .map(|c| c.name().to_owned())
+                    .unwrap_or_default(),
+                String::new(),
+            ),
+            _ => (String::new(), String::new()),
+        };
+        o.editing = editing;
+        let global = ui.global::<Organizer>();
+        global.set_dialog(kind);
+        global.set_name(name.into());
+        global.set_categories(categories.into());
+        global.set_problem("".into());
+        ui.invoke_show_names();
+    }
+
+    /// Saves what the name dialog holds.
+    fn save_names(&mut self, ui: &Main) -> Result<(), albums::Error> {
+        let global = ui.global::<Organizer>();
+        let (name, categories) = (global.get_name(), global.get_categories());
+        let store = self.organizing.store()?;
+        match (global.get_dialog(), self.organizing.editing.clone()) {
+            (1 | 5, _) => {
+                let created = files::utc_text(std::time::SystemTime::now()).unwrap_or_default();
+                let id = store.create_album(
+                    &name,
+                    &categories,
+                    self.organizing.into.as_ref(),
+                    &created,
+                )?;
+                self.reload_albums(ui);
+                if self.organizing.with_photos {
+                    self.add_to_album(ui, &id);
+                } else {
+                    ui.set_browser_status(format!("Made the album {}.", name.trim()).into());
+                }
+            }
+            (2, Some(id)) => store.describe(&id, &name, &categories)?,
+            (3, _) => {
+                store.create_collection(&name)?;
+            }
+            (4, Some(id)) => store.rename_collection(&id, &name)?,
+            _ => return Err(albums::Error::Gone),
+        }
+        self.reload_albums(ui);
+        Ok(())
+    }
+
+    /// Opens the plan dialog for a plan that waits for its confirmation.
+    pub(super) fn ask_plan(
+        &mut self,
+        ui: &Main,
+        plan: Plan,
+        title: &str,
+        text: &str,
+        lines: Vec<String>,
+        confirm: &str,
+    ) {
+        let global = ui.global::<Organizer>();
+        global.set_plan_title(title.into());
+        global.set_plan_text(text.into());
+        global.set_plan_lines(super::super::names(lines.into_iter()));
+        global.set_plan_confirm(confirm.into());
+        self.organizing.plan = Some(plan);
+        ui.invoke_show_plan();
+    }
+
+    /// Asks before an album's or a collection's list is deleted.
+    ///
+    /// Feature: delete-album, delete-collection
+    /// Help: Deleting an album or a collection deletes only its list; the photos stay where they
+    /// are. Favorites cannot be deleted.
+    fn ask_delete(&mut self, ui: &Main, plan: Plan) {
+        let shelf = &self.organizing.shelf;
+        let (title, text, confirm) = match &plan {
+            Plan::DeleteAlbum(id) => (
+                format!(
+                    "Delete the album {}?",
+                    shelf.album(id).map(|a| a.name()).unwrap_or_default()
+                ),
+                "Only the album's list is deleted. Its photos stay where they are, in their \
+                 folders and in other albums.",
+                "Delete album",
+            ),
+            Plan::DeleteCollection(id) => (
+                format!(
+                    "Delete the collection {}?",
+                    shelf.collection(id).map(|c| c.name()).unwrap_or_default()
+                ),
+                "Its albums stay and stand alone; no photo changes.",
+                "Delete collection",
+            ),
+            Plan::Move(_) => return,
+        };
+        self.ask_plan(ui, plan, &title, text, Vec::new(), confirm);
+    }
+
+    /// Carries out the confirmed plan.
+    fn confirm_plan(&mut self, ui: &Main) {
+        let result = match self.organizing.plan.take() {
+            Some(Plan::Move(plan)) => return self.start_move(ui, plan),
+            Some(Plan::DeleteAlbum(id)) => {
+                self.organizing.store().and_then(|s| s.delete_album(&id))
+            }
+            Some(Plan::DeleteCollection(id)) => self
+                .organizing
+                .store()
+                .and_then(|s| s.delete_collection(&id)),
+            None => return,
+        };
+        self.reload_albums(ui);
+        if self
+            .organizing
+            .collection
+            .as_ref()
+            .is_some_and(|c| self.organizing.shelf.collection(c).is_none())
+        {
+            self.organizing.collection = None;
+            self.fill_albums(ui);
+        }
+        if let Err(error) = result {
+            ui.set_browser_status(error.to_string().into());
+        }
+    }
+
+    /// Puts the album whose menu is open into the collection the menu chose, or into none.
+    ///
+    /// Feature: place-album
+    /// Help: Collection in an album's menu moves the album into a collection, or out of every
+    /// collection with No collection. Moving an album into Favorites makes it a category there.
+    fn place_album(&mut self, ui: &Main) {
+        if let Some(album) = self.organizing.menu_album.clone() {
+            let into = self.chosen_collection(ui);
+            if let Err(error) = self
+                .organizing
+                .store()
+                .and_then(|s| s.place(&album, into.as_ref()))
+            {
+                ui.set_browser_status(error.to_string().into());
+            }
+            self.reload_albums(ui);
+        }
+    }
+
+    /// Carries out an organizing command of the menus.
+    fn act(&mut self, ui: &Main, command: Command) {
+        match command {
+            Command::BrowsePhotos => self.show_pane(ui, Pane::Photos),
+            Command::BrowseAlbums => self.show_pane(ui, Pane::Albums),
+            Command::BrowseCollections => self.show_pane(ui, Pane::Collections),
+            Command::BrowseTags => self.show_pane(ui, Pane::Tags),
+            Command::BrowseDates => self.show_pane(ui, Pane::Dates),
+            Command::ToggleStar => self.toggle_star(ui),
+            Command::AddToAlbum => {
+                if let Some(album) = self.chosen_album(ui) {
+                    self.add_to_album(ui, &album);
+                }
+            }
+            Command::NewAlbum => {
+                // From the photo list a new album takes the chosen photos; from the Albums list it
+                // goes into the collection the list shows.
+                let photos = ui.global::<Organizer>().get_browse() == Pane::Photos as i32;
+                self.organizing.into = if photos {
+                    self.chosen_collection(ui)
+                } else {
+                    self.organizing.collection.clone()
+                };
+                self.organizing.with_photos = photos;
+                let category = self.organizing.into == Some(Id::favorites());
+                self.ask_names(ui, if category { 5 } else { 1 }, None);
+            }
+            Command::AlbumProperties => {
+                let album = self.organizing.menu_album.clone();
+                self.ask_names(ui, 2, album);
+            }
+            Command::OpenAlbum => {
+                if let Some(album) = self.organizing.menu_album.clone() {
+                    self.open(ui, Opening::Album(album), None);
+                }
+            }
+            Command::PlaceAlbum => self.place_album(ui),
+            Command::DeleteAlbum => {
+                if let Some(album) = self.organizing.menu_album.clone() {
+                    self.ask_delete(ui, Plan::DeleteAlbum(album));
+                }
+            }
+            Command::NewCollection => self.ask_names(ui, 3, None),
+            Command::RenameCollection => {
+                let collection = self.organizing.menu_collection.clone();
+                self.ask_names(ui, 4, collection);
+            }
+            Command::DeleteCollection => {
+                if let Some(collection) = self.organizing.menu_collection.clone() {
+                    self.ask_delete(ui, Plan::DeleteCollection(collection));
+                }
+            }
+            Command::RemoveFromAlbum => self.remove_from_album(ui),
+            Command::MoveFiles => self.choose_move_folder(ui),
+            Command::FindMissing => self.choose_search_folder(ui),
+            _ => {}
+        }
+    }
+
+    /// Opens the row of a Browse list that a click chose.
+    fn open_row(&mut self, ui: &Main, list: List, row: i32) {
+        let Ok(row) = usize::try_from(row) else {
+            return;
+        };
+        let o = &self.organizing;
+        let opening = match list {
+            List::Albums => o.album_rows.get(row).cloned(),
+            List::Collections => o.collection_rows.get(row).cloned().map(Opening::Collection),
+            List::Shelf => o.shelf_rows.get(row).cloned(),
+        };
+        if let Some(opening) = opening {
+            self.open(ui, opening, None);
+        }
+    }
+
+    /// Narrows the photo list to the tag or date of a Browse row.
+    fn narrow_to(&mut self, ui: &Main, narrow: Option<Narrow>) {
+        if narrow.is_some() {
+            self.narrow = narrow;
+            ui.global::<Organizer>().set_browse(Pane::Photos as i32);
+            self.refresh(ui);
+        }
+    }
+}
+
+/// The lists whose rows open something.
+#[derive(Clone, Copy)]
+enum List {
+    Albums,
+    Collections,
+    Shelf,
+}
+
+pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
+    let global = ui.global::<Organizer>();
+    let on = |run: fn(&mut Library, &Main, i32)| {
+        let (weak, library) = (ui.as_weak(), state.clone());
+        move |row: i32| {
+            if let Some(ui) = weak.upgrade() {
+                run(&mut library.borrow_mut(), &ui, row);
+            }
+        }
+    };
+    global.on_open_album(on(|s, ui, row| s.open_row(ui, List::Albums, row)));
+    global.on_open_collection(on(|s, ui, row| s.open_row(ui, List::Collections, row)));
+    global.on_open_shelf(on(|s, ui, row| s.open_row(ui, List::Shelf, row)));
+    global.on_open_tag(on(|s, ui, row| {
+        let tag = usize::try_from(row)
+            .ok()
+            .and_then(|r| s.organizing.tag_keys.get(r).cloned());
+        s.narrow_to(ui, tag.map(Narrow::Tag));
+    }));
+    global.on_open_date(on(|s, ui, row| {
+        let key = usize::try_from(row)
+            .ok()
+            .and_then(|r| s.organizing.date_keys.get(r).cloned());
+        s.narrow_to(ui, key.map(Narrow::Date));
+    }));
+    global.on_toggle_date(on(|s, ui, row| {
+        if let Some(key) = usize::try_from(row)
+            .ok()
+            .and_then(|r| s.organizing.date_keys.get(r).cloned())
+            && !s.organizing.open_dates.remove(&key)
+        {
+            s.organizing.open_dates.insert(key);
+        }
+        s.fill_counts(ui);
+    }));
+    let (weak, library) = (ui.as_weak(), state.clone());
+    global.on_act(move |command| {
+        if let Some(ui) = weak.upgrade() {
+            library.borrow_mut().act(&ui, command);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    global.on_sort_albums(move || {
+        if let Some(ui) = weak.upgrade() {
+            library.borrow_mut().fill_albums(&ui);
+        }
+    });
+    let library = state.clone();
+    global.on_album_menu(move |list, row| {
+        let mut s = library.borrow_mut();
+        let o = &mut s.organizing;
+        let rows = if list == 1 {
+            &o.album_rows
+        } else {
+            &o.shelf_rows
+        };
+        o.menu_album = match usize::try_from(row).ok().and_then(|r| rows.get(r)) {
+            Some(Opening::Album(id)) => Some(id.clone()),
+            _ => None,
+        };
+        o.menu_album.is_some()
+    });
+    let library = state.clone();
+    global.on_collection_menu(move |row| {
+        let mut s = library.borrow_mut();
+        let o = &mut s.organizing;
+        o.menu_collection = usize::try_from(row)
+            .ok()
+            .and_then(|r| o.collection_rows.get(r))
+            .filter(|id| **id != Id::favorites())
+            .cloned();
+        o.menu_collection.is_some()
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    global.on_save_names(move || {
+        let Some(ui) = weak.upgrade() else {
+            return SharedString::default();
+        };
+        match library.borrow_mut().save_names(&ui) {
+            Ok(()) => SharedString::default(),
+            Err(error) => error.to_string().into(),
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    global.on_confirm_plan(move || {
+        if let Some(ui) = weak.upgrade() {
+            library.borrow_mut().confirm_plan(&ui);
+        }
+    });
+}

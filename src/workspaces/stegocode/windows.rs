@@ -53,8 +53,10 @@ impl Windows {
         ui.set_thumbnail_cache(parent.get_thumbnail_cache());
         ui.set_browser_view(3);
         ui.set_folders_visible(false);
-        let viewer =
-            viewer::wire(&ui, vec![path], self.opener(&ui)).map_err(PlatformError::Other)?;
+        // Every window keeps its albums in the same files, read again before each change.
+        let albums = crate::albums::Store::default_location().ok();
+        let viewer = viewer::wire(&ui, vec![path], self.opener(&ui), albums)
+            .map_err(PlatformError::Other)?;
         let drops = desktop::wire(&ui);
         let id = {
             let mut list = self.0.borrow_mut();

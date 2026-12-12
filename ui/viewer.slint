@@ -1,16 +1,23 @@
-// The photo browser: folders and tags on the left, photos in the middle, details on the right.
+// The photo browser: folders, collections and tags on the left, photos or a Browse list in the
+// middle, details on the right.
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
 import { Picker, Cell } from "common/widgets.slint";
 import { Action, Caption, Heading, Rule, Fact } from "common/browser.slint";
 import { Gallery, Filmstrip, PhotoRow, PhotoLine, LineMetrics, FolderRow } from "common/gallery.slint";
 import { MenuPanel, MenuList, MenuEntry, MenuState, Command } from "common/menus.slint";
+import { Organizer } from "common/organize.slint";
+import { BrowsePane, ShelfList } from "browse.slint";
 
-// The folder tree and the tags of this session.
+// The folder tree, the collections with their albums, and the tags of this session.
 component Sidebar inherits Rectangle {
     in property <[FolderRow]> folders;
     in property <[string]> tags;
+    in property <bool> folders-shown: true;
+    in property <bool> collections-shown: true;
     in-out property <string> query;
+    // A right click on an album of the Collections panel, at a window position.
+    callback album-context(length, length);
     callback folder(int);
     callback folder-toggle(int);
     callback tag(string);
@@ -21,8 +28,8 @@ component Sidebar inherits Rectangle {
         padding: 16px;
         spacing: 8px;
         Action { text: "Open folder…"; clicked => { root.open-folder(); } }
-        Caption { text: "Folders"; height: 20px; font-size: 11px; }
-        ScrollView {
+        if root.folders-shown: Caption { text: "Folders"; height: 20px; font-size: 11px; }
+        if root.folders-shown: ScrollView {
             vertical-stretch: 1;
             horizontal-scrollbar-policy: always-off;
             content-width: self.visible-width;
@@ -48,6 +55,14 @@ component Sidebar inherits Rectangle {
                     Caption { x: 46px + f.depth * 14px; width: Math.max(0px, parent.width - self.x - 4px); height: parent.height; text: f.name; color: f.selected ? Theme.text : Theme.soft; }
                 }
             }
+        }
+        if root.collections-shown && root.folders-shown: Rule {}
+        if root.collections-shown: Caption { text: "Collections"; height: 20px; font-size: 11px; }
+        if root.collections-shown: ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
+            content-width: self.visible-width;
+            ShelfList { rows: Organizer.shelf; context(x, y) => { root.album-context(x, y); } }
         }
         Rule {}
         HorizontalLayout {
@@ -166,6 +181,7 @@ export component Viewer inherits Rectangle {
     in property <[string]> apps;
     callback open-app(int);
     in property <bool> folders-visible: true;
+    in property <bool> collections-visible: true;
     in property <bool> details-visible: true;
     in property <bool> fullscreen-photo;
     in property <bool> slideshow;
@@ -189,6 +205,10 @@ export component Viewer inherits Rectangle {
         { text: "Rotate", command: Command.rotate-left, sub: 9 },
         { text: "Rename…", keys: "F2", command: Command.rename, rule: true },
         { text: "Tags", command: Command.edit-tags, sub: 10 },
+        { text: "Add to favorites", keys: ".", command: Command.toggle-star },
+        { text: "Add to album", command: Command.add-to-album, sub: 11 },
+        { text: "Remove from album", command: Command.remove-from-album },
+        { text: "Move files to folder…", command: Command.move-files },
         { text: "Copy file path", keys: "Ctrl+Shift+C", command: Command.copy-path },
         { text: "Save a copy…", keys: "Ctrl+S", command: Command.save-copy, rule: true },
         { text: "Save a smaller copy…", keys: "Ctrl+Shift+S", command: Command.save-smaller },
@@ -196,6 +216,22 @@ export component Viewer inherits Rectangle {
         { text: "Clean metadata…", command: Command.clean },
     ];
     // Keys choose a photo with `select`; clicks with `pick`, which also gets Ctrl and Shift.
+    property <[MenuEntry]> album-entries: [
+        { text: "Open album", command: Command.open-album },
+        { text: "Name and categories…", command: Command.album-properties },
+        { text: "Collection", command: Command.place-album, sub: 13 },
+        { text: "Delete album…", command: Command.delete-album, rule: true },
+    ];
+    property <[MenuEntry]> collection-entries: [
+        { text: "Rename collection…", command: Command.rename-collection },
+        { text: "Delete collection…", command: Command.delete-collection },
+    ];
+    // Opens the album menu (1) or the collection menu (2) at a window position.
+    function organize-menu(kind: int, x: length, y: length) {
+        root.menu-x = Math.max(0px, Math.min(x - root.absolute-position.x, root.width - 284px));
+        root.menu-y = Math.max(0px, Math.min(y - root.absolute-position.y, root.height - 160px));
+        if kind == 1 { album-menu.show(); } else { collection-menu.show(); }
+    }
     callback select(int);
     callback pick(int, bool, bool);
     callback advance(int);
@@ -216,9 +252,12 @@ export component Viewer inherits Rectangle {
         y: 0px;
         width: root.width;
         height: root.height;
-        if root.folders-visible && !root.bare: Sidebar {
+        if (root.folders-visible || root.collections-visible) && !root.bare: Sidebar {
             width: root.width < 1200px ? 184px : 208px;
             folders: root.folders;
+            folders-shown: root.folders-visible;
+            collections-shown: root.collections-visible;
+            album-context(x, y) => { root.organize-menu(1, x, y); }
             tags: root.tags;
             query <=> root.query;
             folder(i) => { root.folder(i); }
@@ -230,7 +269,7 @@ export component Viewer inherits Rectangle {
         VerticalLayout {
             padding: root.bare ? 0px : 16px;
             spacing: 12px;
-            if !root.bare: HorizontalLayout {
+            if !root.bare && Organizer.browse == 0: HorizontalLayout {
                 height: Theme.control-height + 4px;
                 spacing: 12px;
                 Rectangle {
@@ -286,6 +325,7 @@ export component Viewer inherits Rectangle {
                         Heading { text: root.filter-label != "" ? root.filter-label : root.location; overflow: elide; horizontal-stretch: 1; }
                         if root.filter-label != "" && root.state.extra-copies > 0: VerticalLayout { alignment: center; Action { text: "Move extra copies to trash…"; clicked => { root.command(Command.trash-copies); } } }
                         if root.filter-label != "": VerticalLayout { alignment: center; Action { text: "Show all photos"; clicked => { root.clear-filter(); } } }
+                        if Organizer.in-album && Organizer.missing > 0: VerticalLayout { alignment: center; Action { text: "Find " + Organizer.missing + " missing…"; clicked => { root.command(Command.find-missing); } } }
                         Caption {
                             text: (root.rows.length == 1 ? "1 photo" : root.rows.length + " photos")
                                 + (root.state.marked > 0 ? " · " + root.state.marked + " selected" : root.selected >= 0 ? " · photo " + (root.selected + 1) : "");
@@ -314,7 +354,8 @@ export component Viewer inherits Rectangle {
                             // A right click inside the selection keeps it; elsewhere it chooses one photo.
                             if root.rows[i].marked { root.select(i); } else { root.pick(i, false, false); }
                             root.menu-x = Math.max(0px, Math.min(x - root.absolute-position.x, root.width - 284px));
-                            root.menu-y = Math.max(0px, Math.min(y - root.absolute-position.y, root.height - 400px));
+                            // The photo menu is about 520 pixels tall.
+                            root.menu-y = Math.max(0px, Math.min(y - root.absolute-position.y, root.height - 520px));
                             context-menu.show();
                         }
                     }
@@ -375,6 +416,14 @@ export component Viewer inherits Rectangle {
                     if (root.view == 3 || root.fullscreen-photo) && !root.slideshow: Rule {}
                     if (root.view == 3 || root.fullscreen-photo) && !root.slideshow: Filmstrip { rows: root.rows; selected: root.selected; select(i) => { root.select(i); } shown(first, count) => { root.strip-shown(first, count); } }
                 }
+                if Organizer.browse != 0 && !root.bare: Rectangle {
+                    background: Theme.panel2;
+                    TouchArea {}
+                    BrowsePane {
+                        command(c) => { root.command(c); }
+                        context(kind, x, y) => { root.organize-menu(kind, x, y); }
+                    }
+                }
             }
         }
         if root.details-visible && !root.bare: Details {
@@ -389,6 +438,20 @@ export component Viewer inherits Rectangle {
             depth: root.depth;
             command(c) => { root.command(c); }
         }
+    }
+    album-menu := PopupWindow {
+        x: root.menu-x;
+        y: root.menu-y;
+        width: 240px;
+        close-policy: close-on-click-outside;
+        MenuPanel { MenuList { entries: root.album-entries; state: root.state; apps: root.apps; pick(c) => { album-menu.close(); root.command(c); } } }
+    }
+    collection-menu := PopupWindow {
+        x: root.menu-x;
+        y: root.menu-y;
+        width: 240px;
+        close-policy: close-on-click-outside;
+        MenuPanel { MenuList { entries: root.collection-entries; state: root.state; apps: root.apps; pick(c) => { collection-menu.close(); root.command(c); } } }
     }
     context-menu := PopupWindow {
         x: root.menu-x;

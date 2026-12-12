@@ -93,12 +93,9 @@ fn application_folders() -> Vec<PathBuf> {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .filter(|h| h.is_absolute());
-    let mut folders = Vec::new();
-    match std::env::var_os("XDG_DATA_HOME") {
-        // The XDG specification ignores relative folders; so does Medley.
-        Some(data) if PathBuf::from(&data).is_absolute() => folders.push(PathBuf::from(data)),
-        _ => folders.extend(home.iter().map(|h| h.join(".local/share"))),
-    }
+    let mut folders: Vec<PathBuf> = super::base_folder(super::BaseFolder::Data)
+        .into_iter()
+        .collect();
     let system =
         std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
     folders.extend(

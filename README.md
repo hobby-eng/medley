@@ -16,6 +16,7 @@ steganography.
 | ----------------------------------------------- | -------------------------------------------------------------------------------------- |
 | [Browsing](#browsing-and-views)                 | Folder tree, grid, list, table, large preview, full screen and slideshow.              |
 | [Organizing](#organizing)                       | Nine sort orders, grouping, search, multiple selection, tags and exact duplicates.     |
+| [Albums and favorites](#albums-and-favorites)   | Albums, collections and a star for favorites; files stay where they are.               |
 | [Editing](#editing)                             | Crop, rotate, flip, resize, colours, sharpening, filters, red eye and auto level.      |
 | [Saving and converting](#saving-and-converting) | Copies in JPEG, PNG, WebP, TIFF, GIF or BMP, one photo or the whole list.              |
 | [Files](#files)                                 | Rename by pattern, clean metadata, open with other programs, show in the file manager. |
@@ -82,6 +83,28 @@ shown.
 **Tools → Find exact duplicates** compares the bytes of the listed photos and shows only the sets
 of identical files. **Move extra copies to trash…** keeps the copy with the shortest name in each
 set and moves the others to the desktop trash, from where they can be restored.
+
+## Albums and favorites
+
+An album lists photos wherever they are: adding a photo to an album never moves or copies the
+file. Right-click one or several photos and choose **Add to album**, then a collection and an album
+in it, an album that stands alone, or **New album…**. Albums carry categories, which work like tags
+for albums, and a collection holds albums. **Move files to folder…** in the same menu moves the
+files themselves, after a list of every move; a name that is taken in the folder is never replaced.
+
+The star (**.** or **Add to favorites** in the context menu) puts photos into **Favorites**, a
+collection every Medley has, whose albums are its categories: Travel, Family and Nature at first,
+and more with **New category…**. **All favorites** shows every photo with a star.
+
+The **Browse** menu lists the albums (sorted by name, date made, folder or category), the
+collections, the tags or the dates of the listed photos, a tree of years, months and days, in place
+of the photos (**Alt+1** to **Alt+5**); a click shows the photos of a row. The Collections panel on
+the left (**F8**) lists Favorites, the collections and the albums.
+
+Medley keeps each album and each collection as a small text file in `~/.local/share/medley`,
+readable only by your account; nothing is written into the photos. Renames and moves made in
+Medley update the albums. A photo moved elsewhere shows as missing, and **Tools → Find missing
+photos…** finds it again by its name and size in a folder you choose.
 
 ## Editing
 

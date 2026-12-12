@@ -110,6 +110,7 @@ impl Library {
     /// Tells the window how many shown photos are marked.
     pub(super) fn show_marked(&self, ui: &Main) {
         ui.set_browser_marked(i32::try_from(self.marked().len()).unwrap_or(i32::MAX));
+        self.show_starred(ui);
     }
 
     /// The marked photos that show, as items, in the order shown.

@@ -2,6 +2,7 @@
 //! A folder may hold any number of photos: the window builds only the lines near the view and
 //! holds only the thumbnails near what shows (`gallery`, `lines`, `residency`).
 mod actions;
+mod browse;
 mod catalogue;
 mod commands;
 mod export;
@@ -9,11 +10,13 @@ mod gallery;
 mod io;
 mod lines;
 mod order;
+mod organize;
+mod relocate;
 mod residency;
 mod selection;
 mod session;
 mod tree;
-use super::{Cell, FolderRow, LineMetrics, Main, PhotoGroup, PhotoLine, PhotoRow};
+use super::{Cell, FolderRow, LineMetrics, Main, Organizer, PhotoGroup, PhotoLine, PhotoRow};
 use crate::files;
 use catalogue::Catalogue;
 use io::{Counters, Event, Pick, Request, thumbnails::Thumbnails};
@@ -66,6 +69,10 @@ struct Library {
     showing: bool,
     /// Sets of identical files while a duplicate search is shown.
     duplicates: Option<Vec<Vec<PathBuf>>>,
+    /// A tag or a date chosen in the Browse lists.
+    narrow: Option<order::Narrow>,
+    /// Albums, collections and favorites.
+    organizing: organize::Organizing,
     /// Shows one photo in a window of its own.
     opener: Opener,
     /// Programs that can open the selected photo.
@@ -146,6 +153,7 @@ impl Library {
         }
         self.details(ui);
         self.show_lines(ui);
+        self.show_starred(ui);
     }
     fn details(&self, ui: &Main) {
         let item = self
@@ -168,6 +176,7 @@ impl Library {
             sort: ui.get_browser_sort(),
             grouping: ui.get_browser_group(),
             duplicates: self.duplicates.as_deref(),
+            narrow: self.narrow.as_ref(),
         };
         let (visible, groups) = order::order(self.items.iter(), &query);
         self.visible = visible;
@@ -201,14 +210,12 @@ impl Library {
                 )
             });
         ui.set_duplicate_plan(super::names(plan));
-        ui.set_browser_filter_label(
-            if self.duplicates.is_some() {
-                "Exact duplicates"
-            } else {
-                ""
-            }
-            .into(),
-        );
+        let label = match (&self.duplicates, &self.narrow) {
+            (Some(_), _) => "Exact duplicates".to_owned(),
+            (None, Some(narrow)) => narrow.label(),
+            (None, None) => String::new(),
+        };
+        ui.set_browser_filter_label(label.into());
         let index = self
             .selected_photo()
             .or(if self.visible.is_empty() {
@@ -240,6 +247,7 @@ impl Library {
         self.items.clear();
         self.holding.clear();
         self.duplicates = None;
+        self.leave_references(ui);
         self.layout.scroll_to(0.0);
         self.refresh(ui);
         self.open_folder = Some(path.to_path_buf());
@@ -254,6 +262,7 @@ impl Library {
             .into_iter()
             .filter(|path| self.items.add(path.clone()))
             .collect();
+        self.show_favorites();
         self.refresh(ui);
         self.thumbnails.list(self.scan_id(), new);
     }
@@ -271,7 +280,8 @@ impl Library {
                     .map(|item| item.path().to_path_buf())
                     .collect();
                 self.thumbnails.list(g, waiting);
-                ui.set_browser_status(message.into());
+                ui.set_browser_status(message.as_str().into());
+                self.resume_opening(ui, message);
             }
             Event::Open(path) => (self.opener)(path),
             // Files already moved are reported even when another folder opened meanwhile.
@@ -305,6 +315,12 @@ impl Library {
             Event::Inspected(g, inspection) if g == selection => show_inspection(ui, *inspection),
             Event::Edited(g, status) if g == selection => commands::show_status(ui, status),
             Event::Message(message) => ui.set_browser_status(message.into()),
+            // The paths are absolute, so a plan holds whatever the list shows now.
+            Event::MovePlan(folder, plan) => self.plan_move(ui, &folder, plan),
+            // Files already moved are reported even when another folder opened meanwhile.
+            Event::Moved(done, problem, relink) => self.finish_move(ui, &done, problem, relink),
+            Event::Links(g, links) => self.show_links(ui, g, &links),
+            Event::Found(g, found) if g == self.scan_id() => self.found(ui, &found),
             _ => {}
         }
     }
@@ -379,6 +395,7 @@ impl Library {
         let renamed = files::rename_file(&path, name)?;
         self.items.rename(&path, renamed.clone());
         self.follow_renames(&[(path.clone(), renamed.clone())]);
+        let relink = self.relink_albums(ui, &[(path.clone(), renamed.clone())]);
         self.relist_unknown(std::slice::from_ref(&renamed));
         for set in self.duplicates.iter_mut().flatten() {
             for entry in set.iter_mut().filter(|entry| **entry == path) {
@@ -388,7 +405,14 @@ impl Library {
         self.selected = Some(renamed.clone());
         ui.set_browser_path(renamed.to_string_lossy().into_owned().into());
         self.refresh(ui);
-        ui.set_browser_status(format!("Renamed to {}.", files::label(&renamed)).into());
+        let done = format!("Renamed to {}.", files::label(&renamed));
+        ui.set_browser_status(
+            match relink {
+                Some(problem) => format!("{done} {problem}"),
+                None => done,
+            }
+            .into(),
+        );
         Ok(())
     }
 }
@@ -442,7 +466,14 @@ fn show_inspection(ui: &Main, inspection: io::Inspection) {
 pub(super) fn hold_all_thumbnails(held: bool) {
     io::thumbnails::hold_all(held);
 }
-pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>, opener: Opener) -> Result<Timer, String> {
+/// Connects a viewer window to its own image worker and thumbnail threads, and to the albums
+/// kept in `store`, when there is a home folder for them.
+pub(super) fn wire(
+    ui: &Main,
+    paths: Vec<PathBuf>,
+    opener: Opener,
+    store: Option<crate::albums::Store>,
+) -> Result<Timer, String> {
     let (events, incoming) = mpsc::channel();
     let counters = Counters {
         scan: Arc::new(AtomicU64::new(1)),
@@ -473,6 +504,8 @@ pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>, opener: Opener) -> Result<Tim
         shift_from: None,
         showing: true,
         duplicates: None,
+        narrow: None,
+        organizing: organize::Organizing::new(store),
         opener,
         programs: actions::Programs::default(),
         counters,
@@ -486,6 +519,8 @@ pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>, opener: Opener) -> Result<Tim
     commands::wire(ui, &state);
     actions::wire(ui, &state);
     selection::wire(ui, &state);
+    organize::wire(ui, &state);
+    state.borrow_mut().start_albums(ui);
     if !paths.is_empty() {
         state.borrow().send(ui, Request::Files(1, paths));
     }
@@ -602,6 +637,7 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
         if let Some(ui) = weak.upgrade() {
             let mut s = library.borrow_mut();
             s.duplicates = None;
+            s.narrow = None;
             s.refresh(&ui);
         }
     });

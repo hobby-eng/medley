@@ -1,0 +1,218 @@
+// What the Browse menu lists in place of the photos: albums, collections, tags and dates. A
+// click shows the photos of the row; a right click on an album or a collection opens its menu.
+// The same rows of Favorites, collections and albums also fill the Collections panel.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "common/theme.slint";
+import { Picker } from "common/widgets.slint";
+import { Action, Caption, Heading } from "common/browser.slint";
+import { Organizer, CountRow, ShelfRow } from "common/organize.slint";
+import { Command } from "common/commands.slint";
+
+// A row with a title, a line under it and a note on the right.
+component ListRow inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <string> note;
+    callback clicked();
+    callback context(length, length);
+    height: root.detail == "" ? 36px : 52px;
+    border-radius: 6px;
+    background: hover.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.title;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Caption { text: root.title; color: Theme.text; font-size: 13px; height: 18px; }
+            if root.detail != "": Caption { text: root.detail; font-size: 11px; height: 16px; }
+        }
+        if root.note != "": Caption { text: root.note; font-size: 12px; horizontal-alignment: right; max-width: 280px; }
+    }
+    hover := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+}
+
+// The bar above a list: its title and a count; the list's actions go between them.
+component PaneHead inherits HorizontalLayout {
+    height: 44px;
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-top: 4px;
+    spacing: 12px;
+}
+
+// The text an empty list shows.
+component Hint inherits Text {
+    color: Theme.muted;
+    wrap: word-wrap;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}
+
+// Years, months and days, or tags, with the number of photos each holds.
+component CountList inherits ScrollView {
+    in property <[CountRow]> rows;
+    in property <bool> tree;
+    callback open(int);
+    callback toggle(int);
+    horizontal-scrollbar-policy: always-off;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 2px;
+        alignment: start;
+        for r[i] in root.rows: Rectangle {
+            height: 32px;
+            border-radius: 6px;
+            background: row-hover.has-hover ? Theme.hover : transparent;
+            accessible-role: button;
+            accessible-label: r.name;
+            row-hover := TouchArea { mouse-cursor: pointer; clicked => { root.open(i); } }
+            HorizontalLayout {
+                padding-left: 8px + r.depth * 20px;
+                padding-right: 12px;
+                spacing: 6px;
+                if root.tree: Rectangle {
+                    width: 20px;
+                    Text { text: !r.branch ? "" : r.open ? "▾" : "▸"; color: Theme.soft; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { enabled: r.branch; mouse-cursor: r.branch ? pointer : default; clicked => { root.toggle(i); } }
+                }
+                Caption { text: r.name; color: Theme.text; font-size: 13px; horizontal-stretch: 1; }
+                Caption { text: r.count == 1 ? "1 photo" : r.count + " photos"; font-size: 11px; horizontal-alignment: right; }
+            }
+        }
+    }
+}
+
+export component BrowsePane inherits Rectangle {
+    callback command(Command);
+    // A right click that opens the album menu (1) or the collection menu (2), at a window
+    // position.
+    callback context(int, length, length);
+    VerticalLayout {
+        if Organizer.browse == 1: VerticalLayout {
+            PaneHead {
+                Heading { text: Organizer.collection != "" ? Organizer.collection : "Albums"; overflow: elide; horizontal-stretch: 1; }
+                if Organizer.collection != "": VerticalLayout { alignment: center; Action { text: "All albums"; clicked => { root.command(Command.browse-albums); } } }
+                VerticalLayout { alignment: center; Action { text: Organizer.in-favorites ? "New category…" : "New album…"; clicked => { root.command(Command.new-album); } } }
+                VerticalLayout { alignment: center; Picker { width: 144px; label: "Sort"; options: ["Name", "Date made", "Folder", "Category"]; current <=> Organizer.album-sort; changed => { Organizer.sort-albums(); } } }
+                // With a collection shown, its button takes the room of the count.
+                if Organizer.collection == "": Caption { text: Organizer.albums.length == 1 ? "1 album" : Organizer.albums.length + " albums"; font-size: 12px; }
+            }
+            if Organizer.albums.length == 0: Hint { text: "No albums yet. Right-click photos and choose Add to album, or make one with New album."; vertical-stretch: 1; }
+            if Organizer.albums.length > 0: ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 2px;
+                    alignment: start;
+                    for a[i] in Organizer.albums: VerticalLayout {
+                        spacing: 2px;
+                        if a.heading != "": HorizontalLayout {
+                            padding-left: 12px;
+                            Text { text: a.heading; color: Theme.text; font-size: 13px; font-weight: 600; height: 28px; vertical-alignment: center; }
+                        }
+                        ListRow {
+                            title: a.name;
+                            detail: a.detail;
+                            note: a.categories;
+                            clicked => { Organizer.open-album(i); }
+                            context(x, y) => { if a.menu && Organizer.album-menu(1, i) { root.context(1, x, y); } }
+                        }
+                    }
+                }
+            }
+        }
+        if Organizer.browse == 2: VerticalLayout {
+            PaneHead {
+                Heading { text: "Collections"; horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; Action { text: "New collection…"; clicked => { root.command(Command.new-collection); } } }
+                Caption { text: Organizer.collections.length == 1 ? "1 collection" : Organizer.collections.length + " collections"; font-size: 12px; }
+            }
+            if Organizer.collections.length == 0: Hint { text: "No collections yet. A collection holds albums: make one with New collection, then put albums into it from their menu."; vertical-stretch: 1; }
+            if Organizer.collections.length > 0: ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 2px;
+                    alignment: start;
+                    for c[i] in Organizer.collections: ListRow {
+                        title: c.name;
+                        detail: c.detail;
+                        clicked => { Organizer.open-collection(i); }
+                        context(x, y) => { if c.menu && Organizer.collection-menu(i) { root.context(2, x, y); } }
+                    }
+                }
+            }
+        }
+        if Organizer.browse == 3: VerticalLayout {
+            PaneHead {
+                Heading { text: "Tags"; horizontal-stretch: 1; }
+                Caption { text: Organizer.tags.length == 1 ? "1 tag" : Organizer.tags.length + " tags"; font-size: 12px; }
+            }
+            if Organizer.tags.length == 0: Hint { text: "No tags yet. Tags you add to the listed photos appear here."; vertical-stretch: 1; }
+            if Organizer.tags.length > 0: CountList { vertical-stretch: 1; rows: Organizer.tags; open(i) => { Organizer.open-tag(i); } }
+        }
+        if Organizer.browse == 4: VerticalLayout {
+            PaneHead {
+                Heading { text: "Dates"; horizontal-stretch: 1; }
+                Caption { text: "taken, else last changed"; font-size: 12px; }
+            }
+            if Organizer.dates.length == 0: Hint { text: "Open a folder or an album to see its photos by year, month and day."; vertical-stretch: 1; }
+            if Organizer.dates.length > 0: CountList {
+                vertical-stretch: 1;
+                rows: Organizer.dates;
+                tree: true;
+                open(i) => { Organizer.open-date(i); }
+                toggle(i) => { Organizer.toggle-date(i); }
+            }
+        }
+    }
+}
+
+// Favorites, the collections and their albums, then the albums that stand alone, as a panel of
+// the sidebar. A click opens the row; a right click on an album opens the album menu.
+export component ShelfList inherits VerticalLayout {
+    in property <[ShelfRow]> rows;
+    callback context(length, length);
+    alignment: start;
+    spacing: 2px;
+    if root.rows.length == 0: Text { text: "No albums yet."; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+    for r[i] in root.rows: Rectangle {
+        height: 28px;
+        border-radius: 5px;
+        background: r.current ? Theme.sel : shelf-hover.has-hover ? Theme.hover : transparent;
+        accessible-role: button;
+        accessible-label: r.name;
+        Caption {
+            x: 10px + r.depth * 14px;
+            width: Math.max(0px, parent.width - self.x - 4px);
+            height: parent.height;
+            text: r.name;
+            color: r.current ? Theme.text : r.album ? Theme.soft : Theme.text;
+            font-weight: r.album ? 400 : 600;
+        }
+        shelf-hover := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Organizer.open-shelf(i); }
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.right && r.album && Organizer.album-menu(2, i) {
+                    root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+        }
+    }
+}

@@ -6,8 +6,9 @@ import { Theme } from "theme.slint";
 import { Caption } from "browser.slint";
 
 // One listed photo. `date` is when it was taken, else when the file last changed. `thumb` is
-// empty while the photo is far from the view. `marked` photos make the selection.
-export struct PhotoRow { thumb: image, name: string, format: string, size: string, dims: string, date: string, marked: bool }
+// empty while the photo is far from the view. `marked` photos make the selection; a `favorite`
+// has a star.
+export struct PhotoRow { thumb: image, name: string, format: string, size: string, dims: string, date: string, marked: bool, favorite: bool }
 // A run of rows under one heading; `first` indexes the rows. An empty title draws no heading.
 export struct PhotoGroup { title: string, first: int, count: int }
 // One line of the gallery at `y`: a group's heading with its title and photo count, or the
@@ -113,6 +114,14 @@ component PhotoCell inherits Rectangle {
         border-radius: 9px;
         background: Theme.accent;
         Image { width: 12px; height: 12px; source: @image-url("../assets/imgIconCheck.svg"); colorize: Theme.accent-ink; }
+    }
+    if root.photo.favorite: Rectangle {
+        x: parent.width - 24px; y: 4px; width: 20px; height: 20px;
+        border-radius: 10px;
+        background: Theme.panel;
+        accessible-role: image;
+        accessible-label: "Favorite";
+        Image { width: 14px; height: 14px; source: @image-url("../assets/imgIconStar.svg"); colorize: Theme.accent; }
     }
     hover := TouchArea {
         property <bool> ctrl;

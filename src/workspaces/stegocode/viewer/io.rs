@@ -6,6 +6,7 @@ mod duplicates;
 mod inspect;
 pub(super) mod thumbnails;
 use super::session::{Change, SaveRequest, Session, Status};
+use crate::albums;
 use crate::files;
 use crate::media::clean::{Keep, Survey};
 use image::{DynamicImage, ImageReader, Limits, metadata::Orientation};
@@ -43,6 +44,15 @@ pub(super) enum Request {
     Edit(u64, Change),
     Save(u64, SaveRequest),
     Clean(u64, Keep),
+    /// Ask for the folder these photos move into and plan the move; the window shows the plan
+    /// before anything moves.
+    ChooseMoveFolder(Vec<PathBuf>),
+    /// Move the photos of a confirmed plan; the albums of the store follow them.
+    Move(Vec<(PathBuf, files::moves::Step)>, Option<albums::Store>),
+    /// Find out which links of an album or of Favorites point at a file.
+    CheckLinks(u64, Vec<albums::Link>),
+    /// Ask for a folder and look there for the photos of these links that are missing.
+    FindMissing(u64, Vec<albums::Link>),
 }
 /// What the list shows and sorts by for one photo, read without decoding it.
 pub(super) struct Facts {
@@ -86,6 +96,15 @@ pub(super) enum Event {
     Inspected(u64, Box<Inspection>),
     Edited(u64, Status),
     Message(String),
+    /// The folder chosen for a move and where each photo goes.
+    MovePlan(PathBuf, Vec<(PathBuf, files::moves::Step)>),
+    /// Photos moved, why the rest stayed when one could not move, and why the albums could not
+    /// follow them.
+    Moved(Vec<(PathBuf, PathBuf)>, Option<String>, Option<String>),
+    /// Each link of listing `g` with whether its file is there.
+    Links(u64, Vec<(PathBuf, bool)>),
+    /// Missing photos found again.
+    Found(u64, albums::Found),
 }
 /// The counters the window and the worker share.
 pub(super) struct Counters {
@@ -251,8 +270,72 @@ impl Worker {
                 let events = self.events.clone();
                 self.session(g)?.clean(keep, &selection, &events)?;
             }
+            Request::ChooseMoveFolder(paths) => match files::choose(9, 0)?.into_iter().next() {
+                Some(folder) => {
+                    let folder = PathBuf::from(folder);
+                    let plan = files::moves::plan(&paths, &folder);
+                    send(&self.events, Event::MovePlan(folder, plan))?;
+                }
+                None => send(&self.events, Event::Message("Nothing was moved.".into()))?,
+            },
+            // A long copy to another drive keeps this worker free for previews and listings.
+            Request::Move(plan, store) => {
+                let events = self.events.clone();
+                std::thread::Builder::new()
+                    .name("viewer-move".into())
+                    .spawn(move || move_photos(&plan, store.as_ref(), &events))
+                    .map_err(|e| e.to_string())?;
+            }
+            // A newer listing stops the check; the window starts it again when a folder choice
+            // was cancelled instead.
+            Request::CheckLinks(g, links) => {
+                let mut checked = Vec::with_capacity(links.len());
+                for link in links {
+                    if self.scan.load(Ordering::Relaxed) != g {
+                        return Ok(());
+                    }
+                    let there = link.path().symlink_metadata().is_ok();
+                    checked.push((link.path().to_path_buf(), there));
+                }
+                send(&self.events, Event::Links(g, checked))?;
+            }
+            Request::FindMissing(g, links) => self.find_missing(g, &links)?,
         }
         Ok(())
+    }
+
+    /// Asks for a folder and looks there, and in the folders below it, for the missing photos by
+    /// name and size. Opening another folder or album stops the search.
+    fn find_missing(&self, g: u64, links: &[albums::Link]) -> Result<(), String> {
+        let missing: Vec<albums::Link> = links
+            .iter()
+            .filter(|link| link.path().symlink_metadata().is_err())
+            .cloned()
+            .collect();
+        if missing.is_empty() {
+            return send(
+                &self.events,
+                Event::Message("No photo of this album is missing.".into()),
+            );
+        }
+        let Some(folder) = files::choose(10, 0)?.into_iter().next().map(PathBuf::from) else {
+            return send(
+                &self.events,
+                Event::Message("The search was cancelled.".into()),
+            );
+        };
+        send(
+            &self.events,
+            Event::Message(format!(
+                "Looking for the missing photos in {}…",
+                files::label(&folder)
+            )),
+        )?;
+        let scan = self.scan.clone();
+        match albums::find_again(&missing, &folder, &|| scan.load(Ordering::Relaxed) == g) {
+            Ok(found) => send(&self.events, Event::Found(g, found)),
+            Err(error) => send(&self.events, Event::Message(error.to_string())),
+        }
     }
 
     /// Runs a file chooser. A cancelled folder choice resumes the thumbnails still waiting; one
@@ -390,6 +473,33 @@ pub(super) fn pixels(
     };
     SharedPixelBuffer::clone_from_slice(small.as_raw(), small.width(), small.height())
 }
+/// Moves the photos of a plan and reports each one; a closed window stops the move before the
+/// next photo, and what moved by then stays moved. The albums follow the photos that moved
+/// before the thread ends, whether or not a window is still there to hear of it. Quitting Medley
+/// ends the thread at once: photos moved by then keep their old paths in the albums and show as
+/// missing until Find missing photos finds them again.
+fn move_photos(
+    plan: &[(PathBuf, files::moves::Step)],
+    store: Option<&albums::Store>,
+    events: &mpsc::Sender<Event>,
+) {
+    let mut progress = |n: usize, total: usize, path: &std::path::Path| {
+        let name = files::label(path);
+        events
+            .send(Event::Message(format!("Moving {n} of {total}: {name}…")))
+            .is_ok()
+    };
+    let (done, problem) = match files::moves::apply(plan, &mut progress) {
+        Ok(done) => (done, None),
+        Err((done, problem)) => (done, Some(problem)),
+    };
+    let relink = match store.filter(|_| !done.is_empty()).map(|s| s.relink(&done)) {
+        Some(Err(error)) => Some(format!("Albums could not follow: {error}")),
+        Some(Ok(_)) | None => None,
+    };
+    let _ = events.send(Event::Moved(done, problem, relink));
+}
+
 pub(super) fn send(events: &mpsc::Sender<Event>, event: Event) -> Result<(), String> {
     events.send(event).map_err(|_| "The viewer closed.".into())
 }

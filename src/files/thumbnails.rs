@@ -10,20 +10,16 @@
 //!   when its URI, modification time and size match the photo, so a stale one never shows; a
 //!   planted one can still show other pixels, as that program could change the photo itself.
 //! - A cached PNG is untrusted input: its file size and pixel size are bounded before decoding.
-//! - New folders are created 0700 and new files 0600, written as new files without following
-//!   links and then renamed into place, so another account can neither read nor redirect them.
-//!   Folders that already exist keep the modes another program gave them.
+//! - New folders are created 0700 and new files 0600 through `files::owner`, written as new
+//!   files without following links and then renamed into place, so another account can neither
+//!   read nor redirect them. Folders that already exist keep the modes another program gave them.
 #[path = "thumbnails/md5.rs"]
 mod md5;
 
 use crate::media::container;
 use image::{ImageEncoder, RgbaImage, codecs::png::PngEncoder};
 use std::{
-    io::{Read, Write},
-    os::unix::{
-        ffi::OsStrExt,
-        fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
-    },
+    os::unix::{ffi::OsStrExt, fs::MetadataExt},
     path::{Component, Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -106,10 +102,7 @@ impl Cache {
     /// The account's shared cache, `$XDG_CACHE_HOME/thumbnails` or `~/.cache/thumbnails`; `None`
     /// without a home folder.
     pub fn shared() -> Option<Self> {
-        let base = match std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from) {
-            Some(dir) if dir.is_absolute() => dir,
-            _ => PathBuf::from(std::env::var_os("HOME")?).join(".cache"),
-        };
+        let base = super::base_folder(super::BaseFolder::Cache)?;
         Some(Self::at(base.join("thumbnails")))
     }
 
@@ -121,7 +114,7 @@ impl Cache {
     /// The cached thumbnail of `original` when one exists and still matches the photo, at most
     /// `size` on its longer side. Anything else, a broken file included, is a miss.
     pub fn find(&self, original: &Original, size: Size) -> Option<RgbaImage> {
-        let bytes = read_small(&self.file(original, size)).ok()?;
+        let bytes = super::owner::read(&self.file(original, size), MAX_FILE_BYTES).ok()?;
         let (chunks, _) = container::png_chunks(&bytes).ok()?;
         let texts: Vec<(&[u8], &[u8])> = chunks.iter().filter_map(text).collect();
         let value = |key: &[u8]| texts.iter().find(|(k, _)| *k == key).map(|(_, v)| *v);
@@ -161,12 +154,7 @@ impl Cache {
         if original.path.starts_with(&self.root) {
             return Ok(());
         }
-        let folder = self.root.join(size.folder());
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&folder)
-            .map_err(|e| e.to_string())?;
+        super::owner::folder(&self.root.join(size.folder()))?;
         let png = encode(
             thumb,
             &[
@@ -178,23 +166,11 @@ impl Cache {
                 ("Software", "Medley".into()),
             ],
         )?;
-        let target = self.file(original, size);
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
-        let staged = target.with_extension(format!("png.{:016x}", u64::from_le_bytes(nonce)));
-        let written = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
-            .open(&staged)
-            .and_then(|mut file| file.write_all(&png))
-            .and_then(|()| std::fs::rename(&staged, &target));
-        if let Err(error) = written {
-            let _ = std::fs::remove_file(&staged);
-            return Err(error.to_string());
-        }
-        Ok(())
+        super::owner::replace(
+            &self.file(original, size),
+            &png,
+            super::owner::Flush::Cached,
+        )
     }
 
     fn file(&self, original: &Original, size: Size) -> PathBuf {
@@ -233,21 +209,6 @@ fn absolute(path: &Path) -> Result<PathBuf, String> {
         }
     }
     Ok(clean)
-}
-
-/// A small regular file, read without following a link at its last step.
-fn read_small(path: &Path) -> std::io::Result<Vec<u8>> {
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK)
-        .open(path)?;
-    let info = file.metadata()?;
-    if !info.is_file() || info.len() > MAX_FILE_BYTES {
-        return Err(std::io::ErrorKind::InvalidData.into());
-    }
-    let mut bytes = Vec::new();
-    file.take(MAX_FILE_BYTES).read_to_end(&mut bytes)?;
-    Ok(bytes)
 }
 
 /// The keyword and text of a `tEXt` chunk or of an uncompressed `iTXt` chunk.

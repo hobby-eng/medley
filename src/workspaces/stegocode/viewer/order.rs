@@ -1,5 +1,5 @@
 //! The order of the listed photos: the search, the sort and the headed groups.
-use super::{PhotoGroup, catalogue::Item};
+use super::{PhotoGroup, browse, catalogue::Item};
 use crate::files;
 use std::{
     cmp::Ordering,
@@ -18,6 +18,34 @@ pub(super) struct Query<'a> {
     pub grouping: i32,
     /// When set, only these sets of identical files show, one group each.
     pub duplicates: Option<&'a [Vec<PathBuf>]>,
+    /// A tag or a date chosen in the Browse lists.
+    pub narrow: Option<&'a Narrow>,
+}
+
+/// A narrower photo list chosen in the Tags or Dates list of the Browse menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Narrow {
+    /// Photos that carry this tag.
+    Tag(String),
+    /// Photos of a year, month or day: a key of `browse::dates`.
+    Date(String),
+}
+
+impl Narrow {
+    fn admits(&self, item: &Item) -> bool {
+        match self {
+            Self::Tag(tag) => item.tags.contains(tag),
+            Self::Date(key) => browse::under(&item.date, key),
+        }
+    }
+
+    /// What the list shows, for its heading.
+    pub fn label(&self) -> String {
+        match self {
+            Self::Tag(tag) => format!("Tagged {tag}"),
+            Self::Date(key) => format!("Photos of {}", browse::title(key)),
+        }
+    }
 }
 
 /// The indices of the items to show, in order, and the groups they fall into. Without grouping,
@@ -39,6 +67,7 @@ pub(super) fn order<'a>(
         .iter()
         .enumerate()
         .filter(|(_, item)| matches(item, query.text))
+        .filter(|(_, item)| query.narrow.is_none_or(|narrow| narrow.admits(item)))
         .filter_map(|(i, item)| group(item, query, &sets).map(|(key, title)| (i, key, title)))
         .collect();
     keyed.sort_by(|a, b| {
@@ -217,6 +246,7 @@ mod tests {
             sort: 0,
             grouping: 1,
             duplicates: None,
+            narrow: None,
         };
         let (shown, groups) = order(items.iter(), &query);
         assert_eq!(shown, vec![2, 1, 0, 3]);
@@ -267,6 +297,7 @@ mod tests {
                 sort,
                 grouping: 0,
                 duplicates: None,
+                narrow: None,
             };
             order(items.iter(), &query).0
         };
@@ -296,6 +327,36 @@ mod tests {
     }
 
     #[test]
+    fn a_tag_or_a_date_narrows_the_list() {
+        let mut beach = item("/a/beach.jpg", "2026-05-03 10:00", 1);
+        beach.tags = vec!["Sea".into()];
+        let items = [
+            beach,
+            item("/a/hill.jpg", "2026-06-01 10:00", 1),
+            item("/a/old.jpg", "", 1),
+        ];
+        let shown = |narrow: Narrow| {
+            let query = Query {
+                text: "",
+                sort: 0,
+                grouping: 0,
+                duplicates: None,
+                narrow: Some(&narrow),
+            };
+            order(items.iter(), &query).0
+        };
+        assert_eq!(shown(Narrow::Tag("Sea".into())), vec![0]);
+        assert!(
+            shown(Narrow::Tag("sea".into())).is_empty(),
+            "tags match exactly"
+        );
+        assert_eq!(shown(Narrow::Date("2026".into())), vec![0, 1]);
+        assert_eq!(shown(Narrow::Date("2026-06-01".into())), vec![1]);
+        assert_eq!(shown(Narrow::Date(browse::NO_DATE.into())), vec![2]);
+        assert_eq!(Narrow::Date("2026-05".into()).label(), "Photos of May 2026");
+    }
+
+    #[test]
     fn a_duplicate_search_shows_only_identical_sets() {
         let items = [
             item("/a/one.jpg", "", 1),
@@ -311,6 +372,7 @@ mod tests {
             sort: 0,
             grouping: 1,
             duplicates: Some(&sets),
+            narrow: None,
         };
         let (shown, groups) = order(items.iter(), &query);
         assert_eq!(shown, vec![0, 1]);

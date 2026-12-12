@@ -9,7 +9,7 @@ export component MenuBar inherits Rectangle {
     // The programs that can open the selected photo.
     in property <[string]> apps;
     callback open-app(int);
-    // A menu to open from the keyboard: 1 File, 2 Edit, 3 View, 4 Image, 5 Tools, 6 Help.
+    // A menu to open from the keyboard: 1 File, 2 Edit, 3 View, 4 Image, 5 Tools, 6 Help, 7 Browse.
     in-out property <int> request;
     callback run(Command);
     callback hide();
@@ -25,6 +25,7 @@ export component MenuBar inherits Rectangle {
         { text: "Copy file path", keys: "Ctrl+Shift+C", command: Command.copy-path },
         { text: "Open with", command: Command.copy-path, sub: 8 },
         { text: "Open containing folder", command: Command.show-in-folder },
+        { text: "Move files to folder…", command: Command.move-files },
         { text: "Exit", keys: "Ctrl+Q", command: Command.exit, rule: true },
     ];
     property <[MenuEntry]> edit-entries: [
@@ -42,14 +43,23 @@ export component MenuBar inherits Rectangle {
         { text: "Photos as", command: Command.view-grid, sub: 1 },
         { text: "Sort by", command: Command.sort-name, sub: 2 },
         { text: "Group by", command: Command.group-none, sub: 3 },
+        { text: "Sort albums by", command: Command.album-sort-name, sub: 12 },
         { text: "Zoom", command: Command.zoom-fit, sub: 4 },
         { text: "Full screen", keys: "F11", command: Command.full-screen, rule: true },
         { text: "Slideshow", keys: "F5", command: Command.slideshow },
         { text: "Folders panel", keys: "F9", command: Command.toggle-folders, rule: true },
+        { text: "Collections panel", keys: "F8", command: Command.toggle-collections },
         { text: "Details panel", keys: "Ctrl+I", command: Command.toggle-details },
         { text: "Menu bar", keys: "Ctrl+M", command: Command.toggle-menu },
         { text: "Theme", command: Command.theme-graphite, sub: 5, rule: true },
         { text: "Detail level", command: Command.depth-simple, sub: 6 },
+    ];
+    property <[MenuEntry]> browse-entries: [
+        { text: "Photos", keys: "Alt+1", command: Command.browse-photos },
+        { text: "Albums", keys: "Alt+2", command: Command.browse-albums },
+        { text: "Collections", keys: "Alt+3", command: Command.browse-collections },
+        { text: "Tags", keys: "Alt+4", command: Command.browse-tags },
+        { text: "Dates", keys: "Alt+5", command: Command.browse-dates },
     ];
     property <[MenuEntry]> image-entries: [
         { text: "Rotate left", keys: "Ctrl+L", command: Command.rotate-left },
@@ -70,6 +80,7 @@ export component MenuBar inherits Rectangle {
         { text: "Rename photos…", command: Command.rename-all },
         { text: "Find exact duplicates", command: Command.duplicates },
         { text: "Move extra copies to trash…", command: Command.trash-copies },
+        { text: "Find missing photos…", command: Command.find-missing },
         { text: "Settings…", keys: "Ctrl+,", command: Command.settings, rule: true },
     ];
     property <[MenuEntry]> help-entries: [
@@ -83,6 +94,7 @@ export component MenuBar inherits Rectangle {
         if self.request == 4 { image-menu.show(); }
         if self.request == 5 { tools-menu.show(); }
         if self.request == 6 { help-menu.show(); }
+        if self.request == 7 { browse-menu.show(); }
         self.request = 0;
     }
     HorizontalLayout {
@@ -92,6 +104,7 @@ export component MenuBar inherits Rectangle {
         file-button := MenuButton { text: "File"; clicked => { file-menu.show(); } }
         edit-button := MenuButton { text: "Edit"; clicked => { edit-menu.show(); } }
         view-button := MenuButton { text: "View"; clicked => { view-menu.show(); } }
+        browse-button := MenuButton { text: "Browse"; clicked => { browse-menu.show(); } }
         image-button := MenuButton { text: "Image"; clicked => { image-menu.show(); } }
         tools-button := MenuButton { text: "Tools"; clicked => { tools-menu.show(); } }
         help-button := MenuButton { text: "Help"; clicked => { help-menu.show(); } }
@@ -112,6 +125,10 @@ export component MenuBar inherits Rectangle {
         x: view-button.x; y: root.height; width: 240px;
         close-policy: close-on-click-outside;
         MenuPanel { MenuList { entries: root.view-entries; state: root.state; apps: root.apps; open-app(i) => { view-menu.close(); root.open-app(i); } pick(c) => { view-menu.close(); root.run(c); } } }
+    }
+    browse-menu := PopupWindow {
+        x: browse-button.x; y: root.height; width: 220px;
+        MenuPanel { MenuList { entries: root.browse-entries; state: root.state; apps: root.apps; open-app(i) => { browse-menu.close(); root.open-app(i); } pick(c) => { browse-menu.close(); root.run(c); } } }
     }
     image-menu := PopupWindow {
         x: image-button.x; y: root.height; width: 260px;

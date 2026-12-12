@@ -1,7 +1,8 @@
 //! Render the actual Slint components with synthetic images, without a display server.
 //!
 //! `check_layout OUTPUT [WIDTH HEIGHT [THEME]]` writes one PNG per screen and theme into the new
-//! folder OUTPUT: the views, the menus, the dialogs, the slideshow and every editor tool.
+//! folder OUTPUT: the views, the Browse lists, the menus, the dialogs, the slideshow and every
+//! editor tool.
 use slint::{
     ComponentHandle, Image, Model, ModelRc, PhysicalSize, PlatformError, Rgba8Pixel,
     SharedPixelBuffer, SharedString, VecModel,
@@ -13,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow }
 }
 
 // The viewer's own layout of the gallery's lines, so that the screens show what Medley shows.
@@ -97,6 +98,7 @@ fn fill(ui: &Main) {
             size: format!("{}.{} MiB", 2 + n % 4, n % 10).into(),
             date: format!("2026-0{}-1{} 10:3{}", 4 + n / 6, n % 9, n % 6).into(),
             marked: false,
+            favorite: false,
         })
         .collect::<Vec<_>>();
     ui.set_browser_rows(ModelRc::new(VecModel::from(rows)));
@@ -153,6 +155,126 @@ fn fill(ui: &Main) {
     ui.set_app_version("0.1.0".into());
     // The editor asks for its first crop box: the whole photo.
     ui.on_crop_initial(|_, _, w, h| EditBox { x: 0, y: 0, w, h });
+    fill_organizer(ui);
+}
+
+fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from(rows))
+}
+
+/// The same albums, collections, tags and dates for every screen.
+fn fill_organizer(ui: &Main) {
+    let organizer = ui.global::<Organizer>();
+    let pick = |name: &str, albums: &[&str], favorites| AlbumPick {
+        name: name.into(),
+        albums: names(albums),
+        favorites,
+    };
+    organizer.set_picks(model(vec![
+        pick("Favorites", &["Travel", "Family", "Nature"], true),
+        pick("Trips", &["Alps 2025", "Sea 2026"], false),
+    ]));
+    organizer.set_loose(names(&["City walks"]));
+    let shelf = |name: &str, depth, album, current| ShelfRow {
+        name: name.into(),
+        depth,
+        album,
+        current,
+    };
+    organizer.set_shelf(model(vec![
+        shelf("Favorites", 0, false, false),
+        shelf("Travel", 1, true, false),
+        shelf("Family", 1, true, false),
+        shelf("Nature", 1, true, false),
+        shelf("Trips", 0, false, false),
+        shelf("Alps 2025", 1, true, false),
+        shelf("Sea 2026", 1, true, true),
+        shelf("City walks", 0, true, false),
+    ]));
+    let album = |name: &str, detail: &str, categories: &str, heading: &str| AlbumRow {
+        name: name.into(),
+        detail: detail.into(),
+        categories: categories.into(),
+        heading: heading.into(),
+        menu: true,
+    };
+    organizer.set_albums(model(vec![
+        album(
+            "Alps 2025",
+            "48 photos · Alps · made 2025-08-20",
+            "Hiking, Mountains",
+            "Hiking",
+        ),
+        album(
+            "Sea 2026",
+            "126 photos · Holiday · made 2026-06-02",
+            "Sea, Summer",
+            "Sea",
+        ),
+        album(
+            "City walks",
+            "12 photos · Pictures · made 2026-02-01",
+            "",
+            "No category",
+        ),
+        album("Family", "30 photos · 2026 · made 2026-12-12", "", ""),
+        album("Nature", "9 photos · Garden · made 2026-12-12", "", ""),
+        album("Travel", "17 photos · Holiday · made 2026-12-12", "", ""),
+    ]));
+    let collection = |name: &str, detail: &str, menu| CollectionRow {
+        name: name.into(),
+        detail: detail.into(),
+        menu,
+    };
+    organizer.set_collections(model(vec![
+        collection("Favorites", "3 categories: Travel, Family, Nature", false),
+        collection("Trips", "2 albums: Alps 2025, Sea 2026", true),
+    ]));
+    let count = |name: &str, count, depth, branch, open| CountRow {
+        name: name.into(),
+        count,
+        depth,
+        branch,
+        open,
+    };
+    organizer.set_tags(model(vec![
+        count("Family", 4, 0, false, false),
+        count("Landscape", 7, 0, false, false),
+        count("Travel", 12, 0, false, false),
+    ]));
+    organizer.set_dates(model(vec![
+        count("2025", 48, 0, true, false),
+        count("2026", 144, 0, true, true),
+        count("April 2026", 6, 1, true, true),
+        count("10 April 2026", 2, 2, false, false),
+        count("13 April 2026", 4, 2, false, false),
+        count("May 2026", 6, 1, true, false),
+        count("June 2026", 132, 1, true, false),
+        count("No date", 3, 0, false, false),
+    ]));
+    let rows = ui.get_browser_rows();
+    for n in [0, 3] {
+        if let Some(mut row) = rows.row_data(n) {
+            row.favorite = true;
+            rows.set_row_data(n, row);
+        }
+    }
+}
+
+/// An album with two photos that are no longer where it says.
+fn album_with_missing(ui: &Main) {
+    let organizer = ui.global::<Organizer>();
+    organizer.set_in_album(true);
+    organizer.set_missing(2);
+    ui.set_browser_location("Sea 2026".into());
+    let rows = ui.get_browser_rows();
+    for n in [4, 5] {
+        if let Some(mut row) = rows.row_data(n) {
+            row.thumb = Image::default();
+            row.dims = "Missing".into();
+            rows.set_row_data(n, row);
+        }
+    }
 }
 
 /// One screen: `setup` turns a fresh window into the state to draw.
@@ -199,6 +321,79 @@ const SCREENS: &[Screen] = &[
     Screen {
         name: "grid-groups",
         setup: |ui| group_by_month(ui),
+    },
+    Screen {
+        name: "browse-albums",
+        setup: |ui| {
+            ui.global::<Organizer>().set_album_sort(3);
+            ui.global::<Organizer>().set_browse(1);
+        },
+    },
+    Screen {
+        name: "browse-favorites",
+        setup: |ui| {
+            let organizer = ui.global::<Organizer>();
+            organizer.set_collection("Favorites".into());
+            organizer.set_in_favorites(true);
+            let row = |name: &str, detail: &str, menu| AlbumRow {
+                name: name.into(),
+                detail: detail.into(),
+                menu,
+                ..Default::default()
+            };
+            organizer.set_albums(model(vec![
+                row("All favorites", "41 photos with a star", false),
+                row("Family", "30 photos · 2026 · made 2026-12-12", true),
+                row("Nature", "9 photos · Garden · made 2026-12-12", true),
+                row("Travel", "17 photos · Holiday · made 2026-12-12", true),
+            ]));
+            organizer.set_browse(1);
+        },
+    },
+    Screen {
+        name: "browse-collections",
+        setup: |ui| ui.global::<Organizer>().set_browse(2),
+    },
+    Screen {
+        name: "browse-tags",
+        setup: |ui| ui.global::<Organizer>().set_browse(3),
+    },
+    Screen {
+        name: "browse-dates",
+        setup: |ui| ui.global::<Organizer>().set_browse(4),
+    },
+    Screen {
+        name: "album-missing",
+        setup: |ui| album_with_missing(ui),
+    },
+    Screen {
+        name: "menu-browse",
+        setup: |ui| ui.set_open_menu(7),
+    },
+    Screen {
+        name: "dialog-new-album",
+        setup: |ui| {
+            let organizer = ui.global::<Organizer>();
+            organizer.set_dialog(1);
+            organizer.set_name("Sea 2026".into());
+            organizer.set_categories("Sea, Summer".into());
+            ui.invoke_show_names();
+        },
+    },
+    Screen {
+        name: "dialog-move",
+        setup: |ui| {
+            let organizer = ui.global::<Organizer>();
+            organizer.set_plan_title("Move 2 photos to Garden?".into());
+            organizer.set_plan_text("The files move on the disk. Albums that list them follow them; a name taken in the folder is never replaced.".into());
+            organizer.set_plan_lines(names(&[
+                "holiday-02.jpg  ·  from /public/Pictures/2026/Holiday",
+                "holiday-03.jpg  ·  from /public/Pictures/2026/Holiday",
+                "holiday-04.jpg stays: that name is taken in the folder.",
+            ]));
+            organizer.set_plan_confirm("Move photos".into());
+            ui.invoke_show_plan();
+        },
     },
     Screen {
         name: "grid-selection",
@@ -366,6 +561,23 @@ const SCREENS: &[Screen] = &[
                 position,
                 button: PointerEventButton::Right,
             });
+        },
+    },
+    Screen {
+        name: "menu-add-to-album",
+        setup: |ui| {
+            use slint::platform::{PointerEventButton, WindowEvent};
+            let click = |x: f32, y: f32, button| {
+                let position = slint::LogicalPosition::new(x, y);
+                ui.window()
+                    .dispatch_event(WindowEvent::PointerPressed { position, button });
+                ui.window()
+                    .dispatch_event(WindowEvent::PointerReleased { position, button });
+                slint::platform::update_timers_and_animations();
+            };
+            click(330.0, 300.0, PointerEventButton::Right);
+            click(405.0, 542.0, PointerEventButton::Left);
+            click(700.0, 541.0, PointerEventButton::Left);
         },
     },
     Screen {

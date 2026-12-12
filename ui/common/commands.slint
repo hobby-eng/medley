@@ -1,0 +1,24 @@
+// Every command a menu row, a button or a key can run; `Main.run` carries them out. The list sits
+// apart from the menus because the organizing state, which the menus read, names commands too.
+export enum Command {
+    open-folder, open-photo, add-photos, save-copy, save-smaller, rename, copy-path, exit,
+    undo, redo, reset-edits, edit-photo, edit-tags, find, settings,
+    view-grid, view-list, view-table, view-preview, view-large,
+    sort-name, sort-date, sort-size, sort-format, group-none, group-month, group-folder,
+    zoom-fit, zoom-actual, zoom-in, zoom-out, full-screen, slideshow,
+    toggle-folders, toggle-details, toggle-menu, theme-graphite, theme-light, theme-night,
+    depth-simple, depth-advanced,
+    rotate-left, rotate-right, rotate-half, flip-horizontal, flip-vertical,
+    crop, resize, colours, saturation, gamma, sharpen, auto-level, red-eye,
+    filter-mono, filter-sepia, filter-warm, filter-cool, filter-negative, convert-one, convert-all,
+    stegocode, clean, file-structure, duplicates, trash-copies, shortcuts, about,
+    show-in-folder, remove-tags, rename-all,
+    select-all, select-none, invert-selection,
+    sort-path, sort-modified, sort-pixels, sort-orientation, sort-aspect,
+    // What the main area lists, and the panel of collections and albums.
+    browse-photos, browse-albums, browse-collections, browse-tags, browse-dates, toggle-collections,
+    // Albums, collections and favorites; files stay where they are, except for move-files.
+    toggle-star, add-to-album, new-album, open-album, album-properties, place-album, delete-album,
+    remove-from-album, new-collection, rename-collection, delete-collection, move-files, find-missing,
+    album-sort-name, album-sort-date, album-sort-folder, album-sort-category,
+}

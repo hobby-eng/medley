@@ -4,11 +4,12 @@ import { Cell } from "common/widgets.slint";
 import { Action, Rule } from "common/browser.slint";
 import { PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow } from "common/gallery.slint";
 import { MenuRow, MenuPanel, MenuState, Command } from "common/menus.slint";
+import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox } from "editor.slint";
-import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, TrashDialog, RenameAllDialog, SettingsDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command }
+import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog } from "dialogs.slint";
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -127,6 +128,7 @@ export component Main inherits Window {
     changed depth => { root.preferences-changed(); }
     changed menu-visible => { root.preferences-changed(); }
     in-out property <bool> folders-visible: true;
+    in-out property <bool> collections-visible: true;
     in-out property <bool> details-visible: true;
     in-out property <bool> photo-full;
     in-out property <bool> slideshow;
@@ -206,7 +208,12 @@ export component Main inherits Window {
         theme: Theme.v, depth: root.depth, can-undo: root.edit-can-undo, can-redo: root.edit-can-redo,
         pending: root.edits-pending, stegocode-keys: root.stegocode-keys,
         extra-copies: root.duplicate-plan.length, marked: root.browser-marked,
+        browse: Organizer.browse, in-album: Organizer.in-album, missing: Organizer.missing,
+        album-sort: Organizer.album-sort, starred: Organizer.starred, collections: root.collections-visible,
     };
+    // Rust opens the dialogs that name albums and collections and that confirm a plan.
+    public function show-names() { names-popup.show(); }
+    public function show-plan() { plan-popup.show(); }
     // Marked photos make a selection: commands for many photos act on it.
     property <bool> has-selection: root.browser-marked > 0;
     // How many photos a command for many photos acts on.
@@ -371,6 +378,20 @@ export component Main inherits Window {
         else if c == Command.select-all { if root.workspace == 0 { root.select-all(); } }
         else if c == Command.select-none { if root.workspace == 0 { root.select-none(); } }
         else if c == Command.invert-selection { if root.workspace == 0 { root.invert-selection(); } }
+        // Feature: toggle-collections
+        // Help: View, Collections panel (F8) shows or hides Favorites, the collections and the
+        // albums on the left.
+        else if c == Command.toggle-collections { root.collections-visible = !root.collections-visible; }
+        else if c == Command.album-sort-name || c == Command.album-sort-date || c == Command.album-sort-folder || c == Command.album-sort-category {
+            Organizer.album-sort = c == Command.album-sort-name ? 0 : c == Command.album-sort-date ? 1 : c == Command.album-sort-folder ? 2 : 3;
+            Organizer.sort-albums();
+        }
+        else if c == Command.browse-photos || c == Command.browse-albums || c == Command.browse-collections || c == Command.browse-tags || c == Command.browse-dates
+            || c == Command.toggle-star || c == Command.add-to-album || c == Command.new-album || c == Command.open-album || c == Command.album-properties
+            || c == Command.place-album || c == Command.delete-album || c == Command.remove-from-album || c == Command.new-collection
+            || c == Command.rename-collection || c == Command.delete-collection || c == Command.move-files || c == Command.find-missing {
+            if root.workspace == 0 { Organizer.act(c); }
+        }
         else if c == Command.copy-path { if root.has-photo { root.copy-path(); } }
         else if c == Command.exit { root.request-exit(); }
         else if c == Command.undo { if root.workspace == 1 && root.edit-can-undo { root.edit-undo(); } }
@@ -465,8 +486,13 @@ export component Main inherits Window {
             return false;
         }
         if e.modifiers.alt && !e.modifiers.control {
-            let menu = letter == "f" ? 1 : letter == "e" ? 2 : letter == "v" ? 3 : letter == "i" ? 4 : letter == "t" ? 5 : letter == "h" ? 6 : 0;
+            let menu = letter == "f" ? 1 : letter == "e" ? 2 : letter == "v" ? 3 : letter == "i" ? 4 : letter == "t" ? 5 : letter == "h" ? 6 : letter == "b" ? 7 : 0;
             if menu > 0 && !root.full-photo { root.menu-visible = true; root.open-menu = menu; return true; }
+            if e.text == "1" { root.run(Command.browse-photos); return true; }
+            if e.text == "2" { root.run(Command.browse-albums); return true; }
+            if e.text == "3" { root.run(Command.browse-collections); return true; }
+            if e.text == "4" { root.run(Command.browse-tags); return true; }
+            if e.text == "5" { root.run(Command.browse-dates); return true; }
             return false;
         }
         if e.modifiers.control || e.modifiers.alt || e.modifiers.meta { return false; }
@@ -474,6 +500,8 @@ export component Main inherits Window {
         if e.text == Key.F2 { root.run(Command.rename); return true; }
         if root.workspace != 0 { return false; }
         if e.text == Key.F9 { root.run(Command.toggle-folders); return true; }
+        if e.text == Key.F8 { root.run(Command.toggle-collections); return true; }
+        if letter == "." && root.has-photo { root.run(Command.toggle-star); return true; }
         if e.text == Key.F11 { root.run(Command.full-screen); return true; }
         if e.text == Key.F5 { root.run(Command.slideshow); return true; }
         if e.text == Key.Escape {
@@ -575,7 +603,7 @@ export component Main inherits Window {
                 path: root.browser-path; location: root.browser-location; structure: root.browser-structure; selected-tags: root.browser-tags;
                 depth: root.depth; state: root.menu-state; apps: root.open-with-apps; open-app(i) => { root.open-app(i); }
                 view <=> root.browser-view; sort <=> root.browser-sort; group <=> root.browser-group;
-                folders-visible: root.folders-visible; details-visible: root.details-visible;
+                folders-visible: root.folders-visible; collections-visible: root.collections-visible; details-visible: root.details-visible;
                 fullscreen-photo: root.photo-full; slideshow: root.slideshow;
                 paused <=> root.slide-paused; zoom <=> root.photo-zoom; slide-seconds: root.slide-seconds;
                 select(i) => { root.browser-select(i); }
@@ -699,10 +727,28 @@ export component Main inherits Window {
         }
     }
     trash-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(72px, (root.height - 440px) / 2); width: 520px;
-        TrashDialog {
-            plan: root.duplicate-plan;
+        PlanDialog {
+            title: root.duplicate-plan.length == 1 ? "Move 1 copy to the trash?" : "Move " + root.duplicate-plan.length + " copies to the trash?";
+            text: "One file of each set of identical files stays: the one with the shortest name. The others go to the system trash, where you can restore them.";
+            lines: root.duplicate-plan;
+            confirm-text: "Move to trash";
             cancel => { trash-popup.close(); shortcuts.focus(); }
             confirm => { trash-popup.close(); shortcuts.focus(); root.trash-copies(); }
+        }
+    }
+    plan-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 560px) / 2; y: Math.max(72px, (root.height - 440px) / 2); width: 560px;
+        PlanDialog {
+            title: Organizer.plan-title; text: Organizer.plan-text; lines: Organizer.plan-lines; confirm-text: Organizer.plan-confirm;
+            cancel => { plan-popup.close(); shortcuts.focus(); }
+            confirm => { plan-popup.close(); shortcuts.focus(); Organizer.confirm-plan(); }
+        }
+    }
+    names-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 440px) / 2; y: Math.max(72px, root.height / 3 - 40px); width: 440px;
+        NameDialog {
+            kind: Organizer.dialog;
+            name <=> Organizer.name; categories <=> Organizer.categories; problem: Organizer.problem;
+            cancel => { names-popup.close(); shortcuts.focus(); }
+            save => { Organizer.problem = Organizer.save-names(); if Organizer.problem == "" { names-popup.close(); shortcuts.focus(); } }
         }
     }
     shortcuts-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 820px) / 2; y: Math.max(48px, (root.height - 560px) / 2); width: 820px;

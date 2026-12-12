@@ -14,8 +14,8 @@ use std::time::Duration;
 
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, EditBox, Command } from "../../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, EditBox, Command }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "../../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow }
 }
 
 pub fn run(mut desktop: ::stegocode::Desktop) -> Result<(), slint::PlatformError> {
@@ -24,7 +24,8 @@ pub fn run(mut desktop: ::stegocode::Desktop) -> Result<(), slint::PlatformError
     preferences::wire(&ui);
     let windows = windows::Windows::default();
     windows.set_main(&ui);
-    let _viewer = viewer::wire(&ui, desktop.take_paths(), windows.opener(&ui))
+    let albums = crate::albums::Store::default_location().ok();
+    let _viewer = viewer::wire(&ui, desktop.take_paths(), windows.opener(&ui), albums)
         .map_err(slint::PlatformError::Other)?;
     let _drops = desktop::wire(&ui);
     host::show(&ui, desktop, windows)

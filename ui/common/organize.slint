@@ -1,0 +1,74 @@
+// Albums, collections, tags and dates as the Browse menu and the Collections panel list them, the
+// choices of the Add to album menu, and the dialogs that name albums and collections or show a
+// plan. Rust fills the rows and answers the callbacks; `act` carries out an organizing command
+// of `Main.run`.
+import { Command } from "commands.slint";
+
+// One row of the Albums list; a non-empty `heading` starts a group above it. `menu` rows have a
+// right-click menu; the All favorites row has none.
+export struct AlbumRow { name: string, detail: string, categories: string, heading: string, menu: bool }
+// One collection of the Collections list; the built-in Favorites has no menu.
+export struct CollectionRow { name: string, detail: string, menu: bool }
+// One tag, or one year, month or day; `depth` indents dates, and a `branch` opens and closes.
+export struct CountRow { name: string, count: int, depth: int, branch: bool, open: bool }
+// A collection with the names of its albums, for the Add to album and Collection menus.
+// `favorites` marks the built-in Favorites, whose albums are categories.
+export struct AlbumPick { name: string, albums: [string], favorites: bool }
+// A row of the Collections panel: Favorites or a collection (`depth` 0), or an album (`album`).
+// `current` marks the album or collection the main area shows.
+export struct ShelfRow { name: string, depth: int, album: bool, current: bool }
+
+export global Organizer {
+    // What the main area lists: 0 photos, 1 albums, 2 collections, 3 tags, 4 dates.
+    in-out property <int> browse;
+    in property <[AlbumRow]> albums;
+    // The collection whose albums the Albums list shows; empty when it shows every album.
+    in property <string> collection;
+    // That collection is Favorites: its albums are called categories.
+    in property <bool> in-favorites;
+    in property <[CollectionRow]> collections;
+    in property <[CountRow]> tags;
+    in property <[CountRow]> dates;
+    in property <[ShelfRow]> shelf;
+    // 0 name, 1 date made, 2 folder, 3 category.
+    in-out property <int> album-sort;
+    // The Add to album menu: collections with their albums, Favorites first, then the albums
+    // that stand alone.
+    in property <[AlbumPick]> picks;
+    in property <[string]> loose;
+    // The photo list shows an album, and this many of its photos are missing.
+    in property <bool> in-album;
+    in property <int> missing;
+    // Every photo a command for "these photos" acts on has a star.
+    in property <bool> starred;
+    // What a menu chose: a collection (-1 none) and an album of it, or of the loose albums.
+    in-out property <int> choice-collection: -1;
+    in-out property <int> choice-album: -1;
+    // The name dialog: 1 new album, 2 album name and categories, 3 new collection, 4 collection
+    // name, 5 new category of Favorites.
+    in property <int> dialog;
+    in-out property <string> name;
+    in-out property <string> categories;
+    in-out property <string> problem;
+    // The plan dialog: a move to preview or a deletion to confirm.
+    in property <string> plan-title;
+    in property <string> plan-text;
+    in property <[string]> plan-lines;
+    in property <string> plan-confirm;
+    callback act(Command);
+    callback open-album(int);
+    callback open-collection(int);
+    callback open-tag(int);
+    callback open-date(int);
+    callback toggle-date(int);
+    callback open-shelf(int);
+    callback sort-albums();
+    // A right click on row `row` of the Albums list (1) or the Collections panel (2); true when
+    // the row is an album with a menu, whose commands then act on it.
+    callback album-menu(int, int) -> bool;
+    // A right click on a row of the Collections list; true when it has a menu.
+    callback collection-menu(int) -> bool;
+    // Returns an empty text when the names were saved, else what is wrong with them.
+    callback save-names() -> string;
+    callback confirm-plan();
+}

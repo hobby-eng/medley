@@ -224,7 +224,10 @@ export component ShortcutsDialog inherits DialogFrame {
                     { key: "F9", action: "Folders panel" },
                     { key: "Ctrl+I", action: "Details panel" },
                     { key: "Ctrl+M", action: "Menu bar" },
-                    { key: "Alt+F, E, V, I, T, H", action: "Open a menu" },
+                    { key: "Alt+F, E, V, B, I, T, H", action: "Open a menu" },
+                    { key: "Alt+1 … Alt+5", action: "Browse photos, albums, collections, tags, dates" },
+                    { key: "F8", action: "Collections panel" },
+                    { key: ".", action: "Add to favorites or take the star off" },
                     { key: "F1", action: "Keyboard shortcuts" },
                 ],
             ]: VerticalLayout { spacing: 2px; alignment: start; horizontal-stretch: 1;
@@ -299,16 +302,20 @@ export component AboutDialog inherits DialogFrame {
     }
 }
 
-// Confirms moving the extra copies of identical files to the system trash.
-export component TrashDialog inherits DialogFrame {
-    in property <[string]> plan;
+// A list of what is about to happen, to confirm: moving extra copies to the trash, moving photos
+// into a folder, deleting an album or a collection. Without a confirm text only Cancel works.
+export component PlanDialog inherits DialogFrame {
+    in property <string> title;
+    in property <string> text;
+    in property <[string]> lines;
+    in property <string> confirm-text;
     callback cancel();
     callback confirm();
     VerticalLayout { padding: 20px; spacing: 12px;
-        Heading { text: root.plan.length == 1 ? "Move 1 copy to the trash?" : "Move " + root.plan.length + " copies to the trash?"; height: 28px; }
-        Text { text: "One file of each set of identical files stays: the one with the shortest name. The others go to the system trash, where you can restore them."; color: Theme.soft; wrap: word-wrap; }
-        Rectangle {
-            height: Math.min(220px, root.plan.length * 22px + 20px);
+        Heading { text: root.title; height: 28px; overflow: elide; }
+        Text { text: root.text; color: Theme.soft; wrap: word-wrap; }
+        if root.lines.length > 0: Rectangle {
+            height: Math.min(220px, root.lines.length * 22px + 20px);
             background: Theme.panel2;
             border-radius: 6px;
             border-width: 1px;
@@ -317,11 +324,42 @@ export component TrashDialog inherits DialogFrame {
                 VerticalLayout {
                     padding: 10px;
                     spacing: 2px;
-                    for line in root.plan: Text { text: line; height: 20px; color: Theme.text; font-size: 12px; overflow: elide; vertical-alignment: center; }
+                    for line in root.lines: Text { text: line; height: 20px; color: Theme.text; font-size: 12px; overflow: elide; vertical-alignment: center; }
                 }
             }
         }
-        Buttons { confirm-text: "Move to trash"; cancel => { root.cancel(); } confirm => { root.confirm(); } }
+        Buttons { confirm-text: root.confirm-text; available: root.confirm-text != ""; cancel => { root.cancel(); } confirm => { root.confirm(); } }
+    }
+}
+
+// The name of a new album or collection, or of one to rename; albums also take categories.
+export component NameDialog inherits DialogFrame {
+    // 1 new album, 2 album name and categories, 3 new collection, 4 collection name, 5 new
+    // category of Favorites.
+    in property <int> kind;
+    in-out property <string> name;
+    in-out property <string> categories;
+    in property <string> problem;
+    callback cancel();
+    callback save();
+    init => { field.focus-all(); }
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading {
+            text: root.kind == 1 ? "New album" : root.kind == 2 ? "Album" : root.kind == 3 ? "New collection" : root.kind == 4 ? "Collection" : "New favorite category";
+            height: 28px;
+        }
+        Caption { text: "Name"; height: 16px; font-size: 11px; }
+        field := LineField { text <=> root.name; accepted => { root.save(); } }
+        if root.kind <= 2: Caption { text: "Categories of the album, separated with commas"; height: 16px; font-size: 11px; }
+        if root.kind <= 2: LineField { text <=> root.categories; accepted => { root.save(); } }
+        if root.problem != "": Text { text: root.problem; color: Theme.bad; wrap: word-wrap; font-size: 12px; }
+        Text {
+            text: root.kind == 3 || root.kind == 4
+                ? "A collection holds albums; its albums stay albums of their own."
+                : "An album lists photos where they are: adding a photo never moves or copies it. Medley keeps the list in ~/.local/share/medley.";
+            color: Theme.soft; wrap: word-wrap; font-size: 12px;
+        }
+        Buttons { confirm-text: root.kind == 2 || root.kind == 4 ? "Save" : "Create"; available: root.name != ""; cancel => { root.cancel(); } confirm => { root.save(); } }
     }
 }
 

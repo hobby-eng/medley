@@ -75,17 +75,20 @@ Excluded: cloud/accounts, network sharing, generative fills and background remov
 
 ## 4a. Organizing
 
-- [ ] Albums and collections as references: a collection holds zero or more albums, albums can
+- [x] Albums and collections as references: a collection holds zero or more albums, albums can
       stand alone and carry categories; files stay where they are. Stored as small text files in
-      `~/.local/share/medley`; Medley's renames and moves update them.
-- [ ] Add to album from the context menu (collection, then album); Move files to folder on
-      request; Arrange files by collections, with a preview of every move.
-- [ ] Browse menu: Photos, Albums, Collections, Tags, Dates (years, months, days), Map and People.
-- [ ] Favorites: a star on photos, a built-in Favorites collection first in Browse with the
+      `~/.local/share/medley`; Medley's renames and moves update them; missing photos are found
+      again by name and size.
+- [x] Add to album from the context menu (collection, then album); Move files to folder on
+      request, with a preview of every move; a Collections panel (F8).
+- [ ] Arrange files by collections, with a preview of every move.
+- [x] Browse menu: Photos, Albums, Collections, Tags, Dates (years, months, days).
+- [ ] Map and People in Browse, with the map and face grouping.
+- [x] Favorites: a star on photos, a built-in Favorites collection first in Browse with the
       categories Travel, Family, Nature and New category…; stored only in Medley's lists.
 - [x] Selection rows in Edit: Select all, Select none, Invert selection.
-- [ ] More photo sort orders (path, date modified, pixel size, orientation, aspect ratio, GPS);
-      albums sorted by name, date, folder and category.
+- [x] More photo sort orders (path, date modified, pixel size, orientation, aspect ratio);
+      albums sorted by name, date, folder and category. GPS position comes with the map.
 - [ ] Map of photos with GPS positions; tiles load from the network in the public viewer only.
 - [ ] Edit EXIF fields and the GPS position: coordinates or a city from a built-in list.
 - [ ] Face grouping and People: YuNet and SFace on `tract` by default; models with non-commercial

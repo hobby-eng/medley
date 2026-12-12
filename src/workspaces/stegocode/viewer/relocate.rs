@@ -1,0 +1,186 @@
+//! Files that change place: photos moved into another folder after a preview, the missing photos
+//! of an album found again by name and size, and the album links and the list kept in step with
+//! every rename and move Medley makes. The image worker chooses the folders, plans and moves, so
+//! a long copy to another drive never holds the window.
+use super::{
+    Library, Main, Request,
+    organize::{Plan, count},
+};
+use crate::albums;
+use crate::files::{self, moves};
+use std::{collections::HashSet, path::PathBuf};
+
+impl Library {
+    /// Asks the worker for the folder the chosen photos move into and for the plan.
+    ///
+    /// Feature: move-files
+    /// Help: Move files to folder moves the selected photos on the disk into a folder you choose,
+    /// after a list of every move. A name taken in the folder is never replaced, and albums that
+    /// list the photos follow them.
+    pub(super) fn choose_move_folder(&mut self, ui: &Main) {
+        let paths = self.targets();
+        if !paths.is_empty() {
+            ui.set_browser_status("Choose the folder to move the photos into…".into());
+            self.send(ui, Request::ChooseMoveFolder(paths));
+        }
+    }
+
+    /// Shows where each photo goes and waits for a confirmation.
+    pub(super) fn plan_move(
+        &mut self,
+        ui: &Main,
+        folder: &std::path::Path,
+        plan: Vec<(PathBuf, moves::Step)>,
+    ) {
+        let going = plan
+            .iter()
+            .filter(|(_, step)| matches!(step, moves::Step::Go(_)))
+            .count();
+        let title = format!(
+            "Move {} to {}?",
+            count(going, "photo", "photos"),
+            files::label(folder)
+        );
+        let text = "The files move on the disk. Albums that list them follow them; a name taken in \
+                    the folder is never replaced.";
+        let confirm = if going == 0 { "" } else { "Move photos" };
+        let lines = moves::describe(&plan);
+        self.ask_plan(ui, Plan::Move(plan), &title, text, lines, confirm);
+    }
+
+    /// Hands a confirmed plan to the worker, which reports each photo as it moves and lets the
+    /// albums follow them.
+    pub(super) fn start_move(&mut self, ui: &Main, plan: Vec<(PathBuf, moves::Step)>) {
+        ui.set_browser_status("Moving the photos…".into());
+        let store = self.organizing.store().ok();
+        self.send(ui, Request::Move(plan, store));
+    }
+
+    /// Takes the photos the worker moved, and says why the rest stayed when one could not move.
+    pub(super) fn finish_move(
+        &mut self,
+        ui: &Main,
+        done: &[(PathBuf, PathBuf)],
+        problem: Option<String>,
+        relink: Option<String>,
+    ) {
+        self.moved(ui, done);
+        let mut message = format!("Moved {}.", count(done.len(), "photo", "photos"));
+        for part in [problem.map(|p| format!("Stopped: {p}")), relink]
+            .into_iter()
+            .flatten()
+        {
+            message.push(' ');
+            message.push_str(&part);
+        }
+        ui.set_browser_status(message.into());
+    }
+
+    /// Updates the list after photos moved; the move thread has relinked the albums. Photos
+    /// moved out of an open folder leave the list; in an album, every favorite or a list of
+    /// chosen photos they stay, with their new paths.
+    fn moved(&mut self, ui: &Main, done: &[(PathBuf, PathBuf)]) {
+        self.reload_albums(ui);
+        if self.open_folder.is_some() {
+            let gone: HashSet<&std::path::Path> =
+                done.iter().map(|(from, _)| from.as_path()).collect();
+            self.items.retain(|item| !gone.contains(item.path()));
+            self.holding = (0..self.items.len())
+                .filter(|i| self.items[*i].thumb.is_some())
+                .collect();
+            self.visible.clear();
+            self.position.clear();
+            if self
+                .selected
+                .as_deref()
+                .is_some_and(|path| gone.contains(path))
+            {
+                self.selected = None;
+            }
+        } else {
+            self.items.rename_all(done);
+            self.follow_renames(done);
+            if let Some((_, to)) = done
+                .iter()
+                .find(|(from, _)| self.selected.as_ref() == Some(from))
+            {
+                self.selected = Some(to.clone());
+            }
+        }
+        self.refresh(ui);
+    }
+
+    /// Album links and favorites follow photos that Medley renamed or moved. Returns why they
+    /// could not, for the caller's message, which the status line shows last.
+    pub(super) fn relink_albums(
+        &mut self,
+        ui: &Main,
+        done: &[(PathBuf, PathBuf)],
+    ) -> Option<String> {
+        if done.is_empty() {
+            return None;
+        }
+        let problem = match self.organizing.store().and_then(|store| store.relink(done)) {
+            Ok(_) | Err(albums::Error::NoFolder) => None,
+            Err(error) => Some(format!("Albums could not follow: {error}")),
+        };
+        self.reload_albums(ui);
+        problem
+    }
+
+    /// Asks the worker to look for the shown album's missing photos in a folder.
+    ///
+    /// Feature: find-missing
+    /// Help: Find missing photos looks in a folder you choose, and in the folders below it, for
+    /// the album's photos that were moved outside Medley, by their name and size.
+    pub(super) fn choose_search_folder(&mut self, ui: &Main) {
+        let Some(album) = self.organizing.album().cloned() else {
+            return;
+        };
+        match self
+            .organizing
+            .store()
+            .and_then(|store| store.album(&album))
+        {
+            Ok(album) => {
+                ui.set_browser_status(
+                    "Choose the folder to look for the missing photos in…".into(),
+                );
+                self.send(
+                    ui,
+                    Request::FindMissing(self.scan_id(), album.photos().to_vec()),
+                );
+            }
+            Err(error) => ui.set_browser_status(error.to_string().into()),
+        }
+    }
+
+    /// Points the album at the photos found again and lists the album anew.
+    pub(super) fn found(&mut self, ui: &Main, found: &albums::Found) {
+        let mut message = format!(
+            "Found {} again.",
+            count(found.moves.len(), "missing photo", "missing photos")
+        );
+        if found.ambiguous > 0 {
+            message.push_str(&format!(
+                " {} several files of the same name and size and stay missing.",
+                count(found.ambiguous, "photo has", "photos have")
+            ));
+        }
+        if found.unreadable > 0 {
+            message.push_str(&format!(
+                " {} could not be read.",
+                count(found.unreadable, "folder", "folders")
+            ));
+        }
+        if found.stopped {
+            message.push_str(" The search stopped before it read every folder.");
+        }
+        if let Some(problem) = self.relink_albums(ui, &found.moves) {
+            message.push(' ');
+            message.push_str(&problem);
+        }
+        ui.set_browser_status(message.as_str().into());
+        self.reopen(ui, Some(message));
+    }
+}

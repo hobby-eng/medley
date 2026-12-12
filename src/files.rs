@@ -6,14 +6,46 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 const MAX_PHOTO_BYTES: u64 = 64 * 1024 * 1024;
+#[path = "files/account.rs"]
+mod account;
 #[path = "files/batch.rs"]
 pub mod batch;
 #[path = "files/chooser.rs"]
 mod chooser;
 #[path = "files/desktop.rs"]
 pub mod desktop;
+#[path = "files/moves.rs"]
+pub mod moves;
+#[path = "files/owner.rs"]
+pub mod owner;
 #[path = "files/thumbnails.rs"]
 pub mod thumbnails;
+
+/// The account's base folders of the XDG base directory specification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BaseFolder {
+    Config,
+    Data,
+    Cache,
+}
+
+/// `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME` or `$XDG_CACHE_HOME` when it names an absolute folder,
+/// else `~/.config`, `~/.local/share` or `~/.cache`; `None` without an absolute `HOME`. The
+/// specification ignores relative folders; so does Medley.
+pub fn base_folder(kind: BaseFolder) -> Option<PathBuf> {
+    let (variable, fallback) = match kind {
+        BaseFolder::Config => ("XDG_CONFIG_HOME", ".config"),
+        BaseFolder::Data => ("XDG_DATA_HOME", ".local/share"),
+        BaseFolder::Cache => ("XDG_CACHE_HOME", ".cache"),
+    };
+    match std::env::var_os(variable).map(PathBuf::from) {
+        Some(folder) if folder.is_absolute() => Some(folder),
+        _ => std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|home| home.is_absolute())
+            .map(|home| home.join(fallback)),
+    }
+}
 
 /// Read a public preview using the same bounds as job input.
 pub fn read_preview(path: &Path) -> Result<Vec<u8>, String> {
@@ -111,6 +143,38 @@ pub fn trash(path: &Path) -> Result<(), String> {
             String::from_utf8_lossy(&result.stderr).trim()
         ))
     }
+}
+
+/// A moment as UTC date and time.
+pub fn utc_text(time: std::time::SystemTime) -> Option<String> {
+    let seconds = time.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    let days = i64::try_from(seconds / 86_400).ok()?;
+    let (year, month, day) = civil(days);
+    let minutes = seconds % 86_400 / 60;
+    Some(format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}",
+        minutes / 60,
+        minutes % 60
+    ))
+}
+
+/// Year, month and day of a day count since 1970-01-01, in the proleptic Gregorian calendar.
+fn civil(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted + 2) / 5 + 1;
+    let month = if shifted < 10 {
+        shifted + 3
+    } else {
+        shifted - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    (year, month, day)
 }
 
 /// A file's name as the window shows it.
@@ -266,6 +330,8 @@ fn rename_to(from: &Path, to: &Path) -> Result<(), String> {
     match secret_protection_core::rename_new(from, to) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(taken()),
+        // Another drive: the file is copied there as a new file, then the original goes.
+        Err(e) if e.kind() == io::ErrorKind::CrossesDevices => copy_across(from, to),
         Err(e) if e.kind() == io::ErrorKind::Unsupported => match std::fs::hard_link(from, to) {
             Ok(()) => std::fs::remove_file(from)
                 .map_err(|e| format!("The new name was added, but the old one stays: {e}")),
@@ -278,9 +344,98 @@ fn rename_to(from: &Path, to: &Path) -> Result<(), String> {
     }
 }
 
+/// Moves `from` to the free name `to` on another file system: a new file there receives the bytes,
+/// the permissions and the times, then `from` is removed. A taken name is refused, never replaced,
+/// and the original stays until its copy is complete.
+///
+/// Grants (CORE-55): the copy keeps the read, write and execute bits of the original but never a
+/// set-user-ID, set-group-ID or sticky bit, which a move by name would have kept; the copy is
+/// owned by this account, as a move by name across drives cannot keep another owner either.
+fn copy_across(from: &Path, to: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let (mut source, length) =
+        regular(from, u64::MAX).map_err(|e| format!("{}: {e}", label(from)))?;
+    let info = source.metadata().map_err(|e| e.to_string())?;
+    let times = std::fs::FileTimes::new()
+        .set_accessed(info.accessed().map_err(|e| e.to_string())?)
+        .set_modified(info.modified().map_err(|e| e.to_string())?);
+    let mode = std::fs::Permissions::from_mode(info.permissions().mode() & 0o777);
+    let copied = publish_new_file(to, |file| {
+        if io::copy(&mut source, file)? != length {
+            return Err(io::Error::other("the file changed while it was copied"));
+        }
+        file.set_permissions(mode)?;
+        file.set_times(times)?;
+        file.sync_all()
+    });
+    match copied {
+        Ok(()) | Err(PublishError::LeftStagingLink { .. }) => {}
+        Err(PublishError::Taken(_)) => return Err(format!("{} already exists.", label(to))),
+        Err(error) => return Err(format!("{}: {error}", label(from))),
+    }
+    std::fs::remove_file(from).map_err(|e| {
+        format!(
+            "{} was copied to its new folder, but the original stays: {e}",
+            label(from)
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_copy_across_drives_keeps_mode_and_time_and_never_replaces()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use std::os::unix::fs::PermissionsExt;
+        let mut nonce = [0_u8; 8];
+        getrandom::fill(&mut nonce)?;
+        let base =
+            std::env::temp_dir().join(format!("medley-across-{:x}", u64::from_le_bytes(nonce)));
+        std::fs::create_dir(&base)?;
+        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+            let source = base.join("photo.jpg");
+            std::fs::write(&source, b"public photo")?;
+            std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o4644))?;
+            let then =
+                std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+            std::fs::File::options()
+                .write(true)
+                .open(&source)?
+                .set_modified(then)?;
+            let taken = base.join("taken.jpg");
+            std::fs::write(&taken, b"kept")?;
+            assert!(copy_across(&source, &taken).is_err());
+            assert_eq!(std::fs::read(&taken)?, b"kept");
+            assert!(source.is_file(), "a refused copy keeps the original");
+            let moved = base.join("moved.jpg");
+            copy_across(&source, &moved)?;
+            assert!(!source.exists());
+            assert_eq!(std::fs::read(&moved)?, b"public photo");
+            let info = std::fs::metadata(&moved)?;
+            assert_eq!(
+                info.permissions().mode() & 0o7777,
+                0o644,
+                "no set-user-ID bit"
+            );
+            assert_eq!(info.modified()?, then);
+            Ok(())
+        })();
+        std::fs::remove_dir_all(&base)?;
+        result
+    }
+
+    #[test]
+    fn dates_follow_the_calendar() {
+        assert_eq!(civil(0), (1970, 1, 1));
+        assert_eq!(civil(19_723), (2024, 1, 1));
+        assert_eq!(civil(19_782), (2024, 2, 29));
+        assert_eq!(civil(-1), (1969, 12, 31));
+        let moment = std::time::UNIX_EPOCH
+            + std::time::Duration::from_secs(19_723 * 86_400 + 14 * 3600 + 3 * 60 + 59);
+        assert_eq!(utc_text(moment).as_deref(), Some("2024-01-01 14:03"));
+    }
+
     #[test]
     fn copies_never_replace_the_source_or_a_taken_name() -> Result<(), Box<dyn std::error::Error>> {
         let mut nonce = [0_u8; 8];

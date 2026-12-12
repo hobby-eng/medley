@@ -48,6 +48,18 @@ pub(super) fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
                 "--title=Choose the folder for the converted photos",
             ]);
         }
+        9 => {
+            command.args([
+                "--directory",
+                "--title=Choose the folder to move the photos into",
+            ]);
+        }
+        10 => {
+            command.args([
+                "--directory",
+                "--title=Choose the folder to look for the missing photos in",
+            ]);
+        }
         6 => {
             command.arg("--title=Open a photo");
             command.arg(format!(

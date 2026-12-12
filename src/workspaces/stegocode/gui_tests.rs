@@ -2,7 +2,7 @@
 //! drop, photos are selected, grouped and searched for duplicates, keys switch views and panels,
 //! and the editor's steps undo, redo and reset. A folder of thousands of photos keeps the window's
 //! elements and thumbnails bounded. Only synthetic public photos are used.
-use super::{Command, Main, viewer};
+use super::{Command, Main, Organizer, viewer};
 use slint::{
     ComponentHandle, Model, PhysicalSize,
     platform::{
@@ -364,6 +364,231 @@ fn check_selection(ui: &Main) -> Outcome {
     Ok(())
 }
 
+fn global_rows<T: Clone + 'static>(model: slint::ModelRc<T>) -> Vec<T> {
+    (0..model.row_count())
+        .filter_map(|i| model.row_data(i))
+        .collect()
+}
+
+/// The row of the Albums list with this name.
+fn album_row(ui: &Main, name: &str) -> Result<i32, Box<dyn Error>> {
+    let rows = global_rows(ui.global::<Organizer>().get_albums());
+    let row = rows
+        .iter()
+        .position(|r| r.name.as_str() == name)
+        .ok_or("no such album")?;
+    Ok(i32::try_from(row)?)
+}
+
+/// Fills the name dialog that a command opened and presses Enter in it, which saves and closes it.
+fn name_it(ui: &Main, name: &str, categories: &str) -> Outcome {
+    let organizer = ui.global::<Organizer>();
+    organizer.set_name(name.into());
+    organizer.set_categories(categories.into());
+    slint::platform::update_timers_and_animations();
+    press(ui, &[], "\n");
+    let problem = organizer.get_problem();
+    if problem.is_empty() {
+        Ok(())
+    } else {
+        Err(problem.to_string().into())
+    }
+}
+
+/// The star, Browse → Tags and Dates on the folder's photos.
+fn check_favorites_and_browse(ui: &Main) -> Outcome {
+    let organizer = ui.global::<Organizer>();
+    let picks = global_rows(organizer.get_picks());
+    assert_eq!(picks.len(), 1, "every store starts with Favorites");
+    assert!(picks[0].favorites);
+    assert_eq!(
+        global_rows(picks[0].albums.clone()),
+        ["Travel", "Family", "Nature"]
+    );
+    ui.invoke_browser_pick(0, false, false);
+    press(ui, &[], ".");
+    assert!(
+        ui.get_browser_rows()
+            .row_data(0)
+            .is_some_and(|r| r.favorite),
+        "the star shows"
+    );
+    assert!(organizer.get_starred());
+    press(ui, &[Key::Alt], "4");
+    assert_eq!(organizer.get_browse(), 3, "Alt+4 lists the tags");
+    let tags = global_rows(organizer.get_tags());
+    assert_eq!(
+        tags.iter()
+            .map(|t| (t.name.to_string(), t.count))
+            .collect::<Vec<_>>(),
+        [("Sea".to_string(), 2)]
+    );
+    organizer.invoke_open_tag(0);
+    assert_eq!(organizer.get_browse(), 0);
+    assert_eq!(ui.get_browser_filter_label().as_str(), "Tagged Sea");
+    assert_eq!(names(ui), ["pick-02.jpg", "trip-01.jpg"]);
+    ui.invoke_clear_filter();
+    press(ui, &[Key::Alt], "5");
+    let years = global_rows(organizer.get_dates());
+    assert_eq!(years.len(), 1, "every photo was written this year");
+    assert_eq!(years[0].count, 3);
+    organizer.invoke_toggle_date(0);
+    let open = global_rows(organizer.get_dates());
+    assert!(
+        open.len() >= 2 && open[1].depth == 1,
+        "an open year lists its months"
+    );
+    organizer.invoke_open_date(1);
+    assert_eq!(names(ui).len(), 3);
+    assert!(ui.get_browser_filter_label().starts_with("Photos of "));
+    ui.invoke_clear_filter();
+    Ok(())
+}
+
+/// Albums from the selection, Add to album, a collection, links that follow a rename, missing
+/// photos, All favorites, and deleting an album; every list file stays in `store`.
+fn check_albums(ui: &Main, base: &Path, store: &Path) -> Outcome {
+    let organizer = ui.global::<Organizer>();
+    ui.invoke_browser_pick(1, false, false);
+    ui.invoke_browser_pick(2, true, false);
+    organizer.set_choice_collection(-1);
+    ui.invoke_run(Command::NewAlbum);
+    name_it(ui, "Holiday", "Sea, Summer")?;
+    ui.invoke_browser_pick(0, false, false);
+    organizer.set_choice_collection(0);
+    organizer.set_choice_album(0);
+    ui.invoke_run(Command::AddToAlbum);
+    press(ui, &[Key::Alt], "2");
+    assert_eq!(organizer.get_browse(), 1, "Alt+2 lists the albums");
+    let rows = global_rows(organizer.get_albums());
+    assert_eq!(
+        rows.iter().map(|r| r.name.to_string()).collect::<Vec<_>>(),
+        ["Family", "Holiday", "Nature", "Travel"]
+    );
+    let holiday = &rows[1];
+    assert!(holiday.detail.starts_with("2 photos") && holiday.categories.as_str() == "Sea, Summer");
+    assert!(
+        rows[3].detail.starts_with("1 photo"),
+        "Travel holds the photo added to it"
+    );
+    organizer.invoke_open_album(album_row(ui, "Holiday")?);
+    // The worker checks the links first.
+    wait(ui, "the album", |ui| {
+        ui.get_browser_location().as_str() == "Holiday"
+    })?;
+    assert_eq!(organizer.get_browse(), 0);
+    assert!(organizer.get_in_album());
+    assert_eq!(ui.get_browser_location().as_str(), "Holiday");
+    assert_eq!(names(ui), ["pick-02.jpg", "trip-01.jpg"]);
+    ui.invoke_browser_select(0);
+    assert!(ui.invoke_rename_file("sea.jpg".into()).is_empty());
+    let lists: Vec<String> = std::fs::read_dir(store.join("albums"))?
+        .filter_map(|e| std::fs::read_to_string(e.ok()?.path()).ok())
+        .collect();
+    assert!(
+        lists.iter().any(|t| t.contains("/sea.jpg")),
+        "the album follows the rename"
+    );
+    assert!(!lists.iter().any(|t| t.contains("/pick-02.jpg")));
+    std::fs::rename(
+        base.join("trip-01.jpg"),
+        base.join("Album").join("trip-01.jpg"),
+    )?;
+    press(ui, &[Key::Alt], "2");
+    organizer.invoke_open_album(album_row(ui, "Holiday")?);
+    wait(ui, "the album again", |ui| {
+        ui.global::<Organizer>().get_missing() == 1
+    })?;
+    assert_eq!(
+        organizer.get_missing(),
+        1,
+        "a file moved outside Medley shows as missing"
+    );
+    let missing = global_rows(ui.get_browser_rows());
+    assert!(
+        missing
+            .iter()
+            .any(|r| r.name.as_str() == "trip-01.jpg" && r.dims.as_str() == "Missing")
+    );
+    ui.invoke_browser_select(0);
+    ui.invoke_run(Command::RemoveFromAlbum);
+    assert_eq!(
+        names(ui),
+        ["trip-01.jpg"],
+        "taken out of the album, the file stays"
+    );
+    assert!(base.join("sea.jpg").is_file());
+    check_collections(ui)
+}
+
+/// A new collection, an album moved into it, All favorites, the Collections panel and a deleted
+/// album.
+fn check_collections(ui: &Main) -> Outcome {
+    let organizer = ui.global::<Organizer>();
+    press(ui, &[Key::Alt], "3");
+    assert_eq!(organizer.get_browse(), 2, "Alt+3 lists the collections");
+    ui.invoke_run(Command::NewCollection);
+    name_it(ui, "Trips", "")?;
+    let collections = global_rows(organizer.get_collections());
+    assert_eq!(
+        collections
+            .iter()
+            .map(|c| c.name.to_string())
+            .collect::<Vec<_>>(),
+        ["Favorites", "Trips"]
+    );
+    assert!(
+        !collections[0].menu,
+        "Favorites cannot be renamed or deleted"
+    );
+    press(ui, &[Key::Alt], "2");
+    assert!(organizer.invoke_album_menu(1, album_row(ui, "Holiday")?));
+    organizer.set_choice_collection(1);
+    ui.invoke_run(Command::PlaceAlbum);
+    let shelf = global_rows(organizer.get_shelf());
+    let trips = shelf
+        .iter()
+        .position(|r| r.name.as_str() == "Trips")
+        .ok_or("no Trips row")?;
+    assert_eq!(
+        shelf[trips + 1].name.as_str(),
+        "Holiday",
+        "the panel lists the album under it"
+    );
+    assert_eq!(shelf[trips + 1].depth, 1);
+    organizer.invoke_open_collection(0);
+    let favorites = global_rows(organizer.get_albums());
+    assert_eq!(favorites[0].name.as_str(), "All favorites");
+    organizer.invoke_open_album(0);
+    wait(ui, "every favorite", |ui| {
+        ui.get_browser_location().as_str() == "All favorites"
+    })?;
+    assert_eq!(
+        names(ui),
+        ["pick-01.jpg"],
+        "every starred photo, with or without a category"
+    );
+    press(ui, &[], Key::F8);
+    assert!(
+        !ui.get_collections_visible(),
+        "F8 hides the Collections panel"
+    );
+    press(ui, &[], Key::F8);
+    press(ui, &[Key::Alt], "1");
+    assert_eq!(organizer.get_browse(), 0);
+    // Last, as the plan dialog stays open when the test confirms in its place.
+    press(ui, &[Key::Alt], "2");
+    assert!(organizer.invoke_album_menu(1, album_row(ui, "Holiday")?));
+    ui.invoke_run(Command::DeleteAlbum);
+    assert!(organizer.get_plan_title().contains("Holiday"));
+    organizer.invoke_confirm_plan();
+    assert!(
+        album_row(ui, "Holiday").is_err(),
+        "the album's list is gone"
+    );
+    Ok(())
+}
+
 #[test]
 fn the_viewer_works_on_a_real_folder() -> Outcome {
     match slint::platform::set_platform(Box::new(Headless)) {
@@ -378,16 +603,21 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         ui.set_thumbnail_cache(false);
         // A hidden window pauses its thumbnail and facts threads.
         ui.show()?;
+        // Album lists go to a hidden folder of the test folder, never to the person's own.
+        let store = base.join(".medley-albums");
         let _viewer = viewer::wire(
             &ui,
             Vec::new(),
             Rc::new(move |path| seen.borrow_mut().push(path)),
+            Some(crate::albums::Store::at(store.clone())),
         )?;
         check_listing_and_grouping(&ui, &base)?;
         check_keys(&ui)?;
         check_editing(&ui)?;
         check_rename(&ui, &base)?;
         check_selection(&ui)?;
+        check_favorites_and_browse(&ui)?;
+        check_albums(&ui, &base, &store)?;
         Ok(())
     })();
     std::fs::remove_dir_all(&base)?;
@@ -468,7 +698,7 @@ fn a_folder_of_thousands_of_photos_keeps_elements_and_thumbnails_bounded() -> Ou
         ui.set_thumbnail_cache(false);
         ui.window().set_size(PhysicalSize::new(1280, 900));
         ui.show()?;
-        let _viewer = viewer::wire(&ui, Vec::new(), Rc::new(|_| {}))?;
+        let _viewer = viewer::wire(&ui, Vec::new(), Rc::new(|_| {}), None)?;
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
         wait(&ui, "the listing", |ui| {
             ui.get_browser_rows().row_count() == MANY

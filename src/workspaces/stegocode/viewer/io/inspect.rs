@@ -1,12 +1,12 @@
 //! The facts of listed photos read from their headers, and the facts the details panel shows
 //! for the selected photo.
 use super::{Facts, Inspection};
+use crate::files;
 use crate::media::{clean, container, exif, header};
 use std::{
     io::{BufReader, Seek, SeekFrom},
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 /// What the list shows and sorts by, read without decoding: the file size, the date taken (else
@@ -66,39 +66,7 @@ fn other_size(mut reader: BufReader<std::fs::File>) -> Option<(u32, u32)> {
 /// The file's last change in UTC: `YYYY-MM-DD HH:MM`.
 fn modified(path: &Path) -> Option<String> {
     let time = std::fs::metadata(path).ok()?.modified().ok()?;
-    utc_text(time)
-}
-
-/// A moment as UTC date and time.
-fn utc_text(time: SystemTime) -> Option<String> {
-    let seconds = time.duration_since(UNIX_EPOCH).ok()?.as_secs();
-    let days = i64::try_from(seconds / 86_400).ok()?;
-    let (year, month, day) = civil(days);
-    let minutes = seconds % 86_400 / 60;
-    Some(format!(
-        "{year:04}-{month:02}-{day:02} {:02}:{:02}",
-        minutes / 60,
-        minutes % 60
-    ))
-}
-
-/// Year, month and day of a day count since 1970-01-01, in the proleptic Gregorian calendar.
-fn civil(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let day_of_era = z.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * shifted + 2) / 5 + 1;
-    let month = if shifted < 10 {
-        shifted + 3
-    } else {
-        shifted - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    (year, month, day)
+    files::utc_text(time)
 }
 
 /// Camera facts, the file's last change and the metadata the clean dialog lists.
@@ -114,21 +82,5 @@ pub(super) fn inspect(path: &Path, bytes: &[u8]) -> Inspection {
         facts,
         survey: clean::survey(bytes).unwrap_or_default(),
         cleanable: container::is_jpeg(bytes) || container::is_png(bytes),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::time::Duration;
-
-    #[test]
-    fn dates_follow_the_calendar() {
-        assert_eq!(civil(0), (1970, 1, 1));
-        assert_eq!(civil(19_723), (2024, 1, 1));
-        assert_eq!(civil(19_782), (2024, 2, 29));
-        assert_eq!(civil(-1), (1969, 12, 31));
-        let moment = UNIX_EPOCH + Duration::from_secs(19_723 * 86_400 + 14 * 3600 + 3 * 60 + 59);
-        assert_eq!(utc_text(moment).as_deref(), Some("2024-01-01 14:03"));
     }
 }

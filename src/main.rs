@@ -1,6 +1,7 @@
 //! One entry point. A worker process serves the core before anything else starts; the window
 //! process protects itself before the toolkit starts any thread or takes any key.
 
+mod albums;
 mod files;
 mod media;
 mod settings;

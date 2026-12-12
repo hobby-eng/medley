@@ -39,6 +39,8 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         shift_from: None,
         showing: true,
         duplicates: None,
+        narrow: None,
+        organizing: organize::Organizing::new(None),
         opener: Rc::new(|_| {}),
         programs: actions::Programs::default(),
         counters,

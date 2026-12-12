@@ -1,23 +1,9 @@
 // Drop-down menus of the menu bar and the photo context menu, and the commands they run.
 import { Theme } from "theme.slint";
 
-// Every command a menu row, a button or a key can run; `Main.run` carries them out.
-export enum Command {
-    open-folder, open-photo, add-photos, save-copy, save-smaller, rename, copy-path, exit,
-    undo, redo, reset-edits, edit-photo, edit-tags, find, settings,
-    view-grid, view-list, view-table, view-preview, view-large,
-    sort-name, sort-date, sort-size, sort-format, group-none, group-month, group-folder,
-    zoom-fit, zoom-actual, zoom-in, zoom-out, full-screen, slideshow,
-    toggle-folders, toggle-details, toggle-menu, theme-graphite, theme-light, theme-night,
-    depth-simple, depth-advanced,
-    rotate-left, rotate-right, rotate-half, flip-horizontal, flip-vertical,
-    crop, resize, colours, saturation, gamma, sharpen, auto-level, red-eye,
-    filter-mono, filter-sepia, filter-warm, filter-cool, filter-negative, convert-one, convert-all,
-    stegocode, clean, file-structure, duplicates, trash-copies, shortcuts, about,
-    show-in-folder, remove-tags, rename-all,
-    select-all, select-none, invert-selection,
-    sort-path, sort-modified, sort-pixels, sort-orientation, sort-aspect,
-}
+import { Command } from "commands.slint";
+import { Organizer } from "organize.slint";
+export { Command }
 
 // One command: a check column, the label and its keyboard shortcut, or an arrow when the row
 // opens a submenu.
@@ -101,6 +87,10 @@ export struct MenuState {
     extra-copies: int,
     // Shown photos marked by Ctrl+click, Shift+click or Select all.
     marked: int,
+    // What the main area lists (0 photos, 1 albums, 2 collections, 3 tags, 4 dates), whether the
+    // photos are an album's and how many of them are missing, the order of the Albums list,
+    // whether the photos a command acts on all have a star, and the Collections panel.
+    browse: int, in-album: bool, missing: int, album-sort: int, starred: bool, collections: bool,
 }
 
 // Which rows can run now, which are ticked, and the rows of each submenu.
@@ -119,6 +109,14 @@ export global MenuLogic {
         if c == Command.sort-path || c == Command.sort-modified || c == Command.sort-pixels || c == Command.sort-orientation || c == Command.sort-aspect { return viewer; }
         if c == Command.select-all || c == Command.invert-selection { return viewer && s.photos > 0; }
         if c == Command.select-none { return viewer && s.marked > 0; }
+        if c == Command.browse-photos || c == Command.browse-albums || c == Command.browse-collections || c == Command.browse-tags || c == Command.browse-dates { return viewer; }
+        if c == Command.toggle-collections { return viewer && !s.full; }
+        if c == Command.toggle-star || c == Command.move-files || c == Command.add-to-album { return viewer && photo; }
+        if c == Command.remove-from-album { return viewer && photo && s.in-album; }
+        if c == Command.find-missing { return viewer && s.in-album && s.missing > 0; }
+        if c == Command.album-sort-name || c == Command.album-sort-date || c == Command.album-sort-folder || c == Command.album-sort-category { return viewer && s.browse == 1; }
+        if c == Command.new-album || c == Command.open-album || c == Command.album-properties || c == Command.place-album || c == Command.delete-album { return viewer; }
+        if c == Command.new-collection || c == Command.rename-collection || c == Command.delete-collection { return viewer; }
         if c == Command.group-none || c == Command.group-month || c == Command.group-folder { return viewer; }
         if c == Command.zoom-fit { return viewer && photo && (s.view == 3 || s.full); }
         if c == Command.zoom-actual || c == Command.zoom-in || c == Command.zoom-out { return viewer && photo && (s.view == 3 || s.full) && s.can-zoom; }
@@ -158,6 +156,16 @@ export global MenuLogic {
         if c == Command.zoom-actual { return s.zoom == 1; }
         if c == Command.toggle-folders { return s.folders; }
         if c == Command.toggle-details { return s.details; }
+        if c == Command.toggle-collections { return s.collections; }
+        if c == Command.browse-photos { return viewer && s.browse == 0; }
+        if c == Command.browse-albums { return viewer && s.browse == 1; }
+        if c == Command.browse-collections { return viewer && s.browse == 2; }
+        if c == Command.browse-tags { return viewer && s.browse == 3; }
+        if c == Command.browse-dates { return viewer && s.browse == 4; }
+        if c == Command.album-sort-name { return s.album-sort == 0; }
+        if c == Command.album-sort-date { return s.album-sort == 1; }
+        if c == Command.album-sort-folder { return s.album-sort == 2; }
+        if c == Command.album-sort-category { return s.album-sort == 3; }
         if c == Command.toggle-menu { return s.menu; }
         if c == Command.theme-graphite { return s.theme == 3; }
         if c == Command.theme-light { return s.theme == 4; }
@@ -240,6 +248,14 @@ export global MenuLogic {
                 { text: "Flip vertical", command: Command.flip-vertical },
             ];
         }
+        if id == 12 {
+            return [
+                { text: "Name", command: Command.album-sort-name },
+                { text: "Date made", command: Command.album-sort-date },
+                { text: "Folder", command: Command.album-sort-folder },
+                { text: "Category", command: Command.album-sort-category },
+            ];
+        }
         if id == 10 {
             return [
                 { text: "Add tag…", keys: "Ctrl+T", command: Command.edit-tags },
@@ -268,8 +284,9 @@ component SubmenuList inherits VerticalLayout {
     }
 }
 
-// The rows of a menu. A submenu row opens its list beside the row; submenu 8 lists the programs
-// that can open the photo.
+// The rows of a menu. A submenu row opens its list beside the row. Submenu 8 lists the programs
+// that can open the photo, 11 the collections with their albums for Add to album, and 13 the
+// collections an album can go into.
 export component MenuList inherits VerticalLayout {
     in property <[MenuEntry]> entries;
     in property <MenuState> state;
@@ -280,7 +297,7 @@ export component MenuList inherits VerticalLayout {
     for e in root.entries: VerticalLayout {
         if e.rule: MenuRule {}
         MenuRow {
-            text: e.text;
+            text: e.command == Command.toggle-star ? (root.state.starred ? "Remove from favorites" : "Add to favorites") : e.text;
             shortcut: e.command == Command.stegocode ? root.state.stegocode-keys : e.keys;
             submenu: e.sub > 0;
             available: MenuLogic.can(root.state, e.command);
@@ -294,10 +311,57 @@ export component MenuList inherits VerticalLayout {
                 width: 236px;
                 close-policy: close-on-click-outside;
                 MenuPanel {
-                    if e.sub != 8: SubmenuList {
+                    if e.sub != 8 && e.sub != 11 && e.sub != 13: SubmenuList {
                         entries: MenuLogic.submenu(e.sub);
                         state: root.state;
                         pick(c) => { sub.close(); root.pick(c); }
+                    }
+                    if e.sub == 11: picks := VerticalLayout {
+                        // The collection whose albums the second level shows, and where.
+                        property <int> chosen;
+                        property <length> level-y;
+                        padding: 6px;
+                        for p[k] in Organizer.picks: MenuRow {
+                            text: p.name;
+                            submenu: true;
+                            clicked => { picks.chosen = k; picks.level-y = self.y; level.show(); }
+                        }
+                        if Organizer.picks.length > 0 && Organizer.loose.length > 0: MenuRule {}
+                        for a[j] in Organizer.loose: MenuRow {
+                            text: a;
+                            clicked => { sub.close(); Organizer.choice-collection = -1; Organizer.choice-album = j; root.pick(Command.add-to-album); }
+                        }
+                        MenuRule {}
+                        MenuRow { text: "New album…"; clicked => { sub.close(); Organizer.choice-collection = -1; root.pick(Command.new-album); } }
+                        level := PopupWindow {
+                            x: picks.width - 8px;
+                            y: picks.level-y - 1px;
+                            width: 236px;
+                            close-policy: close-on-click-outside;
+                            MenuPanel {
+                                VerticalLayout {
+                                    padding: 6px;
+                                    for a[j] in Organizer.picks[picks.chosen].albums: MenuRow {
+                                        text: a;
+                                        clicked => { level.close(); sub.close(); Organizer.choice-collection = picks.chosen; Organizer.choice-album = j; root.pick(Command.add-to-album); }
+                                    }
+                                    if Organizer.picks[picks.chosen].albums.length > 0: MenuRule {}
+                                    MenuRow {
+                                        text: Organizer.picks[picks.chosen].favorites ? "New category…" : "New album…";
+                                        clicked => { level.close(); sub.close(); Organizer.choice-collection = picks.chosen; root.pick(Command.new-album); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if e.sub == 13: VerticalLayout {
+                        padding: 6px;
+                        for p[k] in Organizer.picks: MenuRow {
+                            text: p.name;
+                            clicked => { sub.close(); Organizer.choice-collection = k; root.pick(Command.place-album); }
+                        }
+                        MenuRule {}
+                        MenuRow { text: "No collection"; clicked => { sub.close(); Organizer.choice-collection = -1; root.pick(Command.place-album); } }
                     }
                     if e.sub == 8: VerticalLayout {
                         padding: 6px;
