@@ -1,12 +1,28 @@
-// Drop-down menus of the menu bar and the photo context menu.
+// Drop-down menus of the menu bar and the photo context menu, and the commands they run.
 import { Theme } from "theme.slint";
 
-// One command: a check column, the label and its keyboard shortcut.
+// Every command a menu row, a button or a key can run; `Main.run` carries them out.
+export enum Command {
+    open-folder, open-photo, add-photos, save-copy, save-smaller, rename, copy-path, exit,
+    undo, redo, reset-edits, edit-photo, edit-tags, find, settings,
+    view-grid, view-list, view-table, view-preview, view-large,
+    sort-name, sort-date, sort-size, sort-format, group-none, group-month, group-folder,
+    zoom-fit, zoom-actual, zoom-in, zoom-out, full-screen, slideshow,
+    toggle-folders, toggle-details, toggle-menu, theme-graphite, theme-light, theme-night,
+    depth-simple, depth-advanced,
+    rotate-left, rotate-right, rotate-half, flip-horizontal, flip-vertical,
+    crop, resize, colours, saturation, gamma, sharpen, auto-level, red-eye,
+    stegocode, clean, file-structure, duplicates, trash-copies, shortcuts, about,
+}
+
+// One command: a check column, the label and its keyboard shortcut, or an arrow when the row
+// opens a submenu.
 export component MenuRow inherits Rectangle {
     in property <string> text;
     in property <string> shortcut;
     in property <bool> available: true;
     in property <bool> checked;
+    in property <bool> submenu;
     callback clicked();
     height: 28px;
     border-radius: 5px;
@@ -37,9 +53,9 @@ export component MenuRow inherits Rectangle {
             overflow: elide;
         }
         Text {
-            text: root.shortcut;
+            text: root.submenu ? "›" : root.shortcut;
             color: Theme.muted;
-            font-size: 12px;
+            font-size: root.submenu ? 16px : 12px;
             vertical-alignment: center;
             horizontal-alignment: right;
         }
@@ -66,4 +82,180 @@ export component MenuPanel inherits Rectangle {
     drop-shadow-blur: 12px;
     drop-shadow-offset-y: 4px;
     drop-shadow-color: #00000060;
+}
+
+// One row of a menu: a command, or a submenu (`sub` above 0) that `MenuLogic.submenu` lists.
+// `rule` draws a line above the row.
+export struct MenuEntry { text: string, keys: string, command: Command, sub: int, rule: bool }
+
+// What the menus need to know to grey out or tick their rows.
+export struct MenuState {
+    workspace: int, has-photo: bool, photos: int, view: int, sort: int, group: int,
+    zoom: float, can-zoom: bool, full: bool, details: bool, folders: bool, menu: bool,
+    theme: int, depth: int, can-undo: bool, can-redo: bool, pending: bool, stegocode-keys: string,
+    // Copies a shown duplicate search would move to the trash.
+    extra-copies: int,
+}
+
+// Which rows can run now, which are ticked, and the rows of each submenu.
+export global MenuLogic {
+    public pure function can(s: MenuState, c: Command) -> bool {
+        let viewer = s.workspace == 0;
+        let photo = s.has-photo;
+        if c == Command.open-folder || c == Command.open-photo || c == Command.add-photos || c == Command.find { return viewer; }
+        if c == Command.save-copy || c == Command.save-smaller || c == Command.copy-path || c == Command.edit-tags { return photo; }
+        if c == Command.rename || c == Command.edit-photo { return viewer && photo; }
+        if c == Command.undo { return !viewer && s.can-undo; }
+        if c == Command.redo { return !viewer && s.can-redo; }
+        if c == Command.reset-edits { return !viewer && s.pending; }
+        if c == Command.view-grid || c == Command.view-list || c == Command.view-table || c == Command.view-preview || c == Command.view-large { return viewer; }
+        if c == Command.sort-name || c == Command.sort-date || c == Command.sort-size || c == Command.sort-format { return viewer; }
+        if c == Command.group-none || c == Command.group-month || c == Command.group-folder { return viewer; }
+        if c == Command.zoom-fit { return viewer && photo && (s.view == 3 || s.full); }
+        if c == Command.zoom-actual || c == Command.zoom-in || c == Command.zoom-out { return viewer && photo && (s.view == 3 || s.full) && s.can-zoom; }
+        if c == Command.full-screen { return viewer && photo; }
+        if c == Command.slideshow { return viewer && s.photos > 0; }
+        if c == Command.toggle-folders || c == Command.toggle-details { return viewer && !s.full; }
+        if c == Command.rotate-left || c == Command.rotate-right || c == Command.rotate-half || c == Command.flip-horizontal || c == Command.flip-vertical { return photo; }
+        if c == Command.crop || c == Command.resize || c == Command.colours || c == Command.saturation || c == Command.gamma || c == Command.sharpen || c == Command.auto-level || c == Command.red-eye { return photo; }
+        if c == Command.clean || c == Command.file-structure { return photo; }
+        if c == Command.duplicates { return viewer && s.photos > 1; }
+        if c == Command.trash-copies { return viewer && s.extra-copies > 0; }
+        return true;
+    }
+    public pure function on(s: MenuState, c: Command) -> bool {
+        let viewer = s.workspace == 0;
+        if c == Command.view-grid { return viewer && s.view == 2; }
+        if c == Command.view-list { return viewer && s.view == 0; }
+        if c == Command.view-table { return viewer && s.view == 1; }
+        if c == Command.view-preview { return viewer && s.view == 3; }
+        if c == Command.view-large { return viewer && s.view == 4; }
+        if c == Command.sort-name { return s.sort == 0; }
+        if c == Command.sort-date { return s.sort == 1; }
+        if c == Command.sort-size { return s.sort == 2; }
+        if c == Command.sort-format { return s.sort == 3; }
+        if c == Command.group-none { return s.group == 0; }
+        if c == Command.group-month { return s.group == 1; }
+        if c == Command.group-folder { return s.group == 2; }
+        if c == Command.zoom-fit { return s.zoom == 0; }
+        if c == Command.zoom-actual { return s.zoom == 1; }
+        if c == Command.toggle-folders { return s.folders; }
+        if c == Command.toggle-details { return s.details; }
+        if c == Command.toggle-menu { return s.menu; }
+        if c == Command.theme-graphite { return s.theme == 3; }
+        if c == Command.theme-light { return s.theme == 4; }
+        if c == Command.theme-night { return s.theme == 1; }
+        if c == Command.depth-simple { return s.depth == 0; }
+        if c == Command.depth-advanced { return s.depth == 1; }
+        return false;
+    }
+    public pure function submenu(id: int) -> [MenuEntry] {
+        if id == 1 {
+            return [
+                { text: "Grid", keys: "Ctrl+1", command: Command.view-grid },
+                { text: "List", keys: "Ctrl+2", command: Command.view-list },
+                { text: "Table", keys: "Ctrl+3", command: Command.view-table },
+                { text: "Preview", keys: "Ctrl+4", command: Command.view-preview },
+                { text: "Large", keys: "Ctrl+5", command: Command.view-large },
+            ];
+        }
+        if id == 2 {
+            return [
+                { text: "Name", command: Command.sort-name },
+                { text: "Date", command: Command.sort-date },
+                { text: "File size", command: Command.sort-size },
+                { text: "Format", command: Command.sort-format },
+            ];
+        }
+        if id == 3 {
+            return [
+                { text: "No groups", command: Command.group-none },
+                { text: "Month", command: Command.group-month },
+                { text: "Folder", command: Command.group-folder },
+            ];
+        }
+        if id == 4 {
+            return [
+                { text: "Fit to window", keys: "F", command: Command.zoom-fit },
+                { text: "Actual size", keys: "1", command: Command.zoom-actual },
+                { text: "Zoom in", keys: "Ctrl+=", command: Command.zoom-in, rule: true },
+                { text: "Zoom out", keys: "Ctrl+−", command: Command.zoom-out },
+            ];
+        }
+        if id == 5 {
+            return [
+                { text: "Graphite", command: Command.theme-graphite },
+                { text: "Light", command: Command.theme-light },
+                { text: "Night", command: Command.theme-night },
+            ];
+        }
+        if id == 6 {
+            return [
+                { text: "Simple", command: Command.depth-simple },
+                { text: "Advanced", command: Command.depth-advanced },
+            ];
+        }
+        if id == 7 {
+            return [
+                { text: "Brightness and contrast…", command: Command.colours },
+                { text: "Saturation…", command: Command.saturation },
+                { text: "Gamma…", command: Command.gamma },
+                { text: "Sharpen…", command: Command.sharpen },
+                { text: "Auto level", command: Command.auto-level, rule: true },
+            ];
+        }
+        return [];
+    }
+}
+
+// The rows of a submenu; a submenu has no submenus of its own.
+component SubmenuList inherits VerticalLayout {
+    in property <[MenuEntry]> entries;
+    in property <MenuState> state;
+    callback pick(Command);
+    padding: 6px;
+    for e in root.entries: VerticalLayout {
+        if e.rule: MenuRule {}
+        MenuRow {
+            text: e.text;
+            shortcut: e.keys;
+            available: MenuLogic.can(root.state, e.command);
+            checked: MenuLogic.on(root.state, e.command);
+            clicked => { root.pick(e.command); }
+        }
+    }
+}
+
+// The rows of a menu. A submenu row opens its list beside the row.
+export component MenuList inherits VerticalLayout {
+    in property <[MenuEntry]> entries;
+    in property <MenuState> state;
+    callback pick(Command);
+    padding: 6px;
+    for e in root.entries: VerticalLayout {
+        if e.rule: MenuRule {}
+        MenuRow {
+            text: e.text;
+            shortcut: e.command == Command.stegocode ? root.state.stegocode-keys : e.keys;
+            submenu: e.sub > 0;
+            available: MenuLogic.can(root.state, e.command);
+            checked: e.sub == 0 && MenuLogic.on(root.state, e.command);
+            clicked => {
+                if e.sub > 0 { sub.show(); } else { root.pick(e.command); }
+            }
+            sub := PopupWindow {
+                x: parent.width - 2px;
+                y: -7px;
+                width: 236px;
+                close-policy: close-on-click-outside;
+                MenuPanel {
+                    SubmenuList {
+                        entries: MenuLogic.submenu(e.sub);
+                        state: root.state;
+                        pick(c) => { sub.close(); root.pick(c); }
+                    }
+                }
+            }
+        }
+    }
 }

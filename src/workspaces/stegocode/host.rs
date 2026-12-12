@@ -1,5 +1,5 @@
 //! Keep the viewer alive while the shared StegoCode window owns the desktop.
-use super::{Main, Theme};
+use super::{Main, Theme, windows::Windows};
 use ::stegocode::{Appearance, Desktop, Workspace};
 use slint::{ComponentHandle, PlatformError};
 use std::{cell::RefCell, rc::Rc};
@@ -23,17 +23,21 @@ fn enter(
     ui: &Main,
     desktop: &mut Desktop,
     active: &Rc<RefCell<Option<Workspace>>>,
+    windows: &Windows,
 ) -> Result<(), PlatformError> {
     if active.borrow().is_some() {
         return Ok(());
     }
     let weak = ui.as_weak();
     let session = Rc::downgrade(active);
+    let extra = windows.clone();
+    windows.hide_all();
     let screen = desktop.open(ui.window(), appearance(ui), move |style| {
         let viewer = weak
             .upgrade()
             .ok_or_else(|| PlatformError::Other("The viewer closed.".into()))?;
         restore(&viewer, style)?;
+        extra.show_all();
         if let Some(active) = session.upgrade() {
             active.borrow_mut().take();
         }
@@ -43,7 +47,7 @@ fn enter(
     Ok(())
 }
 
-pub(super) fn show(ui: &Main, mut desktop: Desktop) -> Result<(), PlatformError> {
+pub(super) fn show(ui: &Main, mut desktop: Desktop, windows: Windows) -> Result<(), PlatformError> {
     let weak = ui.as_weak();
     ui.on_quit_viewer(move || {
         if let Some(ui) = weak.upgrade()
@@ -63,7 +67,7 @@ pub(super) fn show(ui: &Main, mut desktop: Desktop) -> Result<(), PlatformError>
     });
     let active = Rc::new(RefCell::new(None));
     if desktop.prepared() {
-        enter(ui, &mut desktop, &active)?;
+        enter(ui, &mut desktop, &active, &windows)?;
     } else {
         ui.show()?;
     }
@@ -71,7 +75,7 @@ pub(super) fn show(ui: &Main, mut desktop: Desktop) -> Result<(), PlatformError>
     let weak = ui.as_weak();
     ui.on_enter_private(move || {
         if let Some(ui) = weak.upgrade()
-            && let Err(error) = enter(&ui, &mut desktop.borrow_mut(), &active)
+            && let Err(error) = enter(&ui, &mut desktop.borrow_mut(), &active, &windows)
         {
             ui.set_browser_status(format!("Could not open StegoCode: {error}").into());
         }

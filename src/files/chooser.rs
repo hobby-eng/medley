@@ -18,6 +18,13 @@ pub(super) fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
         5 => {
             command.args(["--directory", "--title=Open photo folder"]);
         }
+        6 => {
+            command.arg("--title=Open a photo");
+            command.arg(format!(
+                "--file-filter=Photos | {}",
+                super::photo_patterns()
+            ));
+        }
         4 | 8 if matches!(operation, 3 | 4) => {
             command.args(["--directory", "--title=Choose recovery folder"]);
         }

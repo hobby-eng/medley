@@ -162,34 +162,42 @@ export component ShortcutsDialog inherits DialogFrame {
             for column in [
                 [
                     { key: "Ctrl+O", action: "Open folder" },
-                    { key: "Ctrl+Shift+O", action: "Open files" },
+                    { key: "Ctrl+Shift+O", action: "Open a photo in a new window" },
+                    { key: "Ctrl+Shift+A", action: "Add photos" },
                     { key: "Ctrl+S", action: "Save a copy" },
                     { key: "Ctrl+Shift+S", action: "Save a smaller copy" },
+                    { key: "F2", action: "Rename" },
+                    { key: "Ctrl+Shift+C", action: "Copy file path" },
                     { key: "Ctrl+Q", action: "Exit" },
                     { key: "Ctrl+Z", action: "Undo an edit" },
                     { key: "Ctrl+Y", action: "Redo an edit" },
-                    { key: "Ctrl+Shift+C", action: "Copy file path" },
-                    { key: "F2", action: "Rename" },
+                    { key: "Ctrl+E", action: "Edit photo" },
                     { key: "Ctrl+T", action: "Edit tags" },
-                    { key: "Ctrl+L", action: "Rotate left" },
-                    { key: "Ctrl+R", action: "Rotate right" },
+                    { key: "Ctrl+F", action: "Search names and tags" },
+                    { key: "Ctrl+L, Ctrl+R", action: "Rotate left or right" },
+                    { key: "Ctrl+Shift+X", action: "Crop" },
+                    { key: "Ctrl+Shift+R", action: "Resize" },
                 ],
                 [
                     { key: "Ctrl+1 … Ctrl+5", action: "Grid, List, Table, Preview, Large" },
-                    { key: "← →", action: "Previous or next photo" },
-                    { key: "Home End", action: "First or last photo" },
+                    { key: "Arrow keys", action: "Previous or next photo" },
+                    { key: "Home, End", action: "First or last photo" },
+                    { key: "Enter", action: "Open the photo in Preview" },
+                    { key: "F, 1", action: "Fit the photo, actual size" },
+                    { key: "Ctrl+=, Ctrl+−", action: "Zoom in or out" },
                     { key: "F11", action: "Full screen" },
                     { key: "F5", action: "Slideshow" },
                     { key: "Space", action: "Pause or play the slideshow" },
                     { key: "Esc", action: "Leave full screen or the slideshow" },
+                    { key: "F9", action: "Folders panel" },
                     { key: "Ctrl+I", action: "Details panel" },
-                    { key: "Ctrl+M", action: "Hide or show the menu bar" },
+                    { key: "Ctrl+M", action: "Menu bar" },
                     { key: "Alt+F, E, V, I, T, H", action: "Open a menu" },
                     { key: "F1", action: "Keyboard shortcuts" },
                 ],
             ]: VerticalLayout { spacing: 2px; alignment: start; horizontal-stretch: 1;
                 for row in column: HorizontalLayout { height: 24px; spacing: 12px;
-                    Text { text: row.key; width: 128px; color: Theme.accent; font-size: 12px; vertical-alignment: center; }
+                    Text { text: row.key; width: 136px; color: Theme.accent; font-size: 12px; vertical-alignment: center; }
                     Text { text: row.action; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                 }
             }
@@ -198,9 +206,39 @@ export component ShortcutsDialog inherits DialogFrame {
     }
 }
 
+// The JPEG or PNG structure of the selected file: segments with their offsets and sizes.
+export component StructureDialog inherits DialogFrame {
+    in property <string> name;
+    in property <string> structure;
+    callback copy();
+    callback close();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "File structure"; height: 28px; }
+        Text { text: root.name; color: Theme.soft; wrap: word-wrap; }
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.panel2;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.line;
+            ScrollView {
+                VerticalLayout {
+                    padding: 12px;
+                    Text { text: root.structure == "" ? "Reading the file…" : root.structure; color: Theme.text; font-size: 12px; font-family: Theme.mono; wrap: no-wrap; }
+                }
+            }
+        }
+        HorizontalLayout { spacing: 8px; alignment: end; height: Theme.control-height;
+            Action { text: "Copy as text"; available: root.structure != ""; clicked => { root.copy(); } }
+            Action { text: "Close"; width: 96px; clicked => { root.close(); } }
+        }
+    }
+}
+
 // Version, licence, project link and the Slint attribution.
 export component AboutDialog inherits DialogFrame {
     in property <string> version;
+    callback copy-link();
     callback close();
     VerticalLayout { padding: 24px; spacing: 12px;
         HorizontalLayout { spacing: 14px; height: 48px;
@@ -217,13 +255,40 @@ export component AboutDialog inherits DialogFrame {
             Caption { text: "Licence"; width: 64px; }
             Text { text: "MIT OR Apache-2.0"; color: Theme.text; vertical-alignment: center; }
         }
-        HorizontalLayout { spacing: 12px; height: 24px;
+        HorizontalLayout { spacing: 12px; height: Theme.control-height;
             Caption { text: "Project"; width: 64px; }
-            TextInput { text: "https://github.com/hobby-eng/medley"; read-only: true; single-line: true; color: Theme.accent; vertical-alignment: center; selection-background-color: Theme.sel; selection-foreground-color: Theme.text; }
+            Text { text: "github.com/hobby-eng/medley"; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            Action { text: "Copy link"; clicked => { root.copy-link(); } }
         }
         Rule {}
         HorizontalLayout { alignment: center; AboutSlint { } }
         Text { text: "Built with the Slint toolkit under the Slint Royalty-free License 2.0."; color: Theme.soft; wrap: word-wrap; font-size: 12px; horizontal-alignment: center; }
         HorizontalLayout { alignment: end; Action { text: "Close"; width: 96px; clicked => { root.close(); } } }
+    }
+}
+
+// Confirms moving the extra copies of identical files to the system trash.
+export component TrashDialog inherits DialogFrame {
+    in property <[string]> plan;
+    callback cancel();
+    callback confirm();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: root.plan.length == 1 ? "Move 1 copy to the trash?" : "Move " + root.plan.length + " copies to the trash?"; height: 28px; }
+        Text { text: "One file of each set of identical files stays: the one with the shortest name. The others go to the system trash, where you can restore them."; color: Theme.soft; wrap: word-wrap; }
+        Rectangle {
+            height: Math.min(220px, root.plan.length * 22px + 20px);
+            background: Theme.panel2;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.line;
+            ScrollView {
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 2px;
+                    for line in root.plan: Text { text: line; height: 20px; color: Theme.text; font-size: 12px; overflow: elide; vertical-alignment: center; }
+                }
+            }
+        }
+        Buttons { confirm-text: "Move to trash"; cancel => { root.cancel(); } confirm => { root.confirm(); } }
     }
 }

@@ -1,28 +1,331 @@
 //! Render the actual Slint components with synthetic images, without a display server.
+//!
+//! `check_layout OUTPUT [WIDTH HEIGHT [THEME]]` writes one PNG per screen and theme into the new
+//! folder OUTPUT: the views, the menus, the dialogs, the slideshow and every editor tool.
 use slint::{
-    ComponentHandle, ModelRc, PhysicalSize, PlatformError, SharedString, VecModel,
+    ComponentHandle, Image, ModelRc, PhysicalSize, PlatformError, Rgba8Pixel, SharedPixelBuffer,
+    SharedString, VecModel,
     platform::{
         Platform, WindowAdapter,
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
     },
 };
-use std::rc::Rc;
+use std::{path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, FolderRow, Cell, Theme } from "../ui/app.slint";
-    export { Main, PhotoRow, FolderRow, Cell, Theme }
+    import { Main, PhotoRow, PhotoGroup, FolderRow, Cell, Theme, Command, EditBox } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, FolderRow, Cell, Theme, Command, EditBox }
 }
-struct SnapshotPlatform(Rc<MinimalSoftwareWindow>);
+
+/// Every component gets a window of its own, so popups never carry over between screens.
+struct SnapshotPlatform;
 impl Platform for SnapshotPlatform {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
-        Ok(self.0.clone())
+        Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
     }
 }
-fn names(items: impl Iterator<Item = String>) -> ModelRc<SharedString> {
+
+/// A smooth synthetic picture; `seed` changes its colours.
+fn picture(width: u32, height: u32, seed: u8) -> Image {
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+    for (i, p) in buffer.make_mut_slice().iter_mut().enumerate() {
+        let x = (i as u32 % width) * 255 / width;
+        let y = (i as u32 / width) * 255 / height;
+        *p = Rgba8Pixel::new(
+            (x as u8).wrapping_add(seed.wrapping_mul(40)),
+            (y as u8).wrapping_add(seed.wrapping_mul(17)),
+            110u8.wrapping_add(seed.wrapping_mul(29)),
+            255,
+        );
+    }
+    Image::from_rgba8(buffer)
+}
+
+fn names(items: &[&str]) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(
-        items.map(SharedString::from).collect::<Vec<_>>(),
+        items
+            .iter()
+            .map(|s| SharedString::from(*s))
+            .collect::<Vec<_>>(),
     ))
 }
+
+/// The same synthetic folder for every screen.
+fn fill(ui: &Main) {
+    let rows = (0..12)
+        .map(|n| PhotoRow {
+            name: format!("holiday-{:02}.jpg", n + 1).into(),
+            thumb: picture(240, 160, n),
+            format: "JPEG".into(),
+            dims: "4032 × 3024".into(),
+            size: format!("{}.{} MiB", 2 + n % 4, n % 10).into(),
+            date: format!("2026-0{}-1{} 10:3{}", 4 + n / 6, n % 9, n % 6).into(),
+        })
+        .collect::<Vec<_>>();
+    ui.set_browser_rows(ModelRc::new(VecModel::from(rows)));
+    ui.set_browser_selected(0);
+    let folder = |name: &str, depth, selected| FolderRow {
+        name: name.into(),
+        path: format!("/public/{name}").into(),
+        depth,
+        selected,
+    };
+    ui.set_folders(ModelRc::new(VecModel::from(vec![
+        folder("Pictures", 0, false),
+        folder("2026", 1, false),
+        folder("Holiday", 2, true),
+        folder("Garden", 3, false),
+    ])));
+    ui.set_tags(names(&["Landscape", "Travel", "Family"]));
+    ui.set_browser_location("Holiday".into());
+    ui.set_browser_path("/public/Pictures/2026/Holiday/holiday-01.jpg".into());
+    ui.set_browser_status("/public/Pictures/2026/Holiday/holiday-01.jpg".into());
+    ui.set_browser_tags("Travel, Family".into());
+    let fact = |label: &str, value: &str| Cell {
+        label: label.into(),
+        value: value.into(),
+        ..Default::default()
+    };
+    ui.set_browser_facts(ModelRc::new(VecModel::from(vec![
+        fact("Taken", "2026-04-10 10:30"),
+        fact("Camera", "Public Camera X100"),
+        fact("Exposure", "1/250 s · f/5.6 · ISO 200"),
+    ])));
+    ui.set_browser_structure("File: 2.1 MiB\nFormat: JPEG\n        0  SOI\n        2  APP1 · 12.0 KiB · Exif\n    12290  DQT · 132 B\n    12424  SOF0 · 17 B\n    12443  SOS · 2.1 MiB".into());
+    ui.set_clean_found(names(&[
+        "Camera data (EXIF), 12.0 KiB",
+        "GPS position",
+        "Embedded thumbnail, 8.1 KiB",
+    ]));
+    ui.set_clean_profile(true);
+    ui.set_clean_orientation(true);
+    let photo = picture(800, 600, 3);
+    ui.set_browser_preview(photo.clone());
+    ui.set_edit_preview(photo);
+    ui.set_browser_native_preview(true);
+    ui.set_edit_width(4032);
+    ui.set_edit_height(3024);
+    ui.set_edit_steps(2);
+    ui.set_edit_can_undo(true);
+    ui.set_app_version("0.1.0".into());
+    // The editor asks for its first crop box: the whole photo.
+    ui.on_crop_initial(|_, _, w, h| EditBox { x: 0, y: 0, w, h });
+}
+
+/// One screen: `setup` turns a fresh window into the state to draw.
+struct Screen {
+    name: &'static str,
+    setup: fn(&Main),
+}
+
+fn group_by_month(ui: &Main) {
+    ui.set_browser_group(1);
+    let group = |title: &str, first, count| PhotoGroup {
+        title: title.into(),
+        first,
+        count,
+    };
+    ui.set_browser_groups(ModelRc::new(VecModel::from(vec![
+        group("April 2026", 0, 6),
+        group("May 2026", 6, 6),
+    ])));
+}
+
+fn editor(ui: &Main, tool: i32) {
+    ui.set_workspace(1);
+    ui.set_edit_tool(tool);
+}
+
+const SCREENS: &[Screen] = &[
+    Screen {
+        name: "grid",
+        setup: |_| {},
+    },
+    Screen {
+        name: "grid-groups",
+        setup: |ui| group_by_month(ui),
+    },
+    Screen {
+        name: "list",
+        setup: |ui| ui.set_browser_view(0),
+    },
+    Screen {
+        name: "table",
+        setup: |ui| {
+            ui.set_browser_view(1);
+            group_by_month(ui);
+        },
+    },
+    Screen {
+        name: "preview",
+        setup: |ui| ui.set_browser_view(3),
+    },
+    Screen {
+        name: "large",
+        setup: |ui| ui.set_browser_view(4),
+    },
+    Screen {
+        name: "advanced",
+        setup: |ui| ui.set_depth(1),
+    },
+    Screen {
+        name: "no-menu-no-panels",
+        setup: |ui| {
+            ui.set_menu_visible(false);
+            ui.set_folders_visible(false);
+            ui.set_details_visible(false);
+        },
+    },
+    Screen {
+        name: "empty",
+        setup: |ui| {
+            ui.set_browser_rows(ModelRc::default());
+            ui.set_browser_selected(-1);
+        },
+    },
+    Screen {
+        name: "full-screen",
+        setup: |ui| {
+            ui.set_photo_full(true);
+            ui.set_full_photo(true);
+        },
+    },
+    Screen {
+        name: "slideshow",
+        setup: |ui| {
+            ui.set_slideshow(true);
+            ui.set_full_photo(true);
+        },
+    },
+    Screen {
+        name: "menu-file",
+        setup: |ui| ui.set_open_menu(1),
+    },
+    Screen {
+        name: "menu-edit",
+        setup: |ui| ui.set_open_menu(2),
+    },
+    Screen {
+        name: "menu-view",
+        setup: |ui| ui.set_open_menu(3),
+    },
+    Screen {
+        name: "menu-image",
+        setup: |ui| ui.set_open_menu(4),
+    },
+    Screen {
+        name: "menu-tools",
+        setup: |ui| ui.set_open_menu(5),
+    },
+    Screen {
+        name: "menu-help",
+        setup: |ui| ui.set_open_menu(6),
+    },
+    Screen {
+        name: "dialog-save",
+        setup: |ui| ui.invoke_run(Command::SaveCopy),
+    },
+    Screen {
+        name: "dialog-smaller",
+        setup: |ui| ui.invoke_run(Command::SaveSmaller),
+    },
+    Screen {
+        name: "dialog-rename",
+        setup: |ui| ui.invoke_run(Command::Rename),
+    },
+    Screen {
+        name: "dialog-tags",
+        setup: |ui| ui.invoke_run(Command::EditTags),
+    },
+    Screen {
+        name: "dialog-clean",
+        setup: |ui| ui.invoke_run(Command::Clean),
+    },
+    Screen {
+        name: "dialog-structure",
+        setup: |ui| ui.invoke_run(Command::FileStructure),
+    },
+    Screen {
+        name: "dialog-shortcuts",
+        setup: |ui| ui.invoke_run(Command::Shortcuts),
+    },
+    Screen {
+        name: "dialog-about",
+        setup: |ui| ui.invoke_run(Command::About),
+    },
+    Screen {
+        name: "edit-crop",
+        setup: |ui| editor(ui, 0),
+    },
+    Screen {
+        name: "edit-rotate",
+        setup: |ui| editor(ui, 1),
+    },
+    Screen {
+        name: "edit-resize",
+        setup: |ui| editor(ui, 2),
+    },
+    Screen {
+        name: "edit-colours",
+        setup: |ui| {
+            editor(ui, 3);
+            ui.set_tone_brightness(20.0);
+        },
+    },
+    Screen {
+        name: "edit-red-eye",
+        setup: |ui| editor(ui, 4),
+    },
+];
+
+fn snapshot(ui: &Main, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    // Change handlers and popups settle before the frame is drawn.
+    slint::platform::update_timers_and_animations();
+    let _ = ui.window().take_snapshot()?;
+    slint::platform::update_timers_and_animations();
+    let pixels = ui.window().take_snapshot()?;
+    image::save_buffer(
+        path,
+        pixels.as_bytes(),
+        pixels.width(),
+        pixels.height(),
+        image::ColorType::Rgba8,
+    )?;
+    Ok(())
+}
+
+/// Ctrl+F5 asks the host for the shared window and leaves the viewer as it was.
+fn check_private_shortcut(size: PhysicalSize) -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::{Key, WindowEvent};
+    let ui = Main::new()?;
+    ui.window().set_size(size);
+    let opened = Rc::new(std::cell::Cell::new(false));
+    let seen = opened.clone();
+    ui.on_enter_private(move || seen.set(true));
+    ui.show()?;
+    assert_eq!(ui.get_workspace(), 0, "startup must be the viewer");
+    for event in [
+        WindowEvent::KeyPressed {
+            text: Key::Control.into(),
+        },
+        WindowEvent::KeyPressed {
+            text: Key::F5.into(),
+        },
+        WindowEvent::KeyReleased {
+            text: Key::F5.into(),
+        },
+        WindowEvent::KeyReleased {
+            text: Key::Control.into(),
+        },
+    ] {
+        ui.window().dispatch_event(event);
+    }
+    assert!(opened.get(), "Ctrl+F5 must request the shared window");
+    assert_eq!(ui.get_workspace(), 0, "the host stays on its current view");
+    ui.hide()?;
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().nth(1).as_deref() == Some("--native-frame") {
         return native_frame();
@@ -32,132 +335,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(std::path::PathBuf::from)
         .ok_or("Pass a new output directory")?;
     std::fs::create_dir(&output)?;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(SnapshotPlatform(window.clone())))?;
-    let ui = Main::new()?;
-    let width = match std::env::args_os().nth(2) {
-        Some(value) => value
-            .to_str()
-            .ok_or("Width must be an integer")?
-            .parse::<u32>()?,
-        None => 1060,
-    };
-    if !(960..=4096).contains(&width) {
-        return Err("Width must be between 960 and 4096".into());
-    }
-    let height = std::env::args()
-        .nth(3)
-        .map(|s| s.parse::<u32>())
-        .transpose()?
-        .unwrap_or(800);
-    if !(720..=2160).contains(&height) {
-        return Err("Height must be between 720 and 2160".into());
-    }
-    window.set_size(PhysicalSize::new(width, height));
-    ui.set_browser_native_preview(true);
-    let mut buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(480, 320);
-    for (i, p) in buffer.make_mut_slice().iter_mut().enumerate() {
-        let x = (i % 480) as u8;
-        let y = (i / 480) as u8;
-        *p = slint::Rgba8Pixel::new(x, y, 90, 255);
-    }
-    let photo = slint::Image::from_rgba8(buffer);
-    let rows = (0..4)
-        .map(|n| PhotoRow {
-            name: format!("Photo-{:02}.jpg", n + 1).into(),
-            thumb: photo.clone(),
-            format: "Baseline 4:4:4".into(),
-            dims: "1024 × 1024".into(),
-            size: "1.2 MiB".into(),
-            room: "3.4 KiB".into(),
-            status: "ready".into(),
-            ok: true,
-            ..Default::default()
+    let number = |n: usize, default: u32| -> Result<u32, Box<dyn std::error::Error>> {
+        Ok(match std::env::args().nth(n) {
+            Some(value) => value.parse::<u32>()?,
+            None => default,
         })
-        .collect::<Vec<_>>();
-    ui.set_browser_rows(ModelRc::new(VecModel::from(rows)));
-    ui.set_browser_selected(0);
-    ui.set_folders(ModelRc::new(VecModel::from(vec![
-        FolderRow {
-            name: "Pictures".into(),
-            path: "/public/Pictures".into(),
-            depth: 0,
-            selected: false,
-        },
-        FolderRow {
-            name: "Public fixtures".into(),
-            path: "/public/Pictures/fixtures".into(),
-            depth: 1,
-            selected: true,
-        },
-        FolderRow {
-            name: "Landscapes".into(),
-            path: "/public/Pictures/landscapes".into(),
-            depth: 1,
-            selected: false,
-        },
-    ])));
-    ui.set_tags(names(
-        ["Landscape", "Travel", "Reference"]
-            .into_iter()
-            .map(str::to_owned),
-    ));
-
-    ui.set_browser_location("Pictures / Public fixtures".into());
-    ui.set_browser_preview(photo.clone());
-    ui.set_edit_preview(photo.clone());
-    assert_eq!(ui.get_workspace(), 0, "startup must be the viewer");
-    let opened = Rc::new(std::cell::Cell::new(false));
-    let seen = opened.clone();
-    ui.on_enter_private(move || seen.set(true));
-    ui.show()?;
-    use slint::platform::{Key, WindowEvent};
-    ui.window().dispatch_event(WindowEvent::KeyPressed {
-        text: Key::Control.into(),
-    });
-    ui.window().dispatch_event(WindowEvent::KeyPressed {
-        text: Key::F5.into(),
-    });
-    ui.window().dispatch_event(WindowEvent::KeyReleased {
-        text: Key::F5.into(),
-    });
-    ui.window().dispatch_event(WindowEvent::KeyReleased {
-        text: Key::Control.into(),
-    });
-    assert!(opened.get(), "Ctrl+F5 must request the shared window");
-    assert_eq!(ui.get_workspace(), 0, "the host stays on its current view");
-
+    };
+    let (width, height) = (number(2, 1060)?, number(3, 800)?);
+    if !(960..=4096).contains(&width) || !(640..=2160).contains(&height) {
+        return Err("Width must be 960–4096 and height 640–2160".into());
+    }
+    let only = std::env::args().nth(4);
+    slint::platform::set_platform(Box::new(SnapshotPlatform))?;
+    let size = PhysicalSize::new(width, height);
+    check_private_shortcut(size)?;
     for (theme, name) in [(3, "gray"), (4, "light"), (1, "night")] {
-        if std::env::args()
-            .nth(4)
-            .is_some_and(|selected| selected != name)
-        {
+        if only.as_deref().is_some_and(|selected| selected != name) {
             continue;
         }
-        ui.global::<Theme>().set_v(theme);
-        for (workspace, view, depth, suffix) in [
-            (0, 2, 0, "grid"),
-            (0, 3, 0, "preview"),
-            (0, 3, 0, "preview-no-menu"),
-            (0, 1, 0, "table"),
-            (0, 0, 0, "list"),
-            (1, 3, 0, "edit"),
-        ] {
-            ui.set_workspace(workspace);
-            ui.set_menu_visible(suffix != "preview-no-menu");
-            ui.set_browser_view(view);
-            ui.set_depth(depth);
-            let pixels = ui.window().take_snapshot()?;
-            image::save_buffer(
-                output.join(format!("{name}-{suffix}.png")),
-                pixels.as_bytes(),
-                pixels.width(),
-                pixels.height(),
-                image::ColorType::Rgba8,
-            )?;
+        for screen in SCREENS {
+            let ui = Main::new()?;
+            ui.window().set_size(size);
+            fill(&ui);
+            ui.global::<Theme>().set_v(theme);
+            ui.show()?;
+            (screen.setup)(&ui);
+            snapshot(&ui, &output.join(format!("{name}-{}.png", screen.name)))?;
+            ui.hide()?;
         }
     }
-    ui.hide()?;
     Ok(())
 }
 

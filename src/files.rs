@@ -62,6 +62,44 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
     chooser::choose(role, operation)
 }
 
+/// File name extensions of the photos Medley opens, in lowercase.
+pub const PHOTO_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png"];
+
+/// Whether the path ends in an extension Medley opens.
+pub fn is_photo(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| PHOTO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// Glob patterns of the photo extensions in both cases, for a file chooser filter.
+fn photo_patterns() -> String {
+    PHOTO_EXTENSIONS
+        .iter()
+        .flat_map(|e| [format!("*.{e}"), format!("*.{}", e.to_ascii_uppercase())])
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Moves a file to the desktop trash, from where it can be restored.
+pub fn trash(path: &Path) -> Result<(), String> {
+    let result = std::process::Command::new("/usr/bin/gio")
+        .arg("trash")
+        .arg("--")
+        .arg(path)
+        .output()
+        .map_err(|e| format!("Moving to the trash needs gio: {e}"))?;
+    if result.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} could not be moved to the trash: {}",
+            label(path),
+            String::from_utf8_lossy(&result.stderr).trim()
+        ))
+    }
+}
+
 /// A file's name as the window shows it.
 pub fn label(path: &Path) -> String {
     displayable_os(path.file_name().unwrap_or(path.as_os_str())).into_owned()

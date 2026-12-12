@@ -1,5 +1,6 @@
 //! Bounded public-image work, serialized off the UI thread.
 mod details;
+mod duplicates;
 mod inspect;
 use super::session::{Change, SaveRequest, Session, Status};
 use crate::files;
@@ -9,7 +10,7 @@ use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::{
     collections::VecDeque,
     io::Cursor,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -18,10 +19,21 @@ use std::{
 };
 
 pub(super) const MAX_IMAGES: usize = 256;
+/// What a file chooser opens: a folder, photos in place of the list, or photos added to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Pick {
+    Folder,
+    Open,
+    Add,
+}
 pub(super) enum Request {
     Files(u64, Vec<PathBuf>),
     Folder(u64, PathBuf),
-    Pick(u64, bool),
+    Pick(u64, Pick),
+    /// Find files with the same content among these listed photos.
+    Duplicates(u64, Vec<PathBuf>),
+    /// Move these files to the desktop trash.
+    Trash(u64, Vec<PathBuf>),
     Select(u64, PathBuf),
     BackgroundSelect(u64, PathBuf),
     Edit(u64, Change),
@@ -45,7 +57,13 @@ pub(super) struct Inspection {
     pub survey: Survey,
 }
 pub(super) enum Event {
+    /// A photo to show in a window of its own.
+    Open(PathBuf),
+    /// Files moved to the trash, and why the rest stayed when one could not be moved.
+    Trashed(u64, Vec<PathBuf>, Option<String>),
     Listed(u64, Vec<PathBuf>),
+    /// Sets of listed photos with identical bytes, two or more in each.
+    Duplicates(u64, Vec<Vec<PathBuf>>),
     ScanAborted(u64, String),
     Failed(u64, PathBuf, String),
     Native(u64, bool),
@@ -177,7 +195,7 @@ impl Worker {
     /// Lists chosen or dropped files, leaving out what the viewer cannot show.
     fn add_files(&mut self, g: u64, paths: Vec<PathBuf>) -> Result<(), String> {
         let total = paths.len();
-        let photos: Vec<_> = paths.into_iter().filter(|p| supported(p)).collect();
+        let photos: Vec<_> = paths.into_iter().filter(|p| files::is_photo(p)).collect();
         if photos.len() < total {
             let skipped = total - photos.len();
             send(
@@ -194,25 +212,28 @@ impl Worker {
 
     fn handle(&mut self, request: Request) -> Result<(), String> {
         match request {
-            Request::Pick(g, folder) => {
-                let result = files::choose(if folder { 5 } else { 0 }, 0).and_then(|paths| {
-                    if folder {
-                        match paths.first() {
-                            Some(path) => {
-                                folder_files(g, PathBuf::from(path), &self.events, &self.scan)
-                            }
-                            None => Err("Folder selection cancelled.".into()),
+            Request::Pick(g, pick) => self.pick(g, pick)?,
+            Request::Duplicates(g, paths) => {
+                send(
+                    &self.events,
+                    Event::Message(format!("Comparing the bytes of {} photos…", paths.len())),
+                )?;
+                let sets = duplicates::find(g, &paths, &self.scan)?;
+                send(&self.events, Event::Duplicates(g, sets))?;
+            }
+            Request::Trash(g, paths) => {
+                let mut moved = Vec::new();
+                let mut error = None;
+                for path in paths {
+                    match files::trash(&path) {
+                        Ok(()) => moved.push(path),
+                        Err(problem) => {
+                            error = Some(problem);
+                            break;
                         }
-                    } else {
-                        Ok(paths.into_iter().map(PathBuf::from).collect())
                     }
-                });
-                match result {
-                    Ok(paths) if folder => self.announce(g, paths)?,
-                    Ok(paths) => self.add_files(g, paths)?,
-                    Err(error) if folder => send(&self.events, Event::ScanAborted(g, error))?,
-                    Err(error) => return Err(error),
                 }
+                send(&self.events, Event::Trashed(g, moved, error))?;
             }
             Request::Folder(g, path) => match folder_files(g, path, &self.events, &self.scan) {
                 Ok(paths) => self.announce(g, paths)?,
@@ -240,6 +261,29 @@ impl Worker {
             }
         }
         Ok(())
+    }
+
+    /// Runs a file chooser. A cancelled folder choice resumes the thumbnails still waiting; one
+    /// opened photo goes to a window of its own; added photos join the list.
+    fn pick(&mut self, g: u64, pick: Pick) -> Result<(), String> {
+        if pick == Pick::Folder {
+            let result = files::choose(5, 0).and_then(|paths| match paths.first() {
+                Some(path) => folder_files(g, PathBuf::from(path), &self.events, &self.scan),
+                None => Err("Folder selection cancelled.".into()),
+            });
+            return match result {
+                Ok(paths) => self.announce(g, paths),
+                Err(error) => send(&self.events, Event::ScanAborted(g, error)),
+            };
+        }
+        if pick == Pick::Open {
+            return match files::choose(6, 0)?.into_iter().next() {
+                Some(path) => send(&self.events, Event::Open(PathBuf::from(path))),
+                None => Ok(()),
+            };
+        }
+        let paths = files::choose(0, 0)?;
+        self.add_files(g, paths.into_iter().map(PathBuf::from).collect())
     }
 
     /// The edit of selection `g`, loading the photo first when its preview still waits.
@@ -323,7 +367,7 @@ fn folder_files(
         if kind.is_dir() && !entry.file_name().to_string_lossy().starts_with('.') {
             folders.push(entry.path());
         }
-        if kind.is_file() && supported(&entry.path()) {
+        if kind.is_file() && files::is_photo(&entry.path()) {
             if files.len() < MAX_IMAGES {
                 files.push(entry.path());
             } else {
@@ -341,11 +385,6 @@ fn folder_files(
         )?;
     }
     Ok(files)
-}
-fn supported(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png"))
 }
 /// Decodes within memory limits and turns the photo upright as its EXIF orientation says.
 fn decode_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {

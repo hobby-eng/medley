@@ -2,10 +2,11 @@
 mod commands;
 mod export;
 mod io;
+mod order;
 mod session;
-use super::{Cell, FolderRow, Main, PhotoRow};
+use super::{Cell, FolderRow, Main, PhotoGroup, PhotoRow};
 use crate::files;
-use io::{Counters, Event, Request};
+use io::{Counters, Event, Pick, Request};
 use slint::{ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
 use std::{
     cell::RefCell,
@@ -28,6 +29,8 @@ struct Item {
     date: String,
     pending: bool,
 }
+/// Opens a photo in a new viewer window.
+pub(super) type Opener = Rc<dyn Fn(PathBuf)>;
 struct Library {
     rows: Rc<VecModel<PhotoRow>>,
     preview_ready: bool,
@@ -35,6 +38,10 @@ struct Library {
     visible: Vec<usize>,
     folders: Vec<PathBuf>,
     selected: Option<PathBuf>,
+    /// Sets of identical files while a duplicate search is shown.
+    duplicates: Option<Vec<Vec<PathBuf>>>,
+    /// Shows one photo in a window of its own.
+    opener: Opener,
     counters: Counters,
     requests: mpsc::Sender<Request>,
 }
@@ -113,31 +120,15 @@ impl Library {
         ui.set_browser_structure(item.map(|i| i.structure.clone()).unwrap_or_default().into());
     }
     fn refresh(&mut self, ui: &Main) {
-        let query = ui.get_query().to_lowercase();
-        self.visible = self
-            .items
-            .iter()
-            .enumerate()
-            .filter(|(_, item)| matches_query(item, &query))
-            .map(|(i, _)| i)
-            .collect();
-        let sort = ui.get_browser_sort();
-        self.visible.sort_by(|a, b| {
-            let a = &self.items[*a];
-            let b = &self.items[*b];
-            let group = if ui.get_browser_group() == 1 {
-                a.path.parent().cmp(&b.path.parent())
-            } else {
-                std::cmp::Ordering::Equal
-            };
-            let name = || a.row.name.to_lowercase().cmp(&b.row.name.to_lowercase());
-            group.then_with(|| match sort {
-                1 => a.date.cmp(&b.date).then_with(name),
-                2 => a.size_bytes.cmp(&b.size_bytes).then_with(name),
-                3 => a.row.format.cmp(&b.row.format).then_with(name),
-                _ => name(),
-            })
-        });
+        let text = ui.get_query().to_lowercase();
+        let query = order::Query {
+            text: &text,
+            sort: ui.get_browser_sort(),
+            grouping: ui.get_browser_group(),
+            duplicates: self.duplicates.as_deref(),
+        };
+        let (visible, groups) = order::order(&self.items, &query);
+        self.visible = visible;
         self.rows.set_vec(
             self.visible
                 .iter()
@@ -145,6 +136,25 @@ impl Library {
                 .collect::<Vec<_>>(),
         );
         ui.set_browser_rows(ModelRc::from(self.rows.clone()));
+        ui.set_browser_groups(ModelRc::new(VecModel::from(groups)));
+        let plan = extra_copies(self.duplicates.as_deref().unwrap_or_default())
+            .into_iter()
+            .map(|(keep, extra)| {
+                format!(
+                    "{}  ·  keeps {}",
+                    extra.to_string_lossy(),
+                    files::label(&keep)
+                )
+            });
+        ui.set_duplicate_plan(super::names(plan));
+        ui.set_browser_filter_label(
+            if self.duplicates.is_some() {
+                "Exact duplicates"
+            } else {
+                ""
+            }
+            .into(),
+        );
         let selected = self
             .visible
             .iter()
@@ -170,6 +180,7 @@ impl Library {
     }
     fn show_folder(&mut self, ui: &Main, path: &std::path::Path, children: Vec<PathBuf>) {
         self.items.clear();
+        self.duplicates = None;
         self.refresh(ui);
         let mut parents: Vec<PathBuf> = path.ancestors().map(PathBuf::from).collect();
         parents.reverse();
@@ -189,7 +200,8 @@ impl Library {
             })
             .collect::<Vec<_>>();
         ui.set_folders(ModelRc::new(VecModel::from(rows)));
-        ui.set_browser_location(path.to_string_lossy().into_owned().into());
+        ui.set_browser_location(files::label(path).into());
+        ui.set_browser_status(path.to_string_lossy().into_owned().into());
     }
     fn add_listed(&mut self, ui: &Main, paths: Vec<PathBuf>) {
         for path in paths {
@@ -231,7 +243,7 @@ impl Library {
         item.row.dims = thumb.dims.into();
         item.row.size = thumb.size.into();
         item.row.format = thumb.format.into();
-        item.row.status = thumb.date.clone().into();
+        item.row.date = thumb.date.clone().into();
         item.size_bytes = thumb.size_bytes;
         item.date = thumb.date;
         item.pending = false;
@@ -262,7 +274,12 @@ impl Library {
                 }
                 ui.set_browser_status(message.into());
             }
+            Event::Open(path) => (self.opener)(path),
+            Event::Trashed(g, moved, error) if g == self.scan_id() => {
+                self.trashed(ui, &moved, error)
+            }
             Event::Listed(g, paths) if g == self.scan_id() => self.add_listed(ui, paths),
+            Event::Duplicates(g, sets) if g == self.scan_id() => self.show_duplicates(ui, sets),
             Event::Photo(g, thumb) if g == self.scan_id() => self.show_thumb(ui, *thumb),
             Event::Failed(g, path, error) if g == self.scan_id() => {
                 if let Some(index) = self.items.iter().position(|item| item.path == path) {
@@ -304,6 +321,47 @@ impl Library {
             _ => {}
         }
     }
+    /// Shows only the sets of identical files, or says that there are none.
+    fn show_duplicates(&mut self, ui: &Main, sets: Vec<Vec<PathBuf>>) {
+        let photos: usize = sets.iter().map(Vec::len).sum();
+        let message = match sets.len() {
+            0 => format!("No exact duplicates among {} photos.", self.items.len()),
+            1 => {
+                format!("{photos} photos have identical bytes. Show all photos to leave this view.")
+            }
+            n => format!(
+                "{photos} photos in {n} sets have identical bytes. Show all photos to leave this view."
+            ),
+        };
+        ui.set_browser_status(message.into());
+        self.duplicates = (!sets.is_empty()).then_some(sets);
+        self.refresh(ui);
+    }
+    /// Drops the files moved to the trash from the list and from the duplicate search.
+    fn trashed(&mut self, ui: &Main, moved: &[PathBuf], error: Option<String>) {
+        self.items.retain(|item| !moved.contains(&item.path));
+        if let Some(sets) = self.duplicates.as_mut() {
+            for set in sets.iter_mut() {
+                set.retain(|path| !moved.contains(path));
+            }
+            sets.retain(|set| set.len() > 1);
+        }
+        if self.duplicates.as_ref().is_some_and(Vec::is_empty) {
+            self.duplicates = None;
+        }
+        self.refresh(ui);
+        let done = match moved.len() {
+            1 => "Moved 1 copy to the trash.".to_owned(),
+            n => format!("Moved {n} copies to the trash."),
+        };
+        ui.set_browser_status(
+            match error {
+                Some(error) => format!("{done} {error}"),
+                None => done,
+            }
+            .into(),
+        );
+    }
     /// Gives the selected file a new name on disk and in the list.
     fn rename(&mut self, ui: &Main, name: &str) -> Result<(), String> {
         let path = self.selected.clone().ok_or("Select a photo first.")?;
@@ -312,12 +370,36 @@ impl Library {
             item.row.name = files::label(&renamed).into();
             item.path = renamed.clone();
         }
+        for set in self.duplicates.iter_mut().flatten() {
+            for entry in set.iter_mut().filter(|entry| **entry == path) {
+                *entry = renamed.clone();
+            }
+        }
         self.selected = Some(renamed.clone());
         ui.set_browser_path(renamed.to_string_lossy().into_owned().into());
         self.refresh(ui);
         ui.set_browser_status(format!("Renamed to {}.", files::label(&renamed)).into());
         Ok(())
     }
+}
+/// For each set of identical files, the copy that stays and each copy that goes. The copy with
+/// the shortest name stays, since added copies usually get longer names.
+fn extra_copies(sets: &[Vec<PathBuf>]) -> Vec<(PathBuf, PathBuf)> {
+    let mut plan = Vec::new();
+    for set in sets {
+        let Some(keep) = set
+            .iter()
+            .min_by_key(|path| (files::label(path).chars().count(), (*path).clone()))
+        else {
+            continue;
+        };
+        plan.extend(
+            set.iter()
+                .filter(|path| *path != keep)
+                .map(|path| (keep.clone(), path.clone())),
+        );
+    }
+    plan
 }
 /// Clears what was shown about the previous selection until the worker answers.
 fn forget_selection(ui: &Main) {
@@ -344,12 +426,7 @@ fn show_inspection(ui: &Main, inspection: io::Inspection) {
     ui.set_clean_profile(inspection.survey.profile);
     ui.set_clean_orientation(inspection.survey.orientation.is_some());
 }
-fn matches_query(item: &Item, query: &str) -> bool {
-    item.row.name.to_lowercase().contains(query)
-        || item.tags.iter().any(|t| t.to_lowercase().contains(query))
-}
-
-pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>) -> Result<Timer, String> {
+pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>, opener: Opener) -> Result<Timer, String> {
     let (events, incoming) = mpsc::channel();
     let counters = Counters {
         scan: Arc::new(AtomicU64::new(1)),
@@ -364,6 +441,8 @@ pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>) -> Result<Timer, String> {
         visible: Vec::new(),
         folders: Vec::new(),
         selected: None,
+        duplicates: None,
+        opener,
         counters,
         requests,
     }));
@@ -401,14 +480,49 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
     ui.on_open_folder(move || {
         if let Some(ui) = weak.upgrade() {
             let s = library.borrow();
-            s.send(&ui, Request::Pick(s.next_scan(), true));
+            s.send(&ui, Request::Pick(s.next_scan(), Pick::Folder));
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_browser_add(move || {
         if let Some(ui) = weak.upgrade() {
             let s = library.borrow();
-            s.send(&ui, Request::Pick(s.scan_id(), false));
+            s.send(&ui, Request::Pick(s.scan_id(), Pick::Add));
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_open_photo(move || {
+        if let Some(ui) = weak.upgrade() {
+            let s = library.borrow();
+            s.send(&ui, Request::Pick(s.scan_id(), Pick::Open));
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_trash_copies(move || {
+        if let Some(ui) = weak.upgrade() {
+            let s = library.borrow();
+            let extra = extra_copies(s.duplicates.as_deref().unwrap_or_default())
+                .into_iter()
+                .map(|(_, extra)| extra)
+                .collect();
+            ui.set_browser_status("Moving the extra copies to the trash…".into());
+            s.send(&ui, Request::Trash(s.scan_id(), extra));
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_find_duplicates(move || {
+        if let Some(ui) = weak.upgrade() {
+            let s = library.borrow();
+            let paths = s.items.iter().map(|item| item.path.clone()).collect();
+            s.send(&ui, Request::Duplicates(s.scan_id(), paths));
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_clear_filter(move || {
+        if let Some(ui) = weak.upgrade() {
+            let mut s = library.borrow_mut();
+            s.duplicates = None;
+            s.refresh(&ui);
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
@@ -458,6 +572,19 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
 }
+/// Puts public text on the clipboard and says so in the status line.
+fn copy_text(ui: &Main, text: &str, done: &str) {
+    // Slint 1.19 offers the clipboard through its pinned context API.
+    match slint::private_unstable_api::ensure_context() {
+        Ok(context) => {
+            context
+                .platform()
+                .set_clipboard_text(text, slint::platform::Clipboard::DefaultClipboard);
+            ui.set_browser_status(done.into());
+        }
+        Err(error) => ui.set_browser_status(format!("Cannot use the clipboard: {error}").into()),
+    }
+}
 fn wire_files(ui: &Main, state: &Rc<RefCell<Library>>) {
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_copy_path(move || {
@@ -466,19 +593,16 @@ fn wire_files(ui: &Main, state: &Rc<RefCell<Library>>) {
             return;
         };
         let text = path.to_string_lossy().into_owned();
-        // Slint 1.19 offers the clipboard through its pinned context API.
-        match slint::private_unstable_api::ensure_context() {
-            Ok(context) => {
-                context
-                    .platform()
-                    .set_clipboard_text(&text, slint::platform::Clipboard::DefaultClipboard);
-                ui.set_browser_status(
-                    format!("Copied the path of {}.", files::label(&path)).into(),
-                );
-            }
-            Err(error) => {
-                ui.set_browser_status(format!("Cannot use the clipboard: {error}").into())
-            }
+        copy_text(
+            &ui,
+            &text,
+            &format!("Copied the path of {}.", files::label(&path)),
+        );
+    });
+    let weak = ui.as_weak();
+    ui.on_copy_text(move |text| {
+        if let Some(ui) = weak.upgrade() {
+            copy_text(&ui, &text, "Copied to the clipboard.");
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
@@ -514,6 +638,8 @@ pub(super) fn check_immediate_preview(ui: &Main) {
         visible: vec![0],
         folders: Vec::new(),
         selected: None,
+        duplicates: None,
+        opener: Rc::new(|_| {}),
         counters: Counters {
             scan: Arc::new(AtomicU64::new(1)),
             selection: Arc::new(AtomicU64::new(0)),
@@ -666,8 +792,19 @@ mod tests {
             date: String::new(),
             pending: false,
         };
-        assert!(matches_query(&item, "photo"));
-        assert!(matches_query(&item, "travel"));
-        assert!(!matches_query(&item, "beach"));
+        assert!(order::matches(&item, "photo"));
+        assert!(order::matches(&item, "travel"));
+        assert!(!order::matches(&item, "beach"));
+        let set = vec![
+            PathBuf::from("/p/photo (1).jpg"),
+            PathBuf::from("/p/photo.jpg"),
+            PathBuf::from("/q/photo.jpg"),
+        ];
+        let plan = extra_copies(&[set]);
+        assert_eq!(plan.len(), 2);
+        assert!(
+            plan.iter()
+                .all(|(keep, _)| keep == &PathBuf::from("/p/photo.jpg"))
+        );
     }
 }

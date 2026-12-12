@@ -1,0 +1,118 @@
+// The menu bar of the viewer and the editor. Each menu is a list of commands; rows that cannot
+// run now are greyed out, and `Main.run` carries out the chosen command.
+import { Theme } from "common/theme.slint";
+import { MenuItem as MenuButton, Rule } from "common/browser.slint";
+import { MenuPanel, MenuList, MenuEntry, MenuState, Command } from "common/menus.slint";
+
+export component MenuBar inherits Rectangle {
+    in property <MenuState> state;
+    // A menu to open from the keyboard: 1 File, 2 Edit, 3 View, 4 Image, 5 Tools, 6 Help.
+    in-out property <int> request;
+    callback run(Command);
+    callback hide();
+    background: Theme.panel;
+    height: 32px;
+    property <[MenuEntry]> file-entries: [
+        { text: "Open folder…", keys: "Ctrl+O", command: Command.open-folder },
+        { text: "Open photo…", keys: "Ctrl+Shift+O", command: Command.open-photo },
+        { text: "Add photos…", keys: "Ctrl+Shift+A", command: Command.add-photos },
+        { text: "Save a copy…", keys: "Ctrl+S", command: Command.save-copy, rule: true },
+        { text: "Save a smaller copy…", keys: "Ctrl+Shift+S", command: Command.save-smaller },
+        { text: "Rename…", keys: "F2", command: Command.rename, rule: true },
+        { text: "Copy file path", keys: "Ctrl+Shift+C", command: Command.copy-path },
+        { text: "Exit", keys: "Ctrl+Q", command: Command.exit, rule: true },
+    ];
+    property <[MenuEntry]> edit-entries: [
+        { text: "Undo", keys: "Ctrl+Z", command: Command.undo },
+        { text: "Redo", keys: "Ctrl+Y", command: Command.redo },
+        { text: "Reset edits", command: Command.reset-edits },
+        { text: "Edit photo…", keys: "Ctrl+E", command: Command.edit-photo, rule: true },
+        { text: "Edit tags…", keys: "Ctrl+T", command: Command.edit-tags },
+        { text: "Find", keys: "Ctrl+F", command: Command.find, rule: true },
+    ];
+    property <[MenuEntry]> view-entries: [
+        { text: "Photos as", command: Command.view-grid, sub: 1 },
+        { text: "Sort by", command: Command.sort-name, sub: 2 },
+        { text: "Group by", command: Command.group-none, sub: 3 },
+        { text: "Zoom", command: Command.zoom-fit, sub: 4 },
+        { text: "Full screen", keys: "F11", command: Command.full-screen, rule: true },
+        { text: "Slideshow", keys: "F5", command: Command.slideshow },
+        { text: "Folders panel", keys: "F9", command: Command.toggle-folders, rule: true },
+        { text: "Details panel", keys: "Ctrl+I", command: Command.toggle-details },
+        { text: "Menu bar", keys: "Ctrl+M", command: Command.toggle-menu },
+        { text: "Theme", command: Command.theme-graphite, sub: 5, rule: true },
+        { text: "Detail level", command: Command.depth-simple, sub: 6 },
+    ];
+    property <[MenuEntry]> image-entries: [
+        { text: "Rotate left", keys: "Ctrl+L", command: Command.rotate-left },
+        { text: "Rotate right", keys: "Ctrl+R", command: Command.rotate-right },
+        { text: "Rotate 180°", command: Command.rotate-half },
+        { text: "Flip horizontal", command: Command.flip-horizontal },
+        { text: "Flip vertical", command: Command.flip-vertical },
+        { text: "Crop…", keys: "Ctrl+Shift+X", command: Command.crop, rule: true },
+        { text: "Resize…", keys: "Ctrl+Shift+R", command: Command.resize },
+        { text: "Adjust", command: Command.colours, sub: 7 },
+        { text: "Remove red eye…", command: Command.red-eye },
+    ];
+    property <[MenuEntry]> tools-entries: [
+        { text: "StegoCode…", command: Command.stegocode },
+        { text: "Clean metadata…", command: Command.clean, rule: true },
+        { text: "File structure…", command: Command.file-structure },
+        { text: "Find exact duplicates", command: Command.duplicates },
+        { text: "Move extra copies to trash…", command: Command.trash-copies },
+        { text: "Settings…", keys: "Ctrl+,", command: Command.settings, rule: true },
+    ];
+    property <[MenuEntry]> help-entries: [
+        { text: "Keyboard shortcuts", keys: "F1", command: Command.shortcuts },
+        { text: "About Medley", command: Command.about },
+    ];
+    changed request => {
+        if self.request == 1 { file-menu.show(); }
+        if self.request == 2 { edit-menu.show(); }
+        if self.request == 3 { view-menu.show(); }
+        if self.request == 4 { image-menu.show(); }
+        if self.request == 5 { tools-menu.show(); }
+        if self.request == 6 { help-menu.show(); }
+        self.request = 0;
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 2px;
+        file-button := MenuButton { text: "File"; clicked => { file-menu.show(); } }
+        edit-button := MenuButton { text: "Edit"; clicked => { edit-menu.show(); } }
+        view-button := MenuButton { text: "View"; clicked => { view-menu.show(); } }
+        image-button := MenuButton { text: "Image"; clicked => { image-menu.show(); } }
+        tools-button := MenuButton { text: "Tools"; clicked => { tools-menu.show(); } }
+        help-button := MenuButton { text: "Help"; clicked => { help-menu.show(); } }
+        Rectangle { horizontal-stretch: 1; }
+        MenuButton { text: "Hide menu"; clicked => { root.hide(); } }
+    }
+    Rule { y: parent.height - 1px; width: parent.width; }
+    file-menu := PopupWindow {
+        x: file-button.x; y: root.height; width: 280px;
+        MenuPanel { MenuList { entries: root.file-entries; state: root.state; pick(c) => { file-menu.close(); root.run(c); } } }
+    }
+    edit-menu := PopupWindow {
+        x: edit-button.x; y: root.height; width: 260px;
+        MenuPanel { MenuList { entries: root.edit-entries; state: root.state; pick(c) => { edit-menu.close(); root.run(c); } } }
+    }
+    view-menu := PopupWindow {
+        x: view-button.x; y: root.height; width: 240px;
+        close-policy: close-on-click-outside;
+        MenuPanel { MenuList { entries: root.view-entries; state: root.state; pick(c) => { view-menu.close(); root.run(c); } } }
+    }
+    image-menu := PopupWindow {
+        x: image-button.x; y: root.height; width: 260px;
+        close-policy: close-on-click-outside;
+        MenuPanel { MenuList { entries: root.image-entries; state: root.state; pick(c) => { image-menu.close(); root.run(c); } } }
+    }
+    tools-menu := PopupWindow {
+        x: tools-button.x; y: root.height; width: 260px;
+        MenuPanel { MenuList { entries: root.tools-entries; state: root.state; pick(c) => { tools-menu.close(); root.run(c); } } }
+    }
+    help-menu := PopupWindow {
+        x: help-button.x; y: root.height; width: 240px;
+        MenuPanel { MenuList { entries: root.help-entries; state: root.state; pick(c) => { help-menu.close(); root.run(c); } } }
+    }
+}

@@ -1,0 +1,110 @@
+//! Photos opened on their own: each one gets a viewer window of its own beside the main one, so
+//! the open folder stays as it is. Closing such a window drops its viewer.
+use super::{Main, Theme, desktop, viewer};
+use slint::{ComponentHandle, PlatformError, Timer};
+use std::{cell::RefCell, path::PathBuf, rc::Rc};
+
+/// One extra window with the timers that keep its viewer and its file drops running.
+struct Extra {
+    id: u64,
+    ui: Main,
+    _viewer: Timer,
+    _drops: Timer,
+}
+
+#[derive(Default)]
+struct List {
+    next: u64,
+    open: Vec<Extra>,
+}
+
+/// The extra windows of this process.
+#[derive(Clone, Default)]
+pub(super) struct Windows(Rc<RefCell<List>>);
+
+impl Windows {
+    /// An opener for the viewer of `parent`: new windows take its theme and detail level.
+    pub fn opener(&self, parent: &Main) -> viewer::Opener {
+        let windows = Rc::downgrade(&self.0);
+        let parent = parent.as_weak();
+        Rc::new(move |path: PathBuf| {
+            let (Some(list), Some(parent)) = (windows.upgrade(), parent.upgrade()) else {
+                return;
+            };
+            let name = crate::files::label(&path);
+            if let Err(error) = Windows(list).open(&parent, path) {
+                parent.set_browser_status(format!("Could not open {name}: {error}").into());
+            }
+        })
+    }
+
+    fn open(&self, parent: &Main, path: PathBuf) -> Result<(), PlatformError> {
+        let ui = Main::new()?;
+        ui.global::<Theme>().set_v(parent.global::<Theme>().get_v());
+        ui.set_depth(parent.get_depth());
+        ui.set_menu_visible(parent.get_menu_visible());
+        ui.set_browser_view(3);
+        ui.set_folders_visible(false);
+        let viewer =
+            viewer::wire(&ui, vec![path], self.opener(&ui)).map_err(PlatformError::Other)?;
+        let drops = desktop::wire(&ui);
+        let id = {
+            let mut list = self.0.borrow_mut();
+            list.next += 1;
+            list.next
+        };
+        let windows = Rc::downgrade(&self.0);
+        ui.on_quit_viewer(move || {
+            let Some(list) = windows.upgrade() else {
+                return;
+            };
+            if let Some(extra) = list.borrow().open.iter().find(|extra| extra.id == id) {
+                let _ = extra.ui.hide();
+            }
+            // The window is dropped after its own callback has returned.
+            let later = Rc::downgrade(&list);
+            Timer::single_shot(std::time::Duration::ZERO, move || {
+                if let Some(list) = later.upgrade() {
+                    list.borrow_mut().open.retain(|extra| extra.id != id);
+                }
+            });
+        });
+        let weak = ui.as_weak();
+        ui.window().on_close_requested(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.invoke_request_exit();
+            }
+            slint::CloseRequestResponse::KeepWindowShown
+        });
+        // StegoCode always opens from the main window, which hides this one meanwhile.
+        let main = parent.as_weak();
+        ui.on_enter_private(move || {
+            if let Some(main) = main.upgrade() {
+                main.invoke_run(super::Command::Stegocode);
+            }
+        });
+        ui.set_stegocode_keys(parent.get_stegocode_keys());
+        ui.show()?;
+        self.0.borrow_mut().open.push(Extra {
+            id,
+            ui,
+            _viewer: viewer,
+            _drops: drops,
+        });
+        Ok(())
+    }
+
+    /// Hides every extra window while the StegoCode window is open.
+    pub fn hide_all(&self) {
+        for extra in &self.0.borrow().open {
+            let _ = extra.ui.hide();
+        }
+    }
+
+    /// Shows the extra windows again after StegoCode closes.
+    pub fn show_all(&self) {
+        for extra in &self.0.borrow().open {
+            let _ = extra.ui.show();
+        }
+    }
+}

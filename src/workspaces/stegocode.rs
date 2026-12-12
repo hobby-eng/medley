@@ -1,23 +1,28 @@
 //! The public viewer and editor. The shared dependency owns the protected workspace.
 mod desktop;
+#[cfg(test)]
+mod gui_tests;
 mod host;
 mod photos;
 mod viewer;
+mod windows;
 
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::time::Duration;
 
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, FolderRow, Cell, Theme, EditBox } from "../../ui/app.slint";
-    export { Main, PhotoRow, FolderRow, Cell, Theme, EditBox }
+    import { Main, PhotoRow, PhotoGroup, FolderRow, Cell, Theme, EditBox, Command } from "../../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, FolderRow, Cell, Theme, EditBox, Command }
 }
 
 pub fn run(mut desktop: ::stegocode::Desktop) -> Result<(), slint::PlatformError> {
     let ui = Main::new()?;
-    let _viewer = viewer::wire(&ui, desktop.take_paths()).map_err(slint::PlatformError::Other)?;
+    let windows = windows::Windows::default();
+    let _viewer = viewer::wire(&ui, desktop.take_paths(), windows.opener(&ui))
+        .map_err(slint::PlatformError::Other)?;
     let _drops = desktop::wire(&ui);
-    host::show(&ui, desktop)
+    host::show(&ui, desktop, windows)
 }
 
 fn names(items: impl Iterator<Item = String>) -> ModelRc<SharedString> {

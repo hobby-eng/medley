@@ -30,7 +30,7 @@ export component Action inherits FocusScope {
             text: root.text; color: !root.available ? Theme.muted : root.primary ? Theme.accent-ink : root.active ? Theme.accent : Theme.text;
             font-size: 13px; horizontal-alignment: center; vertical-alignment: center;
         }
-        area := TouchArea { mouse-cursor: root.available ? pointer : default; enabled: root.available; clicked => { root.focus(); root.clicked(); } }
+        area := TouchArea { mouse-cursor: root.available ? pointer : default; enabled: root.available; clicked => { if root.focus-on-click { root.focus(); } root.clicked(); } }
     }
 }
 export component Rule inherits Rectangle { height: 1px; background: Theme.line; }

@@ -1,13 +1,14 @@
 import { Palette } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
 import { Cell } from "common/widgets.slint";
-import { Action, NavItem, MenuItem as MenuButton, Tab, Caption, Heading, Rule, Fact } from "common/browser.slint";
-import { Gallery, PhotoRow, FolderRow } from "common/gallery.slint";
+import { Action, Rule } from "common/browser.slint";
+import { PhotoRow, PhotoGroup, FolderRow } from "common/gallery.slint";
+import { MenuRow, MenuPanel, MenuState, Command } from "common/menus.slint";
+import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox } from "editor.slint";
-import { SaveDialog, RenameDialog, TagsDialog, CleanDialog, DiscardDialog, ShortcutsDialog, AboutDialog } from "dialogs.slint";
-import { MenuRow, MenuRule, MenuPanel } from "common/menus.slint";
-export { Cell, Theme, PhotoRow, FolderRow, EditBox }
+import { SaveDialog, RenameDialog, TagsDialog, CleanDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, TrashDialog } from "dialogs.slint";
+export { Cell, Theme, PhotoRow, PhotoGroup, FolderRow, EditBox, Command }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -15,9 +16,11 @@ export component Main inherits Window {
     resize-border-width: root.full-photo ? 0px : 6px;
     callback window-control(int);
     changed workspace => { root.slideshow = false; root.photo-full = false; }
+    changed browser-native-preview => { if !self.browser-native-preview { root.photo-zoom = 0; } }
     preferred-width: 1060px;
     min-width: 960px;
     preferred-height: 800px;
+    min-height: 640px;
     background: Theme.bg;
     default-font-family: Theme.font;
     default-font-size: 13px;
@@ -27,8 +30,10 @@ export component Main inherits Window {
     in-out property <string> query;
     in-out property <int> browser-view: 2;
     in-out property <int> browser-sort;
+    // 0 no groups, 1 by month, 2 by folder.
     in-out property <int> browser-group;
     in property <[PhotoRow]> browser-rows;
+    in property <[PhotoGroup]> browser-groups;
     in property <[FolderRow]> folders;
     in property <[string]> tags;
     in property <int> browser-selected: -1;
@@ -39,11 +44,20 @@ export component Main inherits Window {
     in property <string> browser-tags;
     in property <string> browser-status: "Open a folder or add photos";
     in-out property <string> tag-text;
+    // Opens a folder; opens one photo in a window of its own; adds chosen photos to the list.
     callback open-folder();
+    callback open-photo();
     callback browser-add();
     callback browser-select(int);
     callback folder-select(int);
     callback browser-filter();
+    callback find-duplicates();
+    // Names a narrowed view such as a duplicate search; empty when every photo shows.
+    in property <string> browser-filter-label;
+    callback clear-filter();
+    // One line per extra copy a shown duplicate search would move to the trash.
+    in property <[string]> duplicate-plan;
+    callback trash-copies();
     callback tags-save(string);
     callback edit-reset();
     callback edit-save();
@@ -57,20 +71,25 @@ export component Main inherits Window {
     in-out property <int> edit-tool;
     in-out property <bool> edit-before;
 
-    // Viewer state that menus and shortcuts change.
+    // Viewer state that menus and keys change.
     in property <string> app-version;
     in property <[Cell]> browser-facts;
     in property <string> browser-path;
+    in property <string> stegocode-keys: "Ctrl+F5";
+    in-out property <bool> folders-visible: true;
     in-out property <bool> details-visible: true;
     in-out property <bool> photo-full;
     in-out property <bool> slideshow;
     in-out property <bool> slide-paused;
-    in-out property <bool> photo-zoom;
+    // 0 fits the photo; otherwise screen pixels per photo pixel.
+    in-out property <float> photo-zoom;
     // Which menu to open: 1 File, 2 Edit, 3 View, 4 Image, 5 Tools, 6 Help.
     in-out property <int> open-menu;
     in-out property <string> new-name;
     in-out property <string> rename-error;
+    property <int> search-request;
     callback copy-path();
+    callback copy-text(string);
     callback rename-file(string) -> string;
     // The Latin letter of a key on a Cyrillic layout, so shortcuts work on both.
     pure callback key-letter(string) -> string;
@@ -115,11 +134,20 @@ export component Main inherits Window {
     in-out property <bool> keep-profile: true;
     in-out property <bool> keep-orientation: true;
     callback clean-metadata();
-    // What a confirmed discard continues with: 1 back to photos, 2 another photo, 3 exit, 4 switch workspaces.
+    // What a confirmed discard continues with: 1 back to photos, 2 another photo, 3 exit, 4 StegoCode.
     property <int> discard-action;
     property <int> discard-index;
     property <bool> has-photo: root.browser-selected >= 0;
     property <bool> edits-pending: root.edit-steps > 0 || root.tone-brightness != 0 || root.tone-contrast != 0 || root.tone-saturation != 0 || root.tone-gamma != 100 || root.tone-sharpen != 0;
+    property <MenuState> menu-state: {
+        workspace: root.workspace, has-photo: root.has-photo, photos: root.browser-rows.length,
+        view: root.browser-view, sort: root.browser-sort, group: root.browser-group,
+        zoom: root.photo-zoom, can-zoom: root.browser-native-preview, full: root.full-photo,
+        details: root.details-visible, folders: root.folders-visible, menu: root.menu-visible,
+        theme: Theme.v, depth: root.depth, can-undo: root.edit-can-undo, can-redo: root.edit-can-redo,
+        pending: root.edits-pending, stegocode-keys: root.stegocode-keys,
+        extra-copies: root.duplicate-plan.length,
+    };
 
     function set-full-screen(active: bool) {
         root.full-photo = active;
@@ -127,13 +155,14 @@ export component Main inherits Window {
         shortcuts.focus();
     }
     function toggle-photo-full() {
-        if root.workspace == 0 && (root.photo-full || root.browser-selected >= 0) {
+        if root.workspace == 0 && (root.photo-full || root.has-photo) {
             root.photo-full = !root.photo-full;
             root.set-full-screen(root.photo-full || root.slideshow);
         }
     }
     function start-slideshow() {
         if root.workspace == 0 && root.browser-rows.length > 0 {
+            if !root.has-photo { root.browser-select(0); }
             root.slideshow = true;
             root.slide-paused = false;
             root.set-full-screen(true);
@@ -151,10 +180,26 @@ export component Main inherits Window {
     function set-view(view: int) {
         if root.workspace == 0 { root.browser-view = view; }
     }
+    function set-sort(sort: int, group: int) {
+        if root.workspace == 0 {
+            root.browser-sort = sort;
+            root.browser-group = group;
+            root.browser-filter();
+        }
+    }
+    // Zoom steps of the large photo; the step below the smallest fits the photo again.
+    function zoom-step(up: bool) {
+        let z = root.photo-zoom;
+        if up {
+            root.photo-zoom = z == 0 ? 1 : z < 0.25 ? 0.25 : z < 0.5 ? 0.5 : z < 0.75 ? 0.75 : z < 1 ? 1 : z < 1.5 ? 1.5 : z < 2 ? 2 : z < 3 ? 3 : 4;
+        } else {
+            root.photo-zoom = z > 3 ? 3 : z > 2 ? 2 : z > 1.5 ? 1.5 : z > 1 ? 1 : z > 0.75 ? 0.75 : z > 0.5 ? 0.5 : z > 0.25 ? 0.25 : 0;
+        }
+    }
     function open-editor(tool: int) {
         if root.has-photo {
             root.browser-select(root.browser-selected);
-            if root.full-photo { root.set-full-screen(false); }
+            if root.full-photo { root.slideshow = false; root.photo-full = false; root.set-full-screen(false); }
             root.edit-tool = tool;
             root.workspace = 1;
         }
@@ -174,9 +219,8 @@ export component Main inherits Window {
             save-popup.show();
         }
     }
-    function show-clean() { if root.has-photo { clean-popup.show(); } }
     function show-rename() {
-        if root.has-photo {
+        if root.has-photo && root.workspace == 0 {
             root.new-name = root.browser-rows[root.browser-selected].name;
             root.rename-error = "";
             rename-popup.show();
@@ -208,6 +252,19 @@ export component Main inherits Window {
             root.browser-select(index);
         }
     }
+    function open-stegocode() {
+        if root.workspace == 1 && root.edits-pending {
+            root.discard-action = 4;
+            discard-popup.show();
+        } else {
+            if root.full-photo {
+                root.slideshow = false;
+                root.photo-full = false;
+                root.set-full-screen(false);
+            }
+            root.enter-private();
+        }
+    }
     callback quit-viewer();
     public function request-exit() {
         if root.workspace == 1 && root.edits-pending {
@@ -226,27 +283,93 @@ export component Main inherits Window {
         if root.discard-action == 4 { root.enter-private(); }
         root.discard-action = 0;
     }
-    function undo() { if root.workspace == 1 && root.edit-can-undo { root.edit-undo(); } }
-    function redo() { if root.workspace == 1 && root.edit-can-redo { root.edit-redo(); } }
-    // Shortcuts of the viewer and the editor; StegoCode keeps only its own.
+    // Carries out a command from a menu, a button or a key, when it can run now.
+    public function run(c: Command) {
+        if c == Command.open-folder { if root.workspace == 0 { root.open-folder(); } }
+        else if c == Command.open-photo { if root.workspace == 0 { root.open-photo(); } }
+        else if c == Command.add-photos { if root.workspace == 0 { root.browser-add(); } }
+        else if c == Command.save-copy { root.show-save(false); }
+        else if c == Command.save-smaller { root.show-save(true); }
+        else if c == Command.rename { root.show-rename(); }
+        else if c == Command.copy-path { if root.has-photo { root.copy-path(); } }
+        else if c == Command.exit { root.request-exit(); }
+        else if c == Command.undo { if root.workspace == 1 && root.edit-can-undo { root.edit-undo(); } }
+        else if c == Command.redo { if root.workspace == 1 && root.edit-can-redo { root.edit-redo(); } }
+        else if c == Command.reset-edits { if root.workspace == 1 { root.edit-reset(); root.reset-tone(); } }
+        else if c == Command.edit-photo { if root.workspace == 0 { root.open-editor(root.edit-tool); } }
+        else if c == Command.edit-tags { root.show-tags(); }
+        else if c == Command.find { if root.workspace == 0 && !root.full-photo { root.search-request += 1; } }
+        else if c == Command.view-grid { root.set-view(2); }
+        else if c == Command.view-list { root.set-view(0); }
+        else if c == Command.view-table { root.set-view(1); }
+        else if c == Command.view-preview { root.set-view(3); }
+        else if c == Command.view-large { root.set-view(4); }
+        else if c == Command.sort-name { root.set-sort(0, root.browser-group); }
+        else if c == Command.sort-date { root.set-sort(1, root.browser-group); }
+        else if c == Command.sort-size { root.set-sort(2, root.browser-group); }
+        else if c == Command.sort-format { root.set-sort(3, root.browser-group); }
+        else if c == Command.group-none { root.set-sort(root.browser-sort, 0); }
+        else if c == Command.group-month { root.set-sort(root.browser-sort, 1); }
+        else if c == Command.group-folder { root.set-sort(root.browser-sort, 2); }
+        else if c == Command.zoom-fit { root.photo-zoom = 0; }
+        else if c == Command.zoom-actual { if root.browser-native-preview { root.photo-zoom = 1; } }
+        else if c == Command.zoom-in { if root.browser-native-preview { root.zoom-step(true); } }
+        else if c == Command.zoom-out { if root.browser-native-preview { root.zoom-step(false); } }
+        else if c == Command.full-screen { root.toggle-photo-full(); }
+        else if c == Command.slideshow { if root.slideshow { root.stop-slideshow(); } else { root.start-slideshow(); } }
+        else if c == Command.toggle-folders { root.folders-visible = !root.folders-visible; }
+        else if c == Command.toggle-details { root.details-visible = !root.details-visible; }
+        else if c == Command.toggle-menu { root.menu-visible = !root.menu-visible; }
+        else if c == Command.theme-graphite { Theme.v = 3; }
+        else if c == Command.theme-light { Theme.v = 4; }
+        else if c == Command.theme-night { Theme.v = 1; }
+        else if c == Command.depth-simple { root.depth = 0; }
+        else if c == Command.depth-advanced { root.depth = 1; }
+        else if c == Command.rotate-left { root.quick-edit(0, 3); }
+        else if c == Command.rotate-right { root.quick-edit(0, 1); }
+        else if c == Command.rotate-half { root.quick-edit(0, 2); }
+        else if c == Command.flip-horizontal { root.quick-edit(1, 0); }
+        else if c == Command.flip-vertical { root.quick-edit(1, 1); }
+        else if c == Command.auto-level { root.quick-edit(5, 0); }
+        else if c == Command.crop { root.open-editor(0); }
+        else if c == Command.resize { root.open-editor(2); }
+        else if c == Command.colours || c == Command.saturation || c == Command.gamma || c == Command.sharpen { root.open-editor(3); }
+        else if c == Command.red-eye { root.open-editor(4); }
+        else if c == Command.stegocode { root.open-stegocode(); }
+        else if c == Command.clean { if root.has-photo { clean-popup.show(); } }
+        else if c == Command.file-structure { if root.has-photo { structure-popup.show(); } }
+        else if c == Command.duplicates { if root.workspace == 0 { root.find-duplicates(); } }
+        else if c == Command.trash-copies { if root.workspace == 0 && root.duplicate-plan.length > 0 { trash-popup.show(); } }
+        else if c == Command.shortcuts { shortcuts-popup.show(); }
+        else if c == Command.about { about-popup.show(); }
+    }
+    // The keys of the viewer and the editor; StegoCode keeps only its own.
     function viewer-key(e: KeyEvent) -> bool {
         let letter = root.key-letter(e.text);
         if e.modifiers.control && !e.modifiers.alt {
-            if letter == "o" { if e.modifiers.shift { root.browser-add(); } else { root.open-folder(); } return true; }
-            if letter == "s" { root.show-save(e.modifiers.shift); return true; }
-            if letter == "q" { root.request-exit(); return true; }
-            if letter == "z" { if e.modifiers.shift { root.redo(); } else { root.undo(); } return true; }
-            if letter == "y" { root.redo(); return true; }
-            if letter == "c" && e.modifiers.shift { if root.has-photo { root.copy-path(); } return true; }
-            if letter == "t" { root.show-tags(); return true; }
-            if letter == "i" { root.details-visible = !root.details-visible; return true; }
-            if letter == "l" { root.quick-edit(0, 3); return true; }
-            if letter == "r" { root.quick-edit(0, 1); return true; }
-            if e.text == "1" { root.set-view(2); return true; }
-            if e.text == "2" { root.set-view(0); return true; }
-            if e.text == "3" { root.set-view(1); return true; }
-            if e.text == "4" { root.set-view(3); return true; }
-            if e.text == "5" { root.set-view(4); return true; }
+            if letter == "o" { root.run(e.modifiers.shift ? Command.open-photo : Command.open-folder); return true; }
+            if letter == "a" && e.modifiers.shift { root.run(Command.add-photos); return true; }
+            if letter == "s" { root.run(e.modifiers.shift ? Command.save-smaller : Command.save-copy); return true; }
+            if letter == "q" { root.run(Command.exit); return true; }
+            if letter == "z" { root.run(e.modifiers.shift ? Command.redo : Command.undo); return true; }
+            if letter == "y" { root.run(Command.redo); return true; }
+            if letter == "c" && e.modifiers.shift { root.run(Command.copy-path); return true; }
+            if letter == "t" { root.run(Command.edit-tags); return true; }
+            if letter == "e" { root.run(Command.edit-photo); return true; }
+            if letter == "f" { root.run(Command.find); return true; }
+            if letter == "i" { root.run(Command.toggle-details); return true; }
+            if letter == "m" { root.run(Command.toggle-menu); return true; }
+            if letter == "l" { root.run(Command.rotate-left); return true; }
+            if letter == "r" { root.run(e.modifiers.shift ? Command.resize : Command.rotate-right); return true; }
+            if letter == "x" && e.modifiers.shift { root.run(Command.crop); return true; }
+            if e.text == "=" || e.text == "+" { root.run(Command.zoom-in); return true; }
+            if e.text == "-" { root.run(Command.zoom-out); return true; }
+            if e.text == "0" { root.run(Command.zoom-fit); return true; }
+            if e.text == "1" { root.run(Command.view-grid); return true; }
+            if e.text == "2" { root.run(Command.view-list); return true; }
+            if e.text == "3" { root.run(Command.view-table); return true; }
+            if e.text == "4" { root.run(Command.view-preview); return true; }
+            if e.text == "5" { root.run(Command.view-large); return true; }
             return false;
         }
         if e.modifiers.alt && !e.modifiers.control {
@@ -255,54 +378,59 @@ export component Main inherits Window {
             return false;
         }
         if e.modifiers.control || e.modifiers.alt || e.modifiers.meta { return false; }
-        if e.text == Key.F1 { shortcuts-popup.show(); return true; }
-        if e.text == Key.F2 { root.show-rename(); return true; }
+        if e.text == Key.F1 { root.run(Command.shortcuts); return true; }
+        if e.text == Key.F2 { root.run(Command.rename); return true; }
         if root.workspace != 0 { return false; }
-        if e.text == Key.F11 { root.toggle-photo-full(); return true; }
-        if e.text == Key.F5 { if root.slideshow { root.stop-slideshow(); } else { root.start-slideshow(); } return true; }
+        if e.text == Key.F9 { root.run(Command.toggle-folders); return true; }
+        if e.text == Key.F11 { root.run(Command.full-screen); return true; }
+        if e.text == Key.F5 { root.run(Command.slideshow); return true; }
         if e.text == Key.Escape {
             if root.slideshow { root.stop-slideshow(); return true; }
             if root.photo-full { root.toggle-photo-full(); return true; }
             return false;
         }
-        if e.text == Key.RightArrow { root.step-photo(1); return true; }
-        if e.text == Key.LeftArrow { root.step-photo(-1); return true; }
+        if e.text == Key.RightArrow || e.text == Key.DownArrow { root.step-photo(1); return true; }
+        if e.text == Key.LeftArrow || e.text == Key.UpArrow { root.step-photo(-1); return true; }
         if e.text == Key.Home && root.browser-rows.length > 0 { root.browser-select(0); return true; }
         if e.text == Key.End && root.browser-rows.length > 0 { root.browser-select(root.browser-rows.length - 1); return true; }
         if e.text == " " && root.slideshow { root.slide-paused = !root.slide-paused; return true; }
+        if e.text == "\n" && root.has-photo && root.browser-view != 3 && !root.full-photo { root.run(Command.view-preview); return true; }
+        if root.browser-view == 3 || root.full-photo {
+            if letter == "f" { root.run(Command.zoom-fit); return true; }
+            if e.text == "1" { root.run(Command.zoom-actual); return true; }
+        }
         return false;
     }
     forward-focus: shortcuts;
     shortcuts := FocusScope {
-        width: root.width; height: root.height;
+        width: root.width;
+        height: root.height;
         key-pressed(e) => {
-            if e.modifiers.control && (e.text == "m" || e.text == "M") {
-                root.menu-visible = !root.menu-visible; return accept;
-            }
             if e.modifiers.control && e.text == Key.F5 {
-                if root.workspace == 1 && root.edits-pending {
-                    root.discard-action = 4;
-                    discard-popup.show();
-                } else {
-                    if root.full-photo {
-                        root.slideshow = false;
-                        root.photo-full = false;
-                        root.set-full-screen(false);
-                    }
-                    root.enter-private();
-                }
+                root.run(Command.stegocode);
                 return accept;
             }
             return root.viewer-key(e) ? accept : reject;
         }
         VerticalLayout {
-            x: 0px; y: 0px;
+            x: 0px;
+            y: 0px;
             spacing: 0px;
-            Rectangle { visible: !root.full-photo; height: root.full-photo ? 0px : 64px; background: @linear-gradient(180deg, Theme.header-top 0%, Theme.header-bottom 100%);
-                HorizontalLayout { padding-left: 20px; padding-right: 20px; spacing: 12px;
-                    WindowMoveArea { horizontal-stretch: 1;
-                        HorizontalLayout { spacing: 12px;
-                            VerticalLayout { width: 24px; alignment: center;
+            Rectangle {
+                visible: !root.full-photo;
+                height: root.full-photo ? 0px : 64px;
+                background: @linear-gradient(180deg, Theme.header-top 0%, Theme.header-bottom 100%);
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    spacing: 12px;
+                    WindowMoveArea {
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                width: 24px;
+                                alignment: center;
                                 Image { width: 24px; height: 24px; source: @image-url("assets/imgIconImage.svg"); }
                             }
                             Text { text: "Medley"; color: Theme.text; font-size: 24px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
@@ -331,101 +459,25 @@ export component Main inherits Window {
                 }
                 Rule { y: parent.height - 1px; width: parent.width; }
             }
-            if root.menu-visible && !root.full-photo: menu-bar := Rectangle { background: Theme.panel; height: 32px;
-                property <int> request: root.open-menu;
-                changed request => {
-                    if self.request == 1 { file-menu.show(); }
-                    if self.request == 2 { edit-menu.show(); }
-                    if self.request == 3 { view-menu.show(); }
-                    if self.request == 4 { image-menu.show(); }
-                    if self.request == 5 { tools-menu.show(); }
-                    if self.request == 6 { help-menu.show(); }
-                    root.open-menu = 0;
-                }
-                HorizontalLayout { padding-left: 16px; padding-right: 16px; spacing: 2px;
-                    file-button := MenuButton { text: "File"; clicked => { file-menu.show(); } }
-                    edit-button := MenuButton { text: "Edit"; clicked => { edit-menu.show(); } }
-                    view-button := MenuButton { text: "View"; clicked => { view-menu.show(); } }
-                    image-button := MenuButton { text: "Image"; clicked => { image-menu.show(); } }
-                    tools-button := MenuButton { text: "Tools"; clicked => { tools-menu.show(); } }
-                    help-button := MenuButton { text: "Help"; clicked => { help-menu.show(); } }
-                    Rectangle { horizontal-stretch: 1; }
-                    MenuButton { text: "Hide menu"; clicked => { root.menu-visible = false; } }
-                }
-                Rule { y: parent.height - 1px; width: parent.width; }
-                file-menu := PopupWindow { x: file-button.x; y: menu-bar.height; width: 280px;
-                    MenuPanel { VerticalLayout { padding: 6px;
-                        MenuRow { text: "Open folder…"; shortcut: "Ctrl+O"; clicked => { root.open-folder(); } }
-                        MenuRow { text: "Open files…"; shortcut: "Ctrl+Shift+O"; clicked => { root.browser-add(); } }
-                        MenuRule {}
-                        MenuRow { text: "Save a copy…"; shortcut: "Ctrl+S"; available: root.has-photo; clicked => { root.show-save(false); } }
-                        MenuRow { text: "Save a smaller copy…"; shortcut: "Ctrl+Shift+S"; available: root.has-photo; clicked => { root.show-save(true); } }
-                        MenuRule {}
-                        MenuRow { text: "Exit"; shortcut: "Ctrl+Q"; clicked => { root.request-exit(); } }
-                    } }
-                }
-                edit-menu := PopupWindow { x: edit-button.x; y: menu-bar.height; width: 280px;
-                    MenuPanel { VerticalLayout { padding: 6px;
-                        MenuRow { text: "Undo"; shortcut: "Ctrl+Z"; available: root.workspace == 1 && root.edit-can-undo; clicked => { root.undo(); } }
-                        MenuRow { text: "Redo"; shortcut: "Ctrl+Y"; available: root.workspace == 1 && root.edit-can-redo; clicked => { root.redo(); } }
-                        MenuRow { text: "Reset edits"; available: root.workspace == 1 && root.edit-steps > 0; clicked => { root.edit-reset(); } }
-                        MenuRule {}
-                        MenuRow { text: "Copy file path"; shortcut: "Ctrl+Shift+C"; available: root.has-photo; clicked => { root.copy-path(); } }
-                        MenuRow { text: "Rename…"; shortcut: "F2"; available: root.has-photo; clicked => { root.show-rename(); } }
-                        MenuRow { text: "Edit tags…"; shortcut: "Ctrl+T"; available: root.has-photo; clicked => { root.show-tags(); } }
-                    } }
-                }
-                view-menu := PopupWindow { x: view-button.x; y: menu-bar.height; width: 280px;
-                    MenuPanel { VerticalLayout { padding: 6px;
-                        for item[i] in [{ name: "Grid", view: 2 }, { name: "List", view: 0 }, { name: "Table", view: 1 }, { name: "Preview", view: 3 }, { name: "Large", view: 4 }]: MenuRow {
-                            text: item.name; shortcut: "Ctrl+" + (i + 1); available: root.workspace == 0; checked: root.workspace == 0 && root.browser-view == item.view; clicked => { root.set-view(item.view); }
-                        }
-                        MenuRule {}
-                        MenuRow { text: "Full screen"; shortcut: "F11"; available: root.workspace == 0 && root.browser-selected >= 0; clicked => { root.toggle-photo-full(); } }
-                        MenuRow { text: "Slideshow"; shortcut: "F5"; available: root.workspace == 0 && root.browser-rows.length > 0; clicked => { root.start-slideshow(); } }
-                        MenuRow { text: "Details panel"; shortcut: "Ctrl+I"; available: root.workspace == 0; checked: root.details-visible; clicked => { root.details-visible = !root.details-visible; } }
-                        MenuRule {}
-                        for look in [{ name: "Appearance: Graphite", value: 3 }, { name: "Appearance: Light", value: 4 }, { name: "Appearance: Night", value: 1 }]: MenuRow {
-                            text: look.name; checked: Theme.v == look.value; clicked => { Theme.v = look.value; }
-                        }
-                    } }
-                }
-                image-menu := PopupWindow { x: image-button.x; y: menu-bar.height; width: 280px;
-                    MenuPanel { VerticalLayout { padding: 6px;
-                        MenuRow { text: "Rotate left"; shortcut: "Ctrl+L"; available: root.has-photo; clicked => { root.quick-edit(0, 3); } }
-                        MenuRow { text: "Rotate right"; shortcut: "Ctrl+R"; available: root.has-photo; clicked => { root.quick-edit(0, 1); } }
-                        MenuRow { text: "Flip horizontal"; available: root.has-photo; clicked => { root.quick-edit(1, 0); } }
-                        MenuRow { text: "Flip vertical"; available: root.has-photo; clicked => { root.quick-edit(1, 1); } }
-                        MenuRule {}
-                        MenuRow { text: "Crop…"; available: root.has-photo; clicked => { root.open-editor(0); } }
-                        MenuRow { text: "Resize…"; available: root.has-photo; clicked => { root.open-editor(2); } }
-                        MenuRow { text: "Adjust colours…"; available: root.has-photo; clicked => { root.open-editor(3); } }
-                        MenuRow { text: "Remove red eye…"; available: root.has-photo; clicked => { root.open-editor(4); } }
-                        MenuRow { text: "Auto level"; available: root.has-photo; clicked => { root.quick-edit(5, 0); } }
-                        MenuRule {}
-                        MenuRow { text: "Clean metadata…"; available: root.has-photo; clicked => { root.show-clean(); } }
-                    } }
-                }
-                tools-menu := PopupWindow { x: tools-button.x; y: menu-bar.height; width: 280px;
-                    MenuPanel { VerticalLayout { padding: 6px;
-                        MenuRow { text: "Clean metadata…"; available: root.has-photo; clicked => { root.show-clean(); } }
-                    } }
-                }
-                help-menu := PopupWindow { x: help-button.x; y: menu-bar.height; width: 280px;
-                    MenuPanel { VerticalLayout { padding: 6px;
-                        MenuRow { text: "Keyboard shortcuts"; shortcut: "F1"; clicked => { shortcuts-popup.show(); } }
-                        MenuRow { text: "About Medley"; clicked => { about-popup.show(); } }
-                    } }
-                }
+            MenuBar {
+                visible: root.menu-visible && !root.full-photo;
+                height: self.visible ? 32px : 0px;
+                state: root.menu-state;
+                request <=> root.open-menu;
+                run(c) => { root.run(c); }
+                hide => { root.menu-visible = false; }
             }
             if root.workspace == 0: Viewer {
                 vertical-stretch: 1;
-                rows: root.browser-rows; folders: root.folders; tags: root.tags; facts: root.browser-facts;
-                selected: root.browser-selected; preview: root.browser-preview; native-preview: root.browser-native-preview;
-                query <=> root.query;
-                path: root.browser-path; structure: root.browser-structure; selected-tags: root.browser-tags;
-                depth: root.depth; view <=> root.browser-view; sort <=> root.browser-sort;
-                details-visible: root.details-visible; fullscreen-photo: root.photo-full; slideshow: root.slideshow;
+                rows: root.browser-rows; groups: root.browser-groups; folders: root.folders; tags: root.tags; facts: root.browser-facts;
+                selected: root.browser-selected; preview: root.browser-preview;
+                query <=> root.query; search-request: root.search-request;
+                filter-label: root.browser-filter-label; clear-filter => { root.clear-filter(); }
+                path: root.browser-path; location: root.browser-location; structure: root.browser-structure; selected-tags: root.browser-tags;
+                depth: root.depth; state: root.menu-state;
+                view <=> root.browser-view; sort <=> root.browser-sort; group <=> root.browser-group;
+                folders-visible: root.folders-visible; details-visible: root.details-visible;
+                fullscreen-photo: root.photo-full; slideshow: root.slideshow;
                 paused <=> root.slide-paused; zoom <=> root.photo-zoom;
                 select(i) => { root.browser-select(i); }
                 advance(delta) => { root.step-photo(delta); }
@@ -434,13 +486,7 @@ export component Main inherits Window {
                 search-changed => { root.browser-filter(); }
                 sort-changed => { root.browser-filter(); }
                 tag(t) => { root.query = t; root.browser-filter(); }
-                edit-tags => { root.show-tags(); }
-                edit => { root.open-editor(root.edit-tool); }
-                rename => { root.show-rename(); }
-                copy-path => { root.copy-path(); }
-                save-copy => { root.show-save(false); }
-                toggle-fullscreen => { root.toggle-photo-full(); }
-                start-slideshow => { root.start-slideshow(); }
+                command(c) => { root.run(c); }
                 stop-slideshow => { root.stop-slideshow(); }
             }
             if root.workspace == 1: Editor {
@@ -459,71 +505,95 @@ export component Main inherits Window {
                 step(kind, a, b, c, d) => { root.edit-step(kind, a, b, c, d); }
                 tone(b, c, s, g, h) => { root.edit-tone(b, c, s, g, h); }
                 apply-tone => { root.edit-apply-tone(); root.reset-tone(); }
-                undo => { root.undo(); }
-                redo => { root.redo(); }
-                reset => { root.edit-reset(); }
+                undo => { root.run(Command.undo); }
+                redo => { root.run(Command.redo); }
+                reset => { root.run(Command.reset-edits); }
                 save(smaller) => { root.show-save(smaller); }
-                clean => { root.show-clean(); }
+                clean => { root.run(Command.clean); }
                 drag-box(ax, ay, bx, by) => { return root.crop-drag(ax, ay, bx, by, root.crop-preset, root.crop-portrait, root.edit-width, root.edit-height); }
                 typed-box(b, height-leads) => { return root.crop-typed(b, root.crop-preset, root.crop-portrait, root.edit-width, root.edit-height, height-leads); }
                 initial-box => { return root.crop-initial(root.crop-preset, root.crop-portrait, root.edit-width, root.edit-height); }
             }
-            if !root.full-photo: Rectangle { height: 32px; background: Theme.panel;
-                Caption { x: 16px; width: parent.width - 32px; height: parent.height; text: root.browser-status; font-size: 11px; }
+            if !root.full-photo: Rectangle {
+                height: 28px;
+                background: Theme.panel;
+                Rule { y: 0px; width: parent.width; }
+                Text { x: 16px; width: parent.width - 32px; height: parent.height; text: root.browser-status; color: Theme.soft; font-size: 11px; overflow: elide; vertical-alignment: center; }
             }
         }
     }
-    title-menu := PopupWindow { x: 20px; y: 54px; width: 190px;
-        Rectangle { background: Theme.raise; border-width: 1px; border-color: Theme.edge; border-radius: 6px;
-            VerticalLayout { padding: 6px;
-                MenuButton { text: root.menu-visible ? "Hide menu · Ctrl+M" : "Show menu · Ctrl+M"; clicked => { root.menu-visible = !root.menu-visible; title-menu.close(); } }
+    title-menu := PopupWindow {
+        x: 20px; y: 54px; width: 220px;
+        MenuPanel {
+            VerticalLayout {
+                padding: 6px;
+                MenuRow { text: "Menu bar"; shortcut: "Ctrl+M"; checked: root.menu-visible; clicked => { root.run(Command.toggle-menu); } }
             }
         }
     }
     save-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 480px) / 2; y: Math.max(72px, (root.height - 440px) / 2); width: 480px;
         SaveDialog {
-            smaller: root.save-smaller; name: root.browser-selected >= 0 ? root.browser-rows[root.browser-selected].name : "";
+            smaller: root.save-smaller; name: root.has-photo ? root.browser-rows[root.browser-selected].name : "";
             image-width: root.edit-width; image-height: root.edit-height; steps: root.edit-steps;
             mode <=> root.export-mode; value <=> root.export-value; limit-side <=> root.limit-side; side <=> root.side-limit;
-            cancel => { save-popup.close(); }
-            save => { save-popup.close(); root.edit-save(); }
+            cancel => { save-popup.close(); shortcuts.focus(); }
+            save => { save-popup.close(); shortcuts.focus(); root.edit-save(); }
         }
     }
     clean-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 480px) / 2; y: Math.max(72px, (root.height - 460px) / 2); width: 480px;
         CleanDialog {
-            name: root.browser-selected >= 0 ? root.browser-rows[root.browser-selected].name : "";
+            name: root.has-photo ? root.browser-rows[root.browser-selected].name : "";
             found: root.clean-found; has-profile: root.clean-profile; has-orientation: root.clean-orientation; steps: root.edit-steps;
             keep-profile <=> root.keep-profile; keep-orientation <=> root.keep-orientation;
-            cancel => { clean-popup.close(); }
-            save => { clean-popup.close(); root.clean-metadata(); }
+            cancel => { clean-popup.close(); shortcuts.focus(); }
+            save => { clean-popup.close(); shortcuts.focus(); root.clean-metadata(); }
         }
     }
     rename-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 420px) / 2; y: Math.max(72px, root.height / 3); width: 420px;
         RenameDialog {
             name <=> root.new-name; error: root.rename-error;
-            cancel => { rename-popup.close(); }
-            rename => { root.rename-error = root.rename-file(root.new-name); if root.rename-error == "" { rename-popup.close(); } }
+            cancel => { rename-popup.close(); shortcuts.focus(); }
+            rename => { root.rename-error = root.rename-file(root.new-name); if root.rename-error == "" { rename-popup.close(); shortcuts.focus(); } }
         }
     }
     tags-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 420px) / 2; y: Math.max(72px, root.height / 3); width: 420px;
         TagsDialog {
             tags <=> root.tag-text;
-            cancel => { tags-popup.close(); }
-            apply => { root.tags-save(root.tag-text); tags-popup.close(); }
+            cancel => { tags-popup.close(); shortcuts.focus(); }
+            apply => { root.tags-save(root.tag-text); tags-popup.close(); shortcuts.focus(); }
         }
     }
     discard-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 440px) / 2; y: Math.max(72px, root.height / 3); width: 440px;
         DiscardDialog {
-            name: root.browser-selected >= 0 ? root.browser-rows[root.browser-selected].name : "";
+            name: root.has-photo ? root.browser-rows[root.browser-selected].name : "";
             steps: root.edit-steps;
-            keep => { discard-popup.close(); root.discard-action = 0; }
-            discard => { discard-popup.close(); root.discard-confirmed(); }
+            keep => { discard-popup.close(); root.discard-action = 0; shortcuts.focus(); }
+            discard => { discard-popup.close(); shortcuts.focus(); root.discard-confirmed(); }
         }
     }
-    shortcuts-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 760px) / 2; y: Math.max(72px, (root.height - 420px) / 2); width: 760px;
-        ShortcutsDialog { close => { shortcuts-popup.close(); } }
+    structure-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 640px) / 2; y: Math.max(72px, (root.height - 560px) / 2); width: 640px; height: Math.min(560px, root.height - 96px);
+        StructureDialog {
+            name: root.has-photo ? root.browser-rows[root.browser-selected].name : "";
+            structure: root.browser-structure;
+            copy => { root.copy-text(root.browser-structure); }
+            close => { structure-popup.close(); shortcuts.focus(); }
+        }
     }
-    about-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 460px) / 2; y: Math.max(72px, (root.height - 520px) / 2); width: 460px;
-        AboutDialog { version: root.app-version; close => { about-popup.close(); } }
+    trash-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(72px, (root.height - 440px) / 2); width: 520px;
+        TrashDialog {
+            plan: root.duplicate-plan;
+            cancel => { trash-popup.close(); shortcuts.focus(); }
+            confirm => { trash-popup.close(); shortcuts.focus(); root.trash-copies(); }
+        }
+    }
+    shortcuts-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 820px) / 2; y: Math.max(48px, (root.height - 560px) / 2); width: 820px;
+        ShortcutsDialog { close => { shortcuts-popup.close(); shortcuts.focus(); } }
+    }
+    about-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 460px) / 2; y: Math.max(48px, (root.height - 540px) / 2); width: 460px;
+        AboutDialog {
+            version: root.app-version;
+            copy-link => { root.copy-text("https://github.com/hobby-eng/medley"); }
+            close => { about-popup.close(); shortcuts.focus(); }
+        }
     }
 }
