@@ -8,6 +8,7 @@ mod commands;
 mod export;
 mod filters;
 mod gallery;
+mod info;
 mod io;
 mod lines;
 mod order;
@@ -18,7 +19,8 @@ mod selection;
 mod session;
 mod tree;
 use super::{
-    Cell, Filters, FolderRow, LineMetrics, Main, Organizer, PhotoGroup, PhotoLine, PhotoRow,
+    Cell, Filters, FolderRow, Info, LineMetrics, Main, Organizer, PhotoGroup, PhotoLine, PhotoRow,
+    PropertyRow,
 };
 use crate::files;
 use catalogue::Catalogue;
@@ -416,6 +418,7 @@ impl Library {
         self.selected = Some(renamed.clone());
         ui.set_browser_path(renamed.to_string_lossy().into_owned().into());
         self.refresh(ui);
+        self.reinspect(ui, Some(&path), &[(path.clone(), renamed.clone())]);
         let done = format!("Renamed to {}.", files::label(&renamed));
         ui.set_browser_status(
             match relink {
@@ -454,6 +457,7 @@ fn forget_selection(ui: &Main) {
     ui.set_clean_profile(false);
     ui.set_clean_orientation(false);
     ui.set_clean_supported(false);
+    info::forget(ui);
     commands::forget_edit(ui);
 }
 fn show_inspection(ui: &Main, inspection: io::Inspection) {
@@ -472,6 +476,7 @@ fn show_inspection(ui: &Main, inspection: io::Inspection) {
     ui.set_clean_profile(inspection.survey.profile);
     ui.set_clean_orientation(inspection.survey.orientation.is_some());
     ui.set_clean_supported(inspection.cleanable);
+    info::show(ui, inspection.properties);
 }
 /// Holds the thumbnail work of every viewer window while StegoCode is open, or releases it.
 pub(super) fn hold_all_thumbnails(held: bool) {
@@ -530,6 +535,7 @@ pub(super) fn wire(
     commands::wire(ui, &state);
     actions::wire(ui, &state);
     selection::wire(ui, &state);
+    info::wire(ui);
     organize::wire(ui, &state);
     state.borrow_mut().start_albums(ui);
     if !paths.is_empty() {
@@ -689,7 +695,8 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
     });
 }
 /// Puts public text on the clipboard and says so in the status line.
-fn copy_text(ui: &Main, text: &str, done: &str) {
+/// Returns whether the clipboard took the text.
+fn copy_text(ui: &Main, text: &str, done: &str) -> bool {
     // Slint 1.19 offers the clipboard through its pinned context API.
     match slint::private_unstable_api::ensure_context() {
         Ok(context) => {
@@ -697,8 +704,12 @@ fn copy_text(ui: &Main, text: &str, done: &str) {
                 .platform()
                 .set_clipboard_text(text, slint::platform::Clipboard::DefaultClipboard);
             ui.set_browser_status(done.into());
+            true
         }
-        Err(error) => ui.set_browser_status(format!("Cannot use the clipboard: {error}").into()),
+        Err(error) => {
+            ui.set_browser_status(format!("Cannot use the clipboard: {error}").into());
+            false
+        }
     }
 }
 fn wire_files(ui: &Main, state: &Rc<RefCell<Library>>) {

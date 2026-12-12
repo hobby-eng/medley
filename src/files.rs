@@ -14,6 +14,8 @@ pub mod batch;
 mod chooser;
 #[path = "files/desktop.rs"]
 pub mod desktop;
+#[path = "files/details.rs"]
+pub mod details;
 #[path = "files/moves.rs"]
 pub mod moves;
 #[path = "files/owner.rs"]

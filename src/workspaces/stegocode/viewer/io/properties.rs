@@ -1,0 +1,172 @@
+//! Every fact Properties shows about the selected photo, in sections: the file, the image and its
+//! coding, the camera, the place, and the author and comments.
+use crate::files;
+use crate::media::coding;
+use std::path::Path;
+
+/// One line of Properties: a section heading, or a fact with its label.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::workspaces::stegocode::viewer) struct Line {
+    pub heading: bool,
+    pub label: String,
+    pub value: String,
+}
+
+/// The section of each camera fact the details panel shows; facts not named here belong to the
+/// image.
+const SECTIONS: [(&str, &str); 17] = [
+    ("Taken", "Camera"),
+    ("Camera make", "Camera"),
+    ("Camera model", "Camera"),
+    ("Lens", "Camera"),
+    ("Exposure time", "Camera"),
+    ("Aperture", "Camera"),
+    ("ISO", "Camera"),
+    ("Exposure bias", "Camera"),
+    ("Flash", "Camera"),
+    ("Focal length", "Camera"),
+    ("GPS latitude", "Location"),
+    ("GPS longitude", "Location"),
+    ("GPS", "Location"),
+    ("Artist", "Author and comments"),
+    ("Copyright", "Author and comments"),
+    ("Software", "Author and comments"),
+    ("Comment", "Author and comments"),
+];
+
+/// The order of the sections.
+const ORDER: [&str; 5] = ["File", "Image", "Camera", "Location", "Author and comments"];
+
+/// The lines of Properties for the photo at `path`: its bytes, its pixel size, the camera facts
+/// of the details panel and whether it holds a colour profile. Empty sections are left out.
+pub(super) fn lines(
+    path: &Path,
+    bytes: &[u8],
+    (width, height): (u32, u32),
+    camera: &[(String, String)],
+    profile: bool,
+) -> Vec<Line> {
+    let mut facts: Vec<(&str, String, String)> = files::details::about(path)
+        .into_iter()
+        .map(|(label, value)| ("File", label, value))
+        .collect();
+    let megapixels = f64::from(width) * f64::from(height) / 1_000_000.0;
+    facts.push((
+        "Image",
+        "Dimensions".into(),
+        format!("{width} × {height} px ({megapixels:.1} MP)"),
+    ));
+    // The format the bytes have, whatever the name says.
+    if let Ok(format) = image::guess_format(bytes) {
+        facts.push(("Image", "Format".into(), format_name(format).into()));
+    }
+    facts.extend(
+        coding::describe(bytes)
+            .into_iter()
+            .map(|(label, value)| ("Image", label, value)),
+    );
+    facts.push((
+        "Image",
+        "Colour profile".into(),
+        if profile { "Embedded" } else { "None" }.into(),
+    ));
+    for (label, value) in camera {
+        let section = SECTIONS
+            .iter()
+            .find(|(known, _)| known == label)
+            .map_or("Image", |(_, section)| *section);
+        facts.push((section, label.clone(), value.clone()));
+    }
+    let mut lines = Vec::new();
+    for section in ORDER {
+        let mut rows = facts.iter().filter(|(of, _, _)| *of == section).peekable();
+        if rows.peek().is_none() {
+            continue;
+        }
+        lines.push(Line {
+            heading: true,
+            label: section.into(),
+            value: String::new(),
+        });
+        lines.extend(rows.map(|(_, label, value)| Line {
+            heading: false,
+            label: label.clone(),
+            value: value.clone(),
+        }));
+    }
+    lines
+}
+
+/// The usual name of a format.
+fn format_name(format: image::ImageFormat) -> &'static str {
+    match format {
+        image::ImageFormat::Jpeg => "JPEG",
+        image::ImageFormat::Png => "PNG",
+        image::ImageFormat::WebP => "WebP",
+        image::ImageFormat::Tiff => "TIFF",
+        image::ImageFormat::Gif => "GIF",
+        image::ImageFormat::Bmp => "BMP",
+        _ => "Other",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn facts_fall_into_sections_in_order_and_empty_sections_go() -> Result<(), String> {
+        let folder = std::env::temp_dir().join(format!("medley-properties-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        // A PNG file with a JPEG name: the bytes decide the format.
+        let path = folder.join("photo.jpg");
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(40, 30)
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?;
+        std::fs::write(&path, bytes.get_ref()).map_err(|e| e.to_string())?;
+        let camera = [
+            ("Camera make".to_owned(), "Public".to_owned()),
+            ("GPS longitude".to_owned(), "20.00000° W".to_owned()),
+            ("Orientation".to_owned(), "Mirrored".to_owned()),
+            ("Comment".to_owned(), "Hello".to_owned()),
+        ];
+        let lines = lines(&path, bytes.get_ref(), (40, 30), &camera, false);
+        let headings: Vec<&str> = lines
+            .iter()
+            .filter(|l| l.heading)
+            .map(|l| l.label.as_str())
+            .collect();
+        assert_eq!(headings, ORDER);
+        let value = |label: &str| {
+            lines
+                .iter()
+                .find(|l| !l.heading && l.label == label)
+                .map(|l| l.value.as_str())
+        };
+        assert_eq!(value("Dimensions"), Some("40 × 30 px (0.0 MP)"));
+        assert_eq!(value("Format"), Some("PNG"));
+        assert_eq!(value("Colour"), Some("RGB"));
+        assert_eq!(value("GPS longitude"), Some("20.00000° W"));
+        let image_rows: Vec<&str> = lines
+            .iter()
+            .skip_while(|l| l.label != "Image")
+            .take_while(|l| l.label != "Camera")
+            .map(|l| l.label.as_str())
+            .collect();
+        assert!(
+            image_rows.contains(&"Orientation"),
+            "other facts belong to the image"
+        );
+        let plain = super::lines(&path, bytes.get_ref(), (40, 30), &[], true);
+        assert!(!plain.iter().any(|l| l.heading && l.label == "Camera"));
+        assert_eq!(
+            plain
+                .iter()
+                .find(|l| l.label == "Colour profile")
+                .map(|l| l.value.as_str()),
+            Some("Embedded")
+        );
+        std::fs::remove_dir_all(&folder).map_err(|e| e.to_string())
+    }
+}

@@ -19,7 +19,34 @@ pub struct Settings {
     /// Thumbnails are read from and kept in the shared freedesktop cache. Off unless chosen: the
     /// cache's files name the photos shown and stay after them.
     pub thumbnail_cache: bool,
+    /// The bars of the viewer that View shows or hides.
+    pub bars: Bars,
 }
+
+/// The bars of the viewer that View shows or hides; all show on a first run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bars {
+    /// The search field with the Sort and Group choices.
+    pub search: bool,
+    /// The view buttons below the photos.
+    pub toolbar: bool,
+    pub filmstrip: bool,
+    pub status: bool,
+}
+
+impl Default for Bars {
+    fn default() -> Self {
+        Self {
+            search: true,
+            toolbar: true,
+            filmstrip: true,
+            status: true,
+        }
+    }
+}
+
+/// The settings keys of the bars, in the order of `Bars`.
+const BAR_KEYS: [&str; 4] = ["search-bar", "toolbar", "filmstrip", "status-bar"];
 
 impl Settings {
     /// The preferences of a first run.
@@ -31,6 +58,7 @@ impl Settings {
             slide_seconds: 5,
             stegocode_keys: stegocode_keys.to_owned(),
             thumbnail_cache: false,
+            bars: Bars::default(),
         }
     }
 
@@ -63,6 +91,16 @@ impl Settings {
                 }
                 "stegocode-keys" if !value.is_empty() => settings.stegocode_keys = value.to_owned(),
                 "thumbnail-cache" => settings.thumbnail_cache = value == "shared",
+                key if BAR_KEYS.contains(&key) => {
+                    let shown = value != "hidden";
+                    let bars = &mut settings.bars;
+                    match key {
+                        "search-bar" => bars.search = shown,
+                        "toolbar" => bars.toolbar = shown,
+                        "filmstrip" => bars.filmstrip = shown,
+                        _ => bars.status = shown,
+                    }
+                }
                 _ => {}
             }
         }
@@ -70,15 +108,27 @@ impl Settings {
     }
 
     fn text(&self) -> String {
+        let shown = |on: bool| if on { "shown" } else { "hidden" };
+        let bars = [
+            self.bars.search,
+            self.bars.toolbar,
+            self.bars.filmstrip,
+            self.bars.status,
+        ];
+        let bars: String = BAR_KEYS
+            .iter()
+            .zip(bars)
+            .map(|(key, on)| format!("{key} = {}\n", shown(on)))
+            .collect();
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\nstegocode-keys = {}\nthumbnail-cache = {}\n",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\nstegocode-keys = {}\nthumbnail-cache = {}\n{bars}",
             self.theme,
             if self.depth == 1 {
                 "advanced"
             } else {
                 "simple"
             },
-            if self.menu_visible { "shown" } else { "hidden" },
+            shown(self.menu_visible),
             self.slide_seconds,
             self.stegocode_keys,
             if self.thumbnail_cache {
@@ -156,5 +206,18 @@ mod tests {
             Settings::new("Ctrl+F5"),
         );
         assert_eq!(odd, Settings::new("Ctrl+F5"));
+    }
+
+    #[test]
+    fn bars_are_kept_shown_or_hidden() {
+        let mut settings = Settings::new("Ctrl+F5");
+        assert_eq!(settings.bars, Bars::default());
+        settings.bars.toolbar = false;
+        settings.bars.status = false;
+        let text = settings.text();
+        assert!(text.contains("toolbar = hidden\n") && text.contains("search-bar = shown\n"));
+        assert_eq!(Settings::parse(&text, Settings::new("Ctrl+F5")), settings);
+        let read = Settings::parse("filmstrip = hidden\n", Settings::new("Ctrl+F5"));
+        assert!(!read.bars.filmstrip && read.bars.search);
     }
 }

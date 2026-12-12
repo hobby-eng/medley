@@ -2,6 +2,7 @@
 //! drop, photos are selected, grouped and searched for duplicates, keys switch views and panels,
 //! and the editor's steps undo, redo and reset. A folder of thousands of photos keeps the window's
 //! elements and thumbnails bounded. Only synthetic public photos are used.
+mod details;
 mod lists;
 use super::{Command, Main, Organizer, viewer};
 use slint::{
@@ -615,12 +616,16 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         check_listing_and_grouping(&ui, &base)?;
         lists::check_sorting(&ui)?;
         lists::check_filters(&ui)?;
+        details::check_bars(&ui)?;
+        details::check_properties(&ui)?;
         check_keys(&ui)?;
         check_editing(&ui)?;
         check_rename(&ui, &base)?;
+        details::check_properties_after_rename(&ui)?;
         check_selection(&ui)?;
         check_favorites_and_browse(&ui)?;
         check_albums(&ui, &base, &store)?;
+        details::check_properties_key(&ui)?;
         Ok(())
     })();
     std::fs::remove_dir_all(&base)?;

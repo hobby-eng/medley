@@ -1,0 +1,96 @@
+//! The bars that View shows or hides, and Properties of a selected photo.
+use super::super::{Command, Info, Main, Panels};
+use super::{Outcome, press, wait};
+use slint::{ComponentHandle, Model, platform::Key};
+
+pub(super) fn check_bars(ui: &Main) -> Outcome {
+    let shown = |command: Command| {
+        let panels = ui.global::<Panels>();
+        match command {
+            Command::ToggleSearchBar => panels.get_search(),
+            Command::ToggleToolbar => panels.get_toolbar(),
+            Command::ToggleFilmstrip => panels.get_filmstrip(),
+            _ => panels.get_status(),
+        }
+    };
+    for command in [
+        Command::ToggleSearchBar,
+        Command::ToggleToolbar,
+        Command::ToggleFilmstrip,
+        Command::ToggleStatusBar,
+    ] {
+        assert!(shown(command));
+        ui.invoke_run(command);
+        assert!(!shown(command), "{command:?} hides its bar");
+        ui.invoke_run(command);
+        assert!(shown(command), "{command:?} shows it again");
+    }
+    Ok(())
+}
+
+pub(super) fn check_properties(ui: &Main) -> Outcome {
+    ui.invoke_browser_select(2);
+    wait(ui, "the properties of forest.jpg", |ui| {
+        ui.global::<Info>()
+            .get_rows()
+            .iter()
+            .any(|row| row.label.as_str() == "Name" && row.value.as_str() == "forest.jpg")
+    })?;
+    let rows: Vec<(bool, String, String)> = ui
+        .global::<Info>()
+        .get_rows()
+        .iter()
+        .map(|row| (row.heading, row.label.to_string(), row.value.to_string()))
+        .collect();
+    let value = |label: &str| {
+        rows.iter()
+            .find(|(heading, l, _)| !heading && l == label)
+            .map(|(_, _, v)| v.as_str())
+    };
+    let headings: Vec<&str> = rows
+        .iter()
+        .filter(|(heading, _, _)| *heading)
+        .map(|(_, label, _)| label.as_str())
+        .collect();
+    assert_eq!(
+        headings,
+        ["File", "Image"],
+        "a photo without EXIF has no camera section"
+    );
+    assert_eq!(value("Dimensions"), Some("64 × 48 px (0.0 MP)"));
+    assert_eq!(value("Format"), Some("JPEG"));
+    assert!(value("Coding").is_some_and(|c| c.contains("DCT")));
+    assert!(value("Size").is_some_and(|s| s.contains("bytes")));
+    Ok(())
+}
+
+/// After the photos were renamed, Properties describes the selected photo under its new name.
+pub(super) fn check_properties_after_rename(ui: &Main) -> Outcome {
+    let selected = usize::try_from(ui.get_browser_selected())?;
+    let name = ui
+        .get_browser_rows()
+        .row_data(selected)
+        .map(|row| row.name.to_string())
+        .unwrap_or_default();
+    assert!(name.starts_with("trip-"), "{name}");
+    wait(ui, "the properties under the new name", |ui| {
+        ui.global::<Info>()
+            .get_rows()
+            .iter()
+            .any(|row| row.label.as_str() == "Name" && row.value.as_str() == name)
+    })
+}
+
+/// Alt+Enter opens Properties over the list, which then holds the keyboard; it runs last.
+pub(super) fn check_properties_key(ui: &Main) -> Outcome {
+    let selected = ui.get_browser_selected();
+    press(ui, &[Key::Alt], "\n");
+    assert_eq!(
+        ui.get_browser_selected(),
+        selected,
+        "the list stays as it was"
+    );
+    press(ui, &[Key::Control], "3");
+    assert_ne!(ui.get_browser_view(), 1, "the open window takes the keys");
+    Ok(())
+}

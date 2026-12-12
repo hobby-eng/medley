@@ -26,6 +26,7 @@ export component MenuBar inherits Rectangle {
         { text: "Open with", command: Command.copy-path, sub: 8 },
         { text: "Open containing folder", command: Command.show-in-folder },
         { text: "Move files to folder…", command: Command.move-files },
+        { text: "Properties…", keys: "Alt+Enter", command: Command.properties },
         { text: "Exit", keys: "Ctrl+Q", command: Command.exit, rule: true },
     ];
     property <[MenuEntry]> edit-entries: [
@@ -50,9 +51,13 @@ export component MenuBar inherits Rectangle {
         { text: "Folders panel", keys: "F9", command: Command.toggle-folders, rule: true },
         { text: "Collections panel", keys: "F8", command: Command.toggle-collections },
         { text: "Details panel", keys: "Ctrl+I", command: Command.toggle-details },
-        { text: "Filter bar", keys: "Ctrl+Shift+F", command: Command.filter-bar },
-        { text: "Clear filters", command: Command.clear-filters },
+        { text: "Search bar", command: Command.toggle-search-bar },
+        { text: "Toolbar", command: Command.toggle-toolbar },
+        { text: "Filmstrip", command: Command.toggle-filmstrip },
+        { text: "Status bar", command: Command.toggle-status-bar },
         { text: "Menu bar", keys: "Ctrl+M", command: Command.toggle-menu },
+        { text: "Filter bar", keys: "Ctrl+Shift+F", command: Command.filter-bar, rule: true },
+        { text: "Clear filters", command: Command.clear-filters },
         { text: "Theme", command: Command.theme-graphite, sub: 5, rule: true },
         { text: "Detail level", command: Command.depth-simple, sub: 6 },
     ];

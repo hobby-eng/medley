@@ -3,6 +3,7 @@ import { Theme } from "theme.slint";
 
 import { Command } from "commands.slint";
 import { Organizer } from "organize.slint";
+import { Panels } from "panels.slint";
 export { Command }
 
 // One command: a check column, the label and its keyboard shortcut, or an arrow when the row
@@ -112,6 +113,8 @@ export global MenuLogic {
         if c == Command.sort-ascending || c == Command.sort-descending { return viewer; }
         if c == Command.then-ascending || c == Command.then-descending { return viewer && s.then >= 0; }
         if c == Command.filter-bar { return viewer && !s.full; }
+        if c == Command.toggle-search-bar || c == Command.toggle-toolbar || c == Command.toggle-filmstrip || c == Command.toggle-status-bar { return !s.full; }
+        if c == Command.properties { return viewer && photo && !s.full; }
         if c == Command.clear-filters { return viewer && s.filtered; }
         if c == Command.select-all || c == Command.invert-selection { return viewer && s.photos > 0; }
         if c == Command.select-none { return viewer && s.marked > 0; }
@@ -153,6 +156,7 @@ export global MenuLogic {
         if c == Command.then-ascending { return s.then >= 0 && !s.then-descending; }
         if c == Command.then-descending { return s.then >= 0 && s.then-descending; }
         if c == Command.filter-bar { return s.filter-bar; }
+        if c == Command.toggle-search-bar || c == Command.toggle-toolbar || c == Command.toggle-filmstrip || c == Command.toggle-status-bar { return Panels.shown(c); }
         if c == Command.zoom-fit { return s.zoom == 0; }
         if c == Command.zoom-actual { return s.zoom == 1; }
         if c == Command.toggle-folders { return s.folders; }

@@ -1,7 +1,7 @@
 //! Preferences of a viewer window: the theme, the detail level, the menu bar and the StegoCode
 //! key sequence. The main window reads them at start; every window writes them when they change.
-use super::{Main, Theme, shortcut};
-use crate::settings::Settings;
+use super::{Main, Panels, Theme, shortcut};
+use crate::settings::{Bars, Settings};
 use slint::ComponentHandle;
 use std::{cell::RefCell, rc::Rc};
 
@@ -24,6 +24,11 @@ pub(super) fn load(ui: &Main) {
     ui.set_slide_seconds(settings.slide_seconds);
     crate::files::thumbnails::switch(settings.thumbnail_cache);
     ui.set_thumbnail_cache(settings.thumbnail_cache);
+    let panels = ui.global::<Panels>();
+    panels.set_search(settings.bars.search);
+    panels.set_toolbar(settings.bars.toolbar);
+    panels.set_filmstrip(settings.bars.filmstrip);
+    panels.set_status(settings.bars.status);
     // A saved sequence that a newer Medley uses for itself falls back to the default, and says so.
     let keys = shortcut::check(&settings.stegocode_keys).unwrap_or_else(|problem| {
         ui.set_browser_status(
@@ -36,6 +41,16 @@ pub(super) fn load(ui: &Main) {
     ui.set_stegocode_keys(keys.into());
 }
 
+/// Gives a new window the bars of the window it opens from, so that saving its preferences keeps
+/// them.
+pub(super) fn copy_bars(from: &Main, to: &Main) {
+    let (from, to) = (from.global::<Panels>(), to.global::<Panels>());
+    to.set_search(from.get_search());
+    to.set_toolbar(from.get_toolbar());
+    to.set_filmstrip(from.get_filmstrip());
+    to.set_status(from.get_status());
+}
+
 fn current(ui: &Main) -> Settings {
     Settings {
         theme: ui.global::<Theme>().get_v(),
@@ -44,6 +59,12 @@ fn current(ui: &Main) -> Settings {
         slide_seconds: ui.get_slide_seconds(),
         stegocode_keys: shared_keys(),
         thumbnail_cache: crate::files::thumbnails::switched_on(),
+        bars: Bars {
+            search: ui.global::<Panels>().get_search(),
+            toolbar: ui.global::<Panels>().get_toolbar(),
+            filmstrip: ui.global::<Panels>().get_filmstrip(),
+            status: ui.global::<Panels>().get_status(),
+        },
     }
 }
 

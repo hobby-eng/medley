@@ -50,6 +50,7 @@ impl Windows {
         ui.global::<Theme>().set_v(parent.global::<Theme>().get_v());
         ui.set_depth(parent.get_depth());
         ui.set_menu_visible(parent.get_menu_visible());
+        super::preferences::copy_bars(parent, &ui);
         ui.set_thumbnail_cache(parent.get_thumbnail_cache());
         ui.set_browser_view(3);
         ui.set_folders_visible(false);

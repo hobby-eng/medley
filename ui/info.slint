@@ -1,0 +1,114 @@
+// Windows that tell about the selected photo, and the element that holds them so that the main
+// window only opens them.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "common/theme.slint";
+import { Action, Caption, Heading, Rule } from "common/browser.slint";
+import { DialogFrame } from "dialogs.slint";
+
+// One line of Properties: a section heading, or a fact with its label.
+export struct PropertyRow { heading: bool, label: string, value: string }
+
+// Every fact of the selected file in one place; a click on a value copies it.
+export component PropertiesDialog inherits DialogFrame {
+    in property <string> name;
+    in property <[PropertyRow]> rows;
+    in property <string> structure;
+    // Copies a value with its label; false when the clipboard did not take it.
+    callback copy(string, string) -> bool;
+    callback close();
+    // What the last click did.
+    property <string> note;
+    // Another photo: nothing of it is copied yet.
+    changed name => { root.note = ""; }
+    function take(label: string, value: string) {
+        root.note = root.copy(label, value) ? "Copied " + label + "." : "The clipboard did not take it.";
+    }
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Properties"; height: 28px; }
+        Text { text: root.name; color: Theme.soft; wrap: word-wrap; }
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.panel2;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.line;
+            ScrollView {
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                VerticalLayout { padding: 12px; spacing: 0px; alignment: start;
+                    for row in root.rows: VerticalLayout {
+                        if row.heading: Caption { text: row.label; height: 30px; color: Theme.text; font-weight: 600; vertical-alignment: bottom; }
+                        if !row.heading: Rectangle {
+                            height: Math.max(26px, value.preferred-height + 8px);
+                            border-radius: 4px;
+                            background: pick.has-hover ? Theme.hover : transparent;
+                            HorizontalLayout { padding-left: 6px; padding-right: 6px; spacing: 12px;
+                                Caption { text: row.label; width: 156px; vertical-alignment: center; }
+                                value := Text { text: row.value; color: Theme.text; font-size: 12px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                            }
+                            pick := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.take(row.label, row.value); }
+                            }
+                        }
+                    }
+                    if root.structure != "": VerticalLayout { spacing: 6px;
+                        Caption { text: "Structure"; height: 30px; color: Theme.text; font-weight: 600; vertical-alignment: bottom; }
+                        Rectangle {
+                            height: structure-text.preferred-height + 8px;
+                            border-radius: 4px;
+                            background: structure-pick.has-hover ? Theme.hover : transparent;
+                            structure-text := Text { x: 6px; width: parent.width - 12px; text: root.structure; color: Theme.soft; font-size: 11px; font-family: Theme.mono; wrap: word-wrap; }
+                            structure-pick := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.take("Structure", root.structure); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout { spacing: 8px; height: Theme.control-height;
+            Caption { text: root.note == "" ? "Click a value to copy it." : root.note; horizontal-stretch: 1; }
+            Action { text: "Close"; width: 96px; clicked => { root.close(); } }
+        }
+    }
+}
+
+// What these windows show; Rust fills it.
+export global Info {
+    // Properties of the selected photo.
+    in property <[PropertyRow]> rows;
+    // Copies a value to the clipboard; false when the clipboard did not take it.
+    callback copy(string) -> bool;
+}
+
+// Holds the windows; it covers the main window without taking its clicks.
+export component InfoWindows inherits Rectangle {
+    // The selected photo's name and its structure.
+    in property <string> name;
+    in property <string> structure;
+    // A window closed; the main window takes the keyboard again.
+    callback closed();
+    // Opens Properties of the selected photo.
+    // Feature: properties
+    // Help: File or a photo's menu, Properties (Alt+Enter) shows every fact of the photo in one
+    // window: name, folder, size, dates, permissions and owner; the pixel size, format, coding and
+    // colour profile; the camera and exposure; the place; the author, copyright, software and
+    // comments; and the file structure. A click on a value copies it.
+    public function show-properties() { properties.show(); }
+    properties := PopupWindow {
+        close-policy: close-on-click-outside;
+        x: (root.width - 640px) / 2;
+        y: Math.max(48px, (root.height - 600px) / 2);
+        width: 640px;
+        height: Math.min(600px, root.height - 96px);
+        PropertiesDialog {
+            name: root.name;
+            rows: Info.rows;
+            structure: root.structure;
+            copy(label, value) => { return Info.copy(value); }
+            close => { properties.close(); root.closed(); }
+        }
+    }
+}

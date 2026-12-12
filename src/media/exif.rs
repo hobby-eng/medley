@@ -1,6 +1,13 @@
-//! A small EXIF reader for the details panel: date, camera, exposure, position and orientation.
-//! It follows only the first directory and its Exif and GPS directories; every offset is
-//! checked against the block.
+//! A small EXIF reader for the details panel: date, camera, exposure, flash, position,
+//! orientation, author, software and comments. It follows only the first directory and its Exif
+//! and GPS directories; every offset is checked against the block.
+
+/// The longest text a short tag gives, in bytes.
+const MAX_TEXT: usize = 256;
+/// The longest description, copyright or comment, in bytes.
+const MAX_LONG_TEXT: usize = 4096;
+/// The character code that starts a UserComment value.
+const COMMENT_CODE: usize = 8;
 
 /// The facts the details panel shows. Missing tags stay `None`.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -27,6 +34,20 @@ pub struct Exif {
     pub position: Option<(f64, f64)>,
     /// True when the file has a GPS directory, even an empty one.
     pub gps: bool,
+    /// The Flash tag's bits: fired, return light, mode, function and red-eye reduction.
+    pub flash: Option<u16>,
+    /// Exposure compensation in EV, as a signed fraction.
+    pub exposure_bias: Option<(i32, i32)>,
+    /// Who made the photo.
+    pub artist: Option<String>,
+    /// The copyright notice; photographer and editor notices are joined by "; ".
+    pub copyright: Option<String>,
+    /// The program that wrote the file.
+    pub software: Option<String>,
+    /// ImageDescription.
+    pub description: Option<String>,
+    /// UserComment, in ASCII, Unicode or an undefined code read as UTF-8.
+    pub user_comment: Option<String>,
 }
 
 /// Reads an EXIF block that starts with its TIFF header.
@@ -38,10 +59,14 @@ pub fn parse(block: &[u8]) -> Option<Exif> {
     let mut gps = None;
     for entry in tiff.entries(first)? {
         match entry.tag {
+            0x010E => exif.description = tiff.text_up_to(&entry, MAX_LONG_TEXT),
             0x010F => exif.make = tiff.text(&entry),
             0x0110 => exif.model = tiff.text(&entry),
             0x0112 => exif.orientation = tiff.short(&entry).filter(|o| (1..=8).contains(o)),
+            0x0131 => exif.software = tiff.text(&entry),
             0x0132 => exif.taken = exif.taken.take().or_else(|| tiff.text(&entry)),
+            0x013B => exif.artist = tiff.text(&entry),
+            0x8298 => exif.copyright = tiff.copyright(&entry),
             0x8769 => sub = tiff.long(&entry),
             0x8825 => gps = tiff.long(&entry),
             _ => {}
@@ -55,7 +80,10 @@ pub fn parse(block: &[u8]) -> Option<Exif> {
                 0x8827 => exif.iso = tiff.short(&entry).map(u32::from),
                 // The original capture time wins over the file's last-change time.
                 0x9003 => exif.taken = tiff.text(&entry).or(exif.taken.take()),
+                0x9204 => exif.exposure_bias = tiff.signed_rational(&entry),
+                0x9209 => exif.flash = tiff.short(&entry),
                 0x920A => exif.focal = tiff.rational(&entry, 0),
+                0x9286 => exif.user_comment = tiff.comment(&entry),
                 0xA434 => exif.lens = tiff.text(&entry),
                 _ => {}
             }
@@ -161,18 +189,80 @@ impl<'a> Tiff<'a> {
         Some(entries)
     }
     fn text(&self, entry: &Entry) -> Option<String> {
+        self.text_up_to(entry, MAX_TEXT)
+    }
+    /// An ASCII value up to its first zero byte, read as UTF-8 since many programs write that.
+    fn text_up_to(&self, entry: &Entry, limit: usize) -> Option<String> {
+        let bytes = self.ascii(entry, limit)?;
+        tidy(&String::from_utf8_lossy(
+            bytes.split(|b| *b == 0).next().unwrap_or_default(),
+        ))
+    }
+    /// The bytes of an ASCII value, at most `limit`.
+    fn ascii(&self, entry: &Entry, limit: usize) -> Option<&[u8]> {
         if entry.kind != 2 {
             return None;
         }
-        let length = usize::try_from(entry.count).ok()?.min(256);
-        let bytes = self.data.get(entry.at..entry.at + length)?;
-        let bytes = bytes.split(|b| *b == 0).next().unwrap_or_default();
-        let text: String = String::from_utf8_lossy(bytes)
-            .chars()
-            .filter(|c| !c.is_control())
+        let length = usize::try_from(entry.count).ok()?.min(limit);
+        self.data.get(entry.at..entry.at + length)
+    }
+    /// The copyright value: a photographer notice and an editor notice, each ending in a zero
+    /// byte; an empty photographer notice is a single space.
+    fn copyright(&self, entry: &Entry) -> Option<String> {
+        let notices: Vec<String> = self
+            .ascii(entry, MAX_LONG_TEXT)?
+            .split(|b| *b == 0)
+            .filter_map(|notice| tidy(&String::from_utf8_lossy(notice)))
             .collect();
-        let text = text.trim();
-        (!text.is_empty()).then(|| text.to_owned())
+        (!notices.is_empty()).then(|| notices.join("; "))
+    }
+    /// A UserComment: eight bytes naming the character code, then the text. Unicode follows the
+    /// block's byte order; the JIS code is not read.
+    fn comment(&self, entry: &Entry) -> Option<String> {
+        if !matches!(entry.kind, 1 | 7) {
+            return None;
+        }
+        let length = usize::try_from(entry.count)
+            .ok()?
+            .min(COMMENT_CODE + MAX_LONG_TEXT);
+        let value = self.data.get(entry.at..entry.at + length)?;
+        let (code, text) = value.split_at_checked(COMMENT_CODE)?;
+        let text = match code {
+            b"UNICODE\0" => {
+                // A byte order mark wins over the block's byte order; programs differ here.
+                let (little, text) = match text {
+                    [0xFF, 0xFE, rest @ ..] => (true, rest),
+                    [0xFE, 0xFF, rest @ ..] => (false, rest),
+                    _ => (self.little, text),
+                };
+                let (pairs, _) = text.as_chunks::<2>();
+                let units: Vec<u16> = pairs
+                    .iter()
+                    .map(|pair| {
+                        if little {
+                            u16::from_le_bytes(*pair)
+                        } else {
+                            u16::from_be_bytes(*pair)
+                        }
+                    })
+                    .collect();
+                String::from_utf16_lossy(&units)
+            }
+            code if code == b"ASCII\0\0\0" || code.iter().all(|b| *b == 0) => {
+                String::from_utf8_lossy(text).into_owned()
+            }
+            _ => return None,
+        };
+        tidy(&text)
+    }
+    fn signed_rational(&self, entry: &Entry) -> Option<(i32, i32)> {
+        if entry.kind != 10 || entry.count == 0 {
+            return None;
+        }
+        let (top, bottom) = (self.u32(entry.at)?, self.u32(entry.at + 4)?);
+        // SRATIONAL values are two's complement numbers in the same four bytes.
+        let (top, bottom) = (top.cast_signed(), bottom.cast_signed());
+        (bottom != 0).then_some((top, bottom))
     }
     fn short(&self, entry: &Entry) -> Option<u16> {
         match entry.kind {
@@ -205,51 +295,131 @@ impl<'a> Tiff<'a> {
 }
 
 impl Exif {
-    /// Label and value pairs for the details panel, in reading order.
-    pub fn facts(&self) -> Vec<(String, String)> {
+    /// Label and value pairs for the details panel, in reading order. `jpeg_comment` is the text
+    /// of the file's JPEG COM segment; the Comment row joins it with UserComment and
+    /// ImageDescription, each different text once.
+    pub fn facts(&self, jpeg_comment: Option<&str>) -> Vec<(String, String)> {
         let mut facts = Vec::new();
-        if let Some(taken) = &self.taken {
-            facts.push(("Taken".into(), date(taken)));
-        }
-        let camera = match (&self.make, &self.model) {
-            (Some(make), Some(model)) if model.starts_with(make.as_str()) => Some(model.clone()),
-            (Some(make), Some(model)) => Some(format!("{make} {model}")),
-            (make, model) => make.clone().or_else(|| model.clone()),
+        let mut add = |label: &str, value: Option<String>| {
+            if let Some(value) = value {
+                facts.push((label.to_owned(), value));
+            }
         };
-        if let Some(camera) = camera {
-            facts.push(("Camera".into(), camera));
-        }
-        if let Some(lens) = &self.lens {
-            facts.push(("Lens".into(), lens.clone()));
-        }
-        let exposure: Vec<String> = [
-            self.exposure.map(seconds),
+        add("Taken", self.taken.as_deref().map(date));
+        add("Camera make", self.make.clone());
+        add("Camera model", self.model.clone());
+        add("Lens", self.lens.clone());
+        add("Exposure time", self.exposure.map(seconds));
+        add(
+            "Aperture",
             self.aperture
                 .map(|(top, bottom)| format!("f/{}", decimal(f64::from(top) / f64::from(bottom)))),
-            self.iso.map(|iso| format!("ISO {iso}")),
+        );
+        add("ISO", self.iso.map(|iso| iso.to_string()));
+        add("Exposure bias", self.exposure_bias.map(bias));
+        add("Flash", self.flash.map(flash_text));
+        add(
+            "Focal length",
+            self.focal
+                .map(|(top, bottom)| format!("{} mm", decimal(f64::from(top) / f64::from(bottom)))),
+        );
+        match self.position {
+            Some((latitude, longitude)) => {
+                add("GPS latitude", Some(degrees(latitude, 'N', 'S')));
+                add("GPS longitude", Some(degrees(longitude, 'E', 'W')));
+            }
+            None if self.gps => add("GPS", Some("Present, no position".into())),
+            None => {}
+        }
+        add(
+            "Orientation",
+            self.orientation.and_then(orientation_text).map(Into::into),
+        );
+        add("Artist", self.artist.clone());
+        add("Copyright", self.copyright.clone());
+        add("Software", self.software.clone());
+        let mut comments: Vec<&str> = Vec::new();
+        for text in [
+            self.user_comment.as_deref(),
+            self.description.as_deref(),
+            jpeg_comment,
         ]
         .into_iter()
         .flatten()
-        .collect();
-        if !exposure.is_empty() {
-            facts.push(("Exposure".into(), exposure.join(" · ")));
-        }
-        if let Some((top, bottom)) = self.focal {
-            let focal = decimal(f64::from(top) / f64::from(bottom));
-            facts.push(("Focal length".into(), format!("{focal} mm")));
-        }
-        match self.position {
-            Some((latitude, longitude)) => {
-                facts.push(("GPS".into(), format!("{latitude:.5}, {longitude:.5}")));
+        {
+            if !comments.contains(&text) {
+                comments.push(text);
             }
-            None if self.gps => facts.push(("GPS".into(), "Present, no position".into())),
-            None => {}
         }
-        if let Some(turn) = self.orientation.and_then(orientation_text) {
-            facts.push(("Orientation".into(), turn.into()));
-        }
+        add(
+            "Comment",
+            (!comments.is_empty()).then(|| comments.join("\n")),
+        );
         facts
     }
+}
+
+/// Text without control characters and outer spaces; `None` when nothing is left.
+pub fn tidy(text: &str) -> Option<String> {
+    let text: String = text
+        .chars()
+        .map(|c| if c == '\n' || c == '\t' { ' ' } else { c })
+        .filter(|c| !c.is_control() && !invisible(*c))
+        .collect();
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// Invisible characters that would reorder or hide text where it shows or is pasted: byte order
+/// marks, zero-width characters and the marks and overrides of text direction.
+fn invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}'
+    )
+}
+
+/// A coordinate as people read it: `33.86000° S`.
+fn degrees(value: f64, positive: char, negative: char) -> String {
+    let side = if value < 0.0 { negative } else { positive };
+    format!("{:.5}° {side}", value.abs())
+}
+
+/// Exposure compensation with its sign: `+0.7 EV`, `-1 EV`, `0 EV`.
+fn bias((top, bottom): (i32, i32)) -> String {
+    let value = f64::from(top) / f64::from(bottom);
+    let text = decimal(value.abs());
+    match value {
+        v if v > 0.0 && text != "0" => format!("+{text} EV"),
+        v if v < 0.0 && text != "0" => format!("-{text} EV"),
+        _ => "0 EV".into(),
+    }
+}
+
+/// The Flash tag in words: whether it fired, its mode and red-eye reduction.
+fn flash_text(value: u16) -> String {
+    const FIRED: u16 = 0x01;
+    const MODE_SHIFT: u16 = 3;
+    const NO_FUNCTION: u16 = 0x20;
+    const RED_EYE: u16 = 0x40;
+    if value & NO_FUNCTION != 0 {
+        return "No flash".into();
+    }
+    let mut text = String::from(if value & FIRED != 0 {
+        "Fired"
+    } else {
+        "Did not fire"
+    });
+    match (value >> MODE_SHIFT) & 0b11 {
+        1 => text.push_str(", forced"),
+        2 => text.push_str(", off"),
+        3 => text.push_str(", auto"),
+        _ => {}
+    }
+    if value & RED_EYE != 0 {
+        text.push_str(", red-eye reduction");
+    }
+    text
 }
 
 /// `2024:06:01 14:03:22` as `2024-06-01 14:03`.
@@ -392,7 +562,7 @@ pub(crate) mod tests {
         assert_eq!(exif.iso, Some(400));
         let (latitude, longitude) = exif.position.unwrap();
         assert!((latitude + 33.86).abs() < 0.001 && (longitude - 151.21).abs() < 0.001);
-        let facts = exif.facts();
+        let facts = exif.facts(None);
         let value = |label: &str| {
             facts
                 .iter()
@@ -400,16 +570,133 @@ pub(crate) mod tests {
                 .map(|(_, v)| v.clone())
         };
         assert_eq!(value("Taken").as_deref(), Some("2024-06-01 14:03"));
-        assert_eq!(value("Camera").as_deref(), Some("Canon EOS R6"));
-        assert_eq!(
-            value("Exposure").as_deref(),
-            Some("1/250 s · f/2.8 · ISO 400")
-        );
+        assert_eq!(value("Camera make").as_deref(), Some("Canon"));
+        assert_eq!(value("Camera model").as_deref(), Some("Canon EOS R6"));
+        assert_eq!(value("Exposure time").as_deref(), Some("1/250 s"));
+        assert_eq!(value("Aperture").as_deref(), Some("f/2.8"));
+        assert_eq!(value("ISO").as_deref(), Some("400"));
         assert_eq!(value("Focal length").as_deref(), Some("50 mm"));
-        assert_eq!(value("GPS").as_deref(), Some("-33.86000, 151.21000"));
+        assert_eq!(value("GPS latitude").as_deref(), Some("33.86000° S"));
+        assert_eq!(value("GPS longitude").as_deref(), Some("151.21000° E"));
         assert_eq!(
             value("Orientation").as_deref(),
             Some("Turned 90° clockwise")
+        );
+        assert_eq!(value("Flash"), None, "missing tags give no row");
+    }
+
+    fn signed(top: i32, bottom: i32) -> Value {
+        let mut bytes = top.to_be_bytes().to_vec();
+        bytes.extend(bottom.to_be_bytes());
+        Value::Bytes(10, 1, bytes)
+    }
+
+    fn undefined(bytes: &[u8]) -> Value {
+        Value::Bytes(7, bytes.len() as u32, bytes.to_vec())
+    }
+
+    #[test]
+    fn reads_flash_bias_author_software_and_comments() {
+        let mut unicode = b"UNICODE\0".to_vec();
+        unicode.extend("Hi ☀".encode_utf16().flat_map(u16::to_be_bytes));
+        let data = tiff(&[
+            vec![
+                (0x010E, text("Harbour at dawn")),
+                (0x0131, text("Medley 0.1")),
+                (0x013B, text("Ann Example")),
+                (
+                    0x8298,
+                    Value::Bytes(2, 19, b"Ann\0Studio Example\0".to_vec()),
+                ),
+                (0x8769, Value::Link(1)),
+            ],
+            vec![
+                (0x9204, signed(-2, 3)),
+                (0x9209, short(0x19)),
+                (0x9286, undefined(&unicode)),
+            ],
+        ]);
+        let exif = parse(&data).unwrap();
+        assert_eq!(exif.copyright.as_deref(), Some("Ann; Studio Example"));
+        let facts = exif.facts(Some("Harbour at dawn"));
+        let value = |label: &str| {
+            facts
+                .iter()
+                .find(|(l, _)| l == label)
+                .map(|(_, v)| v.as_str())
+        };
+        assert_eq!(value("Exposure bias"), Some("-0.7 EV"));
+        assert_eq!(value("Flash"), Some("Fired, auto"));
+        assert_eq!(value("Artist"), Some("Ann Example"));
+        assert_eq!(value("Software"), Some("Medley 0.1"));
+        assert_eq!(
+            value("Comment"),
+            Some("Hi ☀\nHarbour at dawn"),
+            "the same text shows once"
+        );
+        let blank = tiff(&[
+            vec![(0x8769, Value::Link(1))],
+            vec![(0x9286, undefined(b"ASCII\0\0\0    \0\0"))],
+        ]);
+        assert_eq!(
+            parse(&blank).unwrap().user_comment,
+            None,
+            "spaces are no comment"
+        );
+        let jis = tiff(&[
+            vec![(0x8769, Value::Link(1))],
+            vec![(0x9286, undefined(b"JIS\0\0\0\0\0abc"))],
+        ]);
+        assert_eq!(parse(&jis).unwrap().user_comment, None);
+    }
+
+    /// The facts of an Exif directory holding `entries`.
+    fn exif_facts(entries: Vec<(u16, Value)>) -> Vec<(String, String)> {
+        let data = tiff(&[vec![(0x8769, Value::Link(1))], entries]);
+        parse(&data)
+            .map(|exif| exif.facts(None))
+            .unwrap_or_default()
+    }
+
+    fn fact(facts: &[(String, String)], label: &str) -> Option<String> {
+        facts
+            .iter()
+            .find(|(l, _)| l == label)
+            .map(|(_, v)| v.clone())
+    }
+
+    #[test]
+    fn flash_modes_and_biases_read_as_words() {
+        for (bits, words) in [
+            (0x20, "No flash"),
+            (0x10, "Did not fire, off"),
+            (0x49, "Fired, forced, red-eye reduction"),
+        ] {
+            let facts = exif_facts(vec![(0x9209, short(bits))]);
+            assert_eq!(fact(&facts, "Flash").as_deref(), Some(words));
+        }
+        for (top, bottom, shown) in [(0, 1, Some("0 EV")), (1, 3, Some("+0.3 EV")), (1, 0, None)] {
+            let facts = exif_facts(vec![(0x9204, signed(top, bottom))]);
+            assert_eq!(fact(&facts, "Exposure bias").as_deref(), shown);
+        }
+    }
+
+    #[test]
+    fn odd_comments_read_safely() {
+        let mut little = b"UNICODE\0\xFF\xFE".to_vec();
+        little.extend("Sea\u{202E}gnp".encode_utf16().flat_map(u16::to_le_bytes));
+        little.push(b'!');
+        let facts = exif_facts(vec![(0x9286, undefined(&little))]);
+        assert_eq!(
+            fact(&facts, "Comment").as_deref(),
+            Some("Seagnp"),
+            "the byte order mark wins, direction overrides and a lone byte go"
+        );
+        let short = exif_facts(vec![(0x9286, undefined(b"ASCII"))]);
+        assert_eq!(
+            fact(&short, "Comment"),
+            None,
+            "shorter than its character code"
         );
     }
 

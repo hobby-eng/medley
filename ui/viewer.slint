@@ -7,6 +7,7 @@ import { Action, Caption, Heading, Rule, Fact } from "common/browser.slint";
 import { Gallery, Filmstrip, PhotoRow, PhotoLine, LineMetrics, FolderRow } from "common/gallery.slint";
 import { MenuPanel, MenuList, MenuEntry, MenuState, MenuLogic, Command } from "common/menus.slint";
 import { Filters, FilterBar } from "filters.slint";
+import { Panels } from "common/panels.slint";
 import { Organizer } from "common/organize.slint";
 import { BrowsePane, ShelfList } from "browse.slint";
 
@@ -256,6 +257,7 @@ export component Viewer inherits Rectangle {
         { text: "Save a smaller copy…", keys: "Ctrl+Shift+S", command: Command.save-smaller },
         { text: "Convert…", command: Command.convert-one },
         { text: "Clean metadata…", command: Command.clean },
+        { text: "Properties…", keys: "Alt+Enter", command: Command.properties, rule: true },
     ];
     // Keys choose a photo with `select`; clicks with `pick`, which also gets Ctrl and Shift.
     property <[MenuEntry]> album-entries: [
@@ -311,7 +313,7 @@ export component Viewer inherits Rectangle {
         VerticalLayout {
             padding: root.bare ? 0px : 16px;
             spacing: 12px;
-            if !root.bare && Organizer.browse == 0: HorizontalLayout {
+            if !root.bare && Organizer.browse == 0 && Panels.search: HorizontalLayout {
                 height: Theme.control-height + 4px;
                 spacing: 12px;
                 Rectangle {
@@ -324,6 +326,7 @@ export component Viewer inherits Rectangle {
                     search := TextInput {
                         property <int> request: root.search-request;
                         changed request => { self.focus(); }
+                        init => { if Panels.focus-search { Panels.focus-search = false; self.focus(); } }
                         x: 12px;
                         width: parent.width - (root.query == "" ? 24px : 44px);
                         height: parent.height;
@@ -410,7 +413,7 @@ export component Viewer inherits Rectangle {
                             context-menu.show();
                         }
                     }
-                    Rule {}
+                    if root.slideshow || Panels.toolbar: Rule {}
                     if root.slideshow: HorizontalLayout {
                         height: Theme.control-height + 20px;
                         padding: 10px;
@@ -427,7 +430,7 @@ export component Viewer inherits Rectangle {
                         Caption { text: "Space pause · ← → move · Esc exit"; color: Theme.muted; font-size: 11px; }
                         Action { text: "Exit slideshow"; focus-on-click: false; clicked => { root.stop-slideshow(); } }
                     }
-                    if !root.slideshow: toolbar := Rectangle {
+                    if !root.slideshow && Panels.toolbar: toolbar := Rectangle {
                         height: Theme.control-height + 20px;
                         private property <bool> compact: self.width < 760px;
                         private property <bool> photo-tools: root.view == 3 || root.fullscreen-photo;
@@ -464,8 +467,8 @@ export component Viewer inherits Rectangle {
                             }
                         }
                     }
-                    if (root.view == 3 || root.fullscreen-photo) && !root.slideshow: Rule {}
-                    if (root.view == 3 || root.fullscreen-photo) && !root.slideshow: Filmstrip { rows: root.rows; selected: root.selected; select(i) => { root.select(i); } shown(first, count) => { root.strip-shown(first, count); } }
+                    if (root.view == 3 || root.fullscreen-photo) && !root.slideshow && Panels.filmstrip: Rule {}
+                    if (root.view == 3 || root.fullscreen-photo) && !root.slideshow && Panels.filmstrip: Filmstrip { rows: root.rows; selected: root.selected; select(i) => { root.select(i); } shown(first, count) => { root.strip-shown(first, count); } }
                 }
                 if Organizer.browse != 0 && !root.bare: Rectangle {
                     background: Theme.panel2;

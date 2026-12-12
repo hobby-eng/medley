@@ -69,18 +69,29 @@ fn modified(path: &Path) -> Option<String> {
     files::utc_text(time)
 }
 
-/// Camera facts, the file's last change and the metadata the clean dialog lists.
-pub(super) fn inspect(path: &Path, bytes: &[u8]) -> Inspection {
-    let mut facts = container::exif_block(bytes)
-        .and_then(exif::parse)
-        .map(|e| e.facts())
+/// Camera facts, the file's last change, the metadata the clean dialog lists and every fact of
+/// Properties, for the photo at `path` with its bytes and its decoded pixel size.
+pub(super) fn inspect(path: &Path, bytes: &[u8], pixels: (u32, u32)) -> Inspection {
+    let exif = container::exif_block(bytes).and_then(exif::parse);
+    let comment = container::jpeg_comment(bytes);
+    let mut facts = exif
+        .as_ref()
+        .map(|e| e.facts(comment.as_deref()))
         .unwrap_or_default();
+    if exif.is_none()
+        && let Some(comment) = &comment
+    {
+        facts.push(("Comment".into(), comment.clone()));
+    }
+    let survey = clean::survey(bytes).unwrap_or_default();
+    let properties = super::properties::lines(path, bytes, pixels, &facts, survey.profile);
     if let Some(changed) = modified(path) {
         facts.push(("Modified".into(), format!("{changed} UTC")));
     }
     Inspection {
         facts,
-        survey: clean::survey(bytes).unwrap_or_default(),
+        survey,
         cleanable: container::is_jpeg(bytes) || container::is_png(bytes),
+        properties,
     }
 }

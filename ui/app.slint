@@ -5,12 +5,14 @@ import { Action, Rule } from "common/browser.slint";
 import { PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow } from "common/gallery.slint";
 import { MenuRow, MenuPanel, MenuState, MenuLogic, Command } from "common/menus.slint";
 import { Filters } from "filters.slint";
+import { Panels } from "common/panels.slint";
+import { Info, InfoWindows, PropertyRow } from "info.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox } from "editor.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -420,7 +422,12 @@ export component Main inherits Window {
         else if c == Command.reset-edits { if root.workspace == 1 { root.edit-reset(); root.reset-tone(); } }
         else if c == Command.edit-photo { if root.workspace == 0 { root.open-editor(root.edit-tool); } }
         else if c == Command.edit-tags { root.show-tags(); }
-        else if c == Command.find { if root.workspace == 0 && !root.full-photo { root.search-request += 1; } }
+        // Find shows a hidden search bar again, whose field then takes the keyboard as it appears.
+        else if c == Command.find {
+            if root.workspace == 0 && !root.full-photo {
+                if Panels.search { root.search-request += 1; } else { Panels.focus-search = true; Panels.search = true; root.preferences-changed(); }
+            }
+        }
         else if c == Command.view-grid { root.set-view(2); }
         else if c == Command.view-list { root.set-view(0); }
         else if c == Command.view-table { root.set-view(1); }
@@ -431,6 +438,9 @@ export component Main inherits Window {
         else if MenuLogic.then-order(c) >= -1 || c == Command.sort-ascending || c == Command.sort-descending || c == Command.then-ascending || c == Command.then-descending {
             root.set-direction(c);
         }
+        // A field of a hidden bar may have held the keyboard; the window takes it back.
+        else if Panels.toggle(c) { shortcuts.focus(); root.preferences-changed(); }
+        else if c == Command.properties { if root.workspace == 0 && root.has-photo && !root.full-photo { info.show-properties(); } }
         else if c == Command.filter-bar {
             // A field of the bar may hold the keyboard; the window takes it back when the bar goes.
             if root.workspace == 0 && !root.full-photo { Filters.visible = !Filters.visible; if !Filters.visible { shortcuts.focus(); } }
@@ -505,6 +515,7 @@ export component Main inherits Window {
             return false;
         }
         if e.modifiers.alt && !e.modifiers.control {
+            if e.text == "\n" { root.run(Command.properties); return true; }
             let menu = letter == "f" ? 1 : letter == "e" ? 2 : letter == "v" ? 3 : letter == "i" ? 4 : letter == "t" ? 5 : letter == "h" ? 6 : letter == "b" ? 7 : 0;
             if menu > 0 && !root.full-photo { root.menu-visible = true; root.open-menu = menu; return true; }
             if e.text == "1" { root.run(Command.browse-photos); return true; }
@@ -665,7 +676,7 @@ export component Main inherits Window {
                 typed-box(b, height-leads) => { return root.crop-typed(b, root.crop-preset, root.crop-portrait, root.edit-width, root.edit-height, height-leads); }
                 initial-box => { return root.crop-initial(root.crop-preset, root.crop-portrait, root.edit-width, root.edit-height); }
             }
-            if !root.full-photo: Rectangle {
+            if !root.full-photo && Panels.status: Rectangle {
                 height: 28px;
                 background: Theme.panel;
                 Rule { y: 0px; width: parent.width; }
@@ -779,5 +790,12 @@ export component Main inherits Window {
             copy-link => { root.copy-text("https://github.com/hobby-eng/medley"); }
             close => { about-popup.close(); shortcuts.focus(); }
         }
+    }
+    info := InfoWindows {
+        width: root.width;
+        height: root.height;
+        name: root.has-photo ? root.browser-rows[root.browser-selected].name : "";
+        structure: root.browser-structure;
+        closed => { shortcuts.focus(); }
     }
 }

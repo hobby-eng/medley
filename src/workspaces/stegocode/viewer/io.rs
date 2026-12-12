@@ -4,6 +4,7 @@ mod convert;
 mod details;
 mod duplicates;
 mod inspect;
+pub(super) mod properties;
 pub(super) mod thumbnails;
 use super::session::{Change, SaveRequest, Session, Status};
 use crate::albums;
@@ -72,6 +73,8 @@ pub(super) struct Inspection {
     pub survey: Survey,
     /// Metadata can be removed byte for byte: JPEG and PNG.
     pub cleanable: bool,
+    /// Every fact of the file for Properties.
+    pub properties: Vec<properties::Line>,
 }
 pub(super) enum Event {
     /// A photo to show in a window of its own.
@@ -402,11 +405,12 @@ impl Worker {
         // Rendering does not wait for the much more expensive JPEG structure parser.
         send(&self.events, Event::Preview(g, shown, true))?;
         send(&self.events, Event::Native(g, native))?;
+        let pixels = (image.width(), image.height());
         let session = Session::new(g, path.clone(), bytes.clone(), image);
         send(&self.events, Event::Edited(g, session.status()))?;
         send(
             &self.events,
-            Event::Inspected(g, Box::new(inspect::inspect(&path, &bytes))),
+            Event::Inspected(g, Box::new(inspect::inspect(&path, &bytes, pixels))),
         )?;
         self.editing = Some(session);
         self.deferred.details = Some(details::Job {

@@ -177,6 +177,27 @@ fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
+/// The longest comment read from a JPEG COM segment, in bytes.
+const MAX_COMMENT: usize = 4096;
+
+/// The text of the first comment segment (COM) of a JPEG file, read as UTF-8 since programs that
+/// write one rarely say which code they use; `None` when there is none or it holds no text.
+pub fn jpeg_comment(bytes: &[u8]) -> Option<String> {
+    let text = jpeg_parts(bytes)
+        .ok()?
+        .into_iter()
+        .find_map(|part| match part {
+            Part::Segment {
+                marker: 0xFE,
+                payload,
+                ..
+            } => Some(payload),
+            _ => None,
+        })?;
+    let text = text.get(..MAX_COMMENT).unwrap_or(text);
+    super::exif::tidy(&String::from_utf8_lossy(text))
+}
+
 /// The EXIF block (TIFF header onwards) of a JPEG or PNG file.
 pub fn exif_block(bytes: &[u8]) -> Option<&[u8]> {
     if is_jpeg(bytes) {
@@ -248,5 +269,16 @@ mod tests {
         assert_eq!(chunks[0].data, b"a\0b");
         assert_eq!(trailer, [1, 2, 3]);
         assert!(png_chunks(&file[..20]).is_err());
+    }
+
+    #[test]
+    fn a_jpeg_comment_reads_as_text() {
+        let mut bytes = vec![0xFF, 0xD8, 0xFF, 0xFE, 0, 13];
+        bytes.extend(b"Harbour\0 \x01 ");
+        bytes.extend([0xFF, 0xD9]);
+        assert_eq!(jpeg_comment(&bytes).as_deref(), Some("Harbour"));
+        let empty = [0xFF, 0xD8, 0xFF, 0xFE, 0, 4, b' ', 0, 0xFF, 0xD9];
+        assert_eq!(jpeg_comment(&empty), None);
+        assert_eq!(jpeg_comment(b"\x89PNG"), None);
     }
 }

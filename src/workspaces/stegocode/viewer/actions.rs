@@ -138,6 +138,7 @@ impl Library {
             Ok(done) => (done, None),
             Err((done, problem)) => (done, Some(problem)),
         };
+        let before = self.selected.clone();
         // The pairs hold at once: in a swap, one photo takes the name another one leaves.
         self.items.rename_all(&done);
         self.follow_renames(&done);
@@ -158,6 +159,7 @@ impl Library {
             self.selected = Some(to);
         }
         self.refresh(ui);
+        self.reinspect(ui, before.as_deref(), &done);
         let changed = done.len();
         let summary = format!(
             "Renamed {changed} {}.",

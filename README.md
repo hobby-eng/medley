@@ -49,8 +49,12 @@ AppImage; the [roadmap](docs/ROADMAP.md#6-desktop-distribution) lists them.
 Open a folder with **Ctrl+O** or drop one on the window. Its photos appear as a grid, a list, a
 table, one large photo above a filmstrip, or large tiles (**Ctrl+1** to **Ctrl+5**). The folder
 tree on the left shows the folders above and inside the open one (**F9** hides it); the details
-panel on the right shows the size, format, camera data and, in Advanced mode, the file structure
-(**Ctrl+I** hides it).
+panel on the right shows the size, format, date taken, camera make and model, exposure time,
+aperture, ISO, exposure bias, flash, focal length, GPS latitude and longitude, artist, copyright,
+software and comments and, in Advanced mode, the file structure (**Ctrl+I** hides it). The View
+menu also hides the search bar, the toolbar, the filmstrip and the status bar; Medley remembers
+them. **Properties…** (**Alt+Enter**) shows every fact of the file in one window, with its dates,
+permissions, owner, coding and colour profile; a click on a value copies it.
 
 The large photo fits the window or shows every pixel (**F**, **1**, **Ctrl+=**, **Ctrl+−**).
 Photos up to 40 megapixels show at full resolution, larger ones at 4K size. **F11** shows the photo

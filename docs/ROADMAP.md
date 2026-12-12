@@ -99,7 +99,7 @@ Next viewer round:
 - [x] Group by year, month, day or folder; two-level sorting (Sort by, Then by, each ascending or
       descending) and a filter bar that combines the search text, a tag, a format, a shape, a
       range of dates and a range of file sizes.
-- [ ] Panel switches (search bar, toolbar, filmstrip, status bar); more photo details (flash,
+- [x] Panel switches (search bar, toolbar, filmstrip, status bar); more photo details (flash,
       exposure bias, artist, copyright, software, comment); Properties.
 - [ ] A platform module for system features, Linux first; Send to installed programs and drives;
       Set as desktop background; the image itself on the clipboard (`arboard`).

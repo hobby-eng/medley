@@ -2,6 +2,7 @@
 //! and metadata removal. Nothing here sees a password or a recovered secret.
 
 pub mod clean;
+pub mod coding;
 pub mod container;
 pub mod edit;
 pub mod exif;

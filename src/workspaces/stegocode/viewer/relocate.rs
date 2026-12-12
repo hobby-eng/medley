@@ -80,6 +80,7 @@ impl Library {
     /// moved out of an open folder leave the list; in an album, every favorite or a list of
     /// chosen photos they stay, with their new paths.
     fn moved(&mut self, ui: &Main, done: &[(PathBuf, PathBuf)]) {
+        let before = self.selected.clone();
         self.reload_albums(ui);
         if self.open_folder.is_some() {
             let gone: HashSet<&std::path::Path> =
@@ -108,6 +109,7 @@ impl Library {
             }
         }
         self.refresh(ui);
+        self.reinspect(ui, before.as_deref(), done);
     }
 
     /// Album links and favorites follow photos that Medley renamed or moved. Returns why they

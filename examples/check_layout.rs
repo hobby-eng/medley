@@ -14,11 +14,13 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow }
 }
 
-// Screens of the photo list's order and filters.
+// Screens of the photo list's order and filters, and of the photo's details.
+#[path = "check_layout/details.rs"]
+mod details;
 #[path = "check_layout/viewing.rs"]
 mod viewing;
 
@@ -136,8 +138,12 @@ fn fill(ui: &Main) {
     };
     ui.set_browser_facts(ModelRc::new(VecModel::from(vec![
         fact("Taken", "2026-04-10 10:30"),
-        fact("Camera", "Public Camera X100"),
-        fact("Exposure", "1/250 s · f/5.6 · ISO 200"),
+        fact("Camera make", "Public Camera"),
+        fact("Camera model", "X100"),
+        fact("Exposure time", "1/250 s"),
+        fact("Aperture", "f/5.6"),
+        fact("ISO", "200"),
+        fact("Flash", "Did not fire, auto"),
     ])));
     ui.set_browser_structure("File: 2.1 MiB\nFormat: JPEG\n        0  SOI\n        2  APP1 · 12.0 KiB · Exif\n    12290  DQT · 132 B\n    12424  SOF0 · 17 B\n    12443  SOS · 2.1 MiB".into());
     ui.set_clean_found(names(&[
@@ -677,7 +683,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if only.as_deref().is_some_and(|selected| selected != name) {
             continue;
         }
-        for screen in SCREENS.iter().chain(viewing::SCREENS) {
+        for screen in SCREENS
+            .iter()
+            .chain(viewing::SCREENS)
+            .chain(details::SCREENS)
+        {
             let ui = Main::new()?;
             ui.window().set_size(size);
             fill(&ui);
