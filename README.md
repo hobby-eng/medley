@@ -1,22 +1,25 @@
 # Medley
 
 > [!WARNING]
-> Medley is a prototype, not a production release. Edits and StegoCode output are always saved as
-> new files, but keep copies of anything you cannot afford to lose.
+> Medley is a beta, not a production release. Edits, conversions and StegoCode output are always
+> saved as new files, but keep copies of anything you cannot afford to lose.
 
-Medley is a desktop viewer for photos, and later for other media. It browses folders, shows
-photos in several views, reads their metadata and does basic editing. It also includes the
-[StegoCode](https://github.com/hobby-eng/stegocode) workspace for hiding encrypted text or files
-in JPEG photos, so one program covers both everyday viewing and steganography.
+Medley is a desktop viewer and editor for photos, and later for other media. It browses folders,
+shows photos in several views, reads their metadata, edits them and saves or converts copies. It
+also includes the [StegoCode](https://github.com/hobby-eng/stegocode) workspace for hiding
+encrypted text or files in JPEG photos, so one program covers both everyday viewing and
+steganography.
 
 [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Run on Linux](#run-on-linux)
 
-| Feature                         | What it does                                                                       |
-| ------------------------------- | ---------------------------------------------------------------------------------- |
-| [Browsing](#browsing-and-views) | Folder tree, thumbnail grid, list, details table, large preview and slideshow.     |
-| [Details](#browsing-and-views)  | Dimensions, file size, format, date, camera data and the structure of a JPEG file. |
-| [Editing](#editing)             | Crop, rotate, flip, resize, brightness, metadata cleaning and smaller JPEG copies. |
-| [StegoCode](#stegocode)         | The full StegoCode workspace: hide and recover a secret in one or several JPEGs.   |
+| Feature                                         | What it does                                                                           |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [Browsing](#browsing-and-views)                 | Folder tree, grid, list, table, large preview, full screen and slideshow.              |
+| [Organizing](#organizing)                       | Sorting, grouping by month or folder, search, session tags and exact duplicates.       |
+| [Editing](#editing)                             | Crop, rotate, flip, resize, colours, sharpening, filters, red eye and auto level.      |
+| [Saving and converting](#saving-and-converting) | Copies in JPEG, PNG, WebP, TIFF, GIF or BMP, one photo or the whole list.              |
+| [Files](#files)                                 | Rename by pattern, clean metadata, open with other programs, show in the file manager. |
+| [StegoCode](#stegocode)                         | The full StegoCode workspace: hide and recover a secret in one or several JPEGs.       |
 
 ## Run on Linux
 
@@ -32,8 +35,9 @@ cd medley
 cargo run --locked --release
 ```
 
-Paths given after `--` open in the viewer. File dialogs require Zenity. Windows and macOS builds
-have not been verified yet.
+Paths given after `--` open in the viewer. File dialogs need Zenity. Open with, Open containing
+folder and moving copies to the trash need `gio` and `gdbus` from GLib, which every GNOME and KDE
+desktop has. Windows and macOS builds have not been verified yet.
 
 Releases are planned in two forms for each system. The installer adds Medley to the system with a
 menu entry and lets you choose it as the default viewer for photos. The portable version runs from
@@ -42,22 +46,87 @@ AppImage; the [roadmap](docs/ROADMAP.md#6-desktop-distribution) lists them.
 
 ## Browsing and views
 
-The folder tree on the left opens a folder. Its photos appear in the centre as a grid, a list, a
-table with more columns, or one large photo above a strip of thumbnails. The details panel on the
-right shows what the selected file holds. JPEG and PNG are read today. Sorting and grouping by date,
-place or tag are planned, and so is sorting music files into folders by their tags.
+Open a folder with **Ctrl+O** or drop one on the window. Its photos appear as a grid, a list, a
+table, one large photo above a filmstrip, or large tiles (**Ctrl+1** to **Ctrl+5**). The folder
+tree on the left shows the folders above and inside the open one (**F9** hides it); the details
+panel on the right shows the size, format, camera data and, in Advanced mode, the file structure
+(**Ctrl+I** hides it).
+
+The large photo fits the window or shows every pixel (**F**, **1**, **Ctrl+=**, **Ctrl+−**).
+Photos up to 40 megapixels show at full resolution, larger ones at 4K size. **F11** shows the photo
+full screen and **F5** starts a slideshow; **Space** pauses it and the arrow keys move through the
+photos. **Open photo…** shows a single photo in a window of its own and leaves the open folder as
+it is. **F1** lists every key; the menus show the keys of their commands.
+
+Medley reads JPEG, PNG, WebP, TIFF, GIF and BMP. A folder shows at most 256 photos today.
+
+## Organizing
+
+Photos sort by name, date taken, file size or format, from the toolbar, the View menu or the table
+headers, and group under headings by month or by folder. The search field (**Ctrl+F**) finds names
+and tags. Tags (**Ctrl+T**) help while Medley runs; they are not written into the files and are
+gone when Medley closes.
+
+**Tools → Find exact duplicates** compares the bytes of the listed photos and shows only the sets
+of identical files. **Move extra copies to trash…** keeps the copy with the shortest name in each
+set and moves the others to the desktop trash, from where they can be restored.
 
 ## Editing
 
-Edits never change the original. Crop, rotation, resizing, brightness and metadata cleaning are
-saved to a new file. A JPEG copy can be saved at a chosen quality, under a target file size, or a
-given percentage smaller.
+**Edit photo…** (**Ctrl+E**) opens the editor. Its tools crop with free or fixed aspect ratios,
+turn and mirror, resize, adjust brightness, contrast, saturation, gamma and sharpening with a live
+preview, apply black and white, sepia, warm, cool and negative filters, remove red eye and stretch
+the levels. Every change is a step: **Ctrl+Z** and **Ctrl+Y** take steps back and forward, and
+**Show original** compares with the file as it is.
+
+Edits never change the original. Leaving the editor or choosing another photo asks before unsaved
+edits are dropped.
+
+## Saving and converting
+
+**Save a copy…** (**Ctrl+S**) writes the photo with its edits to a new file in JPEG, PNG, WebP,
+TIFF, GIF or BMP. JPEG copies take a quality, a largest file size in KB or MB, or a percentage
+smaller than the original; PNG copies take a compression level; WebP copies keep every pixel. The
+pixel size can stay, fit a longest side or scale by a percentage, and the colour profile can be
+kept. **Save a smaller copy…** starts with settings that make the file smaller.
+
+**Tools → Convert photos…** applies the same choices to every photo of the list and writes the new
+files into a folder you choose. Copies never include camera data, the GPS position or other
+metadata, and an existing file is never replaced.
+
+## Files
+
+**Rename…** (**F2**) renames one photo; **Tools → Rename photos…** renames the whole list from a
+pattern with `{name}`, `{n}`, `{date}`, `{year}`, `{month}`, `{day}`, `{time}` and `{folder}`,
+shows the new names first and refuses names that are taken. The editor's **Clean metadata** tool
+saves a copy without EXIF, GPS, embedded thumbnails and other metadata while the image data stays
+byte for byte; it works for JPEG and PNG.
+
+The context menu of a photo also offers **Open with** the desktop's programs for the file type,
+**Open containing folder**, rotation, tags and copying the file path.
+
+## Settings
+
+**Tools → Settings…** (**Ctrl+,**) sets the theme (Graphite, Light or Night), the detail level,
+the seconds between slides and the StegoCode key sequence. Medley keeps them in
+`~/.config/medley/settings.txt`, readable only by your account.
 
 ## StegoCode
 
-Press **Ctrl+F5** to open StegoCode. Press it again or choose **Close session** to return to
-the same photo. Medley asks about unsaved work before leaving. Each new session starts with
-an empty carrier list. The two windows share the theme, detail level and menu visibility.
+Press **Ctrl+F5** or choose **Tools → StegoCode…** to open StegoCode. Press it again or choose
+**Close session** to return to the same photo. Medley asks about unsaved work before leaving. Each
+new session starts with an empty carrier list. The two windows share the theme, detail level and
+menu visibility; other Medley windows are hidden while StegoCode is open.
+
+Ctrl+F5 is only the default. Settings records another sequence of up to three steps, such as
+Ctrl+F5 followed by P, each within two seconds; the first step needs Ctrl or Alt. A build can set
+its own default:
+
+```sh
+MEDLEY_STEGOCODE_KEYS="Ctrl+Shift+K, P" cargo build --locked --release
+```
+
+The sequence is a convenience and shows in the Tools menu; it does not protect anything.
 
 Medley builds the [StegoCode](https://github.com/hobby-eng/stegocode) desktop library into its
 executable. That library supplies the Slint interface, the session and the protected workers.

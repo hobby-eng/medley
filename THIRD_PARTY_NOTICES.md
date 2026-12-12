@@ -11,11 +11,15 @@ The locked dependency graph is in `Cargo.lock`. The direct runtime dependencies 
 | [getrandom](https://crates.io/crates/getrandom)                           | 0.4.4                     | Operating system randomness for new records. MIT or Apache-2.0.                                                    |
 | [libc](https://crates.io/crates/libc)                                     | 0.2.191                   | Linux process protection, process startup and file-open flags. MIT or Apache-2.0.                                  |
 | [Fontique](https://crates.io/crates/fontique)                             | 0.12.0                    | Aligns fontconfig loading across the two Fontique releases used by Slint's Linux stack. MIT or Apache-2.0.         |
+| [image](https://crates.io/crates/image)                                   | 0.25.10                   | Reads and writes JPEG, PNG, WebP, TIFF, GIF and BMP; brings tiff 0.11.3 (MIT) and fax 0.2.7. MIT or Apache-2.0.    |
+| [sha2](https://crates.io/crates/sha2)                                     | 0.11.3                    | SHA-256 for the exact-duplicate search. MIT or Apache-2.0.                                                         |
+| [unicode-segmentation](https://crates.io/crates/unicode-segmentation)     | 1.13.3                    | Text editing never splits combining characters. MIT or Apache-2.0.                                                 |
+| [wayland-client](https://crates.io/crates/wayland-client)                 | 0.31.15                   | Receives dropped files on Wayland. MIT.                                                                            |
 
 ## EFF large wordlist
 
 EFF large wordlist by Joseph Bonneau and the Electronic Frontier Foundation.
 Source: https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt
 Licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/.
-The 7,776-entry wordlist is unmodified; SHA-256
+The StegoCode library embeds it in the Medley executable. The 7,776-entry wordlist is unmodified; SHA-256
 `addd35536511597a02fa0a9ff1e5284677b8883b83e986e43f15a3db996b903e`.

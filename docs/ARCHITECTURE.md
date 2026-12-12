@@ -8,9 +8,9 @@ work is sequenced in [Roadmap](ROADMAP.md). Requirements below do not imply comp
 | Area              | Requirement                                                                                          |
 | ----------------- | ---------------------------------------------------------------------------------------------------- |
 | Application       | Medley: a viewer and editor for photos, later other media, with the StegoCode workspace included.    |
-| Media types       | JPEG and PNG now; audio files such as MP3 later, with sorting into folders by their tags.            |
+| Media types       | JPEG, PNG, WebP, TIFF, GIF and BMP now; RAW, HEIC, JXL and audio files such as MP3 later.            |
 | Startup           | Open View; expose browsing, comparison, editing, inspection and cleaning.                            |
-| StegoCode         | Opens with Ctrl+F5 today. Whether it keeps no menu item after the split is an open decision.         |
+| StegoCode         | Opens from Tools or a key sequence: Ctrl+F5 by default, set at build time or in Settings.            |
 | Public identity   | Use the configured viewer identity in titles, executable names, settings paths and desktop metadata. |
 | Desktop platforms | Installer and portable build for Linux, Windows and macOS; on Linux also packages and an AppImage.   |
 | Default viewer    | The installer registers the media types Medley reads, so the system can make it the default viewer.  |
@@ -261,7 +261,9 @@ and build fingerprint in the advanced report. Personal copies have no update add
 
 ### Shortcut recognition
 
-- Default: Ctrl+F5. Personal copies may use a chord or a sequence of up to three chords.
+- Default: Ctrl+F5. A build sets another default in `MEDLEY_STEGOCODE_KEYS`; Settings records a
+  sequence of up to three steps. Decided: the first step needs Ctrl or Alt and may not be a
+  shortcut Medley or the desktop uses; each next step follows within two seconds.
 - Each step contains a non-modifier key press. Ignore releases, modifier-only events and auto-repeat.
 - Recognize only in View/Edit, outside editable fields, using physical key codes through a winit
   adapter. Do not install a system-wide keyboard hook.
@@ -271,8 +273,8 @@ and build fingerprint in the advanced report. Personal copies have no update add
   Default inter-step timeout: two seconds; configurable per copy.
 - Reject known OS/application conflicts; require a successful local trial. Shortcut steps must not
   trigger public commands or text input; consume a completing match.
-- Store SHA-256 of key codes with a per-copy random salt, not the readable sequence. Low entropy
-  makes this brute-forceable; the fingerprint is not an authentication mechanism.
+- Decided: the sequence is stored readable in `settings.txt` (mode 0600) and shown in the Tools
+  menu, so a salted hash would hide nothing. It is not an authentication mechanism.
 - Mobile entry uses a corner-tap sequence; gesture handling remains a separate platform task.
 
 ### Personal copies
@@ -331,18 +333,34 @@ AppImage requirements:
 
 ## Implementation status
 
-Current prototype: Linux, Slint 1.19.1, SPC 0.4.1. Windows and macOS secret-entry paths are unavailable.
+Current beta: Linux, Slint 1.19.1, SPC 0.4.1. Windows and macOS secret-entry paths are unavailable.
 
-| Area             | Current code                                                                                                                                                                                                                                                                                      |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Startup          | The executable installs the SPC allocator and calls `stegocode::Desktop::start()` before Slint starts. The library handles worker startup and the memory handoff.                                                                                                                                 |
-| Core integration | The shared library owns the Slint window, session, Core jobs and workers. Medley keeps the viewer alive until the session returns or exits.                                                                                                                                                       |
-| File I/O         | Medley reads and exports public media. The StegoCode library handles private jobs and publishes output files. Both programs use Zenity on Linux.                                                                                                                                                  |
-| Fields           | Passwords are masked by default; explicit reveal and clipboard commands are available. Backing buffers use SPC; OS clipboard copies are outside its guarantees. Secret and decoy text display creates ordinary Rust/Slint strings in `fields.rs`; absence of plaintext copies is not established. |
-| Work factors     | Independent PIM 0–1023 and memory levels 0–29 for each password.                                                                                                                                                                                                                                  |
-| Window           | Slint implementation of the Figma View/Edit/Stego shell, folder browsing, five display modes, session tags, basic edits and three themes. Advanced metadata and organization remain incomplete.                                                                                                   |
-| Process model    | GUI reads/decodes photos; full GUI isolation and separate launcher/file/media roles are absent. A fresh Core worker serves each operation.                                                                                                                                                        |
-| Entry/session    | Ctrl+F5 opens the shared workspace and returns to the viewer. A prepared process opens StegoCode directly. Automatic locking remains planned.                                                                                                                                                     |
+| Area             | Current code                                                                                                                                                                                                           |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Startup          | The executable installs the SPC allocator and calls `stegocode::Desktop::start()` before Slint starts. The library handles worker startup and the memory handoff. Preferences load from `settings.txt`.                |
+| Core integration | The shared library owns the Slint window, session, Core jobs and workers. Medley keeps its viewer windows alive and hidden until the session returns or exits.                                                         |
+| Viewer           | Folder tree, grid, list, table, preview with filmstrip, large tiles, full screen, slideshow, zoom steps, sorting, grouping by month or folder, search, session tags, exact duplicates. At most 256 photos per folder.  |
+| Editor           | Crop with aspect presets, turns, flips, resize, colour sliders with live preview, sharpening, filters, red eye, auto level, undo and redo, and a metadata-cleaning tool. Recipes live in memory only.                  |
+| Files            | Medley reads JPEG, PNG, WebP, TIFF, GIF and BMP and writes copies and conversions in each, never over an existing file. Renames one photo or the list by pattern. Zenity dialogs; `gio` and `gdbus` for desktop calls. |
+| Commands         | Menus, the context menu, buttons and keys run one command list (`ui/common/menus.slint`); rows that cannot run are greyed out. A headless test drives the real window on a folder of synthetic photos.                 |
+| Fields           | Passwords are masked by default; explicit reveal and clipboard commands are available. Backing buffers use SPC; OS clipboard copies are outside its guarantees.                                                        |
+| Work factors     | Independent PIM 0–1023 and memory levels 0–29 for each password.                                                                                                                                                       |
+| Process model    | GUI reads and decodes photos; full GUI isolation and separate launcher, file and media roles are absent. A fresh Core worker serves each operation.                                                                    |
+| Entry/session    | Tools → StegoCode or the key sequence opens the shared workspace and returns to the viewer. A prepared process opens StegoCode directly. Automatic locking remains planned.                                            |
+
+### Grants of the public viewer
+
+Following CORE-55, each mechanism the viewer relies on, what it admits beyond its purpose, and
+the narrowest form chosen. None of these run while StegoCode is open: the viewer windows are hidden.
+
+| Mechanism                       | Purpose                                     | Also admits                                                                                  | Narrowing                                                                                     |
+| ------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Child processes (Zenity, `gio`) | File dialogs, Open with, trash, open folder | The child inherits Medley's environment and working folder and runs as the user.             | Absolute paths (`/usr/bin/...`), no shell, `--` before paths, only public paths as arguments. |
+| `.desktop` files in XDG folders | Listing programs for Open with              | Whoever can write `~/.local/share/applications` as this account chooses what Open with runs. | Hidden entries skipped; such an account can already run programs as the user.                 |
+| Session D-Bus `FileManager1`    | Showing a file in the file manager          | The service that owns the name learns the photo path.                                        | One method call with one percent-encoded URI; falls back to opening the folder.               |
+| `settings.txt`                  | Preferences and the StegoCode sequence      | Anyone running as this account can read or change the sequence; it is no secret.             | Folder 0700, file 0600, written as a new file without following links, then renamed.          |
+| Hard links and renames          | Rename and batch rename                     | A name taken meanwhile by another process.                                                   | Link before unlink, so a taken name is refused, never replaced; random temporary names.       |
+| Network                         | None today                                  | —                                                                                            | Decided: a future map may load tiles in the public viewer; StegoCode never uses the network.  |
 
 ## Open decisions
 
@@ -356,7 +374,8 @@ Current prototype: Linux, Slint 1.19.1, SPC 0.4.1. Windows and macOS secret-entr
    the writer's process state; it does not provide an independent parser implementation.
 7. Desktop package details and mobile isolation. Android isolated services require evaluation;
    iOS must use a design without the desktop child-process model.
-8. Whether identity files and personal copies still apply to Medley.
+8. Whether identity files and personal copies still apply to Medley. Decided meanwhile: StegoCode has
+   a Tools menu item and a configurable key sequence.
 
 ## Shared StegoCode window
 

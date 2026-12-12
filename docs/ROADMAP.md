@@ -1,18 +1,22 @@
 # Roadmap
 
-Implementation stages for [Architecture](ARCHITECTURE.md). Checked tasks are implemented in the Linux prototype.
-The Linux prototype already provides Slint software rendering, SPC startup/worker checks, protected
+Implementation stages for [Architecture](ARCHITECTURE.md). Checked tasks are implemented in the Linux beta.
+The Linux beta already provides Slint software rendering, SPC startup/worker checks, protected
 input buffers, carrier previews and Hide/Read actions. [Implementation status](ARCHITECTURE.md#implementation-status)
 lists its limitations. Visual design precedes integration; this plan does not modify the mockup.
 
 ## 1. Viewer layout
 
-- [ ] Collapsible folder tree on the left; selecting a folder loads its contents centrally.
-- [ ] Header with current path, folder navigation and view selector.
+- [x] Collapsible folder tree on the left; selecting a folder loads its contents centrally.
+- [x] Header with the folder name, photo count and view selector; the path in the status line.
 - [x] Central thumbnail grid, list, details table and large-photo view; bottom filmstrip in Preview.
-- [ ] Large view: fit/fill/100%, zoom, pan, fullscreen, previous/next and slideshow.
-- [ ] Adjustable thumbnails, sorting by name/date/size/type, multiple selection and details panel.
-- [ ] Shared folder/selection state across views; collapsible panels for narrow windows.
+- [x] Large view: fit, 100%, zoom steps, scrolling, full screen, previous/next and slideshow.
+- [x] Sorting by name, date, size and format; grouping by month or folder; details panel.
+- [ ] Multiple selection (Ctrl+click, Shift+click, Ctrl+A) for the context menu and batch commands.
+- [x] Shared folder/selection state across views; panels that hide for narrow windows.
+- [x] Menu bar, context menu and keys from one command list; Open photo in a window of its own.
+- [ ] Folders of any size: only visible tiles built, thumbnails decoded on several threads and at
+      reduced scale, kept in the freedesktop thumbnail cache (switch in Settings); no 256 limit.
 - [x] Public View/Edit navigation; private StegoCode workspace within the same shell.
 
 Acceptance: browsing works with the filmstrip hidden; view changes retain selection; preview and
@@ -48,6 +52,13 @@ Medley takes the screen and its jobs from the StegoCode code rather than keeping
 | Cleaning   | Selective removal and presets; allowlist reset; core deviation references.                                                                                        |
 | Export     | New files, batch resize/convert/clean and color management including Display P3.                                                                                  |
 
+- [x] Rename one photo or the whole list by a pattern, with a preview and no replaced names.
+- [x] Find exact duplicates by SHA-256 and move the extra copies to the trash.
+- [x] Open with the desktop's programs; show the file in the file manager.
+- [x] Crop presets, resize, turns and flips, colour sliders, sharpening, filters, red eye, auto level.
+- [x] Clean metadata byte for byte (JPEG, PNG) as an editor tool.
+- [x] Save copies and convert the list in JPEG, PNG, WebP, TIFF, GIF and BMP with size options.
+- [ ] Copy and move files; rotate by content (Auto) with the face or scene model.
 - [ ] Define cleaning/reset, color/orientation and `plain` contracts in core.
 - [ ] Store non-destructive recipes by source fingerprint; preserve originals.
 - [ ] Verify claimed reference-tool compatibility; measure 4K performance and decoding memory.
@@ -58,14 +69,34 @@ full-reset admission. Selective cleaning need not satisfy `plain`.
 Later: progressive conversion, horizon/red-eye/levels, similar photos, EXIF field editing and
 recompressed preparation. Specify and evaluate `fresh`/randomized recompression before recommending it.
 
-Excluded: cloud/accounts, network sharing/maps, generative fills and background removal.
+Excluded: cloud/accounts, network sharing, generative fills and background removal.
+
+## 4a. Organizing
+
+- [ ] Albums and collections as references: a collection holds zero or more albums, albums can
+      stand alone and carry categories; files stay where they are. Stored as small text files in
+      `~/.local/share/medley`; Medley's renames and moves update them.
+- [ ] Add to album from the context menu (collection, then album); Move files to folder on
+      request; Arrange files by collections, with a preview of every move.
+- [ ] Browse menu: Photos, Albums, Collections, Tags, Dates (years, months, days), Map and People.
+- [ ] More photo sort orders (path, date modified, pixel size, orientation, aspect ratio, GPS);
+      albums sorted by name, date, folder and category.
+- [ ] Map of photos with GPS positions; tiles load from the network in the public viewer only.
+- [ ] Edit EXIF fields and the GPS position: coordinates or a city from a built-in list.
+- [ ] Face grouping and People: YuNet and SFace on `tract` by default; models with non-commercial
+      weights only as optional downloads under their own licences.
+
+Acceptance: synthetic folders cover each command; links survive renames made in Medley; no file
+moves without a preview and a confirmation.
 
 ## 5. Private session
 
 These tasks depend on [open decision 8](ARCHITECTURE.md#open-decisions): whether StegoCode stays
 reachable only by shortcut in Medley.
 
-- [ ] Startup in View; Ctrl+F5 by default and configurable physical-key sequences.
+- [x] Startup in View; Ctrl+F5 by default; key sequences of up to three steps set in Settings or
+      at build time (`MEDLEY_STEGOCODE_KEYS`). Keys are read as layout-independent letters, not
+      physical key codes.
 - [ ] Enable unlabelled entry only after protection confirmation. Empty input opens an empty
       workspace; a record password opens its result.
 - [ ] Clear private state on failed/cancelled entry, inactivity, minimization, lock and exit.
