@@ -304,6 +304,10 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        name: "dialog-settings",
+        setup: |ui| ui.invoke_run(Command::Settings),
+    },
+    Screen {
         name: "edit-clean",
         setup: |ui| editor(ui, 5),
     },

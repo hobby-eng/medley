@@ -32,6 +32,7 @@ struct Item {
 }
 /// Opens a photo in a new viewer window.
 pub(super) type Opener = Rc<dyn Fn(PathBuf)>;
+pub(super) use commands::latin;
 struct Library {
     rows: Rc<VecModel<PhotoRow>>,
     preview_ready: bool,

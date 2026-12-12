@@ -3,6 +3,7 @@
 
 mod files;
 mod media;
+mod settings;
 mod workspaces;
 
 use std::error::Error;

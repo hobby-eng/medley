@@ -191,7 +191,7 @@ fn wire_geometry(ui: &Main) {
 }
 
 /// The Latin letter on the same key of a Russian layout, so Ctrl+S works there too.
-fn latin(text: &str) -> String {
+pub(in crate::workspaces::stegocode) fn latin(text: &str) -> String {
     const PAIRS: [(char, char); 33] = [
         ('й', 'q'),
         ('ц', 'w'),

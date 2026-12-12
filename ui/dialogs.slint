@@ -348,3 +348,75 @@ export component RenameAllDialog inherits DialogFrame {
         Buttons { confirm-text: root.photos == 1 ? "Rename 1 photo" : "Rename " + root.photos + " photos"; available: root.problem == ""; cancel => { root.cancel(); } confirm => { root.rename(); } }
     }
 }
+
+// Appearance, applied at once, and the key sequence that opens StegoCode, saved on request.
+export component SettingsDialog inherits DialogFrame {
+    in-out property <int> theme;
+    in-out property <int> depth;
+    in-out property <string> keys;
+    in property <string> default-keys;
+    in-out property <string> problem;
+    property <bool> recording;
+    property <int> count;
+    pure callback describe(string, bool, bool, bool) -> string;
+    pure callback check(string) -> string;
+    callback save-keys(string) -> string;
+    callback close();
+    function start() {
+        root.keys = "";
+        root.count = 0;
+        root.problem = "";
+        root.recording = true;
+        recorder.focus();
+    }
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Settings"; height: 28px; }
+        Caption { text: "Theme"; height: 16px; font-size: 11px; }
+        Seg {
+            items: ["Graphite", "Light", "Night"];
+            current: root.theme == 4 ? 1 : root.theme == 1 ? 2 : 0;
+            changed => { root.theme = self.current == 1 ? 4 : self.current == 2 ? 1 : 3; }
+        }
+        Caption { text: "Detail level"; height: 16px; font-size: 11px; }
+        Seg { items: ["Simple", "Advanced"]; current <=> root.depth; }
+        Rule {}
+        Heading { text: "StegoCode shortcut"; height: 24px; font-size: 13px; }
+        Text { text: "The keys that open StegoCode from the viewer or the editor: one to three steps, the first with Ctrl or Alt, each next one within two seconds."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        recorder := FocusScope {
+            height: 44px;
+            key-pressed(e) => {
+                if !root.recording { return reject; }
+                if e.text == Key.Escape { root.recording = false; root.problem = root.check(root.keys); return accept; }
+                if e.text == Key.Control || e.text == Key.Shift || e.text == Key.Alt || e.text == Key.AltGr || e.text == Key.Meta { return accept; }
+                let step = root.describe(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift);
+                if step == "" { return accept; }
+                root.keys = root.count == 0 ? step : root.keys + ", " + step;
+                root.count += 1;
+                if root.count >= 3 { root.recording = false; }
+                root.problem = root.check(root.keys);
+                return accept;
+            }
+            Rectangle {
+                background: Theme.panel2;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: root.recording ? Theme.accent : Theme.edge;
+                Text {
+                    x: 12px; width: parent.width - 24px; height: parent.height;
+                    text: root.recording && root.count == 0 ? "Press the first step… Esc stops" : root.recording ? root.keys + " … Esc stops" : root.keys;
+                    color: root.recording && root.count == 0 ? Theme.muted : Theme.text;
+                    font-size: 15px; vertical-alignment: center; overflow: elide;
+                }
+            }
+        }
+        HorizontalLayout { spacing: 8px; height: Theme.control-height;
+            Action { text: root.recording ? "Stop" : "Record new keys"; clicked => { if root.recording { root.recording = false; root.problem = root.check(root.keys); } else { root.start(); } } }
+            Action { text: "Use " + root.default-keys; available: !root.recording; clicked => { root.keys = root.default-keys; root.problem = ""; } }
+            Rectangle { horizontal-stretch: 1; }
+            Action { text: "Save shortcut"; primary: true; available: !root.recording && root.keys != "" && root.problem == ""; clicked => { root.problem = root.save-keys(root.keys); } }
+        }
+        if root.problem != "": Text { text: root.problem; color: Theme.bad; wrap: word-wrap; font-size: 12px; }
+        Text { text: "Settings are kept in ~/.config/medley/settings.txt."; color: Theme.muted; wrap: word-wrap; font-size: 11px; }
+        HorizontalLayout { alignment: end; Action { text: "Close"; width: 96px; clicked => { root.close(); } } }
+    }
+}

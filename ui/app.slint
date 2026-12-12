@@ -7,7 +7,7 @@ import { MenuRow, MenuPanel, MenuState, Command } from "common/menus.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox } from "editor.slint";
-import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, TrashDialog, RenameAllDialog } from "dialogs.slint";
+import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, TrashDialog, RenameAllDialog, SettingsDialog } from "dialogs.slint";
 export { Cell, Theme, PhotoRow, PhotoGroup, FolderRow, EditBox, Command }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
@@ -89,6 +89,21 @@ export component Main inherits Window {
     in property <[Cell]> browser-facts;
     in property <string> browser-path;
     in property <string> stegocode-keys: "Ctrl+F5";
+    in property <string> default-stegocode-keys: "Ctrl+F5";
+    // Key presses for the StegoCode sequence: 1 not part of it, 2 a step so far, 3 complete;
+    // 0 when no recogniser is connected, as in previews.
+    callback shortcut-step(string, bool, bool, bool) -> int;
+    pure callback describe-key(string, bool, bool, bool) -> string;
+    pure callback check-shortcut(string) -> string;
+    callback save-shortcut(string) -> string;
+    property <string> settings-keys;
+    property <string> settings-problem;
+    // Saves the preferences whenever the theme, the detail level or the menu bar changes.
+    callback preferences-changed();
+    property <int> theme-now: Theme.v;
+    changed theme-now => { root.preferences-changed(); }
+    changed depth => { root.preferences-changed(); }
+    changed menu-visible => { root.preferences-changed(); }
     in-out property <bool> folders-visible: true;
     in-out property <bool> details-visible: true;
     in-out property <bool> photo-full;
@@ -379,6 +394,7 @@ export component Main inherits Window {
         else if c == Command.trash-copies { if root.workspace == 0 && root.duplicate-plan.length > 0 { trash-popup.show(); } }
         else if c == Command.shortcuts { shortcuts-popup.show(); }
         else if c == Command.about { about-popup.show(); }
+        else if c == Command.settings { root.settings-keys = root.stegocode-keys; root.settings-problem = ""; settings-popup.show(); }
     }
     // The keys of the viewer and the editor; StegoCode keeps only its own.
     function viewer-key(e: KeyEvent) -> bool {
@@ -396,6 +412,7 @@ export component Main inherits Window {
             if letter == "f" { root.run(Command.find); return true; }
             if letter == "i" { root.run(Command.toggle-details); return true; }
             if letter == "m" { root.run(Command.toggle-menu); return true; }
+            if e.text == "," { root.run(Command.settings); return true; }
             if letter == "l" { root.run(Command.rotate-left); return true; }
             if letter == "r" { root.run(e.modifiers.shift ? Command.resize : Command.rotate-right); return true; }
             if letter == "x" && e.modifiers.shift { root.run(Command.crop); return true; }
@@ -443,10 +460,10 @@ export component Main inherits Window {
         width: root.width;
         height: root.height;
         key-pressed(e) => {
-            if e.modifiers.control && e.text == Key.F5 {
-                root.run(Command.stegocode);
-                return accept;
-            }
+            let step = root.shortcut-step(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift);
+            if step == 3 { root.run(Command.stegocode); return accept; }
+            if step == 2 { return accept; }
+            if step == 0 && e.modifiers.control && e.text == Key.F5 { root.run(Command.stegocode); return accept; }
             return root.viewer-key(e) ? accept : reject;
         }
         VerticalLayout {
@@ -621,6 +638,17 @@ export component Main inherits Window {
             preview => { root.rename-preview(); }
             cancel => { rename-all-popup.close(); shortcuts.focus(); }
             rename => { rename-all-popup.close(); shortcuts.focus(); root.rename-all(); }
+        }
+    }
+    settings-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(48px, (root.height - 600px) / 2); width: 520px;
+        SettingsDialog {
+            theme: Theme.v; depth <=> root.depth;
+            keys <=> root.settings-keys; problem <=> root.settings-problem; default-keys: root.default-stegocode-keys;
+            changed theme => { Theme.v = self.theme; }
+            describe(text, ctrl, alt, shift) => { return root.describe-key(text, ctrl, alt, shift); }
+            check(keys) => { return root.check-shortcut(keys); }
+            save-keys(keys) => { return root.save-shortcut(keys); }
+            close => { settings-popup.close(); shortcuts.focus(); }
         }
     }
     trash-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(72px, (root.height - 440px) / 2); width: 520px;

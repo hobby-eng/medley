@@ -4,6 +4,8 @@ mod desktop;
 mod gui_tests;
 mod host;
 mod photos;
+mod preferences;
+mod shortcut;
 mod viewer;
 mod windows;
 
@@ -18,6 +20,8 @@ slint::slint! {
 
 pub fn run(mut desktop: ::stegocode::Desktop) -> Result<(), slint::PlatformError> {
     let ui = Main::new()?;
+    preferences::load(&ui);
+    preferences::wire(&ui);
     let windows = windows::Windows::default();
     let _viewer = viewer::wire(&ui, desktop.take_paths(), windows.opener(&ui))
         .map_err(slint::PlatformError::Other)?;

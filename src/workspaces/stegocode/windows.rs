@@ -84,6 +84,7 @@ impl Windows {
             }
         });
         ui.set_stegocode_keys(parent.get_stegocode_keys());
+        super::preferences::wire(&ui);
         ui.show()?;
         self.0.borrow_mut().open.push(Extra {
             id,
