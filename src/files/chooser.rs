@@ -1,5 +1,29 @@
 //! Linux desktop choices. Output kind is explicit: JPEG, photo set, or recovered bytes.
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// File choosers open right now; StegoCode does not open while one is, so a late choice cannot
+/// act on the viewer during a session.
+static OPEN: AtomicUsize = AtomicUsize::new(0);
+
+/// Counts one open chooser for as long as it lives.
+struct Open;
+impl Open {
+    fn new() -> Self {
+        OPEN.fetch_add(1, Ordering::SeqCst);
+        Open
+    }
+}
+impl Drop for Open {
+    fn drop(&mut self) {
+        OPEN.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Whether a file chooser is open.
+pub(super) fn any_open() -> bool {
+    OPEN.load(Ordering::SeqCst) > 0
+}
 
 pub(super) fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
     let mut command = std::process::Command::new("/usr/bin/zenity");
@@ -17,6 +41,12 @@ pub(super) fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
         }
         5 => {
             command.args(["--directory", "--title=Open photo folder"]);
+        }
+        7 => {
+            command.args([
+                "--directory",
+                "--title=Choose the folder for the converted photos",
+            ]);
         }
         6 => {
             command.arg("--title=Open a photo");
@@ -60,9 +90,11 @@ pub(super) fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
     if output && operation == 1 {
         command.arg("--file-filter=JPEG image | *.jpg *.jpeg *.JPG *.JPEG");
     }
+    let open = Open::new();
     let result = command
         .output()
         .map_err(|e| format!("File chooser unavailable: {e}"))?;
+    drop(open);
     if result.status.code() == Some(1) {
         return Ok(Vec::new());
     }
@@ -97,9 +129,11 @@ pub(super) fn choose_new(
     argument.push(initial);
     command.arg(argument);
     command.arg(format!("--file-filter={filter}"));
+    let open = Open::new();
     let result = command
         .output()
         .map_err(|e| format!("File chooser unavailable: {e}"))?;
+    drop(open);
     if result.status.code() == Some(1) {
         return Ok(None);
     }

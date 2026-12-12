@@ -117,7 +117,7 @@ pub fn apply(plan: &[(PathBuf, PathBuf)]) -> Result<Renames, (Renames, String)> 
         let staged = if sources.contains(to.as_path()) {
             let temporary = from.with_file_name(format!(".medley-rename-{tag:016x}-{index}"));
             if let Err(error) = super::rename_to(from, &temporary) {
-                return Err((done, error));
+                return Err(unpark(parked, done, error));
             }
             parked.push((temporary, to.clone(), from.clone()));
             continue;
@@ -126,19 +126,48 @@ pub fn apply(plan: &[(PathBuf, PathBuf)]) -> Result<Renames, (Renames, String)> 
         };
         match super::rename_to(&staged, to) {
             Ok(()) => done.push((from.clone(), to.clone())),
-            Err(error) => return Err((done, error)),
+            Err(error) => return Err(unpark(parked, done, error)),
         }
     }
-    for (temporary, to, from) in parked {
-        match super::rename_to(&temporary, &to) {
-            Ok(()) => done.push((from, to)),
-            Err(error) => {
-                let note = format!("{error} The photo stays as {}.", super::label(&temporary));
-                return Err((done, note));
-            }
+    let mut waiting = parked.into_iter();
+    while let Some((temporary, to, from)) = waiting.next() {
+        if let Err(error) = super::rename_to(&temporary, &to) {
+            let rest = std::iter::once((temporary, to, from))
+                .chain(waiting)
+                .collect();
+            return Err(unpark(rest, done, error));
         }
+        done.push((from, to));
     }
     Ok(done)
+}
+
+/// After a failure, moves each parked photo back to its old name. A photo whose old name is
+/// taken meanwhile stays under its temporary name, which the message names and `done` records,
+/// so the list follows it.
+fn unpark(
+    parked: Vec<(PathBuf, PathBuf, PathBuf)>,
+    mut done: Renames,
+    error: String,
+) -> (Renames, String) {
+    let mut stuck = Vec::new();
+    for (temporary, _, from) in parked {
+        if super::rename_to(&temporary, &from).is_err() {
+            stuck.push(super::label(&temporary));
+            done.push((from, temporary));
+        }
+    }
+    if stuck.is_empty() {
+        (done, error)
+    } else {
+        (
+            done,
+            format!(
+                "{error} These photos keep temporary names: {}.",
+                stuck.join(", ")
+            ),
+        )
+    }
 }
 
 #[cfg(test)]
@@ -213,6 +242,27 @@ mod tests {
             assert_eq!(std::fs::read(&a)?, b"three");
             assert_eq!(std::fs::read(&c)?, b"one");
             assert_eq!(std::fs::read(base.join("keep.jpg"))?, b"other");
+            // Fault: a later rename fails, so the parked photos return to their names.
+            let x = base.join("x.jpg");
+            std::fs::write(&x, b"four")?;
+            let failing = vec![
+                (a.clone(), c.clone()),
+                (c.clone(), a.clone()),
+                (x.clone(), base.join("keep.jpg")),
+            ];
+            let (done, problem) = apply(&failing).err().ok_or("the clash must fail")?;
+            assert!(
+                done.is_empty() && !problem.contains("temporary"),
+                "{problem}"
+            );
+            assert_eq!(std::fs::read(&a)?, b"three");
+            assert_eq!(std::fs::read(&c)?, b"one");
+            let left = std::fs::read_dir(&base)?.filter_map(Result::ok).any(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with(".medley-rename")
+            });
+            assert!(!left, "no temporary name stays");
             Ok(())
         })();
         std::fs::remove_dir_all(&base)?;

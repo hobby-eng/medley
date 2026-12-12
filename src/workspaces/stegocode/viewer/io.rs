@@ -33,8 +33,9 @@ pub(super) enum Request {
     Pick(u64, Pick),
     /// Find files with the same content among these listed photos.
     Duplicates(u64, Vec<PathBuf>),
-    /// Move these files to the desktop trash.
-    Trash(u64, Vec<PathBuf>),
+    /// Move each extra copy to the desktop trash, after checking it still equals the copy that
+    /// stays, given first in each pair.
+    Trash(Vec<(PathBuf, PathBuf)>),
     /// Convert these photos into new files in a folder the user chooses.
     Convert(u64, Vec<PathBuf>, SaveRequest),
     Select(u64, PathBuf),
@@ -64,10 +65,11 @@ pub(super) enum Event {
     /// A photo to show in a window of its own.
     Open(PathBuf),
     /// Files moved to the trash, and why the rest stayed when one could not be moved.
-    Trashed(u64, Vec<PathBuf>, Option<String>),
+    Trashed(Vec<PathBuf>, Option<String>),
     Listed(u64, Vec<PathBuf>),
-    /// Sets of listed photos with identical bytes, two or more in each.
-    Duplicates(u64, Vec<Vec<PathBuf>>),
+    /// Sets of listed photos with identical bytes, two or more in each, and how many files were
+    /// too large to compare.
+    Duplicates(u64, Vec<Vec<PathBuf>>, usize),
     ScanAborted(u64, String),
     /// Facts of photos of listing `g`.
     Facts(u64, Vec<Facts>),
@@ -193,13 +195,22 @@ impl Worker {
                     &self.events,
                     Event::Message(format!("Comparing the bytes of {} photos…", paths.len())),
                 )?;
-                let sets = duplicates::find(g, &paths, &self.scan)?;
-                send(&self.events, Event::Duplicates(g, sets))?;
+                let (sets, skipped) = duplicates::find(g, &paths, &self.scan)?;
+                send(&self.events, Event::Duplicates(g, sets, skipped))?;
             }
-            Request::Trash(g, paths) => {
+            Request::Trash(pairs) => {
                 let mut moved = Vec::new();
                 let mut error = None;
-                for path in paths {
+                for (keep, path) in pairs {
+                    // A copy edited or replaced since the search is no longer a copy.
+                    let same = matches!((duplicates::digest(&keep), duplicates::digest(&path)), (Ok(a), Ok(b)) if a == b);
+                    if !same {
+                        error = Some(format!(
+                            "{} changed since the search and stays.",
+                            files::label(&path)
+                        ));
+                        continue;
+                    }
                     match files::trash(&path) {
                         Ok(()) => moved.push(path),
                         Err(problem) => {
@@ -208,7 +219,7 @@ impl Worker {
                         }
                     }
                 }
-                send(&self.events, Event::Trashed(g, moved, error))?;
+                send(&self.events, Event::Trashed(moved, error))?;
             }
             Request::Convert(g, paths, request) => {
                 convert::convert(g, &paths, request, &self.scan, &self.events)?;

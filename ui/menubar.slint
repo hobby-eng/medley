@@ -98,6 +98,7 @@ export component MenuBar inherits Rectangle {
     Rule { y: parent.height - 1px; width: parent.width; }
     file-menu := PopupWindow {
         x: file-button.x; y: root.height; width: 280px;
+        close-policy: close-on-click-outside;
         MenuPanel { MenuList { entries: root.file-entries; state: root.state; apps: root.apps; open-app(i) => { file-menu.close(); root.open-app(i); } pick(c) => { file-menu.close(); root.run(c); } } }
     }
     edit-menu := PopupWindow {

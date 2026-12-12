@@ -13,7 +13,7 @@ pub(super) fn convert(
     scan: &AtomicU64,
     events: &mpsc::Sender<Event>,
 ) -> Result<(), String> {
-    let Some(folder) = files::choose(5, 0)?.into_iter().next().map(PathBuf::from) else {
+    let Some(folder) = files::choose(7, 0)?.into_iter().next().map(PathBuf::from) else {
         return send(events, Event::Message("Conversion cancelled.".into()));
     };
     let total = paths.len();

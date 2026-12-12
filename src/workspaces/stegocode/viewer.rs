@@ -269,11 +269,12 @@ impl Library {
                 ui.set_browser_status(message.into());
             }
             Event::Open(path) => (self.opener)(path),
-            Event::Trashed(g, moved, error) if g == self.scan_id() => {
-                self.trashed(ui, &moved, error)
-            }
+            // Files already moved are reported even when another folder opened meanwhile.
+            Event::Trashed(moved, error) => self.trashed(ui, &moved, error),
             Event::Listed(g, paths) if g == self.scan_id() => self.add_listed(ui, paths),
-            Event::Duplicates(g, sets) if g == self.scan_id() => self.show_duplicates(ui, sets),
+            Event::Duplicates(g, sets, skipped) if g == self.scan_id() => {
+                self.show_duplicates(ui, sets, skipped)
+            }
             Event::Facts(g, facts) if g == self.scan_id() => self.take_facts(ui, facts),
             Event::Thumbnail(thumb) => self.take_thumbnail(ui, *thumb),
             Event::Unreadable(number, path, error) => self.unreadable(ui, number, &path, error),
@@ -303,7 +304,7 @@ impl Library {
         }
     }
     /// Shows only the sets of identical files, or says that there are none.
-    fn show_duplicates(&mut self, ui: &Main, sets: Vec<Vec<PathBuf>>) {
+    fn show_duplicates(&mut self, ui: &Main, sets: Vec<Vec<PathBuf>>, skipped: usize) {
         let photos: usize = sets.iter().map(Vec::len).sum();
         let message = match sets.len() {
             0 => format!("No exact duplicates among {} photos.", self.items.len()),
@@ -313,6 +314,10 @@ impl Library {
             n => format!(
                 "{photos} photos in {n} sets have identical bytes. Show all photos to leave this view."
             ),
+        };
+        let message = match skipped {
+            0 => message,
+            n => format!("{message} {n} files over 64 MiB were not compared."),
         };
         ui.set_browser_status(message.into());
         self.duplicates = (!sets.is_empty()).then_some(sets);
@@ -550,12 +555,9 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
     ui.on_trash_copies(move || {
         if let Some(ui) = weak.upgrade() {
             let s = library.borrow();
-            let extra = extra_copies(s.duplicates.as_deref().unwrap_or_default())
-                .into_iter()
-                .map(|(_, extra)| extra)
-                .collect();
+            let extra = extra_copies(s.duplicates.as_deref().unwrap_or_default());
             ui.set_browser_status("Moving the extra copies to the trash…".into());
-            s.send(&ui, Request::Trash(s.scan_id(), extra));
+            s.send(&ui, Request::Trash(extra));
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());

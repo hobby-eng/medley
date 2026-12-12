@@ -389,6 +389,7 @@ export component Viewer inherits Rectangle {
         x: root.menu-x;
         y: root.menu-y;
         width: 280px;
+        close-policy: close-on-click-outside;
         MenuPanel {
             MenuList {
                 entries: root.context-entries;

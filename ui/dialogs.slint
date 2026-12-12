@@ -77,7 +77,7 @@ export component SaveDialog inherits DialogFrame {
     callback cancel();
     callback save();
     VerticalLayout { padding: 20px; spacing: 12px;
-        Heading { text: root.purpose == 2 ? "Convert photos" : root.purpose == 1 ? "Save a smaller copy" : "Save a copy"; height: 28px; }
+        Heading { text: root.purpose == 2 ? "Convert photos" : root.purpose == 3 ? "Convert to another format" : root.purpose == 1 ? "Save a smaller copy" : "Save a copy"; height: 28px; }
         Text {
             text: root.purpose == 2
                 ? (root.photos == 1 ? "1 photo of the list, as it is on disk." : root.photos + " photos of the list, as they are on disk.")

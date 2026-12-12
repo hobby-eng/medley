@@ -23,6 +23,7 @@ pub fn run(mut desktop: ::stegocode::Desktop) -> Result<(), slint::PlatformError
     preferences::load(&ui);
     preferences::wire(&ui);
     let windows = windows::Windows::default();
+    windows.set_main(&ui);
     let _viewer = viewer::wire(&ui, desktop.take_paths(), windows.opener(&ui))
         .map_err(slint::PlatformError::Other)?;
     let _drops = desktop::wire(&ui);

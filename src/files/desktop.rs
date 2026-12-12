@@ -9,8 +9,21 @@
 //! account chooses that program; such an account can already run programs as the user. The
 //! service that owns `org.freedesktop.FileManager1` on the session bus learns the photo path.
 //! None of this runs while StegoCode is open, since the viewer windows are hidden then.
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+
+/// A desktop helper with no terminal input or output, in a process group of its own, so it
+/// neither reads what is typed in Medley's terminal nor ends with Ctrl+C there (CORE-55).
+fn detached(program: &str) -> Command {
+    let mut command = Command::new(program);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0);
+    command
+}
 
 /// A program the desktop offers for a file type.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,19 +90,22 @@ pub fn apps_for(mime: &str) -> Vec<App> {
 
 /// The folders that hold `.desktop` files, the user's own first.
 fn application_folders() -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|h| h.is_absolute());
     let mut folders = Vec::new();
     match std::env::var_os("XDG_DATA_HOME") {
-        Some(data) => folders.push(PathBuf::from(data)),
-        None => folders.extend(home.iter().map(|h| h.join(".local/share"))),
+        // The XDG specification ignores relative folders; so does Medley.
+        Some(data) if PathBuf::from(&data).is_absolute() => folders.push(PathBuf::from(data)),
+        _ => folders.extend(home.iter().map(|h| h.join(".local/share"))),
     }
     let system =
         std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
     folders.extend(
         system
             .split(':')
-            .filter(|s| !s.is_empty())
-            .map(PathBuf::from),
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute()),
     );
     folders.extend(
         home.iter()
@@ -135,7 +151,7 @@ fn find(id: &str) -> Option<App> {
 
 /// Opens the photo in the program. The program runs on its own; Medley does not wait for it.
 pub fn launch(app: &App, photo: &Path) -> Result<(), String> {
-    let mut child = Command::new("/usr/bin/gio")
+    let mut child = detached("/usr/bin/gio")
         .arg("launch")
         .arg(&app.file)
         .arg(photo)
@@ -164,10 +180,12 @@ fn file_uri(path: &Path) -> String {
 /// not offer that.
 pub fn show_in_folder(photo: &Path) -> Result<(), String> {
     let item = format!("['{}']", file_uri(photo).replace('\'', "%27"));
-    let shown = Command::new("/usr/bin/gdbus")
+    let shown = detached("/usr/bin/gdbus")
         .args([
             "call",
             "--session",
+            "--timeout",
+            "5",
             "--dest",
             "org.freedesktop.FileManager1",
             "--object-path",
@@ -177,13 +195,13 @@ pub fn show_in_folder(photo: &Path) -> Result<(), String> {
             &item,
             "",
         ])
-        .output()
-        .is_ok_and(|o| o.status.success());
+        .status()
+        .is_ok_and(|s| s.success());
     if shown {
         return Ok(());
     }
     let folder = photo.parent().ok_or("The photo has no folder.")?;
-    let mut child = Command::new("/usr/bin/gio")
+    let mut child = detached("/usr/bin/gio")
         .arg("open")
         .arg(folder)
         .spawn()

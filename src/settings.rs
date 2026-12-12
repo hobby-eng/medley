@@ -35,7 +35,7 @@ impl Settings {
 
     /// Reads the file over `defaults`; unknown keys and broken lines are skipped.
     pub fn load(defaults: Self) -> Self {
-        match file().and_then(|path| std::fs::read_to_string(path).ok()) {
+        match file().and_then(|path| read_bounded(&path)) {
             Some(text) => Self::parse(&text, defaults),
             None => defaults,
         }
@@ -97,6 +97,14 @@ impl Settings {
         use std::io::Write;
         use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
         let path = file().ok_or("No home folder for the settings.")?;
+        // A settings file kept elsewhere through a link (a dotfile manager) stays a link: the new
+        // file replaces its target.
+        let path = match std::fs::symlink_metadata(&path) {
+            Ok(info) if info.file_type().is_symlink() => {
+                std::fs::canonicalize(&path).map_err(|e| e.to_string())?
+            }
+            _ => path,
+        };
         if let Some(folder) = path.parent() {
             std::fs::DirBuilder::new()
                 .recursive(true)
@@ -118,6 +126,21 @@ impl Settings {
             .map_err(|e| e.to_string())?;
         std::fs::rename(&staged, &path).map_err(|e| e.to_string())
     }
+}
+
+/// The settings text, at most 64 KiB, and only from a regular file.
+fn read_bounded(path: &std::path::Path) -> Option<String> {
+    use std::io::Read;
+    if !std::fs::metadata(path).ok()?.is_file() {
+        return None;
+    }
+    let mut text = String::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(64 * 1024)
+        .read_to_string(&mut text)
+        .ok()?;
+    Some(text)
 }
 
 fn file() -> Option<PathBuf> {

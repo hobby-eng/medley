@@ -3,35 +3,43 @@
 use super::{AtomicU64, Ordering};
 use crate::files;
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+};
 
-/// Sets of two or more paths with the same content, in the order of their first path. Stops
-/// without a result when another folder is opened meanwhile.
+/// Sets of two or more paths with the same content, in the order of their first path, and how
+/// many files were too large to compare. The same file reached by two paths (a hard link or a
+/// linked folder) counts once, so it can never pass for its own copy; symbolic links are left
+/// out. Stops without a result when another folder is opened meanwhile.
 pub(super) fn find(
     g: u64,
     paths: &[PathBuf],
     scan: &AtomicU64,
-) -> Result<Vec<Vec<PathBuf>>, String> {
+) -> Result<(Vec<Vec<PathBuf>>, usize), String> {
     let mut by_size: BTreeMap<u64, Vec<&PathBuf>> = BTreeMap::new();
+    let mut seen = BTreeSet::new();
     for path in paths {
-        if let Ok(info) = std::fs::metadata(path)
+        if let Ok(info) = std::fs::symlink_metadata(path)
             && info.is_file()
+            && seen.insert((info.dev(), info.ino()))
         {
             by_size.entry(info.len()).or_default().push(path);
         }
     }
+    let mut skipped = 0;
     let mut sets = Vec::new();
     for candidates in by_size.into_values().filter(|c| c.len() > 1) {
         let mut by_hash: BTreeMap<[u8; 32], Vec<PathBuf>> = BTreeMap::new();
         for path in candidates {
             if scan.load(Ordering::Relaxed) != g {
-                return Ok(Vec::new());
+                return Ok((Vec::new(), 0));
             }
-            let bytes = files::read_preview(path)?;
-            by_hash
-                .entry(Sha256::digest(&bytes).into())
-                .or_default()
-                .push(path.clone());
+            match digest(path) {
+                Ok(hash) => by_hash.entry(hash).or_default().push(path.clone()),
+                Err(_) => skipped += 1,
+            }
         }
         sets.extend(by_hash.into_values().filter(|set| set.len() > 1));
     }
@@ -39,7 +47,12 @@ pub(super) fn find(
         set.sort();
     }
     sets.sort();
-    Ok(sets)
+    Ok((sets, skipped))
+}
+
+/// The SHA-256 of a file read within the photo size limit.
+pub(super) fn digest(path: &Path) -> Result<[u8; 32], String> {
+    Ok(Sha256::digest(files::read_preview(path)?).into())
 }
 
 #[cfg(test)]
@@ -64,11 +77,18 @@ mod tests {
             let c = write("c.jpg", b"public bytes two")?;
             let d = write("d.jpg", b"short")?;
             let scan = AtomicU64::new(3);
-            let sets = find(3, &[c.clone(), b.clone(), d, a.clone()], &scan)?;
-            assert_eq!(sets, vec![vec![a.clone(), b.clone()]]);
+            let link = base.join("link.jpg");
+            std::fs::hard_link(&c, &link).map_err(|e| e.to_string())?;
+            let (sets, skipped) = find(3, &[c.clone(), b.clone(), d, a.clone(), link], &scan)?;
+            assert_eq!(
+                sets,
+                vec![vec![a.clone(), b.clone()]],
+                "a hard link is not a copy"
+            );
+            assert_eq!(skipped, 0);
             scan.store(4, Ordering::Relaxed);
             assert!(
-                find(3, &[a, b, c], &scan)?.is_empty(),
+                find(3, &[a, b, c], &scan)?.0.is_empty(),
                 "a newer folder stops the search"
             );
             Ok(())

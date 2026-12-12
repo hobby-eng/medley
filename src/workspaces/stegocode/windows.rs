@@ -16,6 +16,8 @@ struct Extra {
 struct List {
     next: u64,
     open: Vec<Extra>,
+    /// The main window, through which every window opens StegoCode.
+    main: Option<slint::Weak<Main>>,
 }
 
 /// The extra windows of this process.
@@ -23,6 +25,11 @@ struct List {
 pub(super) struct Windows(Rc<RefCell<List>>);
 
 impl Windows {
+    /// Records the main window; StegoCode always opens there, whichever window asks.
+    pub fn set_main(&self, ui: &Main) {
+        self.0.borrow_mut().main = Some(ui.as_weak());
+    }
+
     /// An opener for the viewer of `parent`: new windows take its theme and detail level.
     pub fn opener(&self, parent: &Main) -> viewer::Opener {
         let windows = Rc::downgrade(&self.0);
@@ -78,13 +85,19 @@ impl Windows {
             slint::CloseRequestResponse::KeepWindowShown
         });
         // StegoCode always opens from the main window, which hides this one meanwhile.
-        let main = parent.as_weak();
+        let main = self
+            .0
+            .borrow()
+            .main
+            .clone()
+            .unwrap_or_else(|| parent.as_weak());
         ui.on_enter_private(move || {
             if let Some(main) = main.upgrade() {
                 main.invoke_run(super::Command::Stegocode);
             }
         });
         ui.set_stegocode_keys(parent.get_stegocode_keys());
+        ui.set_slide_seconds(parent.get_slide_seconds());
         super::preferences::wire(&ui);
         ui.show()?;
         self.0.borrow_mut().open.push(Extra {

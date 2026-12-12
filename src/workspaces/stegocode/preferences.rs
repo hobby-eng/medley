@@ -5,6 +5,16 @@ use crate::settings::Settings;
 use slint::ComponentHandle;
 use std::{cell::RefCell, rc::Rc};
 
+thread_local! {
+    /// The StegoCode sequence of this process, shared by every window: a sequence saved in one
+    /// window works in all of them, and no window writes back an older one.
+    static KEYS: RefCell<String> = RefCell::new(shortcut::built_in().to_owned());
+}
+
+fn shared_keys() -> String {
+    KEYS.with(|keys| keys.borrow().clone())
+}
+
 /// Applies the saved preferences to the main window.
 pub(super) fn load(ui: &Main) {
     let settings = Settings::load(Settings::new(shortcut::built_in()));
@@ -16,6 +26,7 @@ pub(super) fn load(ui: &Main) {
     ui.set_thumbnail_cache(settings.thumbnail_cache);
     let keys =
         shortcut::check(&settings.stegocode_keys).unwrap_or_else(|_| shortcut::built_in().into());
+    KEYS.with(|shared| *shared.borrow_mut() = keys.clone());
     ui.set_stegocode_keys(keys.into());
 }
 
@@ -25,19 +36,30 @@ fn current(ui: &Main) -> Settings {
         depth: ui.get_depth(),
         menu_visible: ui.get_menu_visible(),
         slide_seconds: ui.get_slide_seconds(),
-        stegocode_keys: ui.get_stegocode_keys().to_string(),
+        stegocode_keys: shared_keys(),
         thumbnail_cache: crate::files::thumbnails::switched_on(),
     }
 }
 
 /// Connects key recognition, the settings dialog and saving to a window.
 pub(super) fn wire(ui: &Main) {
-    let matcher = Rc::new(RefCell::new(shortcut::Matcher::new(
-        &ui.get_stegocode_keys(),
+    let matcher = Rc::new(RefCell::new((
+        shared_keys(),
+        shortcut::Matcher::new(&shared_keys()),
     )));
     let keys = matcher.clone();
+    let weak = ui.as_weak();
     ui.on_shortcut_step(move |text, ctrl, alt, shift| {
-        match keys.borrow_mut().press(&text, ctrl, alt, shift) {
+        let mut held = keys.borrow_mut();
+        let current = shared_keys();
+        if held.0 != current {
+            // Another window saved a new sequence.
+            *held = (current.clone(), shortcut::Matcher::new(&current));
+            if let Some(ui) = weak.upgrade() {
+                ui.set_stegocode_keys(current.into());
+            }
+        }
+        match held.1.press(&text, ctrl, alt, shift) {
             shortcut::Outcome::Other => 1,
             shortcut::Outcome::Partial => 2,
             shortcut::Outcome::Complete => 3,
@@ -57,7 +79,8 @@ pub(super) fn wire(ui: &Main) {
             Ok(keys) => keys,
             Err(problem) => return problem.into(),
         };
-        *matcher.borrow_mut() = shortcut::Matcher::new(&keys);
+        KEYS.with(|shared| *shared.borrow_mut() = keys.clone());
+        *matcher.borrow_mut() = (keys.clone(), shortcut::Matcher::new(&keys));
         ui.set_stegocode_keys(keys.clone().into());
         match current(&ui).save() {
             Ok(()) => {

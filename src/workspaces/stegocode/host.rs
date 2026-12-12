@@ -28,13 +28,19 @@ fn enter(
     if active.borrow().is_some() {
         return Ok(());
     }
+    // A choice made later in a chooser left open would act on the viewer during the session.
+    if crate::files::chooser_open() {
+        return Err(PlatformError::Other(
+            "close the open file dialog first, then open StegoCode again".into(),
+        ));
+    }
     let weak = ui.as_weak();
     let session = Rc::downgrade(active);
     let extra = windows.clone();
     // No thumbnail work of any viewer window runs or touches the cache while StegoCode is open.
     super::viewer::hold_all_thumbnails(true);
     windows.hide_all();
-    let screen = desktop.open(ui.window(), appearance(ui), move |style| {
+    let opened = desktop.open(ui.window(), appearance(ui), move |style| {
         let viewer = weak
             .upgrade()
             .ok_or_else(|| PlatformError::Other("The viewer closed.".into()))?;
@@ -45,7 +51,16 @@ fn enter(
             active.borrow_mut().take();
         }
         Ok(())
-    })?;
+    });
+    let screen = match opened {
+        Ok(screen) => screen,
+        Err(error) => {
+            // Nothing opened: the viewer windows come back as they were.
+            windows.show_all();
+            super::viewer::hold_all_thumbnails(false);
+            return Err(error);
+        }
+    };
     *active.borrow_mut() = Some(screen);
     Ok(())
 }

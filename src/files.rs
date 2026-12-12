@@ -63,6 +63,11 @@ fn read_photo(path: &Path, reserved: &mut u64, budget: u64) -> Result<Vec<u8>, S
     Ok(bytes)
 }
 
+/// Whether a file chooser is open now.
+pub fn chooser_open() -> bool {
+    chooser::any_open()
+}
+
 /// The optional Linux file chooser runs in its own process with no secret arguments.
 pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
     chooser::choose(role, operation)
@@ -87,9 +92,11 @@ fn photo_patterns() -> String {
         .join(" ")
 }
 
-/// Moves a file to the desktop trash, from where it can be restored.
+/// Moves a file to the desktop trash, from where it can be restored. Grants (CORE-55): `gio`
+/// runs by absolute path with no terminal, gets one path after `--`, and moves only that file.
 pub fn trash(path: &Path) -> Result<(), String> {
     let result = std::process::Command::new("/usr/bin/gio")
+        .stdin(std::process::Stdio::null())
         .arg("trash")
         .arg("--")
         .arg(path)
@@ -254,14 +261,20 @@ pub fn rename_file(path: &Path, name: &str) -> Result<PathBuf, String> {
 /// Moves `from` to the free name `to` in the same file system; a taken name is refused.
 fn rename_to(from: &Path, to: &Path) -> Result<(), String> {
     let taken = || format!("{} already exists.", label(to));
-    // A hard link fails when the name is taken, so the rename cannot replace a file.
-    match std::fs::hard_link(from, to) {
-        Ok(()) => std::fs::remove_file(from)
-            .map_err(|e| format!("The new name was added, but the old one stays: {e}")),
+    // The kernel refuses a taken name in the same call (RENAME_NOREPLACE); where the file system
+    // cannot, a hard link refuses it instead. With neither, nothing is renamed.
+    match secret_protection_core::rename_new(from, to) {
+        Ok(()) => Ok(()),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(taken()),
-        // Some file systems have no hard links; check the name, then rename.
-        Err(_) if to.symlink_metadata().is_ok() => Err(taken()),
-        Err(_) => std::fs::rename(from, to).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == io::ErrorKind::Unsupported => match std::fs::hard_link(from, to) {
+            Ok(()) => std::fs::remove_file(from)
+                .map_err(|e| format!("The new name was added, but the old one stays: {e}")),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(taken()),
+            Err(_) => Err(
+                "This drive cannot rename a file without the risk of replacing another one.".into(),
+            ),
+        },
+        Err(e) => Err(e.to_string()),
     }
 }
 

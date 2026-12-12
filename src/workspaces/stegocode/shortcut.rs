@@ -76,7 +76,7 @@ fn key_name(text: &str) -> Option<String> {
             .parse::<u8>()
             .ok()
             .filter(|n| (1..=12).contains(n))
-            .map(|_| upper.clone()),
+            .map(|n| format!("F{n}")),
         _ => None,
     }
 }
@@ -226,6 +226,18 @@ impl Matcher {
     /// Takes one key press. A step that does not continue the sequence clears what was pending
     /// and may start it again; a key outside the sequence, such as Escape, clears it too.
     pub fn press(&mut self, text: &str, ctrl: bool, alt: bool, shift: bool) -> Outcome {
+        // Holding a modifier for the next step is no step and keeps what is pending.
+        let modifiers = [Key::Control, Key::Shift, Key::Alt, Key::AltGr, Key::Meta];
+        if modifiers
+            .iter()
+            .any(|m| text == slint::SharedString::from(*m).as_str())
+        {
+            return if self.pending.is_empty() {
+                Outcome::Other
+            } else {
+                Outcome::Partial
+            };
+        }
         let Some(key) = pressed_key(text) else {
             self.pending.clear();
             return Outcome::Other;
@@ -311,5 +323,15 @@ mod tests {
             Outcome::Other,
             "F5 alone is the slideshow"
         );
+        let shift: &str = &slint::SharedString::from(Key::Shift);
+        let mut two = Matcher::new("Ctrl+F5, Shift+P");
+        assert_eq!(two.press(f5, true, false, false), Outcome::Partial);
+        assert_eq!(
+            two.press(shift, false, false, true),
+            Outcome::Partial,
+            "holding Shift keeps the step"
+        );
+        assert_eq!(two.press("P", false, false, true), Outcome::Complete);
+        assert_eq!(check("Ctrl+F05"), Ok("Ctrl+F5".into()));
     }
 }
