@@ -55,6 +55,7 @@ component Setting inherits VerticalLayout {
 export component Editor inherits Rectangle {
     in property <[PhotoRow]> rows;
     in property <int> selected;
+    callback strip-shown(int, int);
     in property <image> preview;
     in property <image> original;
     in property <int> image-width;
@@ -236,7 +237,7 @@ export component Editor inherits Rectangle {
                         }
                     }
                 }
-                Filmstrip { rows: root.rows; selected: root.selected; select(i) => { root.select(i); } }
+                Filmstrip { rows: root.rows; selected: root.selected; select(i) => { root.select(i); } shown(first, count) => { root.strip-shown(first, count); } }
             }
             Rectangle { width: 1px; background: Theme.line; }
             Rectangle { width: root.width < 1100px ? 244px : 272px; background: Theme.panel;

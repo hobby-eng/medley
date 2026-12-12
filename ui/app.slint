@@ -2,13 +2,13 @@ import { Palette } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
 import { Cell } from "common/widgets.slint";
 import { Action, Rule } from "common/browser.slint";
-import { PhotoRow, PhotoGroup, FolderRow } from "common/gallery.slint";
+import { PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow } from "common/gallery.slint";
 import { MenuRow, MenuPanel, MenuState, Command } from "common/menus.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox } from "editor.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, TrashDialog, RenameAllDialog, SettingsDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, FolderRow, EditBox, Command }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -34,6 +34,21 @@ export component Main inherits Window {
     in-out property <int> browser-group;
     in property <[PhotoRow]> browser-rows;
     in property <[PhotoGroup]> browser-groups;
+    // The gallery's lines near the view and the height of all of them, from Rust, and how far
+    // the lines are scrolled (`content-y`, zero or negative).
+    in property <[PhotoLine]> browser-lines;
+    in property <length> browser-lines-height;
+    in-out property <length> browser-scroll;
+    // The gallery's line sizes, scroll position and visible height, whenever one changes.
+    callback browser-lines-wanted(LineMetrics, length, length);
+    // Moves the selection by lines and by screens of lines, in its column.
+    callback browser-go-lines(int, int);
+    // The first photo the filmstrip shows and how many.
+    callback browser-strip-shown(int, int);
+    // Thumbnails are read from and kept in the shared cache, ~/.cache/thumbnails; off unless chosen.
+    in-out property <bool> thumbnail-cache: false;
+    // The Settings switch changed it: Rust applies it to every window, then it is saved.
+    callback thumbnail-cache-switched();
     in property <[FolderRow]> folders;
     in property <[string]> tags;
     in property <int> browser-selected: -1;
@@ -528,7 +543,11 @@ export component Main inherits Window {
             }
             if root.workspace == 0: Viewer {
                 vertical-stretch: 1;
-                rows: root.browser-rows; groups: root.browser-groups; folders: root.folders; tags: root.tags; facts: root.browser-facts;
+                rows: root.browser-rows; folders: root.folders; tags: root.tags; facts: root.browser-facts;
+                lines: root.browser-lines; lines-height: root.browser-lines-height; scroll <=> root.browser-scroll;
+                lines-wanted(metrics, top, visible) => { root.browser-lines-wanted(metrics, top, visible); }
+                go-lines(lines, pages) => { root.browser-go-lines(lines, pages); }
+                strip-shown(first, count) => { root.browser-strip-shown(first, count); }
                 selected: root.browser-selected; preview: root.browser-preview;
                 query <=> root.query; search-request: root.search-request;
                 filter-label: root.browser-filter-label; clear-filter => { root.clear-filter(); }
@@ -552,6 +571,7 @@ export component Main inherits Window {
             if root.workspace == 1: Editor {
                 vertical-stretch: 1;
                 rows: root.browser-rows; selected: root.browser-selected;
+                strip-shown(first, count) => { root.browser-strip-shown(first, count); }
                 preview: root.edit-preview; original: root.browser-preview;
                 image-width: root.edit-width; image-height: root.edit-height;
                 steps: root.edit-steps; can-undo: root.edit-can-undo; can-redo: root.edit-can-redo;
@@ -646,7 +666,8 @@ export component Main inherits Window {
     }
     settings-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(48px, (root.height - 600px) / 2); width: 520px;
         SettingsDialog {
-            theme: Theme.v; depth <=> root.depth; slide-seconds <=> root.slide-seconds;
+            theme: Theme.v; depth <=> root.depth; slide-seconds <=> root.slide-seconds; thumbnail-cache <=> root.thumbnail-cache;
+            cache-switched => { root.thumbnail-cache-switched(); root.preferences-changed(); }
             keys <=> root.settings-keys; problem <=> root.settings-problem; default-keys: root.default-stegocode-keys;
             changed theme => { Theme.v = self.theme; }
             describe(text, ctrl, alt, shift) => { return root.describe-key(text, ctrl, alt, shift); }

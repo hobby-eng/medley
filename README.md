@@ -58,7 +58,12 @@ full screen and **F5** starts a slideshow; **Space** pauses it and the arrow key
 photos. **Open photo…** shows a single photo in a window of its own and leaves the open folder as
 it is. **F1** lists every key; the menus show the keys of their commands.
 
-Medley reads JPEG, PNG, WebP, TIFF, GIF and BMP. A folder shows at most 256 photos today.
+Medley reads JPEG, PNG, WebP, TIFF, GIF and BMP. A folder may hold any number of photos: only
+the photos in view are drawn, their thumbnails are made first on several threads, and thumbnails
+a few screens away are dropped from memory. Settings can keep thumbnails in the shared cache,
+`~/.cache/thumbnails`, which other photo programs on Linux use too, so a folder opens quickly the
+next time; the cache is off unless you turn it on. JPEG photos are decoded at full size for their
+thumbnails: the JPEG decoder Medley uses has no reduced-size decoding.
 
 ## Organizing
 
@@ -108,8 +113,10 @@ The context menu of a photo also offers **Open with** the desktop's programs for
 ## Settings
 
 **Tools → Settings…** (**Ctrl+,**) sets the theme (Graphite, Light or Night), the detail level,
-the seconds between slides and the StegoCode key sequence. Medley keeps them in
-`~/.config/medley/settings.txt`, readable only by your account.
+the seconds between slides, whether thumbnails go to the shared cache and the StegoCode key
+sequence. Medley keeps them in `~/.config/medley/settings.txt`, readable only by your account. The
+cache's files name the photos they show and stay after the photos are gone, also for photos on
+removable or encrypted drives; with the cache off, thumbnails are made anew each time.
 
 ## StegoCode
 

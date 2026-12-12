@@ -114,7 +114,7 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
             let paths = library
                 .visible
                 .iter()
-                .map(|i| library.items[*i].path.clone())
+                .map(|i| library.items[*i].path().to_path_buf())
                 .collect::<Vec<_>>();
             ui.set_browser_status("Choose the folder for the converted photos…".into());
             library.send(&ui, Request::Convert(library.scan_id(), paths, request));

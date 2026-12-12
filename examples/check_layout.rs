@@ -3,18 +3,54 @@
 //! `check_layout OUTPUT [WIDTH HEIGHT [THEME]]` writes one PNG per screen and theme into the new
 //! folder OUTPUT: the views, the menus, the dialogs, the slideshow and every editor tool.
 use slint::{
-    ComponentHandle, Image, ModelRc, PhysicalSize, PlatformError, Rgba8Pixel, SharedPixelBuffer,
-    SharedString, VecModel,
+    ComponentHandle, Image, Model, ModelRc, PhysicalSize, PlatformError, Rgba8Pixel,
+    SharedPixelBuffer, SharedString, VecModel,
     platform::{
         Platform, WindowAdapter,
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
     },
 };
-use std::{path::Path, rc::Rc};
+use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, FolderRow, Cell, Theme, Command, EditBox } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, FolderRow, Cell, Theme, Command, EditBox }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox }
+}
+
+// The viewer's own layout of the gallery's lines, so that the screens show what Medley shows.
+// Moves and reveals of the viewer go unused here.
+#[allow(dead_code)]
+#[path = "../src/workspaces/stegocode/viewer/lines.rs"]
+mod lines;
+
+/// The gallery's layout and the view it last reported.
+type Served = Rc<RefCell<(lines::Layout, Option<(LineMetrics, f32, f32)>)>>;
+
+/// Answers the gallery as the viewer does: the lines near the view, from all rows and groups.
+fn serve_lines(ui: &Main) -> Served {
+    let served: Served = Rc::new(RefCell::new((lines::Layout::default(), None)));
+    let (weak, state) = (ui.as_weak(), served.clone());
+    ui.on_browser_lines_wanted(move |metrics, top, visible| {
+        state.borrow_mut().1 = Some((metrics, top, visible));
+        if let Some(ui) = weak.upgrade() {
+            answer(&ui, &state);
+        }
+    });
+    served
+}
+
+/// Lays the current rows and groups out for the view last reported, as a refresh does.
+fn answer(ui: &Main, served: &Served) {
+    let mut served = served.borrow_mut();
+    let Some((metrics, top, visible)) = served.1.clone() else {
+        return;
+    };
+    let layout = &mut served.0;
+    let groups: Vec<PhotoGroup> = ui.get_browser_groups().iter().collect();
+    layout.set_groups(&groups, ui.get_browser_rows().row_count());
+    layout.set_view(metrics, top, visible);
+    ui.set_browser_lines(ModelRc::new(VecModel::from(layout.shown())));
+    ui.set_browser_lines_height(layout.height());
 }
 
 /// Every component gets a window of its own, so popups never carry over between screens.
@@ -405,9 +441,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let ui = Main::new()?;
             ui.window().set_size(size);
             fill(&ui);
+            let served = serve_lines(&ui);
             ui.global::<Theme>().set_v(theme);
             ui.show()?;
             (screen.setup)(&ui);
+            answer(&ui, &served);
             snapshot(&ui, &output.join(format!("{name}-{}.png", screen.name)))?;
             ui.hide()?;
         }

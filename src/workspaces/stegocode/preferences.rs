@@ -12,6 +12,8 @@ pub(super) fn load(ui: &Main) {
     ui.set_depth(settings.depth);
     ui.set_menu_visible(settings.menu_visible);
     ui.set_slide_seconds(settings.slide_seconds);
+    crate::files::thumbnails::switch(settings.thumbnail_cache);
+    ui.set_thumbnail_cache(settings.thumbnail_cache);
     let keys =
         shortcut::check(&settings.stegocode_keys).unwrap_or_else(|_| shortcut::built_in().into());
     ui.set_stegocode_keys(keys.into());
@@ -24,6 +26,7 @@ fn current(ui: &Main) -> Settings {
         menu_visible: ui.get_menu_visible(),
         slide_seconds: ui.get_slide_seconds(),
         stegocode_keys: ui.get_stegocode_keys().to_string(),
+        thumbnail_cache: crate::files::thumbnails::switched_on(),
     }
 }
 

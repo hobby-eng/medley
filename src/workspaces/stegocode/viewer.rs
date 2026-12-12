@@ -1,17 +1,25 @@
 //! Public library state. Never reads private carriers, passwords or operation reports.
+//! A folder may hold any number of photos: the window builds only the lines near the view and
+//! holds only the thumbnails near what shows (`gallery`, `lines`, `residency`).
 mod actions;
+mod catalogue;
 mod commands;
 mod export;
+mod gallery;
 mod io;
+mod lines;
 mod order;
+mod residency;
 mod session;
 mod tree;
-use super::{Cell, FolderRow, Main, PhotoGroup, PhotoRow};
+use super::{Cell, FolderRow, LineMetrics, Main, PhotoGroup, PhotoLine, PhotoRow};
 use crate::files;
-use io::{Counters, Event, Pick, Request};
-use slint::{ComponentHandle, Image, Model, ModelRc, Timer, TimerMode, VecModel};
+use catalogue::Catalogue;
+use io::{Counters, Event, Pick, Request, thumbnails::Thumbnails};
+use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode, VecModel};
 use std::{
     cell::RefCell,
+    collections::HashSet,
     path::PathBuf,
     rc::Rc,
     sync::{
@@ -19,30 +27,40 @@ use std::{
         atomic::{AtomicU64, Ordering},
         mpsc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
-struct Item {
-    path: PathBuf,
-    row: PhotoRow,
-    tags: Vec<String>,
-    structure: String,
-    size_bytes: u64,
-    /// `YYYY-MM-DD HH:MM`; sorts as text.
-    date: String,
-    pending: bool,
-}
 /// Opens a photo in a new viewer window.
 pub(super) type Opener = Rc<dyn Fn(PathBuf)>;
 pub(super) use commands::latin;
 struct Library {
     rows: Rc<VecModel<PhotoRow>>,
     preview_ready: bool,
-    items: Vec<Item>,
+    items: Catalogue,
+    /// The shown photos in order, as positions in `items`.
     visible: Vec<usize>,
+    /// For each item, its place in `visible` when it shows.
+    position: Vec<Option<usize>>,
+    /// The gallery's lines and scroll position, and the lines Slint builds now.
+    layout: lines::Layout,
+    lines: Rc<VecModel<PhotoLine>>,
+    /// What the views show, which decides the thumbnails held.
+    residency: residency::Residency,
+    /// The items whose rows hold a thumbnail.
+    holding: HashSet<usize>,
+    thumbnails: Thumbnails,
+    /// The newest thumbnail result taken from the threads.
+    taken: u64,
+    /// Facts changed the order; it is redone after a pause.
+    order_due: bool,
+    ordered: Instant,
     /// The folder tree and the folder open in it.
     tree: tree::Tree,
     open_folder: Option<PathBuf>,
     selected: Option<PathBuf>,
+    /// The selection was made by a click or a key, not picked for a new listing.
+    chosen: bool,
+    /// The window shows; while it is hidden, as while StegoCode is open, no thumbnail work runs.
+    showing: bool,
     /// Sets of identical files while a duplicate search is shown.
     duplicates: Option<Vec<Vec<PathBuf>>>,
     /// Shows one photo in a window of its own.
@@ -74,8 +92,14 @@ impl Library {
         let path = usize::try_from(index)
             .ok()
             .and_then(|i| self.visible.get(i))
-            .map(|i| self.items[*i].path.clone());
+            .map(|i| self.items[*i].path().to_path_buf());
         ui.set_browser_selected(index);
+        // Keys, clicks and the filmstrip bring the photo into the gallery's view, also when it
+        // was selected already.
+        if interactive && let Ok(photo) = usize::try_from(index) {
+            self.layout.reveal(photo);
+            self.chosen = true;
+        }
         if self.selected == path {
             if interactive
                 && !self.preview_ready
@@ -83,9 +107,11 @@ impl Library {
             {
                 self.send(ui, Request::Select(self.selection_id(), path));
             }
+            self.show_lines(ui);
             return;
         }
         self.selected = path;
+        self.chosen = interactive;
         self.preview_ready = false;
         self.update_programs(ui);
         let id = self.counters.selection.fetch_add(1, Ordering::Relaxed) + 1;
@@ -93,10 +119,10 @@ impl Library {
         // A catalogue thumbnail is already available; never blank the preview while
         // the selected image waits for its full-resolution decode.
         let thumbnail = self
-            .items
-            .iter()
-            .find(|item| Some(&item.path) == self.selected.as_ref())
-            .map(|item| item.row.thumb.clone())
+            .selected
+            .as_deref()
+            .and_then(|path| self.items.find(path))
+            .map(|item| self.items[item].row.thumb.clone())
             .unwrap_or_default();
         ui.set_browser_preview(thumbnail);
         ui.set_edit_preview(Image::default());
@@ -116,16 +142,23 @@ impl Library {
             );
         }
         self.details(ui);
+        self.show_lines(ui);
     }
     fn details(&self, ui: &Main) {
         let item = self
-            .items
-            .iter()
-            .find(|i| Some(&i.path) == self.selected.as_ref());
+            .selected
+            .as_deref()
+            .and_then(|path| self.items.find(path))
+            .map(|i| &self.items[i]);
         ui.set_browser_tags(item.map(|i| i.tags.join(", ")).unwrap_or_default().into());
         ui.set_browser_structure(item.map(|i| i.structure.clone()).unwrap_or_default().into());
     }
+    /// Redoes the search, the order and the groups. A photo the user selected keeps its place on
+    /// screen while it shows; otherwise the view keeps its scroll position.
     fn refresh(&mut self, ui: &Main) {
+        let anchor = self
+            .anchor()
+            .filter(|(path, _)| self.chosen && self.selected.as_deref() == Some(path.as_path()));
         let text = ui.get_query().to_lowercase();
         let query = order::Query {
             text: &text,
@@ -133,8 +166,18 @@ impl Library {
             grouping: ui.get_browser_group(),
             duplicates: self.duplicates.as_deref(),
         };
-        let (visible, groups) = order::order(&self.items, &query);
+        let (visible, groups) = order::order(self.items.iter(), &query);
         self.visible = visible;
+        self.position = vec![None; self.items.len()];
+        for (photo, item) in self.visible.iter().enumerate() {
+            self.position[*item] = Some(photo);
+        }
+        self.layout.set_groups(&groups, self.visible.len());
+        if let Some((path, offset)) = anchor
+            && let Some(photo) = self.items.find(&path).and_then(|i| self.photo_of(i))
+        {
+            self.layout.place(photo, offset);
+        }
         self.rows.set_vec(
             self.visible
                 .iter()
@@ -161,11 +204,8 @@ impl Library {
             }
             .into(),
         );
-        let selected = self
-            .visible
-            .iter()
-            .position(|i| Some(&self.items[*i].path) == self.selected.as_ref());
-        let index = selected
+        let index = self
+            .selected_photo()
             .or(if self.visible.is_empty() {
                 None
             } else {
@@ -183,6 +223,7 @@ impl Library {
         tags.dedup();
         ui.set_tags(super::names(tags.into_iter()));
         self.details(ui);
+        self.show_lines(ui);
     }
     /// Shows the folder tree with the open folder highlighted.
     fn show_tree(&mut self, ui: &Main) {
@@ -192,7 +233,9 @@ impl Library {
     /// Lists a newly opened folder. Its subfolders come from the tree, which reads them itself.
     fn show_folder(&mut self, ui: &Main, path: &std::path::Path) {
         self.items.clear();
+        self.holding.clear();
         self.duplicates = None;
+        self.layout.scroll_to(0.0);
         self.refresh(ui);
         self.open_folder = Some(path.to_path_buf());
         self.tree.reveal(path);
@@ -200,73 +243,29 @@ impl Library {
         ui.set_browser_location(files::label(path).into());
         ui.set_browser_status(path.to_string_lossy().into_owned().into());
     }
+    /// Lists photos that are not listed yet and asks for their facts.
     fn add_listed(&mut self, ui: &Main, paths: Vec<PathBuf>) {
-        for path in paths {
-            if self.items.len() >= io::MAX_IMAGES {
-                break;
-            }
-            if self.items.iter().any(|item| item.path == path) {
-                continue;
-            }
-            let format = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("Image")
-                .to_uppercase();
-            self.items.push(Item {
-                row: PhotoRow {
-                    name: files::label(&path).into(),
-                    format: format.into(),
-                    dims: "Loading…".into(),
-                    size: "—".into(),
-                    ..Default::default()
-                },
-                path,
-                tags: Vec::new(),
-                structure: "Waiting for thumbnails…".into(),
-                size_bytes: 0,
-                date: String::new(),
-                pending: true,
-            });
-        }
+        let new: Vec<PathBuf> = paths
+            .into_iter()
+            .filter(|path| self.items.add(path.clone()))
+            .collect();
         self.refresh(ui);
-    }
-    fn show_thumb(&mut self, ui: &Main, thumb: io::Thumb) {
-        let Some(index) = self.items.iter().position(|item| item.path == thumb.path) else {
-            return;
-        };
-        let item = &mut self.items[index];
-        item.row.thumb = Image::from_rgba8(thumb.pixels);
-        item.row.dims = thumb.dims.into();
-        item.row.size = thumb.size.into();
-        item.row.format = thumb.format.into();
-        item.row.date = thumb.date.clone().into();
-        item.size_bytes = thumb.size_bytes;
-        item.date = thumb.date;
-        item.pending = false;
-        if self.selected.as_ref() == Some(&thumb.path) && !self.preview_ready {
-            ui.set_browser_preview(item.row.thumb.clone());
-        }
-        if matches!(ui.get_browser_sort(), 1 | 2) {
-            self.refresh(ui);
-        } else if let Some(visible) = self.visible.iter().position(|i| *i == index) {
-            self.rows.set_row_data(visible, item.row.clone());
-        }
+        self.thumbnails.list(self.scan_id(), new);
     }
     fn event(&mut self, ui: &Main, event: Event) {
         let selection = self.selection_id();
         match event {
             Event::Folder(g, path) if g == self.scan_id() => self.show_folder(ui, &path),
+            // The listing stays; its photos whose facts were still waiting carry on in the new
+            // generation.
             Event::ScanAborted(g, message) if g == self.scan_id() => {
-                let paths = self
+                let waiting = self
                     .items
                     .iter()
-                    .filter(|item| item.pending)
-                    .map(|item| item.path.clone())
-                    .collect::<Vec<_>>();
-                if !paths.is_empty() {
-                    self.send(ui, Request::Files(g, paths));
-                }
+                    .filter(|item| !item.known)
+                    .map(|item| item.path().to_path_buf())
+                    .collect();
+                self.thumbnails.list(g, waiting);
                 ui.set_browser_status(message.into());
             }
             Event::Open(path) => (self.opener)(path),
@@ -275,28 +274,15 @@ impl Library {
             }
             Event::Listed(g, paths) if g == self.scan_id() => self.add_listed(ui, paths),
             Event::Duplicates(g, sets) if g == self.scan_id() => self.show_duplicates(ui, sets),
-            Event::Photo(g, thumb) if g == self.scan_id() => self.show_thumb(ui, *thumb),
-            Event::Failed(g, path, error) if g == self.scan_id() => {
-                if let Some(index) = self.items.iter().position(|item| item.path == path) {
-                    self.items[index].pending = false;
-                    self.items[index].row.dims = "Unavailable".into();
-                    self.items[index].structure = error.clone();
-                    if let Some(visible) = self.visible.iter().position(|i| *i == index) {
-                        self.rows
-                            .set_row_data(visible, self.items[index].row.clone());
-                    }
-                    self.details(ui);
-                }
-                ui.set_browser_status(format!("{}: {error}", files::label(&path)).into());
-            }
+            Event::Facts(g, facts) if g == self.scan_id() => self.take_facts(ui, facts),
+            Event::Thumbnail(thumb) => self.take_thumbnail(ui, *thumb),
+            Event::Unreadable(number, path, error) => self.unreadable(ui, number, &path, error),
             Event::Native(g, native) if g == selection => {
                 ui.set_browser_native_preview(native);
             }
             Event::Details(g, structure) if g == selection => {
-                if let Some(item) = self
-                    .items
-                    .iter_mut()
-                    .find(|i| Some(&i.path) == self.selected.as_ref())
+                if let Some(path) = self.selected.clone()
+                    && let Some(item) = self.items.get_mut(&path)
                 {
                     item.structure = structure;
                 }
@@ -334,7 +320,14 @@ impl Library {
     }
     /// Drops the files moved to the trash from the list and from the duplicate search.
     fn trashed(&mut self, ui: &Main, moved: &[PathBuf], error: Option<String>) {
-        self.items.retain(|item| !moved.contains(&item.path));
+        let moved_set: HashSet<&std::path::Path> = moved.iter().map(PathBuf::as_path).collect();
+        self.items.retain(|item| !moved_set.contains(item.path()));
+        // Positions moved down: the held thumbnails and the order are counted again.
+        self.holding = (0..self.items.len())
+            .filter(|i| self.items[*i].thumb.is_some())
+            .collect();
+        self.visible.clear();
+        self.position.clear();
         if let Some(sets) = self.duplicates.as_mut() {
             for set in sets.iter_mut() {
                 set.retain(|path| !moved.contains(path));
@@ -361,10 +354,8 @@ impl Library {
     fn rename(&mut self, ui: &Main, name: &str) -> Result<(), String> {
         let path = self.selected.clone().ok_or("Select a photo first.")?;
         let renamed = files::rename_file(&path, name)?;
-        if let Some(item) = self.items.iter_mut().find(|i| i.path == path) {
-            item.row.name = files::label(&renamed).into();
-            item.path = renamed.clone();
-        }
+        self.items.rename(&path, renamed.clone());
+        self.relist_unknown(std::slice::from_ref(&renamed));
         for set in self.duplicates.iter_mut().flatten() {
             for entry in set.iter_mut().filter(|entry| **entry == path) {
                 *entry = renamed.clone();
@@ -423,6 +414,10 @@ fn show_inspection(ui: &Main, inspection: io::Inspection) {
     ui.set_clean_orientation(inspection.survey.orientation.is_some());
     ui.set_clean_supported(inspection.cleanable);
 }
+/// Holds the thumbnail work of every viewer window while StegoCode is open, or releases it.
+pub(super) fn hold_all_thumbnails(held: bool) {
+    io::thumbnails::hold_all(held);
+}
 pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>, opener: Opener) -> Result<Timer, String> {
     let (events, incoming) = mpsc::channel();
     let counters = Counters {
@@ -430,15 +425,28 @@ pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>, opener: Opener) -> Result<Tim
         selection: Arc::new(AtomicU64::new(0)),
         tone: Arc::new(AtomicU64::new(0)),
     };
+    let thumbnails =
+        Thumbnails::start(&events, counters.scan.clone()).map_err(|e| e.to_string())?;
     let requests = io::start(events, &counters).map_err(|e| e.to_string())?;
     let state = Rc::new(RefCell::new(Library {
         rows: Rc::new(VecModel::default()),
         preview_ready: false,
-        items: Vec::new(),
+        items: Catalogue::default(),
         visible: Vec::new(),
+        position: Vec::new(),
+        layout: lines::Layout::default(),
+        lines: Rc::new(VecModel::default()),
+        residency: residency::Residency::default(),
+        holding: HashSet::new(),
+        thumbnails,
+        taken: 0,
+        order_due: false,
+        ordered: Instant::now(),
         tree: tree::Tree::new(),
         open_folder: None,
         selected: None,
+        chosen: false,
+        showing: true,
         duplicates: None,
         opener,
         programs: actions::Programs::default(),
@@ -446,7 +454,9 @@ pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>, opener: Opener) -> Result<Tim
         requests,
     }));
     state.borrow_mut().show_tree(ui);
+    ui.set_browser_lines(ModelRc::from(state.borrow().lines.clone()));
     wire_browse(ui, &state);
+    wire_gallery(ui, &state);
     wire_files(ui, &state);
     commands::wire(ui, &state);
     actions::wire(ui, &state);
@@ -457,11 +467,49 @@ pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>, opener: Opener) -> Result<Tim
     let timer = Timer::default();
     timer.start(TimerMode::Repeated, Duration::from_millis(30), move || {
         let Some(ui) = weak.upgrade() else { return };
-        for event in incoming.try_iter().take(8) {
+        // Thumbnails arrive in bursts; a time budget keeps the window responsive meanwhile.
+        let started = Instant::now();
+        for event in incoming.try_iter() {
             state.borrow_mut().event(&ui, event);
+            if started.elapsed() > EVENT_BUDGET {
+                break;
+            }
         }
+        let mut library = state.borrow_mut();
+        library.follow_window(&ui);
+        library.settle(&ui);
     });
     Ok(timer)
+}
+/// The longest the window spends on the workers' results per timer tick.
+const EVENT_BUDGET: Duration = Duration::from_millis(12);
+/// Connects the gallery's lines, the filmstrip and line-wise moves.
+fn wire_gallery(ui: &Main, state: &Rc<RefCell<Library>>) {
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_browser_lines_wanted(move |metrics, top, visible| {
+        if let Some(ui) = weak.upgrade() {
+            library.borrow_mut().viewport(&ui, metrics, top, visible);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_browser_strip_shown(move |first, count| {
+        if let Some(ui) = weak.upgrade() {
+            library.borrow_mut().strip(&ui, first, count);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_browser_go_lines(move |lines, pages| {
+        if let Some(ui) = weak.upgrade() {
+            library.borrow_mut().go_lines(&ui, lines, pages);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_thumbnail_cache_switched(move || {
+        if let Some(ui) = weak.upgrade() {
+            files::thumbnails::switch(ui.get_thumbnail_cache());
+            library.borrow_mut().hold_thumbnails(&ui);
+        }
+    });
 }
 fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
     let (weak, library) = (ui.as_weak(), state.clone());
@@ -514,7 +562,11 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
     ui.on_find_duplicates(move || {
         if let Some(ui) = weak.upgrade() {
             let s = library.borrow();
-            let paths = s.items.iter().map(|item| item.path.clone()).collect();
+            let paths = s
+                .items
+                .iter()
+                .map(|item| item.path().to_path_buf())
+                .collect();
             s.send(&ui, Request::Duplicates(s.scan_id(), paths));
         }
     });
@@ -570,7 +622,7 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
             }
             let mut s = library.borrow_mut();
             let path = s.selected.clone();
-            if let Some(item) = s.items.iter_mut().find(|i| Some(&i.path) == path.as_ref()) {
+            if let Some(item) = path.and_then(|path| s.items.get_mut(&path)) {
                 item.tags = text
                     .split(',')
                     .map(str::trim)
@@ -628,183 +680,17 @@ fn wire_files(ui: &Main, state: &Rc<RefCell<Library>>) {
     });
 }
 #[cfg(test)]
-pub(super) fn check_immediate_preview(ui: &Main) {
-    let (requests, receive) = mpsc::channel();
-    let thumbnail = Image::from_rgba8(slint::SharedPixelBuffer::new(4, 3));
-    let mut library = Library {
-        rows: Rc::new(VecModel::default()),
-        preview_ready: false,
-        items: vec![Item {
-            path: "public.jpg".into(),
-            row: PhotoRow {
-                thumb: thumbnail,
-                ..Default::default()
-            },
-            tags: Vec::new(),
-            structure: String::new(),
-            size_bytes: 0,
-            date: String::new(),
-            pending: false,
-        }],
-        visible: vec![0],
-        tree: tree::Tree::default(),
-        open_folder: None,
-        selected: None,
-        duplicates: None,
-        opener: Rc::new(|_| {}),
-        programs: actions::Programs::default(),
-        counters: Counters {
-            scan: Arc::new(AtomicU64::new(1)),
-            selection: Arc::new(AtomicU64::new(0)),
-            tone: Arc::new(AtomicU64::new(0)),
-        },
-        requests,
-    };
-    library.select(ui, 0);
-    assert_eq!(
-        (
-            ui.get_browser_preview().size().width,
-            ui.get_browser_preview().size().height
-        ),
-        (4, 3)
-    );
-    assert!(!ui.get_browser_native_preview());
-    assert!(matches!(receive.try_recv(), Ok(Request::Select(1, _))));
-    library.event(
-        ui,
-        Event::Preview(0, slint::SharedPixelBuffer::new(8, 6), true),
-    );
-    assert_eq!(
-        (
-            ui.get_browser_preview().size().width,
-            ui.get_browser_preview().size().height
-        ),
-        (4, 3)
-    );
-    library.event(
-        ui,
-        Event::Preview(1, slint::SharedPixelBuffer::new(8, 6), true),
-    );
-    assert_eq!(
-        (
-            ui.get_browser_preview().size().width,
-            ui.get_browser_preview().size().height
-        ),
-        (8, 6)
-    );
-    check_listing(ui, &mut library, &receive);
-}
-
+mod checks;
 #[cfg(test)]
-fn thumb(path: &str, dims: &str, date: &str, size_bytes: u64) -> Box<io::Thumb> {
-    Box::new(io::Thumb {
-        path: path.into(),
-        dims: dims.into(),
-        size: "1 KiB".into(),
-        format: "JPEG".into(),
-        pixels: slint::SharedPixelBuffer::new(4, 3),
-        size_bytes,
-        date: date.into(),
-    })
-}
-
-#[cfg(test)]
-fn check_listing(ui: &Main, library: &mut Library, receive: &mpsc::Receiver<Request>) {
-    library.event(ui, Event::Folder(1, "public-folder".into()));
-    library.event(
-        ui,
-        Event::Listed(1, vec!["new.jpg".into(), "broken.png".into()]),
-    );
-    assert_eq!(ui.get_browser_rows().row_count(), 2);
-    assert_eq!(library.items[0].row.dims.as_str(), "Loading…");
-    assert!(matches!(
-        receive.try_recv(),
-        Ok(Request::BackgroundSelect(_, _))
-    ));
-    library.select(ui, 1);
-    assert!(matches!(receive.try_recv(), Ok(Request::Select(_, _))));
-    let model = ui.get_browser_rows();
-    library.event(
-        ui,
-        Event::Photo(1, thumb("new.jpg", "4 × 3", "2024-01-02 10:00", 1024)),
-    );
-    assert_eq!(ui.get_browser_rows(), model);
-    assert_eq!(ui.get_browser_preview().size().width, 4);
-    library.event(
-        ui,
-        Event::Failed(1, "broken.png".into(), "Invalid public fixture".into()),
-    );
-    assert_eq!(library.items[1].row.dims.as_str(), "Unavailable");
-    library.event(ui, Event::Photo(0, thumb("new.jpg", "stale", "", 0)));
-    assert_eq!(library.items[0].row.dims.as_str(), "4 × 3");
-    check_sorting(ui, library);
-    check_interrupted_listing(ui, library, receive);
-}
-
-#[cfg(test)]
-fn check_sorting(ui: &Main, library: &mut Library) {
-    library.event(ui, Event::Listed(1, vec!["a-late.jpg".into()]));
-    library.event(
-        ui,
-        Event::Photo(1, thumb("a-late.jpg", "1 × 1", "2025-05-05 05:05", 9)),
-    );
-    let first = |ui: &Main| ui.get_browser_rows().row_data(0).map(|row| row.name);
-    ui.set_browser_sort(0);
-    library.refresh(ui);
-    assert_eq!(first(ui).as_deref(), Some("a-late.jpg"));
-    ui.set_browser_sort(1);
-    library.refresh(ui);
-    assert_eq!(
-        first(ui).as_deref(),
-        Some("broken.png"),
-        "no date sorts first"
-    );
-    ui.set_browser_sort(2);
-    library.refresh(ui);
-    assert_eq!(first(ui).as_deref(), Some("broken.png"));
-    ui.set_query("late".into());
-    library.refresh(ui);
-    assert_eq!(ui.get_browser_rows().row_count(), 1);
-    ui.set_query("".into());
-    ui.set_browser_sort(0);
-    library.refresh(ui);
-}
-
-#[cfg(test)]
-fn check_interrupted_listing(ui: &Main, library: &mut Library, receive: &mpsc::Receiver<Request>) {
-    while receive.try_recv().is_ok() {}
-    library.event(ui, Event::Listed(1, vec!["pending.jpg".into()]));
-    while receive.try_recv().is_ok() {}
-    library.counters.scan.store(2, Ordering::Relaxed);
-    library.event(ui, Event::ScanAborted(1, "stale cancellation".into()));
-    assert!(receive.try_recv().is_err());
-    library.event(
-        ui,
-        Event::ScanAborted(2, "Folder selection cancelled".into()),
-    );
-    match receive.try_recv().unwrap() {
-        Request::Files(2, paths) => assert_eq!(paths, vec![PathBuf::from("pending.jpg")]),
-        _ => panic!("Pending thumbnails must resume in the current generation"),
-    }
-}
+pub(super) use checks::check_immediate_preview;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn search_matches_names_and_session_tags() {
-        let item = Item {
-            path: "photo.jpg".into(),
-            row: PhotoRow {
-                name: "Photo.jpg".into(),
-                ..Default::default()
-            },
-            tags: vec!["Travel".into()],
-            structure: String::new(),
-            size_bytes: 0,
-            date: String::new(),
-            pending: false,
-        };
+        let mut item = catalogue::Item::new("Photo.jpg".into());
+        item.tags = vec!["Travel".into()];
         assert!(order::matches(&item, "photo"));
         assert!(order::matches(&item, "travel"));
         assert!(!order::matches(&item, "beach"));

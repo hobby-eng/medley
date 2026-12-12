@@ -12,6 +12,8 @@ pub mod batch;
 mod chooser;
 #[path = "files/desktop.rs"]
 pub mod desktop;
+#[path = "files/thumbnails.rs"]
+pub mod thumbnails;
 
 /// Read a public preview using the same bounds as job input.
 pub fn read_preview(path: &Path) -> Result<Vec<u8>, String> {

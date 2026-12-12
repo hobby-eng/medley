@@ -1,7 +1,11 @@
 //! The order of the listed photos: the search, the sort and the headed groups.
-use super::{Item, PhotoGroup};
+use super::{PhotoGroup, catalogue::Item};
 use crate::files;
-use std::{cmp::Ordering, path::PathBuf};
+use std::{
+    cmp::Ordering,
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 /// What decides which photos show and in which order.
 pub(super) struct Query<'a> {
@@ -17,16 +21,28 @@ pub(super) struct Query<'a> {
 
 /// The indices of the items to show, in order, and the groups they fall into. Without grouping,
 /// all shown items form one group without a title.
-pub(super) fn order(items: &[Item], query: &Query<'_>) -> (Vec<usize>, Vec<PhotoGroup>) {
+pub(super) fn order<'a>(
+    items: impl Iterator<Item = &'a Item>,
+    query: &Query<'_>,
+) -> (Vec<usize>, Vec<PhotoGroup>) {
+    let items: Vec<&Item> = items.collect();
+    // Each photo's duplicate set, looked up once instead of searched for every photo.
+    let sets: HashMap<&Path, usize> = query
+        .duplicates
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+        .flat_map(|(n, set)| set.iter().map(move |path| (path.as_path(), n)))
+        .collect();
     let mut keyed: Vec<(usize, String, String)> = items
         .iter()
         .enumerate()
         .filter(|(_, item)| matches(item, query.text))
-        .filter_map(|(i, item)| group(item, query).map(|(key, title)| (i, key, title)))
+        .filter_map(|(i, item)| group(item, query, &sets).map(|(key, title)| (i, key, title)))
         .collect();
     keyed.sort_by(|a, b| {
         a.1.cmp(&b.1)
-            .then_with(|| compare(&items[a.0], &items[b.0], query.sort))
+            .then_with(|| compare(items[a.0], items[b.0], query.sort))
     });
     let mut groups: Vec<PhotoGroup> = Vec::new();
     for (n, (_, key, title)) in keyed.iter().enumerate() {
@@ -46,16 +62,15 @@ pub(super) fn order(items: &[Item], query: &Query<'_>) -> (Vec<usize>, Vec<Photo
 
 /// Whether the name or a tag contains the lowercase search text.
 pub(super) fn matches(item: &Item, text: &str) -> bool {
-    item.row.name.to_lowercase().contains(text)
-        || item.tags.iter().any(|t| t.to_lowercase().contains(text))
+    item.key.contains(text) || item.tags.iter().any(|t| t.to_lowercase().contains(text))
 }
 
 /// The group of an item: a key that orders the groups and the title shown above it. `None` when a
 /// duplicate search is shown and the item has no identical copy.
-fn group(item: &Item, query: &Query<'_>) -> Option<(String, String)> {
-    if let Some(sets) = query.duplicates {
-        let set = sets.iter().position(|set| set.contains(&item.path))?;
-        let first = sets
+fn group(item: &Item, query: &Query<'_>, sets: &HashMap<&Path, usize>) -> Option<(String, String)> {
+    if let Some(all) = query.duplicates {
+        let set = *sets.get(item.path())?;
+        let first = all
             .get(set)
             .and_then(|s| s.first())
             .map(|p| files::label(p))
@@ -64,7 +79,7 @@ fn group(item: &Item, query: &Query<'_>) -> Option<(String, String)> {
     }
     Some(match query.grouping {
         1 => month(&item.date),
-        2 => match item.path.parent() {
+        2 => match item.path().parent() {
             Some(parent) => (parent.to_string_lossy().into_owned(), files::label(parent)),
             None => (String::new(), "No folder".into()),
         },
@@ -106,7 +121,7 @@ fn month(date: &str) -> (String, String) {
 
 /// The sort order inside a group; equal values fall back to the name.
 fn compare(a: &Item, b: &Item, sort: i32) -> Ordering {
-    let name = || a.row.name.to_lowercase().cmp(&b.row.name.to_lowercase());
+    let name = || a.key.cmp(&b.key);
     match sort {
         1 => a.date.cmp(&b.date).then_with(name),
         2 => a.size_bytes.cmp(&b.size_bytes).then_with(name),
@@ -118,21 +133,13 @@ fn compare(a: &Item, b: &Item, sort: i32) -> Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspaces::stegocode::PhotoRow;
 
     fn item(path: &str, date: &str, size_bytes: u64) -> Item {
-        Item {
-            path: path.into(),
-            row: PhotoRow {
-                name: files::label(std::path::Path::new(path)).into(),
-                ..Default::default()
-            },
-            tags: vec!["Travel".into()],
-            structure: String::new(),
-            size_bytes,
-            date: date.into(),
-            pending: false,
-        }
+        let mut item = Item::new(path.into());
+        item.tags = vec!["Travel".into()];
+        item.size_bytes = size_bytes;
+        item.date = date.into();
+        item
     }
 
     fn titles(groups: &[PhotoGroup]) -> Vec<(String, i32, i32)> {
@@ -144,7 +151,7 @@ mod tests {
 
     #[test]
     fn photos_group_by_month_and_folder_and_sort_inside_groups() {
-        let items = vec![
+        let items = [
             item("/a/zebra.jpg", "2025-05-02 10:00", 30),
             item("/b/apple.jpg", "2025-05-01 09:00", 10),
             item("/a/mango.jpg", "2024-12-31 23:59", 20),
@@ -156,7 +163,7 @@ mod tests {
             grouping: 1,
             duplicates: None,
         };
-        let (shown, groups) = order(&items, &query);
+        let (shown, groups) = order(items.iter(), &query);
         assert_eq!(shown, vec![2, 1, 0, 3]);
         assert_eq!(
             titles(&groups),
@@ -168,7 +175,7 @@ mod tests {
         );
         query.grouping = 2;
         query.sort = 2;
-        let (shown, groups) = order(&items, &query);
+        let (shown, groups) = order(items.iter(), &query);
         assert_eq!(shown, vec![2, 0, 3, 1]);
         assert_eq!(
             titles(&groups),
@@ -176,16 +183,16 @@ mod tests {
         );
         query.grouping = 0;
         query.text = "travel";
-        let (shown, groups) = order(&items, &query);
+        let (shown, groups) = order(items.iter(), &query);
         assert_eq!(shown.len(), 4);
         assert_eq!(titles(&groups), vec![(String::new(), 0, 4)]);
         query.text = "zeb";
-        assert_eq!(order(&items, &query).0, vec![0]);
+        assert_eq!(order(items.iter(), &query).0, vec![0]);
     }
 
     #[test]
     fn a_duplicate_search_shows_only_identical_sets() {
-        let items = vec![
+        let items = [
             item("/a/one.jpg", "", 1),
             item("/a/two.jpg", "", 1),
             item("/a/three.jpg", "", 2),
@@ -200,7 +207,7 @@ mod tests {
             grouping: 1,
             duplicates: Some(&sets),
         };
-        let (shown, groups) = order(&items, &query);
+        let (shown, groups) = order(items.iter(), &query);
         assert_eq!(shown, vec![0, 1]);
         assert_eq!(titles(&groups), vec![("Identical to one.jpg".into(), 0, 2)]);
         assert_eq!(month("2026-13-01").1, "No date");

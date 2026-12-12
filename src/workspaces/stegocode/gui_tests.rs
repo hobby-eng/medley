@@ -1,9 +1,10 @@
 //! The real window with its viewer and image worker, driven without a display: a folder opens by
 //! drop, photos are selected, grouped and searched for duplicates, keys switch views and panels,
-//! and the editor's steps undo, redo and reset. Only synthetic public photos are used.
+//! and the editor's steps undo, redo and reset. A folder of thousands of photos keeps the window's
+//! elements and thumbnails bounded. Only synthetic public photos are used.
 use super::{Command, Main, viewer};
 use slint::{
-    ComponentHandle, Model,
+    ComponentHandle, Model, PhysicalSize,
     platform::{
         Key, Platform, WindowAdapter, WindowEvent,
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
@@ -280,6 +281,9 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
     let seen = opened.clone();
     let result = (|| -> Outcome {
         let ui = Main::new()?;
+        ui.set_thumbnail_cache(false);
+        // A hidden window pauses its thumbnail and facts threads.
+        ui.show()?;
         let _viewer = viewer::wire(
             &ui,
             Vec::new(),
@@ -297,4 +301,194 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         "nothing opened a window by itself"
     );
     result
+}
+
+/// Photos of the large folder; each month of 2024 gets 250.
+const MANY: usize = 3000;
+
+/// A new folder of `MANY` tiny JPEG photos, photo `n` taken in month `n % 12 + 1` of 2024.
+fn many_photos() -> Result<PathBuf, Box<dyn Error>> {
+    use crate::media::exif::tests::{text, tiff};
+    let mut nonce = [0_u8; 8];
+    getrandom::fill(&mut nonce)?;
+    let base = std::env::temp_dir().join(format!("medley-many-{:x}", u64::from_le_bytes(nonce)));
+    std::fs::create_dir(&base)?;
+    let mut plain = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(16, 12).write_to(&mut plain, image::ImageFormat::Jpeg)?;
+    let plain = plain.into_inner();
+    for n in 0..MANY {
+        let taken = format!("2024:{:02}:10 10:00:00", n % 12 + 1);
+        let block = tiff(&[vec![(0x0132, text(&taken))]]);
+        let mut file = plain[..2].to_vec();
+        file.extend([0xFF, 0xE1]);
+        file.extend(u16::try_from(block.len() + 8)?.to_be_bytes());
+        file.extend(b"Exif\0\0");
+        file.extend(&block);
+        file.extend(&plain[2..]);
+        std::fs::write(base.join(format!("photo-{n:04}.jpg")), file)?;
+    }
+    Ok(base)
+}
+
+/// Draws the window once, which builds what shows and lets the gallery report its view.
+fn render(ui: &Main) -> Outcome {
+    slint::platform::update_timers_and_animations();
+    ui.window().take_snapshot()?;
+    Ok(())
+}
+
+/// The rows whose thumbnail is held, by position.
+fn held(ui: &Main) -> Vec<usize> {
+    let rows = ui.get_browser_rows();
+    (0..rows.row_count())
+        .filter(|i| rows.row_data(*i).is_some_and(|r| r.thumb.size().width > 0))
+        .collect()
+}
+
+/// The photos of the lines Slint builds now.
+fn built(ui: &Main) -> Vec<usize> {
+    let lines = ui.get_browser_lines();
+    (0..lines.row_count())
+        .filter_map(|i| lines.row_data(i))
+        .filter(|line| !line.heading)
+        .flat_map(|line| {
+            let first = usize::try_from(line.first).unwrap_or_default();
+            first..first + usize::try_from(line.count).unwrap_or_default()
+        })
+        .collect()
+}
+
+/// At most this many thumbnails stay in memory for the large folder: a few screens of tiles.
+const HELD_LIMIT: usize = 200;
+
+#[test]
+fn a_folder_of_thousands_of_photos_keeps_elements_and_thumbnails_bounded() -> Outcome {
+    match slint::platform::set_platform(Box::new(Headless)) {
+        Ok(()) | Err(slint::platform::SetPlatformError::AlreadySet) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let base = many_photos()?;
+    let result = (|| -> Outcome {
+        let ui = Main::new()?;
+        ui.set_thumbnail_cache(false);
+        ui.window().set_size(PhysicalSize::new(1280, 900));
+        ui.show()?;
+        let _viewer = viewer::wire(&ui, Vec::new(), Rc::new(|_| {}))?;
+        ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
+        wait(&ui, "the listing", |ui| {
+            ui.get_browser_rows().row_count() == MANY
+        })?;
+        ui.invoke_run(Command::GroupMonth);
+        wait(&ui, "the dates of all photos", |ui| {
+            ui.get_browser_groups().row_count() == 12
+        })?;
+        render(&ui)?;
+        check_top_of_folder(&ui)?;
+        check_end_of_folder(&ui)?;
+        check_line_moves(&ui)?;
+        Ok(())
+    })();
+    std::fs::remove_dir_all(&base)?;
+    result
+}
+
+fn check_top_of_folder(ui: &Main) -> Outcome {
+    let groups = ui.get_browser_groups();
+    assert!(groups.iter().all(|g| g.count == 250), "250 photos a month");
+    assert_eq!(
+        groups.row_data(0).map(|g| g.title.to_string()),
+        Some("January 2024".into())
+    );
+    let lines = ui.get_browser_lines();
+    assert!(
+        lines.row_data(0).is_some_and(|l| l.heading),
+        "the first line is a heading"
+    );
+    assert!(lines.row_count() < 40, "{} lines built", lines.row_count());
+    let shown = built(ui);
+    wait(ui, "the thumbnails in view", |ui| {
+        let held = held(ui);
+        shown.iter().take(6).all(|photo| held.contains(photo))
+    })?;
+    assert!(held(ui).len() <= HELD_LIMIT);
+    Ok(())
+}
+
+fn check_end_of_folder(ui: &Main) -> Outcome {
+    press(ui, &[], Key::End);
+    assert_eq!(ui.get_browser_selected(), 2999);
+    render(ui)?;
+    assert!(
+        ui.get_browser_scroll() < -10_000.0,
+        "the view moved to the end"
+    );
+    assert!(built(ui).contains(&2999), "the last photo's line is built");
+    assert!(ui.get_browser_lines().row_count() < 40);
+    wait(ui, "the last thumbnail", |ui| held(ui).contains(&2999))?;
+    wait(ui, "the first thumbnails to go", |ui| {
+        !held(ui).contains(&0)
+    })?;
+    let held = held(ui);
+    assert!(held.len() <= HELD_LIMIT, "{} thumbnails held", held.len());
+    assert!(
+        held.iter().all(|photo| *photo > 2500),
+        "only those near the view stay"
+    );
+    // A search from the end of the folder leaves few photos: the view comes back to them.
+    ui.set_query("photo-00".into());
+    ui.invoke_browser_filter();
+    assert_eq!(ui.get_browser_rows().row_count(), 100);
+    assert!(
+        ui.get_browser_lines().row_count() > 0,
+        "the found photos are built"
+    );
+    assert!(ui.get_browser_scroll() > -ui.get_browser_lines_height());
+    ui.set_query("".into());
+    ui.invoke_browser_filter();
+    press(ui, &[], Key::Home);
+    assert_eq!(ui.get_browser_selected(), 0);
+    render(ui)?;
+    assert!(ui.get_browser_scroll() > -1.0, "back at the top");
+    Ok(())
+}
+
+fn check_line_moves(ui: &Main) -> Outcome {
+    let lines = ui.get_browser_lines();
+    let columns = lines
+        .iter()
+        .find(|line| !line.heading)
+        .map_or(1, |line| usize::try_from(line.count).unwrap_or(1));
+    assert!(columns > 1, "the grid has columns");
+    ui.invoke_browser_select(1);
+    ui.invoke_browser_go_lines(1, 0);
+    assert_eq!(
+        usize::try_from(ui.get_browser_selected())?,
+        1 + columns,
+        "down one line"
+    );
+    // The last line of January starts here; one line down is the first photo of February.
+    let last = 250 - (249 % columns + 1);
+    ui.invoke_browser_select(i32::try_from(last)?);
+    ui.invoke_browser_go_lines(1, 0);
+    assert_eq!(ui.get_browser_selected(), 250, "down across the heading");
+    ui.invoke_browser_go_lines(-1, 0);
+    assert_eq!(
+        usize::try_from(ui.get_browser_selected())?,
+        last,
+        "and back up"
+    );
+    ui.invoke_browser_go_lines(0, 1);
+    assert!(
+        usize::try_from(ui.get_browser_selected())? > 250,
+        "a page down"
+    );
+    let path = ui.get_browser_path();
+    ui.invoke_run(Command::GroupNone);
+    assert_eq!(
+        ui.get_browser_path(),
+        path,
+        "the selection stays when the groups go"
+    );
+    assert!(ui.get_browser_lines().iter().all(|line| !line.heading));
+    Ok(())
 }

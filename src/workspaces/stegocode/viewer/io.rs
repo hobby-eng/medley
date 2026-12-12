@@ -1,15 +1,16 @@
-//! Bounded public-image work, serialized off the UI thread.
+//! Bounded public-image work, serialized off the UI thread. Thumbnails and the facts of listed
+//! photos come from the threads in `thumbnails`.
 mod convert;
 mod details;
 mod duplicates;
 mod inspect;
+pub(super) mod thumbnails;
 use super::session::{Change, SaveRequest, Session, Status};
 use crate::files;
 use crate::media::clean::{Keep, Survey};
 use image::{DynamicImage, ImageReader, Limits, metadata::Orientation};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::{
-    collections::VecDeque,
     io::Cursor,
     path::PathBuf,
     sync::{
@@ -19,7 +20,6 @@ use std::{
     },
 };
 
-pub(super) const MAX_IMAGES: usize = 256;
 /// What a file chooser opens: a folder, photos in place of the list, or photos added to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Pick {
@@ -43,16 +43,15 @@ pub(super) enum Request {
     Save(u64, SaveRequest),
     Clean(u64, Keep),
 }
-/// A listed photo's thumbnail and facts.
-pub(super) struct Thumb {
+/// What the list shows and sorts by for one photo, read without decoding it.
+pub(super) struct Facts {
     pub path: PathBuf,
-    pub dims: String,
-    pub size: String,
-    pub format: String,
-    pub pixels: SharedPixelBuffer<Rgba8Pixel>,
-    pub size_bytes: u64,
+    /// The file size; `None` when the file could not be read.
+    pub bytes: Option<u64>,
     /// When the photo was taken, else when the file changed: `YYYY-MM-DD HH:MM`.
     pub date: String,
+    /// The upright pixel size, when the header gives it.
+    pub dims: Option<(u32, u32)>,
 }
 /// What the details panel and the clean dialog show about the selected photo.
 pub(super) struct Inspection {
@@ -70,10 +69,14 @@ pub(super) enum Event {
     /// Sets of listed photos with identical bytes, two or more in each.
     Duplicates(u64, Vec<Vec<PathBuf>>),
     ScanAborted(u64, String),
-    Failed(u64, PathBuf, String),
+    /// Facts of photos of listing `g`.
+    Facts(u64, Vec<Facts>),
+    /// A thumbnail from the thumbnail threads.
+    Thumbnail(Box<thumbnails::Thumb>),
+    /// Result number, photo and reason when its thumbnail could not be made.
+    Unreadable(u64, PathBuf, String),
     Native(u64, bool),
     Folder(u64, PathBuf),
-    Photo(u64, Box<Thumb>),
     Preview(u64, SharedPixelBuffer<Rgba8Pixel>, bool),
     Details(u64, String),
     Inspected(u64, Box<Inspection>),
@@ -99,15 +102,9 @@ pub(super) fn start(
     std::thread::Builder::new()
         .name("viewer-images".into())
         .spawn(move || {
-            while let Some(work) = next_work(&receive, &mut worker.pending, &mut worker.deferred) {
-                let result = match work {
-                    Work::Request(request) => worker.handle(request),
-                    Work::Thumbnail(g, path) => {
-                        inspect::load_files(g, vec![path], &worker.events, &worker.scan)
-                    }
-                };
-                if worker.pending.is_empty()
-                    && worker.deferred.preview.is_none()
+            while let Some(request) = next_work(&receive, &mut worker.deferred) {
+                let result = worker.handle(request);
+                if worker.deferred.preview.is_none()
                     && let Some(job) = worker.deferred.details.take()
                 {
                     details.submit(job);
@@ -126,45 +123,27 @@ struct Deferred {
     preview: Option<(u64, PathBuf)>,
     details: Option<details::Job>,
 }
-enum Work {
-    Request(Request),
-    Thumbnail(u64, PathBuf),
-}
-fn next_work(
-    receive: &mpsc::Receiver<Request>,
-    pending: &mut VecDeque<(u64, PathBuf)>,
-    deferred: &mut Deferred,
-) -> Option<Work> {
+/// The next request; an automatic preview waits until no request does.
+fn next_work(receive: &mpsc::Receiver<Request>, deferred: &mut Deferred) -> Option<Request> {
     match receive.try_recv() {
-        Ok(request) => return Some(Work::Request(request)),
+        Ok(request) => return Some(request),
         Err(mpsc::TryRecvError::Disconnected) => return None,
         Err(mpsc::TryRecvError::Empty) => {}
     }
-    if let Some((g, path)) = pending.pop_front() {
-        return Some(Work::Thumbnail(g, path));
-    }
     if let Some((g, path)) = deferred.preview.take() {
-        return Some(Work::Request(Request::Select(g, path)));
+        return Some(Request::Select(g, path));
     }
-    receive.recv().ok().map(Work::Request)
-}
-fn enqueue(pending: &mut VecDeque<(u64, PathBuf)>, g: u64, paths: Vec<PathBuf>, scan: &AtomicU64) {
-    let current = scan.load(Ordering::Relaxed);
-    pending.retain(|(generation, _)| *generation == current);
-    if g == current {
-        let remaining = MAX_IMAGES.saturating_sub(pending.len());
-        pending.extend(paths.into_iter().take(remaining).map(|path| (g, path)));
-    }
+    receive.recv().ok()
 }
 
-/// The image worker's state: queues, the selected photo's edit and the shared counters.
+/// The image worker's state: the deferred work, the selected photo's edit and the shared
+/// counters.
 struct Worker {
     events: mpsc::Sender<Event>,
     scan: Arc<AtomicU64>,
     selection: Arc<AtomicU64>,
     tone: Arc<AtomicU64>,
     editing: Option<Session>,
-    pending: VecDeque<(u64, PathBuf)>,
     deferred: Deferred,
 }
 
@@ -176,25 +155,16 @@ impl Worker {
             selection: counters.selection.clone(),
             tone: counters.tone.clone(),
             editing: None,
-            pending: VecDeque::new(),
             deferred: Deferred::default(),
         }
     }
 
-    fn announce(&mut self, g: u64, paths: Vec<PathBuf>) -> Result<(), String> {
-        let current = self.scan.load(Ordering::Relaxed);
-        self.pending
-            .retain(|(generation, _)| *generation == current);
-        if g != current {
+    /// Lists photos for the window, which asks the thumbnail threads for their facts.
+    fn announce(&self, g: u64, paths: Vec<PathBuf>) -> Result<(), String> {
+        if g != self.scan.load(Ordering::Relaxed) {
             return Ok(());
         }
-        let paths: Vec<_> = paths
-            .into_iter()
-            .take(MAX_IMAGES.saturating_sub(self.pending.len()))
-            .collect();
-        send(&self.events, Event::Listed(g, paths.clone()))?;
-        enqueue(&mut self.pending, g, paths, &self.scan);
-        Ok(())
+        send(&self.events, Event::Listed(g, paths))
     }
 
     /// Lists chosen or dropped files, leaving out what the viewer cannot show.
@@ -350,6 +320,8 @@ impl Worker {
     }
 }
 
+/// The photos of a folder, sorted by path. There is no limit on their number: the window holds
+/// little per photo, and a newer scan (another folder) stops the listing.
 fn folder_files(
     g: u64,
     path: PathBuf,
@@ -357,36 +329,18 @@ fn folder_files(
     scan: &AtomicU64,
 ) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
-    let mut truncated = false;
-    for (n, entry) in std::fs::read_dir(&path)
-        .map_err(|e| e.to_string())?
-        .enumerate()
-    {
-        if n >= 4096 {
-            truncated = true;
-            break;
-        }
+    for entry in std::fs::read_dir(&path).map_err(|e| e.to_string())? {
         if scan.load(Ordering::Relaxed) != g {
             return Ok(Vec::new());
         }
         let entry = entry.map_err(|e| e.to_string())?;
         let kind = entry.file_type().map_err(|e| e.to_string())?;
         if kind.is_file() && files::is_photo(&entry.path()) {
-            if files.len() < MAX_IMAGES {
-                files.push(entry.path());
-            } else {
-                truncated = true;
-            }
+            files.push(entry.path());
         }
     }
     files.sort();
     send(events, Event::Folder(g, path))?;
-    if truncated {
-        send(
-            events,
-            Event::Message("Folder listing limited to 4096 entries and 256 photos.".into()),
-        )?;
-    }
     Ok(files)
 }
 /// Decodes within memory limits and turns the photo upright as its EXIF orientation says.
@@ -551,7 +505,7 @@ mod tests {
         assert!(matches!(receive.try_recv(), Ok(Event::Inspected(1, _))));
         assert!(
             receive.try_recv().is_err(),
-            "Structure work must not run before pending thumbnails"
+            "Structure work waits until no request does"
         );
         assert_eq!(
             worker.deferred.details.as_ref().map(|job| job.generation),
@@ -583,57 +537,41 @@ mod tests {
     }
 
     #[test]
-    fn selected_image_precedes_pending_thumbnails_and_queue_is_bounded() {
+    fn requests_precede_the_automatic_preview_and_a_closed_channel_ends_the_worker() {
         let (send, receive) = mpsc::channel();
-        let scan = AtomicU64::new(3);
-        let mut pending = VecDeque::new();
-        enqueue(
-            &mut pending,
-            3,
-            (0..300)
-                .map(|n| PathBuf::from(format!("public-{n}.jpg")))
-                .collect(),
-            &scan,
-        );
-        assert_eq!(pending.len(), MAX_IMAGES);
-        send.send(Request::Select(7, "selected.jpg".into()))
-            .unwrap();
-        assert!(matches!(
-            next_work(&receive, &mut pending, &mut Deferred::default()),
-            Some(Work::Request(Request::Select(7, _)))
-        ));
-        assert_eq!(pending.len(), MAX_IMAGES);
-        assert!(matches!(
-            next_work(&receive, &mut pending, &mut Deferred::default()),
-            Some(Work::Thumbnail(3, _))
-        ));
-        scan.store(4, Ordering::Relaxed);
-        enqueue(&mut pending, 4, vec!["new-folder.jpg".into()], &scan);
-        assert_eq!(pending.len(), 1);
-        drop(send);
-        assert!(next_work(&receive, &mut pending, &mut Deferred::default()).is_none());
-    }
-
-    #[test]
-    fn automatic_preview_waits_for_thumbnails_but_explicit_selection_does_not() {
-        let (send, receive) = mpsc::channel();
-        let mut pending = VecDeque::from([(1, PathBuf::from("thumb.jpg"))]);
         let mut deferred = Deferred {
             preview: Some((2, "auto.jpg".into())),
             details: None,
         };
-        assert!(matches!(
-            next_work(&receive, &mut pending, &mut deferred),
-            Some(Work::Thumbnail(1, _))
-        ));
         send.send(Request::Select(3, "clicked.jpg".into())).unwrap();
         assert!(matches!(
-            next_work(&receive, &mut pending, &mut deferred),
-            Some(Work::Request(Request::Select(3, _)))
+            next_work(&receive, &mut deferred),
+            Some(Request::Select(3, _))
         ));
         assert!(matches!(
-            next_work(&receive, &mut pending, &mut deferred),
-            Some(Work::Request(Request::Select(2, _)))
+            next_work(&receive, &mut deferred),
+            Some(Request::Select(2, _))
         ));
+        drop(send);
+        assert!(next_work(&receive, &mut deferred).is_none());
+    }
+
+    #[test]
+    fn a_folder_of_any_size_is_listed_whole() -> Result<(), String> {
+        let directory = folder("many")?;
+        let result = (|| {
+            for n in 0..300 {
+                std::fs::write(directory.join(format!("p{n:03}.jpg")), b"x")
+                    .map_err(|e| e.to_string())?;
+            }
+            let (events, _receive) = mpsc::channel();
+            let listed = folder_files(1, directory.clone(), &events, &AtomicU64::new(1))?;
+            assert_eq!(listed.len(), 300, "no limit of 256 photos");
+            let stopped = folder_files(1, directory.clone(), &events, &AtomicU64::new(2))?;
+            assert!(stopped.is_empty(), "a newer scan stops the listing");
+            Ok(())
+        })();
+        std::fs::remove_dir_all(directory).map_err(|e| e.to_string())?;
+        result
     }
 }

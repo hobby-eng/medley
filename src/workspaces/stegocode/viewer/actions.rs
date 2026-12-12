@@ -37,7 +37,12 @@ impl Library {
     fn shown(&self) -> Vec<(PathBuf, String)> {
         self.visible
             .iter()
-            .map(|i| (self.items[*i].path.clone(), self.items[*i].date.clone()))
+            .map(|i| {
+                (
+                    self.items[*i].path().to_path_buf(),
+                    self.items[*i].date.clone(),
+                )
+            })
             .collect()
     }
 
@@ -86,20 +91,22 @@ impl Library {
             Ok(done) => (done, None),
             Err((done, problem)) => (done, Some(problem)),
         };
-        for (from, to) in &done {
-            if let Some(item) = self.items.iter_mut().find(|i| &i.path == from) {
-                item.path = to.clone();
-                item.row.name = files::label(to).into();
-            }
-            for set in self.duplicates.iter_mut().flatten() {
-                for entry in set.iter_mut().filter(|entry| *entry == from) {
-                    *entry = to.clone();
+        // The pairs hold at once: in a swap, one photo takes the name another one leaves.
+        self.items.rename_all(&done);
+        let moved: HashMap<&PathBuf, &PathBuf> = done.iter().map(|(from, to)| (from, to)).collect();
+        let renamed: Vec<PathBuf> = done.iter().map(|(_, to)| to.clone()).collect();
+        self.relist_unknown(&renamed);
+        for set in self.duplicates.iter_mut().flatten() {
+            for entry in set.iter_mut() {
+                if let Some(to) = moved.get(entry) {
+                    *entry = (*to).clone();
                 }
             }
-            if self.selected.as_ref() == Some(from) {
-                self.selected = Some(to.clone());
-                ui.set_browser_path(to.to_string_lossy().into_owned().into());
-            }
+        }
+        if let Some(to) = self.selected.as_ref().and_then(|from| moved.get(from)) {
+            let to = (*to).clone();
+            ui.set_browser_path(to.to_string_lossy().into_owned().into());
+            self.selected = Some(to);
         }
         self.refresh(ui);
         let changed = done.len();
@@ -147,7 +154,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         let Some(ui) = weak.upgrade() else { return };
         let mut s = library.borrow_mut();
         let path = s.selected.clone();
-        if let Some(item) = s.items.iter_mut().find(|i| Some(&i.path) == path.as_ref()) {
+        if let Some(item) = path.and_then(|path| s.items.get_mut(&path)) {
             item.tags.clear();
         }
         s.refresh(&ui);

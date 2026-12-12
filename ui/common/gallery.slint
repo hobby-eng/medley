@@ -1,47 +1,65 @@
 // The photos of the open folder as a grid, a list, a table or one large photo, and the filmstrip.
+// However many photos there are, only those near the visible part become elements: Rust sends
+// the gallery's lines near the view, and the filmstrip builds the items it shows.
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Caption } from "browser.slint";
 
-// One listed photo. `date` is when it was taken, else when the file last changed.
+// One listed photo. `date` is when it was taken, else when the file last changed. `thumb` is
+// empty while the photo is far from the view.
 export struct PhotoRow { thumb: image, name: string, format: string, size: string, dims: string, date: string }
 // A run of rows under one heading; `first` indexes the rows. An empty title draws no heading.
 export struct PhotoGroup { title: string, first: int, count: int }
+// One line of the gallery at `y`: a group's heading with its title and photo count, or the
+// `count` photos from row `first` on.
+export struct PhotoLine { y: length, heading: bool, title: string, photos: int, first: int, count: int }
+// The sizes Rust stacks a view's lines with: photos per line, line and heading heights, the gaps
+// after them and between groups, the padding above and below, and the margin kept when the
+// view scrolls to a photo.
+export struct LineMetrics { columns: int, line: length, line-gap: length, heading: length, heading-gap: length, group-gap: length, top: length, bottom: length, margin: length }
 // A row of the folder tree; `expandable` rows show an arrow, `expanded` ones their subfolders.
 export struct FolderRow { name: string, path: string, depth: int, selected: bool, expanded: bool, expandable: bool }
 
-// Thumbnails in one row; keeps the selected one in sight.
+// Thumbnails in one row; keeps the selected one in sight. Only the items in view are built.
 export component Filmstrip inherits ScrollView {
     in property <[PhotoRow]> rows;
     in property <int> selected;
     callback select(int);
+    // The first photo shown and how many, so their thumbnails load first.
+    callback shown(int, int);
+    property <length> pitch: 122px;
+    property <int> first: Math.max(0, Math.floor((-root.content-x - 12px) / root.pitch));
+    property <int> count: Math.max(0, Math.min(root.rows.length - root.first, Math.ceil(root.visible-width / root.pitch) + 1));
     height: 120px;
     vertical-scrollbar-policy: always-off;
     horizontal-scrollbar-policy: as-needed;
+    content-width: Math.max(root.visible-width, 14px + root.rows.length * root.pitch);
+    content-height: root.visible-height;
+    init => { root.shown(root.first, root.count); }
+    changed first => { root.shown(root.first, root.count); }
+    changed count => { root.shown(root.first, root.count); }
     changed selected => {
-        let left = 12px + root.selected * 122px;
+        let left = 12px + root.selected * root.pitch;
         if left + root.content-x < 0 {
             root.content-x = Math.min(0px, 12px - left);
         } else if left + 124px + root.content-x > root.visible-width {
             root.content-x = Math.max(root.visible-width - root.content-width, root.visible-width - left - 124px);
         }
     }
-    HorizontalLayout {
-        padding: 12px;
-        padding-bottom: 8px;
-        spacing: 10px;
-        alignment: start;
-        for row[i] in root.rows: Rectangle {
-            width: 112px;
-            height: 84px;
-            border-radius: 5px;
-            border-width: 1px;
-            border-color: i == root.selected ? Theme.accent : transparent;
-            background: i == root.selected ? Theme.sel : strip-hover.has-hover ? Theme.hover : transparent;
-            Image { x: 4px; y: 4px; width: 104px; height: 58px; source: row.thumb; image-fit: contain; }
-            Caption { x: 6px; y: 64px; width: 100px; height: 16px; text: row.name; font-size: 10px; }
-            strip-hover := TouchArea { clicked => { root.select(i); } }
-        }
+    for k in root.count: Rectangle {
+        property <int> index: root.first + k;
+        property <PhotoRow> photo: root.rows[self.index];
+        x: 12px + self.index * root.pitch;
+        y: 12px;
+        width: 112px;
+        height: 84px;
+        border-radius: 5px;
+        border-width: 1px;
+        border-color: self.index == root.selected ? Theme.accent : transparent;
+        background: self.index == root.selected ? Theme.sel : strip-hover.has-hover ? Theme.hover : transparent;
+        Image { x: 4px; y: 4px; width: 104px; height: 58px; source: parent.photo.thumb; image-fit: contain; }
+        Caption { x: 6px; y: 64px; width: 100px; height: 16px; text: parent.photo.name; font-size: 10px; }
+        strip-hover := TouchArea { clicked => { root.select(parent.index); } }
     }
 }
 
@@ -75,10 +93,38 @@ component ColumnHead inherits Rectangle {
     }
 }
 
+// One photo of a line: its highlight, and the clicks the gallery turns into commands.
+component PhotoCell inherits Rectangle {
+    in property <PhotoRow> photo;
+    in property <bool> chosen;
+    callback clicked();
+    callback double-clicked();
+    // A right click at this window position.
+    callback context(length, length);
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.chosen ? Theme.accent : transparent;
+    background: root.chosen ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
+    @children
+    hover := TouchArea {
+        clicked => { root.clicked(); }
+        double-clicked => { root.double-clicked(); }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+}
+
 // The photo list in four layouts. Arrow keys, Home, End and Enter work once a photo was clicked.
 export component Gallery inherits FocusScope {
     in property <[PhotoRow]> rows;
-    in property <[PhotoGroup]> groups;
+    // The lines near the visible part and the height of all lines, from Rust.
+    in property <[PhotoLine]> lines;
+    in property <length> lines-height;
+    // How far the lines are scrolled, as the scroll view's `content-y`: zero or negative.
+    in-out property <length> scroll;
     in property <int> selected;
     in property <int> view: 2;
     in property <int> sort;
@@ -89,29 +135,44 @@ export component Gallery inherits FocusScope {
     callback open(int);
     callback sort-by(int);
     callback context(int, length, length);
-    property <[PhotoGroup]> blocks: root.groups.length > 0 ? root.groups : [{ title: "", first: 0, count: root.rows.length }];
+    // The view's line sizes, how far it is scrolled and its visible height, whenever one changes.
+    callback lines-wanted(LineMetrics, length, length);
+    // Moves the selection by lines and by pages of lines, keeping its column.
+    callback go-lines(int, int);
     property <length> pad: 12px;
     property <length> gap: 12px;
+    property <bool> tiles: root.view == 2 || root.view == 4;
     // A scroll bar's width stays reserved, so the column count never depends on it.
     property <length> usable: root.width - 2 * root.pad - 14px;
     property <length> wanted: root.view == 4 ? 340px : 216px;
-    out property <int> columns: root.view == 2 || root.view == 4 ? Math.max(1, Math.floor((root.usable + root.gap) / (root.wanted + root.gap))) : 1;
+    out property <int> columns: root.tiles ? Math.max(1, Math.floor((root.usable + root.gap) / (root.wanted + root.gap))) : 1;
     property <length> tile: (root.usable - (root.columns - 1) * root.gap) / root.columns;
     property <length> picture: Math.round(root.tile * 0.625 / 1px) * 1px;
     property <length> tile-height: root.picture + 52px;
+    // The grid and the large tiles, the list, and the table, as their layouts were drawn.
+    out property <LineMetrics> metrics: root.tiles
+        ? { columns: root.columns, line: root.tile-height, line-gap: root.gap, heading: 28px, heading-gap: 6px, group-gap: 12px, top: root.pad, bottom: root.pad, margin: root.pad }
+        : root.view == 0
+        ? { columns: 1, line: 64px, line-gap: 2px, heading: 28px, heading-gap: 2px, group-gap: 12px, top: root.pad, bottom: root.pad, margin: root.pad }
+        : { columns: 1, line: 44px, line-gap: 2px, heading: 28px, heading-gap: 2px, group-gap: 12px, top: 2px, bottom: root.pad, margin: 4px };
     function go(index: int) {
         if root.rows.length > 0 {
             root.select(Math.max(0, Math.min(root.rows.length - 1, index)));
         }
     }
+    function pick(index: int) {
+        root.focus();
+        root.select(index);
+    }
     key-pressed(e) => {
         if root.rows.length == 0 || e.modifiers.control || e.modifiers.alt || e.modifiers.meta { return reject; }
         if e.text == Key.RightArrow { root.go(root.selected + 1); return accept; }
         if e.text == Key.LeftArrow { root.go(root.selected - 1); return accept; }
-        if e.text == Key.DownArrow { root.go(root.selected + root.columns); return accept; }
-        if e.text == Key.UpArrow { root.go(root.selected - root.columns); return accept; }
-        if e.text == Key.PageDown { root.go(root.selected + 4 * root.columns); return accept; }
-        if e.text == Key.PageUp { root.go(root.selected - 4 * root.columns); return accept; }
+        // The large photo has no lines: up and down step through the photos.
+        if e.text == Key.DownArrow { if root.view == 3 { root.go(root.selected + 1); } else { root.go-lines(1, 0); } return accept; }
+        if e.text == Key.UpArrow { if root.view == 3 { root.go(root.selected - 1); } else { root.go-lines(-1, 0); } return accept; }
+        if e.text == Key.PageDown { if root.view == 3 { root.go(root.selected + 4); } else { root.go-lines(0, 1); } return accept; }
+        if e.text == Key.PageUp { if root.view == 3 { root.go(root.selected - 4); } else { root.go-lines(0, -1); } return accept; }
         if e.text == Key.Home { root.go(0); return accept; }
         if e.text == Key.End { root.go(root.rows.length - 1); return accept; }
         if e.text == "\n" && root.selected >= 0 && root.view != 3 { root.open(root.selected); return accept; }
@@ -144,80 +205,60 @@ export component Gallery inherits FocusScope {
                 }
             }
         }
-        if (root.view == 2 || root.view == 4) && root.rows.length > 0: grid := ScrollView {
-            horizontal-scrollbar-policy: always-off;
-            function reveal(top: length, height: length) {
-                if top < 0 {
-                    self.content-y = Math.min(0px, self.content-y - top + root.pad);
-                } else if top + height > self.visible-height {
-                    self.content-y = Math.max(self.visible-height - self.content-height, self.content-y - (top + height - self.visible-height) - root.pad);
-                }
-            }
-            VerticalLayout {
-                padding: root.pad;
+        if root.view != 3 && root.rows.length > 0: VerticalLayout {
+            padding-top: root.view == 1 ? 8px : 0px;
+            if root.view == 1: HorizontalLayout {
+                height: 28px;
+                padding-left: root.pad + 8px;
+                padding-right: root.pad + 8px + 14px;
                 spacing: 12px;
-                alignment: start;
-                for g in root.blocks: VerticalLayout {
-                    spacing: 6px;
-                    if g.title != "": GroupHeading { text: g.title; count: g.count; }
-                    Rectangle {
-                        height: Math.max(0px, Math.ceil(g.count / root.columns) * (root.tile-height + root.gap) - root.gap);
-                        for k in g.count: tile := Rectangle {
-                            property <int> index: g.first + k;
-                            property <PhotoRow> photo: root.rows[self.index];
-                            property <bool> chosen: self.index == root.selected;
-                            changed chosen => { if self.chosen { grid.reveal(self.absolute-position.y - grid.absolute-position.y, self.height); } }
-                            x: Math.mod(k, root.columns) * (root.tile + root.gap);
-                            y: Math.floor(k / root.columns) * (root.tile-height + root.gap);
+                ColumnHead { text: "Name"; key: 0; sort: root.sort; horizontal-stretch: 1; clicked => { root.sort-by(0); } }
+                ColumnHead { text: "Format"; key: 3; sort: root.sort; width: 96px; clicked => { root.sort-by(3); } }
+                ColumnHead { text: "Dimensions"; key: -1; sort: root.sort; width: 104px; }
+                ColumnHead { text: "File size"; key: 2; sort: root.sort; width: 80px; clicked => { root.sort-by(2); } }
+                ColumnHead { text: "Date"; key: 1; sort: root.sort; width: 124px; clicked => { root.sort-by(1); } }
+            }
+            lines-view := ScrollView {
+                property <LineMetrics> metrics: root.metrics;
+                // The table's header reserves a scroll bar; its rows make up for one not shown.
+                property <length> right: root.view == 1 ? root.pad + 14px - (self.width - self.visible-width) : root.pad;
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                content-height: root.lines-height;
+                content-y <=> root.scroll;
+                function report() { root.lines-wanted(self.metrics, -self.content-y, self.visible-height); }
+                init => { self.report(); }
+                changed metrics => { self.report(); }
+                changed content-y => { self.report(); }
+                changed visible-height => { self.report(); }
+                for line in root.lines: Rectangle {
+                    x: root.pad;
+                    y: line.y;
+                    width: lines-view.visible-width - root.pad - lines-view.right;
+                    height: line.heading ? lines-view.metrics.heading : lines-view.metrics.line;
+                    if line.heading: GroupHeading { width: parent.width; text: line.title; count: line.photos; }
+                    if !line.heading && root.tiles: Rectangle {
+                        for k in line.count: tile := PhotoCell {
+                            property <int> index: line.first + k;
+                            x: k * (root.tile + root.gap);
                             width: root.tile;
                             height: root.tile-height;
-                            border-radius: 6px;
-                            background: self.chosen ? Theme.sel : tile-hover.has-hover ? Theme.hover : transparent;
-                            border-width: 1px;
-                            border-color: self.chosen ? Theme.accent : transparent;
+                            photo: root.rows[self.index];
+                            chosen: self.index == root.selected;
+                            clicked => { root.pick(self.index); }
+                            double-clicked => { root.open(self.index); }
+                            context(x, y) => { root.context(self.index, x, y); }
                             Image { x: 8px; y: 8px; width: parent.width - 16px; height: root.picture - 8px; source: tile.photo.thumb; image-fit: contain; }
                             Caption { x: 10px; y: root.picture + 8px; height: 18px; width: parent.width - 20px; text: tile.photo.name; color: Theme.text; font-size: 13px; }
                             Caption { x: 10px; y: root.picture + 28px; height: 16px; width: parent.width - 20px; text: tile.photo.format + " · " + tile.photo.dims; font-size: 11px; }
-                            tile-hover := TouchArea {
-                                clicked => { root.focus(); root.select(tile.index); }
-                                double-clicked => { root.open(tile.index); }
-                                pointer-event(e) => {
-                                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
-                                        root.context(tile.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                                    }
-                                }
-                            }
                         }
                     }
-                }
-            }
-        }
-        if root.view == 0 && root.rows.length > 0: list := ScrollView {
-            horizontal-scrollbar-policy: always-off;
-            function reveal(top: length, height: length) {
-                if top < 0 {
-                    self.content-y = Math.min(0px, self.content-y - top + root.pad);
-                } else if top + height > self.visible-height {
-                    self.content-y = Math.max(self.visible-height - self.content-height, self.content-y - (top + height - self.visible-height) - root.pad);
-                }
-            }
-            VerticalLayout {
-                padding: root.pad;
-                spacing: 12px;
-                alignment: start;
-                for g in root.blocks: VerticalLayout {
-                    spacing: 2px;
-                    if g.title != "": GroupHeading { text: g.title; count: g.count; }
-                    for k in g.count: item := Rectangle {
-                        property <int> index: g.first + k;
-                        property <PhotoRow> photo: root.rows[self.index];
-                        property <bool> chosen: self.index == root.selected;
-                        changed chosen => { if self.chosen { list.reveal(self.absolute-position.y - list.absolute-position.y, self.height); } }
-                        height: 64px;
-                        border-radius: 6px;
-                        border-width: 1px;
-                        border-color: self.chosen ? Theme.accent : transparent;
-                        background: self.chosen ? Theme.sel : list-hover.has-hover ? Theme.hover : transparent;
+                    if !line.heading && root.view == 0: item := PhotoCell {
+                        photo: root.rows[line.first];
+                        chosen: line.first == root.selected;
+                        clicked => { root.pick(line.first); }
+                        double-clicked => { root.open(line.first); }
+                        context(x, y) => { root.context(line.first, x, y); }
                         HorizontalLayout {
                             padding: 8px;
                             spacing: 12px;
@@ -229,85 +270,27 @@ export component Gallery inherits FocusScope {
                                 Caption { height: 16px; text: item.photo.format + " · " + item.photo.dims + " · " + item.photo.size + (item.photo.date == "" ? "" : " · " + item.photo.date); font-size: 11px; }
                             }
                         }
-                        list-hover := TouchArea {
-                            clicked => { root.focus(); root.select(item.index); }
-                            double-clicked => { root.open(item.index); }
-                            pointer-event(e) => {
-                                if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
-                                    root.context(item.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                                }
-                            }
-                        }
                     }
-                }
-            }
-        }
-        if root.view == 1 && root.rows.length > 0: VerticalLayout {
-            padding-top: 8px;
-            header := HorizontalLayout {
-                height: 28px;
-                padding-left: root.pad + 8px;
-                padding-right: root.pad + 8px + 14px;
-                spacing: 12px;
-                ColumnHead { text: "Name"; key: 0; sort: root.sort; horizontal-stretch: 1; clicked => { root.sort-by(0); } }
-                ColumnHead { text: "Format"; key: 3; sort: root.sort; width: 96px; clicked => { root.sort-by(3); } }
-                ColumnHead { text: "Dimensions"; key: -1; sort: root.sort; width: 104px; }
-                ColumnHead { text: "File size"; key: 2; sort: root.sort; width: 80px; clicked => { root.sort-by(2); } }
-                ColumnHead { text: "Date"; key: 1; sort: root.sort; width: 124px; clicked => { root.sort-by(1); } }
-            }
-            table := ScrollView {
-                horizontal-scrollbar-policy: always-off;
-                function reveal(top: length, height: length) {
-                    if top < 0 {
-                        self.content-y = Math.min(0px, self.content-y - top + 4px);
-                    } else if top + height > self.visible-height {
-                        self.content-y = Math.max(self.visible-height - self.content-height, self.content-y - (top + height - self.visible-height) - 4px);
-                    }
-                }
-                VerticalLayout {
-                    padding: root.pad;
-                    padding-top: 2px;
-                    // The header reserves a scroll bar; rows make up for a bar that is not shown.
-                    padding-right: root.pad + 14px - (table.width - table.visible-width);
-                    spacing: 12px;
-                    alignment: start;
-                    for g in root.blocks: VerticalLayout {
-                        spacing: 2px;
-                        if g.title != "": GroupHeading { text: g.title; count: g.count; }
-                        for k in g.count: line := Rectangle {
-                            property <int> index: g.first + k;
-                            property <PhotoRow> photo: root.rows[self.index];
-                            property <bool> chosen: self.index == root.selected;
-                            changed chosen => { if self.chosen { table.reveal(self.absolute-position.y - table.absolute-position.y, self.height); } }
-                            height: 44px;
-                            border-radius: 6px;
-                            border-width: 1px;
-                            border-color: self.chosen ? Theme.accent : transparent;
-                            background: self.chosen ? Theme.sel : row-hover.has-hover ? Theme.hover : transparent;
+                    if !line.heading && root.view == 1: row := PhotoCell {
+                        photo: root.rows[line.first];
+                        chosen: line.first == root.selected;
+                        clicked => { root.pick(line.first); }
+                        double-clicked => { root.open(line.first); }
+                        context(x, y) => { root.context(line.first, x, y); }
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            spacing: 12px;
                             HorizontalLayout {
-                                padding-left: 8px;
-                                padding-right: 8px;
-                                spacing: 12px;
-                                HorizontalLayout {
-                                    horizontal-stretch: 1;
-                                    spacing: 10px;
-                                    VerticalLayout { alignment: center; Image { width: 48px; height: 32px; source: line.photo.thumb; image-fit: contain; } }
-                                    Caption { text: line.photo.name; color: Theme.text; font-size: 13px; horizontal-stretch: 1; }
-                                }
-                                Caption { text: line.photo.format; width: 96px; }
-                                Caption { text: line.photo.dims; width: 104px; }
-                                Caption { text: line.photo.size; width: 80px; }
-                                Caption { text: line.photo.date; width: 124px; }
+                                horizontal-stretch: 1;
+                                spacing: 10px;
+                                VerticalLayout { alignment: center; Image { width: 48px; height: 32px; source: row.photo.thumb; image-fit: contain; } }
+                                Caption { text: row.photo.name; color: Theme.text; font-size: 13px; horizontal-stretch: 1; }
                             }
-                            row-hover := TouchArea {
-                                clicked => { root.focus(); root.select(line.index); }
-                                double-clicked => { root.open(line.index); }
-                                pointer-event(e) => {
-                                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
-                                        root.context(line.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                                    }
-                                }
-                            }
+                            Caption { text: row.photo.format; width: 96px; }
+                            Caption { text: row.photo.dims; width: 104px; }
+                            Caption { text: row.photo.size; width: 80px; }
+                            Caption { text: row.photo.date; width: 124px; }
                         }
                     }
                 }

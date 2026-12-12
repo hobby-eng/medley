@@ -15,6 +15,9 @@ pub struct Settings {
     pub slide_seconds: i32,
     /// The key sequence that opens StegoCode, such as `Ctrl+F5, P`.
     pub stegocode_keys: String,
+    /// Thumbnails are read from and kept in the shared freedesktop cache. Off unless chosen: the
+    /// cache's files name the photos shown and stay after them.
+    pub thumbnail_cache: bool,
 }
 
 impl Settings {
@@ -26,6 +29,7 @@ impl Settings {
             menu_visible: true,
             slide_seconds: 5,
             stegocode_keys: stegocode_keys.to_owned(),
+            thumbnail_cache: false,
         }
     }
 
@@ -57,6 +61,7 @@ impl Settings {
                     }
                 }
                 "stegocode-keys" if !value.is_empty() => settings.stegocode_keys = value.to_owned(),
+                "thumbnail-cache" => settings.thumbnail_cache = value == "shared",
                 _ => {}
             }
         }
@@ -65,7 +70,7 @@ impl Settings {
 
     fn text(&self) -> String {
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\nstegocode-keys = {}\n",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\nstegocode-keys = {}\nthumbnail-cache = {}\n",
             self.theme,
             if self.depth == 1 {
                 "advanced"
@@ -74,7 +79,12 @@ impl Settings {
             },
             if self.menu_visible { "shown" } else { "hidden" },
             self.slide_seconds,
-            self.stegocode_keys
+            self.stegocode_keys,
+            if self.thumbnail_cache {
+                "shared"
+            } else {
+                "off"
+            }
         )
     }
 
@@ -129,7 +139,13 @@ mod tests {
         settings.menu_visible = false;
         settings.slide_seconds = 9;
         settings.stegocode_keys = "Ctrl+F5, P".into();
+        settings.thumbnail_cache = true;
         let text = settings.text();
+        assert!(text.contains("thumbnail-cache = shared"));
+        assert!(
+            !Settings::new("Ctrl+F5").thumbnail_cache,
+            "the shared cache starts off"
+        );
         assert_eq!(Settings::parse(&text, Settings::new("Ctrl+F5")), settings);
         let odd = Settings::parse(
             "theme = 9\nnonsense\nfuture = 1\n",

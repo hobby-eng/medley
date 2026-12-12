@@ -1,57 +1,63 @@
-//! Thumbnails with their dates, and the facts the details panel shows for the selected photo.
-use super::{
-    AtomicU64, Event, Inspection, MAX_IMAGES, Ordering, Thumb, decode_bytes, mpsc, pixels, send,
-};
-use crate::files;
-use crate::media::{clean, container, exif};
+//! The facts of listed photos read from their headers, and the facts the details panel shows
+//! for the selected photo.
+use super::{Facts, Inspection};
+use crate::media::{clean, container, exif, header};
 use std::{
+    io::{BufReader, Seek, SeekFrom},
+    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
-pub(super) fn load_files(
-    g: u64,
-    paths: Vec<PathBuf>,
-    events: &mpsc::Sender<Event>,
-    scan: &AtomicU64,
-) -> Result<(), String> {
-    for path in paths.into_iter().take(MAX_IMAGES) {
-        if scan.load(Ordering::Relaxed) != g {
-            break;
-        }
-        let result = files::read_preview(&path).and_then(|bytes| {
-            let image = decode_bytes(&bytes)?;
-            let format = path
-                .extension()
-                .and_then(|s| s.to_str())
-                .unwrap_or("Image")
-                .to_uppercase();
-            let thumb = Thumb {
-                dims: format!("{} × {}", image.width(), image.height()),
-                size: files::size_text(bytes.len() as u64),
-                format,
-                pixels: pixels(&image, 480, 300),
-                size_bytes: bytes.len() as u64,
-                date: date(&path, &bytes),
-                path: path.clone(),
-            };
-            send(events, Event::Photo(g, Box::new(thumb)))
-        });
-        if let Err(error) = result {
-            send(events, Event::Failed(g, path, error))?;
-        }
+/// What the list shows and sorts by, read without decoding: the file size, the date taken (else
+/// the last change) and the upright pixel size. A file that cannot be read gives what is known.
+pub(super) fn facts(path: PathBuf) -> Facts {
+    let mut options = std::fs::OpenOptions::new();
+    options
+        .read(true)
+        .custom_flags(libc::O_CLOEXEC | libc::O_NONBLOCK);
+    let file = options
+        .open(&path)
+        .ok()
+        .filter(|file| file.metadata().is_ok_and(|info| info.is_file()));
+    let Some(file) = file else {
+        return Facts {
+            date: modified(&path).unwrap_or_default(),
+            path,
+            bytes: None,
+            dims: None,
+        };
+    };
+    let bytes = file.metadata().ok().map(|info| info.len());
+    let mut reader = BufReader::new(file);
+    let found = header::read(&mut reader);
+    let camera = found.exif.as_deref().and_then(exif::parse);
+    let size = found.size.or_else(|| other_size(reader));
+    let turned = camera
+        .as_ref()
+        .and_then(|e| e.orientation)
+        .is_some_and(|o| (5..=8).contains(&o));
+    Facts {
+        date: camera
+            .and_then(|e| e.taken)
+            .map(|taken| exif::date(&taken))
+            .or_else(|| modified(&path))
+            .unwrap_or_default(),
+        dims: size.map(|(w, h)| if turned { (h, w) } else { (w, h) }),
+        bytes,
+        path,
     }
-    Ok(())
 }
 
-/// When the photo was taken, else when the file last changed.
-fn date(path: &Path, bytes: &[u8]) -> String {
-    container::exif_block(bytes)
-        .and_then(exif::parse)
-        .and_then(|e| e.taken)
-        .map(|taken| exif::date(&taken))
-        .or_else(|| modified(path))
-        .unwrap_or_default()
+/// The pixel size of a WebP, GIF, BMP or TIFF file from its header. JPEG is left out: the image
+/// crate reads a whole JPEG file before it reports the size.
+fn other_size(mut reader: BufReader<std::fs::File>) -> Option<(u32, u32)> {
+    reader.seek(SeekFrom::Start(0)).ok()?;
+    let reader = image::ImageReader::new(reader).with_guessed_format().ok()?;
+    if reader.format() == Some(image::ImageFormat::Jpeg) {
+        return None;
+    }
+    reader.into_dimensions().ok()
 }
 
 /// The file's last change in UTC: `YYYY-MM-DD HH:MM`.

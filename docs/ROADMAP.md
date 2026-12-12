@@ -15,8 +15,10 @@ lists its limitations. Visual design precedes integration; this plan does not mo
 - [ ] Multiple selection (Ctrl+click, Shift+click, Ctrl+A) for the context menu and batch commands.
 - [x] Shared folder/selection state across views; panels that hide for narrow windows.
 - [x] Menu bar, context menu and keys from one command list; Open photo in a window of its own.
-- [ ] Folders of any size: only visible tiles built, thumbnails decoded on several threads and at
-      reduced scale, kept in the freedesktop thumbnail cache (switch in Settings); no 256 limit.
+- [x] Folders of any size: only visible tiles built, thumbnails decoded on several threads and
+      kept in the freedesktop thumbnail cache (switch in Settings); no 256 limit.
+- [ ] Reduced-scale JPEG decoding for thumbnails, once a decoder in use offers it (zune-jpeg
+      0.5.15 does not).
 - [x] Public View/Edit navigation; private StegoCode workspace within the same shell.
 
 Acceptance: browsing works with the filmstrip hidden; view changes retain selection; preview and

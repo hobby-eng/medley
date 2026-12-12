@@ -5,4 +5,5 @@ pub mod clean;
 pub mod container;
 pub mod edit;
 pub mod exif;
+pub mod header;
 pub mod recipe;

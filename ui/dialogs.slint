@@ -363,11 +363,14 @@ export component RenameAllDialog inherits DialogFrame {
     }
 }
 
-// Appearance, applied at once, and the key sequence that opens StegoCode, saved on request.
+// Appearance and the thumbnail cache, applied at once, and the key sequence that opens
+// StegoCode, saved on request.
 export component SettingsDialog inherits DialogFrame {
     in-out property <int> theme;
     in-out property <int> depth;
     in-out property <int> slide-seconds;
+    in-out property <bool> thumbnail-cache;
+    callback cache-switched();
     in-out property <string> keys;
     in property <string> default-keys;
     in-out property <string> problem;
@@ -398,6 +401,13 @@ export component SettingsDialog inherits DialogFrame {
             Caption { text: "Seconds between slides"; horizontal-stretch: 1; }
             SpinBox { width: 128px; minimum: 2; maximum: 60; value <=> root.slide-seconds; }
         }
+        Caption { text: "Thumbnails"; height: 16px; font-size: 11px; }
+        Seg {
+            items: ["Shared cache", "Off"];
+            current: root.thumbnail-cache ? 0 : 1;
+            changed => { root.thumbnail-cache = self.current == 0; root.cache-switched(); }
+        }
+        Text { text: "The shared cache, ~/.cache/thumbnails, keeps thumbnails for Medley and other photo programs; its files name the photos shown. Off makes them anew each time."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         Rule {}
         Heading { text: "StegoCode shortcut"; height: 24px; font-size: 13px; }
         Text { text: "The keys that open StegoCode from the viewer or the editor: one to three steps, the first with Ctrl or Alt, each next one within two seconds."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
