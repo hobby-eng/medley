@@ -64,17 +64,22 @@ fn fill(ui: &Main) {
         .collect::<Vec<_>>();
     ui.set_browser_rows(ModelRc::new(VecModel::from(rows)));
     ui.set_browser_selected(0);
-    let folder = |name: &str, depth, selected| FolderRow {
+    let folder = |name: &str, depth, selected, expanded| FolderRow {
         name: name.into(),
         path: format!("/public/{name}").into(),
         depth,
         selected,
+        expanded,
+        expandable: true,
     };
     ui.set_folders(ModelRc::new(VecModel::from(vec![
-        folder("Pictures", 0, false),
-        folder("2026", 1, false),
-        folder("Holiday", 2, true),
-        folder("Garden", 3, false),
+        folder("Pictures", 0, false, true),
+        folder("2025", 1, false, false),
+        folder("2026", 1, false, true),
+        folder("Garden", 2, false, false),
+        folder("Holiday", 2, true, false),
+        folder("Home", 0, false, false),
+        folder("Computer", 0, false, false),
     ])));
     ui.set_tags(names(&["Landscape", "Travel", "Family"]));
     ui.set_browser_location("Holiday".into());

@@ -7,7 +7,8 @@ import { Caption } from "browser.slint";
 export struct PhotoRow { thumb: image, name: string, format: string, size: string, dims: string, date: string }
 // A run of rows under one heading; `first` indexes the rows. An empty title draws no heading.
 export struct PhotoGroup { title: string, first: int, count: int }
-export struct FolderRow { name: string, path: string, depth: int, selected: bool }
+// A row of the folder tree; `expandable` rows show an arrow, `expanded` ones their subfolders.
+export struct FolderRow { name: string, path: string, depth: int, selected: bool, expanded: bool, expandable: bool }
 
 // Thumbnails in one row; keeps the selected one in sight.
 export component Filmstrip inherits ScrollView {

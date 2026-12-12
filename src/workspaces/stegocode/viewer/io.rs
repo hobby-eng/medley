@@ -72,7 +72,7 @@ pub(super) enum Event {
     ScanAborted(u64, String),
     Failed(u64, PathBuf, String),
     Native(u64, bool),
-    Folder(u64, PathBuf, Vec<PathBuf>),
+    Folder(u64, PathBuf),
     Photo(u64, Box<Thumb>),
     Preview(u64, SharedPixelBuffer<Rgba8Pixel>, bool),
     Details(u64, String),
@@ -356,7 +356,6 @@ fn folder_files(
     events: &mpsc::Sender<Event>,
     scan: &AtomicU64,
 ) -> Result<Vec<PathBuf>, String> {
-    let mut folders = Vec::new();
     let mut files = Vec::new();
     let mut truncated = false;
     for (n, entry) in std::fs::read_dir(&path)
@@ -372,10 +371,6 @@ fn folder_files(
         }
         let entry = entry.map_err(|e| e.to_string())?;
         let kind = entry.file_type().map_err(|e| e.to_string())?;
-        // Hidden folders stay hidden; directory symlinks are not followed.
-        if kind.is_dir() && !entry.file_name().to_string_lossy().starts_with('.') {
-            folders.push(entry.path());
-        }
         if kind.is_file() && files::is_photo(&entry.path()) {
             if files.len() < MAX_IMAGES {
                 files.push(entry.path());
@@ -384,9 +379,8 @@ fn folder_files(
             }
         }
     }
-    folders.sort_by_key(|p| files::label(p).to_lowercase());
     files.sort();
-    send(events, Event::Folder(g, path, folders))?;
+    send(events, Event::Folder(g, path))?;
     if truncated {
         send(
             events,
@@ -468,18 +462,18 @@ mod tests {
             let (mut worker, receive) = worker();
             worker.handle(Request::Folder(1, directory.clone()))?;
             let mut names = 0;
-            let mut folders = Vec::new();
+            let mut opened = false;
             for event in receive.try_iter() {
                 match event {
                     Event::Listed(1, paths) => names += paths.len(),
-                    Event::Folder(1, _, children) => folders = children,
+                    Event::Folder(1, _) => opened = true,
                     _ => {}
                 }
             }
             if names != 2 {
                 return Err(format!("Expected both photos before decode; got {names}."));
             }
-            assert_eq!(folders, vec![directory.join("Album")]);
+            assert!(opened, "the folder is announced before its photos");
             Ok(())
         })();
         std::fs::remove_dir_all(directory).map_err(|e| e.to_string())?;

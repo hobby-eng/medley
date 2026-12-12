@@ -50,6 +50,7 @@ export component Main inherits Window {
     callback browser-add();
     callback browser-select(int);
     callback folder-select(int);
+    callback folder-toggle(int);
     callback browser-filter();
     callback find-duplicates();
     // Names a narrowed view such as a duplicate search; empty when every photo shows.
@@ -540,6 +541,7 @@ export component Main inherits Window {
                 select(i) => { root.browser-select(i); }
                 advance(delta) => { root.step-photo(delta); }
                 folder(i) => { root.folder-select(i); }
+                folder-toggle(i) => { root.folder-toggle(i); }
                 open-folder => { root.open-folder(); }
                 search-changed => { root.browser-filter(); }
                 sort-changed => { root.browser-filter(); }

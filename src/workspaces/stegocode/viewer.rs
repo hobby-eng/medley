@@ -5,6 +5,7 @@ mod export;
 mod io;
 mod order;
 mod session;
+mod tree;
 use super::{Cell, FolderRow, Main, PhotoGroup, PhotoRow};
 use crate::files;
 use io::{Counters, Event, Pick, Request};
@@ -38,7 +39,9 @@ struct Library {
     preview_ready: bool,
     items: Vec<Item>,
     visible: Vec<usize>,
-    folders: Vec<PathBuf>,
+    /// The folder tree and the folder open in it.
+    tree: tree::Tree,
+    open_folder: Option<PathBuf>,
     selected: Option<PathBuf>,
     /// Sets of identical files while a duplicate search is shown.
     duplicates: Option<Vec<Vec<PathBuf>>>,
@@ -49,8 +52,6 @@ struct Library {
     counters: Counters,
     requests: mpsc::Sender<Request>,
 }
-/// How many folders above the current one the tree shows.
-const PARENTS_SHOWN: usize = 3;
 impl Library {
     fn send(&self, ui: &Main, request: Request) {
         if self.requests.send(request).is_err() {
@@ -183,28 +184,19 @@ impl Library {
         ui.set_tags(super::names(tags.into_iter()));
         self.details(ui);
     }
-    fn show_folder(&mut self, ui: &Main, path: &std::path::Path, children: Vec<PathBuf>) {
+    /// Shows the folder tree with the open folder highlighted.
+    fn show_tree(&mut self, ui: &Main) {
+        let rows = self.tree.rows(self.open_folder.as_deref());
+        ui.set_folders(ModelRc::new(VecModel::from(rows)));
+    }
+    /// Lists a newly opened folder. Its subfolders come from the tree, which reads them itself.
+    fn show_folder(&mut self, ui: &Main, path: &std::path::Path) {
         self.items.clear();
         self.duplicates = None;
         self.refresh(ui);
-        let mut parents: Vec<PathBuf> = path.ancestors().map(PathBuf::from).collect();
-        parents.reverse();
-        let skip = parents.len().saturating_sub(PARENTS_SHOWN + 1);
-        self.folders = parents.split_off(skip);
-        let depth = self.folders.len();
-        self.folders.extend(children);
-        let rows = self
-            .folders
-            .iter()
-            .enumerate()
-            .map(|(i, p)| FolderRow {
-                name: files::label(p).into(),
-                path: p.to_string_lossy().into_owned().into(),
-                depth: i32::try_from(i.min(depth)).unwrap_or_default(),
-                selected: p == path,
-            })
-            .collect::<Vec<_>>();
-        ui.set_folders(ModelRc::new(VecModel::from(rows)));
+        self.open_folder = Some(path.to_path_buf());
+        self.tree.reveal(path);
+        self.show_tree(ui);
         ui.set_browser_location(files::label(path).into());
         ui.set_browser_status(path.to_string_lossy().into_owned().into());
     }
@@ -264,9 +256,7 @@ impl Library {
     fn event(&mut self, ui: &Main, event: Event) {
         let selection = self.selection_id();
         match event {
-            Event::Folder(g, path, children) if g == self.scan_id() => {
-                self.show_folder(ui, &path, children);
-            }
+            Event::Folder(g, path) if g == self.scan_id() => self.show_folder(ui, &path),
             Event::ScanAborted(g, message) if g == self.scan_id() => {
                 let paths = self
                     .items
@@ -446,7 +436,8 @@ pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>, opener: Opener) -> Result<Tim
         preview_ready: false,
         items: Vec::new(),
         visible: Vec::new(),
-        folders: Vec::new(),
+        tree: tree::Tree::new(),
+        open_folder: None,
         selected: None,
         duplicates: None,
         opener,
@@ -454,6 +445,7 @@ pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>, opener: Opener) -> Result<Tim
         counters,
         requests,
     }));
+    state.borrow_mut().show_tree(ui);
     wire_browse(ui, &state);
     wire_files(ui, &state);
     commands::wire(ui, &state);
@@ -540,11 +532,21 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
             let s = library.borrow();
             if let Some(path) = usize::try_from(i)
                 .ok()
-                .and_then(|i| s.folders.get(i))
+                .and_then(|i| s.tree.shown.get(i))
                 .cloned()
             {
                 s.send(&ui, Request::Folder(s.next_scan(), path));
             }
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_folder_toggle(move |i| {
+        if let Some(ui) = weak.upgrade()
+            && let Ok(row) = usize::try_from(i)
+        {
+            let mut s = library.borrow_mut();
+            s.tree.toggle(row);
+            s.show_tree(&ui);
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
@@ -645,7 +647,8 @@ pub(super) fn check_immediate_preview(ui: &Main) {
             pending: false,
         }],
         visible: vec![0],
-        folders: Vec::new(),
+        tree: tree::Tree::default(),
+        open_folder: None,
         selected: None,
         duplicates: None,
         opener: Rc::new(|_| {}),
@@ -707,7 +710,7 @@ fn thumb(path: &str, dims: &str, date: &str, size_bytes: u64) -> Box<io::Thumb> 
 
 #[cfg(test)]
 fn check_listing(ui: &Main, library: &mut Library, receive: &mpsc::Receiver<Request>) {
-    library.event(ui, Event::Folder(1, "public-folder".into(), Vec::new()));
+    library.event(ui, Event::Folder(1, "public-folder".into()));
     library.event(
         ui,
         Event::Listed(1, vec!["new.jpg".into(), "broken.png".into()]),
