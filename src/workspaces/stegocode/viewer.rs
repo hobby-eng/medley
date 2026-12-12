@@ -408,6 +408,7 @@ fn forget_selection(ui: &Main) {
     ui.set_clean_found(ModelRc::new(VecModel::default()));
     ui.set_clean_profile(false);
     ui.set_clean_orientation(false);
+    ui.set_clean_supported(false);
     commands::forget_edit(ui);
 }
 fn show_inspection(ui: &Main, inspection: io::Inspection) {
@@ -425,6 +426,7 @@ fn show_inspection(ui: &Main, inspection: io::Inspection) {
     ui.set_clean_found(super::names(inspection.survey.found.into_iter()));
     ui.set_clean_profile(inspection.survey.profile);
     ui.set_clean_orientation(inspection.survey.orientation.is_some());
+    ui.set_clean_supported(inspection.cleanable);
 }
 pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>, opener: Opener) -> Result<Timer, String> {
     let (events, incoming) = mpsc::channel();

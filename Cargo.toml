@@ -16,9 +16,16 @@ secret-protection-core = "=0.4.1"
 getrandom = "=0.4.4"
 # Already in Slint's lockfile; editing must not split combining characters.
 unicode-segmentation = "=1.13.3"
-# Thumbnails and previews of the photos in the list.
-image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png"] }
-# The same photo added twice counts once.
+# Reading, editing and writing JPEG, PNG, WebP (lossless), TIFF, GIF and BMP photos.
+image = { version = "=0.25.10", default-features = false, features = [
+  "jpeg",
+  "png",
+  "webp",
+  "tiff",
+  "gif",
+  "bmp",
+] }
+# Exact duplicates: files with the same SHA-256 hash.
 sha2 = "=0.11.3"
 slint = { version = "=1.19.1", default-features = false, features = [
   "backend-winit",

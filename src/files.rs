@@ -63,7 +63,7 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
 }
 
 /// File name extensions of the photos Medley opens, in lowercase.
-pub const PHOTO_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png"];
+pub const PHOTO_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "tif", "tiff", "gif", "bmp"];
 
 /// Whether the path ends in an extension Medley opens.
 pub fn is_photo(path: &Path) -> bool {
@@ -114,42 +114,34 @@ pub fn size_text(bytes: u64) -> String {
     }
 }
 
-/// The kind of new file a save dialog asks for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NewFile {
-    /// A JPEG photo: `.jpg` or `.jpeg`.
-    Jpeg,
-    /// A PNG image: `.png`.
-    Png,
-}
-
-impl NewFile {
-    fn extensions(self) -> &'static [&'static str] {
-        match self {
-            NewFile::Jpeg => &["jpg", "jpeg"],
-            NewFile::Png => &["png"],
-        }
+/// The extensions that name a file of the same type as `extension`: `.jpg` and `.jpeg` are one
+/// type, and so are `.tif` and `.tiff`.
+fn same_type(extension: &str) -> Vec<&str> {
+    match extension {
+        "jpg" | "jpeg" => vec!["jpg", "jpeg"],
+        "tif" | "tiff" => vec!["tif", "tiff"],
+        other => vec![other],
     }
 }
 
-/// Asks for the name of a new file of the kind, starting at `initial`; `None` when cancelled.
-/// A missing extension is added; another file type's extension is refused.
-pub fn choose_new(kind: NewFile, initial: &Path) -> Result<Option<PathBuf>, String> {
-    let (title, filter) = match kind {
-        NewFile::Jpeg => (
-            "Save a new JPEG file",
-            "JPEG image | *.jpg *.jpeg *.JPG *.JPEG",
-        ),
-        NewFile::Png => ("Save a new PNG file", "PNG image | *.png *.PNG"),
-    };
-    match chooser::choose_new(title, initial, filter)? {
-        Some(chosen) => with_extension(kind, Path::new(&chosen)).map(Some),
+/// Asks for the name of a new file with the extension, starting at `initial`; `None` when
+/// cancelled. A missing extension is added; another file type.s extension is refused.
+pub fn choose_new(extension: &str, initial: &Path) -> Result<Option<PathBuf>, String> {
+    let wanted = same_type(extension);
+    let patterns = wanted
+        .iter()
+        .flat_map(|e| [format!("*.{e}"), format!("*.{}", e.to_ascii_uppercase())])
+        .collect::<Vec<_>>()
+        .join(" ");
+    let title = format!("Save a new {} file", extension.to_ascii_uppercase());
+    let filter = format!("{} image | {patterns}", extension.to_ascii_uppercase());
+    match chooser::choose_new(&title, initial, &filter)? {
+        Some(chosen) => with_extension(&wanted, Path::new(&chosen)).map(Some),
         None => Ok(None),
     }
 }
 
-fn with_extension(kind: NewFile, path: &Path) -> Result<PathBuf, String> {
-    let wanted = kind.extensions();
+fn with_extension(wanted: &[&str], path: &Path) -> Result<PathBuf, String> {
     match path.extension().and_then(|e| e.to_str()) {
         None | Some("") => Ok(path.with_extension(wanted[0])),
         Some(ext) if wanted.iter().any(|w| ext.eq_ignore_ascii_case(w)) => Ok(path.to_path_buf()),
@@ -181,6 +173,21 @@ pub fn free_name(source: &Path, suffix: &str, extension: &str) -> PathBuf {
         .unwrap_or_else(|| name(1))
 }
 
+/// A name in `folder` that is free now: `stem.extension`, else `stem-2.extension` and on.
+pub fn free_name_in(folder: &Path, stem: &str, extension: &str) -> PathBuf {
+    let name = |n: u32| {
+        if n == 1 {
+            folder.join(format!("{stem}.{extension}"))
+        } else {
+            folder.join(format!("{stem}-{n}.{extension}"))
+        }
+    };
+    (1..1000)
+        .map(name)
+        .find(|path| path.symlink_metadata().is_err())
+        .unwrap_or_else(|| name(1))
+}
+
 /// Writes `bytes` as a new file at `path`. The source and any name already taken are refused;
 /// nothing is ever replaced.
 pub fn publish_copy(path: &Path, bytes: &[u8], source: &Path) -> Result<(), String> {
@@ -198,8 +205,8 @@ pub fn publish_copy(path: &Path, bytes: &[u8], source: &Path) -> Result<(), Stri
     }
 }
 
-/// Gives the file a new name in its folder and returns the new path. The type stays (`.jpg`
-/// and `.jpeg` count as one) and a name that is taken is refused.
+/// Gives the file a new name in its folder and returns the new path. The type stays (`.jpg` and
+/// `.jpeg` count as one, and so do `.tif` and `.tiff`) and a name that is taken is refused.
 pub fn rename_file(path: &Path, name: &str) -> Result<PathBuf, String> {
     let name = name.trim();
     if name.is_empty()
@@ -220,7 +227,11 @@ pub fn rename_file(path: &Path, name: &str) -> Result<PathBuf, String> {
             .and_then(|e| e.to_str())
             .map(str::to_ascii_lowercase)
             .unwrap_or_default();
-        if ext == "jpeg" { "jpg".to_owned() } else { ext }
+        match ext.as_str() {
+            "jpeg" => "jpg".to_owned(),
+            "tiff" => "tif".to_owned(),
+            _ => ext,
+        }
     };
     if kind(path) != kind(&renamed) {
         return Err(format!(
@@ -273,13 +284,13 @@ mod tests {
             );
             assert_eq!(std::fs::read(&source)?, b"public original");
             assert_eq!(
-                with_extension(NewFile::Jpeg, Path::new("/a/out"))?,
+                with_extension(&same_type("jpg"), Path::new("/a/out"))?,
                 Path::new("/a/out.jpg")
             );
-            assert!(with_extension(NewFile::Jpeg, Path::new("/a/out.png")).is_err());
+            assert!(with_extension(&same_type("jpg"), Path::new("/a/out.png")).is_err());
             assert_eq!(
-                with_extension(NewFile::Png, Path::new("/a/out.PNG"))?,
-                Path::new("/a/out.PNG")
+                with_extension(&same_type("tif"), Path::new("/a/out.TIFF"))?,
+                Path::new("/a/out.TIFF")
             );
             Ok(())
         })();

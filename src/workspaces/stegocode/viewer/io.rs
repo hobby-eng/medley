@@ -1,4 +1,5 @@
 //! Bounded public-image work, serialized off the UI thread.
+mod convert;
 mod details;
 mod duplicates;
 mod inspect;
@@ -34,6 +35,8 @@ pub(super) enum Request {
     Duplicates(u64, Vec<PathBuf>),
     /// Move these files to the desktop trash.
     Trash(u64, Vec<PathBuf>),
+    /// Convert these photos into new files in a folder the user chooses.
+    Convert(u64, Vec<PathBuf>, SaveRequest),
     Select(u64, PathBuf),
     BackgroundSelect(u64, PathBuf),
     Edit(u64, Change),
@@ -55,6 +58,8 @@ pub(super) struct Thumb {
 pub(super) struct Inspection {
     pub facts: Vec<(String, String)>,
     pub survey: Survey,
+    /// Metadata can be removed byte for byte: JPEG and PNG.
+    pub cleanable: bool,
 }
 pub(super) enum Event {
     /// A photo to show in a window of its own.
@@ -234,6 +239,9 @@ impl Worker {
                     }
                 }
                 send(&self.events, Event::Trashed(g, moved, error))?;
+            }
+            Request::Convert(g, paths, request) => {
+                convert::convert(g, &paths, request, &self.scan, &self.events)?;
             }
             Request::Folder(g, path) => match folder_files(g, path, &self.events, &self.scan) {
                 Ok(paths) => self.announce(g, paths)?,

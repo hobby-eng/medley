@@ -99,6 +99,7 @@ fn fill(ui: &Main) {
     ]));
     ui.set_clean_profile(true);
     ui.set_clean_orientation(true);
+    ui.set_clean_supported(true);
     let photo = picture(800, 600, 3);
     ui.set_browser_preview(photo.clone());
     ui.set_edit_preview(photo);
@@ -238,8 +239,8 @@ const SCREENS: &[Screen] = &[
         setup: |ui| ui.invoke_run(Command::EditTags),
     },
     Screen {
-        name: "dialog-clean",
-        setup: |ui| ui.invoke_run(Command::Clean),
+        name: "dialog-convert",
+        setup: |ui| ui.invoke_run(Command::ConvertAll),
     },
     Screen {
         name: "dialog-structure",
@@ -275,6 +276,18 @@ const SCREENS: &[Screen] = &[
     Screen {
         name: "edit-red-eye",
         setup: |ui| editor(ui, 4),
+    },
+    Screen {
+        name: "edit-clean",
+        setup: |ui| editor(ui, 5),
+    },
+    Screen {
+        name: "dialog-save-png",
+        setup: |ui| {
+            ui.invoke_run(Command::SaveCopy);
+            ui.set_export_format(1);
+            ui.set_export_resize(1);
+        },
     },
 ];
 

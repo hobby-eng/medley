@@ -283,6 +283,57 @@ fn map_colour(image: &DynamicImage, change: impl Fn([u8; 3]) -> [u8; 3]) -> Dyna
     }
 }
 
+/// A colour filter over the whole photo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Filter {
+    /// Black and white: the brightness of each pixel.
+    Mono,
+    /// Brown tones of old prints.
+    Sepia,
+    /// More red and yellow, less blue.
+    Warm,
+    /// More blue, less red.
+    Cool,
+    /// Every colour inverted.
+    Negative,
+}
+
+impl Filter {
+    /// The filter at the window's index: 0 black and white, 1 sepia, 2 warm, 3 cool, 4 negative.
+    pub fn from_index(index: i32) -> Option<Self> {
+        Some(match index {
+            0 => Self::Mono,
+            1 => Self::Sepia,
+            2 => Self::Warm,
+            3 => Self::Cool,
+            4 => Self::Negative,
+            _ => return None,
+        })
+    }
+}
+
+/// Applies a colour filter; transparency stays as it was.
+pub fn filter(image: &DynamicImage, filter: Filter) -> DynamicImage {
+    let clamp = |value: f64| value.round().clamp(0.0, 255.0) as u8;
+    map_colour(image, |[r, g, b]| {
+        let (r, g, b) = (f64::from(r), f64::from(g), f64::from(b));
+        match filter {
+            Filter::Mono => {
+                let luma = clamp(0.299 * r + 0.587 * g + 0.114 * b);
+                [luma, luma, luma]
+            }
+            Filter::Sepia => [
+                clamp(0.393 * r + 0.769 * g + 0.189 * b),
+                clamp(0.349 * r + 0.686 * g + 0.168 * b),
+                clamp(0.272 * r + 0.534 * g + 0.131 * b),
+            ],
+            Filter::Warm => [clamp(r * 1.08 + 8.0), clamp(g * 1.02), clamp(b * 0.88)],
+            Filter::Cool => [clamp(r * 0.9), clamp(g * 1.0), clamp(b * 1.1 + 8.0)],
+            Filter::Negative => [clamp(255.0 - r), clamp(255.0 - g), clamp(255.0 - b)],
+        }
+    })
+}
+
 /// Darkens strongly red pixels inside the area to a neutral grey; other pixels stay.
 pub fn red_eye(image: &DynamicImage, area: Area) -> DynamicImage {
     let rect = area.pixels(image.width(), image.height());
@@ -873,5 +924,27 @@ mod tests {
                 h: 50
             }
         );
+    }
+
+    #[test]
+    fn filters_change_known_colours() {
+        let image = DynamicImage::ImageRgb8(image::RgbImage::from_fn(2, 1, |x, _| {
+            if x == 0 {
+                image::Rgb([200, 40, 10])
+            } else {
+                image::Rgb([0, 0, 0])
+            }
+        }));
+        let mono = filter(&image, Filter::Mono).to_rgb8();
+        let p = mono.get_pixel(0, 0);
+        assert!(p[0] == p[1] && p[1] == p[2]);
+        let negative = filter(&image, Filter::Negative).to_rgb8();
+        assert_eq!(negative.get_pixel(1, 0).0, [255, 255, 255]);
+        let sepia = filter(&image, Filter::Sepia).to_rgb8();
+        let s = sepia.get_pixel(0, 0);
+        assert!(s[0] >= s[1] && s[1] >= s[2], "sepia is warm brown");
+        assert!(filter(&image, Filter::Warm).to_rgb8().get_pixel(0, 0)[2] < 10);
+        assert!(filter(&image, Filter::Cool).to_rgb8().get_pixel(0, 0)[0] < 200);
+        assert_eq!(Filter::from_index(5), None);
     }
 }

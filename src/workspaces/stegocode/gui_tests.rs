@@ -210,6 +210,18 @@ fn check_editing(ui: &Main) -> Outcome {
     );
     ui.invoke_run(Command::FlipHorizontal);
     wait(ui, "the flip", |ui| ui.get_edit_steps() == 1)?;
+    ui.invoke_run(Command::FilterSepia);
+    wait(ui, "the sepia filter", |ui| ui.get_edit_steps() == 2)?;
+    ui.invoke_run(Command::Clean);
+    assert_eq!(
+        ui.get_edit_tool(),
+        5,
+        "Clean metadata opens the editor tool"
+    );
+    assert!(
+        ui.get_clean_supported(),
+        "a JPEG can be cleaned byte for byte"
+    );
     ui.invoke_run(Command::ViewGrid);
     assert_eq!(
         ui.get_workspace(),

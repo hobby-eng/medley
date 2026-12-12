@@ -12,6 +12,7 @@ export enum Command {
     depth-simple, depth-advanced,
     rotate-left, rotate-right, rotate-half, flip-horizontal, flip-vertical,
     crop, resize, colours, saturation, gamma, sharpen, auto-level, red-eye,
+    filter-mono, filter-sepia, filter-warm, filter-cool, filter-negative, convert-one, convert-all,
     stegocode, clean, file-structure, duplicates, trash-copies, shortcuts, about,
 }
 
@@ -118,7 +119,9 @@ export global MenuLogic {
         if c == Command.toggle-folders || c == Command.toggle-details { return viewer && !s.full; }
         if c == Command.rotate-left || c == Command.rotate-right || c == Command.rotate-half || c == Command.flip-horizontal || c == Command.flip-vertical { return photo; }
         if c == Command.crop || c == Command.resize || c == Command.colours || c == Command.saturation || c == Command.gamma || c == Command.sharpen || c == Command.auto-level || c == Command.red-eye { return photo; }
-        if c == Command.clean || c == Command.file-structure { return photo; }
+        if c == Command.clean || c == Command.file-structure || c == Command.convert-one { return photo; }
+        if c == Command.filter-mono || c == Command.filter-sepia || c == Command.filter-warm || c == Command.filter-cool || c == Command.filter-negative { return photo; }
+        if c == Command.convert-all { return viewer && s.photos > 0; }
         if c == Command.duplicates { return viewer && s.photos > 1; }
         if c == Command.trash-copies { return viewer && s.extra-copies > 0; }
         return true;
@@ -202,6 +205,11 @@ export global MenuLogic {
                 { text: "Gamma…", command: Command.gamma },
                 { text: "Sharpen…", command: Command.sharpen },
                 { text: "Auto level", command: Command.auto-level, rule: true },
+                { text: "Black and white", command: Command.filter-mono, rule: true },
+                { text: "Sepia", command: Command.filter-sepia },
+                { text: "Warm", command: Command.filter-warm },
+                { text: "Cool", command: Command.filter-cool },
+                { text: "Negative", command: Command.filter-negative },
             ];
         }
         return [];

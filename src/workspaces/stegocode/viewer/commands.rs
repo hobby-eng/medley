@@ -96,17 +96,29 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_edit_save(move || {
         let Some(ui) = weak.upgrade() else { return };
+        let purpose = ui.get_save_purpose();
         let request = session::SaveRequest {
+            format: ui.get_export_format(),
             mode: ui.get_export_mode(),
             value: ui.get_export_value(),
-            max_side: ui
-                .get_limit_side()
-                .then(|| u32::try_from(ui.get_side_limit()).ok())
-                .flatten(),
-            smaller: ui.get_save_smaller(),
+            megabytes: ui.get_export_megabytes(),
+            compression: ui.get_export_compression(),
+            resize: ui.get_export_resize(),
+            side: ui.get_export_side(),
+            percent: ui.get_export_percent(),
+            keep_profile: ui.get_export_keep_profile(),
+            smaller: purpose == 1,
         };
         let library = library.borrow();
-        if library.selected.is_some() {
+        if purpose == 2 {
+            let paths = library
+                .visible
+                .iter()
+                .map(|i| library.items[*i].path.clone())
+                .collect::<Vec<_>>();
+            ui.set_browser_status("Choose the folder for the converted photos…".into());
+            library.send(&ui, Request::Convert(library.scan_id(), paths, request));
+        } else if library.selected.is_some() {
             ui.set_browser_status("Choose a name for the new file…".into());
             library.send(&ui, Request::Save(library.selection_id(), request));
         }

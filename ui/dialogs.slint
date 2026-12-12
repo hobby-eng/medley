@@ -48,36 +48,75 @@ component Buttons inherits HorizontalLayout {
     Action { text: root.confirm-text; primary: true; available: root.available; clicked => { root.confirm(); } }
 }
 
-// Output choices for a new JPEG: quality, a size limit or a reduction, and a pixel limit.
+// Output choices for a new file: the format, how a JPEG is compressed, the pixel size and the
+// colour profile. The same dialog converts every photo of the list into a chosen folder.
 export component SaveDialog inherits DialogFrame {
-    in property <bool> smaller;
+    // 0 a copy, 1 a smaller copy, 2 a conversion of the whole list.
+    in property <int> purpose;
     in property <string> name;
+    in property <int> photos;
     in property <int> image-width;
     in property <int> image-height;
     in property <int> steps;
+    in property <bool> has-profile;
+    // 0 JPEG, 1 PNG, 2 WebP, 3 TIFF, 4 GIF, 5 BMP.
+    in-out property <int> format;
+    // JPEG: 0 quality, 1 target size, 2 percent smaller.
     in-out property <int> mode;
     in-out property <int> value;
-    in-out property <bool> limit-side;
+    in-out property <bool> megabytes;
+    // PNG: 0 fast, 1 balanced, 2 smallest.
+    in-out property <int> compression;
+    // 0 original, 1 longest side, 2 percent.
+    in-out property <int> resize;
     in-out property <int> side;
+    in-out property <int> percent;
+    in-out property <bool> keep-profile;
     callback cancel();
     callback save();
     VerticalLayout { padding: 20px; spacing: 12px;
-        Heading { text: root.smaller ? "Save a smaller copy" : "Save a copy"; height: 28px; }
-        Text { text: root.name + " · " + root.image-width + " × " + root.image-height + " px" + (root.steps == 0 ? "" : root.steps == 1 ? " · 1 edit" : " · " + root.steps + " edits"); color: Theme.soft; wrap: word-wrap; }
-        Caption { text: "Size of the new file"; height: 16px; font-size: 11px; }
-        Seg { items: ["JPEG quality", "File size limit", "Percent smaller"]; current <=> root.mode; changed => { root.value = root.mode == 0 ? 92 : root.mode == 1 ? 1024 : 50; } }
-        HorizontalLayout { spacing: 12px; height: 32px;
-            Caption { text: root.mode == 0 ? "Quality, 1 to 100" : root.mode == 1 ? "Largest size in KiB" : "Percent smaller than the original file"; horizontal-stretch: 1; }
-            SpinBox { width: 128px; minimum: 1; maximum: root.mode == 0 ? 100 : root.mode == 1 ? 65536 : 99; value <=> root.value; }
+        Heading { text: root.purpose == 2 ? "Convert photos" : root.purpose == 1 ? "Save a smaller copy" : "Save a copy"; height: 28px; }
+        Text {
+            text: root.purpose == 2
+                ? (root.photos == 1 ? "1 photo of the list, as it is on disk." : root.photos + " photos of the list, as they are on disk.")
+                : root.name + " · " + root.image-width + " × " + root.image-height + " px" + (root.steps == 0 ? "" : root.steps == 1 ? " · 1 edit" : " · " + root.steps + " edits");
+            color: Theme.soft; wrap: word-wrap;
         }
-        HorizontalLayout { spacing: 12px; height: 32px;
-            CheckBox { text: "Limit the longest side to"; checked <=> root.limit-side; horizontal-stretch: 1; }
-            SpinBox { width: 128px; enabled: root.limit-side; minimum: 16; maximum: 16384; value <=> root.side; }
+        Caption { text: "Format"; height: 16px; font-size: 11px; }
+        Seg { items: ["JPEG", "PNG", "WebP", "TIFF", "GIF", "BMP"]; current <=> root.format; }
+        if root.format == 0: VerticalLayout { spacing: 8px;
+            Caption { text: "Size of the file"; height: 16px; font-size: 11px; }
+            Seg { items: ["Quality", "Target size", "Smaller by"]; current <=> root.mode; changed => { root.value = root.mode == 0 ? 92 : root.mode == 1 ? 2 : 50; root.megabytes = root.mode == 1; } }
+            HorizontalLayout { spacing: 12px; height: 32px;
+                Caption { text: root.mode == 0 ? "Quality, 1 to 100" : root.mode == 1 ? "No larger than" : "Percent smaller than the original file"; horizontal-stretch: 1; }
+                SpinBox { width: 128px; minimum: 1; maximum: root.mode == 0 ? 100 : root.mode == 1 ? 65536 : 99; value <=> root.value; }
+                if root.mode == 1: Seg { width: 104px; items: ["KB", "MB"]; current: root.megabytes ? 1 : 0; changed => { root.megabytes = self.current == 1; } }
+            }
         }
-        Text { text: "Medley writes a new JPEG file and never changes the original. Camera data, GPS position and other metadata are not copied. A size limit lowers the quality, not the pixel size."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-        Buttons { confirm-text: "Choose file and save…"; cancel => { root.cancel(); } confirm => { root.save(); } }
+        if root.format == 1: VerticalLayout { spacing: 8px;
+            Caption { text: "Compression"; height: 16px; font-size: 11px; }
+            Seg { items: ["Fast", "Balanced", "Smallest"]; current <=> root.compression; }
+        }
+        if root.format >= 2: Text {
+            text: root.format == 2 ? "WebP is saved without loss: every pixel stays." : root.format == 4 ? "GIF holds at most 256 colours, so photos lose colour detail." : "Every pixel stays as it is.";
+            color: Theme.soft; wrap: word-wrap; font-size: 12px;
+        }
+        Caption { text: "Pixel size"; height: 16px; font-size: 11px; }
+        Seg { items: ["Original", "Longest side", "Percent"]; current <=> root.resize; }
+        if root.resize == 1: HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "Longest side in pixels, when larger"; horizontal-stretch: 1; }
+            SpinBox { width: 128px; minimum: 16; maximum: 16384; value <=> root.side; }
+        }
+        if root.resize == 2: HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "Percent of each side"; horizontal-stretch: 1; }
+            SpinBox { width: 128px; minimum: 1; maximum: 400; value <=> root.percent; }
+        }
+        if (root.has-profile || root.purpose == 2) && root.format <= 3: CheckBox { text: "Keep the colour profile"; checked <=> root.keep-profile; }
+        Text { text: "Medley writes " + (root.purpose == 2 ? "new files" : "a new file") + " and never changes the original. Camera data, GPS position and other metadata are not copied."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Buttons { confirm-text: root.purpose == 2 ? "Choose folder and convert…" : "Choose file and save…"; cancel => { root.cancel(); } confirm => { root.save(); } }
     }
 }
+
 
 // A new name for the selected file.
 export component RenameDialog inherits DialogFrame {
@@ -107,36 +146,6 @@ export component TagsDialog inherits DialogFrame {
         field := LineField { text <=> root.tags; accepted => { root.apply(); } }
         Text { text: "Tags help to search and filter while Medley runs. They are not written into the file and are gone when Medley closes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         Buttons { confirm-text: "Apply tags"; cancel => { root.cancel(); } confirm => { root.apply(); } }
-    }
-}
-
-// What the selected file holds besides its pixels, and what to keep.
-export component CleanDialog inherits DialogFrame {
-    in property <string> name;
-    in property <[string]> found;
-    in property <bool> has-profile;
-    in property <bool> has-orientation;
-    in property <int> steps;
-    in-out property <bool> keep-profile;
-    in-out property <bool> keep-orientation;
-    callback cancel();
-    callback save();
-    VerticalLayout { padding: 20px; spacing: 12px;
-        Heading { text: "Clean metadata"; height: 28px; }
-        Text { text: root.name; color: Theme.soft; wrap: word-wrap; }
-        Caption { text: "Found in this file"; height: 16px; font-size: 11px; }
-        VerticalLayout { spacing: 4px;
-            if root.found.length == 0: Text { text: "No metadata found."; color: Theme.text; }
-            for line in root.found: HorizontalLayout { spacing: 8px;
-                Text { text: "•"; color: Theme.muted; width: 8px; }
-                Text { text: line; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
-            }
-        }
-        if root.has-profile: CheckBox { text: "Keep the colour profile, so colours stay the same"; checked <=> root.keep-profile; }
-        if root.has-orientation: CheckBox { text: "Keep the orientation, so the photo stays upright"; checked <=> root.keep-orientation; }
-        Text { text: "Medley writes a new file. The image data is copied byte for byte, so the quality stays the same. The original file does not change."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-        if root.steps > 0: Text { text: "The copy is made from the original file, without your edits. Copies saved with Save a copy never include metadata."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-        Buttons { confirm-text: "Save cleaned copy…"; cancel => { root.cancel(); } confirm => { root.save(); } }
     }
 }
 

@@ -175,6 +175,7 @@ export component Viewer inherits Rectangle {
         { text: "Copy file path", keys: "Ctrl+Shift+C", command: Command.copy-path },
         { text: "Save a copy…", keys: "Ctrl+S", command: Command.save-copy, rule: true },
         { text: "Save a smaller copy…", keys: "Ctrl+Shift+S", command: Command.save-smaller },
+        { text: "Convert…", command: Command.convert-one },
         { text: "Clean metadata…", command: Command.clean },
     ];
     callback select(int);

@@ -104,6 +104,7 @@ pub(super) fn inspect(path: &Path, bytes: &[u8]) -> Inspection {
     Inspection {
         facts,
         survey: clean::survey(bytes).unwrap_or_default(),
+        cleanable: container::is_jpeg(bytes) || container::is_png(bytes),
     }
 }
 

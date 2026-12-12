@@ -8,10 +8,10 @@ use crate::files;
 use crate::media::{
     clean::{self, Keep},
     container,
-    edit::{self, Adjust, Area, Axis, Rect, Turn},
+    edit::{self, Adjust, Area, Axis, Filter, Rect, Turn},
     recipe::{Recipe, Step},
 };
-use image::{DynamicImage, imageops::FilterType};
+use image::DynamicImage;
 use std::{
     path::PathBuf,
     sync::{
@@ -50,15 +50,53 @@ pub(super) struct Status {
     pub redo: bool,
 }
 
-/// How to write a new JPEG copy.
+/// How to write a new file, as the save dialog chose it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct SaveRequest {
-    /// 0 quality, 1 size limit in KiB, 2 percent smaller than the original file.
+    /// 0 JPEG, 1 PNG, 2 WebP, 3 TIFF, 4 GIF, 5 BMP.
+    pub format: i32,
+    /// JPEG: 0 quality, 1 size limit, 2 percent smaller than the original file.
     pub mode: i32,
     pub value: i32,
-    /// The longest side in pixels, when the copy should be no larger.
-    pub max_side: Option<u32>,
+    /// The size limit counts megabytes, else kilobytes.
+    pub megabytes: bool,
+    /// PNG: 0 fast, 1 balanced, 2 smallest.
+    pub compression: i32,
+    /// 0 original pixel size, 1 longest side, 2 percent.
+    pub resize: i32,
+    pub side: i32,
+    pub percent: i32,
+    pub keep_profile: bool,
     pub smaller: bool,
+}
+
+impl SaveRequest {
+    /// The output for a source file of `source` bytes; `bytes` give its colour profile.
+    pub fn output(&self, source: u64, bytes: &[u8]) -> Result<export::Output, String> {
+        let number =
+            |value: i32| u32::try_from(value).map_err(|_| "A size is negative.".to_owned());
+        let size = match self.resize {
+            1 => export::PixelSize::LongestSide(number(self.side)?.clamp(16, edit::MAX_SIDE)),
+            2 => export::PixelSize::Percent(number(self.percent)?.clamp(1, 400)),
+            _ => export::PixelSize::Original,
+        };
+        let format = export::Format::from_index(self.format);
+        Ok(export::Output {
+            format,
+            quality: if format == export::Format::Jpeg {
+                export::quality(self.mode, self.value, self.megabytes, source)?
+            } else {
+                export::Quality::Fixed(100)
+            },
+            compression: self.compression,
+            size,
+            profile: if self.keep_profile {
+                export::icc_profile(bytes)
+            } else {
+                None
+            },
+        })
+    }
 }
 
 pub(super) struct Session {
@@ -194,6 +232,7 @@ impl Session {
             (3, _) => Step::Resize(number(a)?, number(b)?),
             (4, _) => Step::RedEye(area()?),
             (5, _) => Step::AutoLevel,
+            (6, n) => Step::Filter(Filter::from_index(n).ok_or("This filter is not known.")?),
             _ => return Err("This edit is not known.".into()),
         })
     }
@@ -212,14 +251,15 @@ impl Session {
         Ok(edit::adjust(&self.recipe.render(&self.source)?, self.tone))
     }
 
-    /// Asks for a new file name and writes the edited photo there as JPEG.
+    /// Asks for a new file name and writes the edited photo there in the chosen format.
     pub fn save(
         &self,
         request: SaveRequest,
         selection: &AtomicU64,
         events: &std::sync::mpsc::Sender<Event>,
     ) -> Result<(), String> {
-        let output = export::output(request.mode, request.value, self.bytes.len() as u64)?;
+        let output = request.output(self.bytes.len() as u64, &self.bytes)?;
+        let extension = output.format.extension();
         let suffix = if request.smaller {
             "small"
         } else if self.recipe.is_empty() && self.tone.is_neutral() {
@@ -227,19 +267,14 @@ impl Session {
         } else {
             "edited"
         };
-        let suggested = files::free_name(&self.path, suffix, "jpg");
-        let Some(path) = files::choose_new(files::NewFile::Jpeg, &suggested)? else {
+        let suggested = files::free_name(&self.path, suffix, extension);
+        let Some(path) = files::choose_new(extension, &suggested)? else {
             return Ok(());
         };
         self.still_selected(selection)?;
         send(events, Event::Message("Saving the copy…".into()))?;
-        let mut image = self.render()?;
-        if let Some(side) = request.max_side
-            && (image.width() > side || image.height() > side)
-        {
-            image = image.resize(side, side, FilterType::Lanczos3);
-        }
-        let bytes = export::jpeg(&image, output)?;
+        let image = output.size.apply(self.render()?)?;
+        let bytes = export::encode(&image, &output)?;
         self.still_selected(selection)?;
         files::publish_copy(&path, &bytes, &self.path)?;
         send(
@@ -262,13 +297,13 @@ impl Session {
         events: &std::sync::mpsc::Sender<Event>,
     ) -> Result<(), String> {
         let cleaned = clean::clean(&self.bytes, keep)?;
-        let (kind, extension) = if container::is_png(&self.bytes) {
-            (files::NewFile::Png, "png")
+        let extension = if container::is_png(&self.bytes) {
+            "png"
         } else {
-            (files::NewFile::Jpeg, "jpg")
+            "jpg"
         };
         let suggested = files::free_name(&self.path, "clean", extension);
-        let Some(path) = files::choose_new(kind, &suggested)? else {
+        let Some(path) = files::choose_new(extension, &suggested)? else {
             return Ok(());
         };
         self.still_selected(selection)?;
