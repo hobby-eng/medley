@@ -81,6 +81,9 @@ Excluded: cloud/accounts, network sharing, generative fills and background remov
 - [ ] Add to album from the context menu (collection, then album); Move files to folder on
       request; Arrange files by collections, with a preview of every move.
 - [ ] Browse menu: Photos, Albums, Collections, Tags, Dates (years, months, days), Map and People.
+- [ ] Favorites: a star on photos, a built-in Favorites collection first in Browse with the
+      categories Travel, Family, Nature and New category…; stored only in Medley's lists.
+- [ ] Selection rows in Edit: Select all, Select none, Invert selection.
 - [ ] More photo sort orders (path, date modified, pixel size, orientation, aspect ratio, GPS);
       albums sorted by name, date, folder and category.
 - [ ] Map of photos with GPS positions; tiles load from the network in the public viewer only.
@@ -88,8 +91,54 @@ Excluded: cloud/accounts, network sharing, generative fills and background remov
 - [ ] Face grouping and People: YuNet and SFace on `tract` by default; models with non-commercial
       weights only as optional downloads under their own licences.
 
+- [ ] Next viewer round: Group by year and day; two-level sorting (Then by, ascending or
+      descending) and a filter bar combining text, tag, format, date, size and orientation; panel
+      switches (search bar, toolbar, filmstrip, status bar); more photo details (flash, exposure
+      bias, artist, copyright, software, comment); Properties…; Send to; Set as desktop
+      background; copy the image to the clipboard (`arboard`); an Effects tool (vignette, blurred
+      edges, vintage, lomography and others); Help with a manual and support; Pixel info; split
+      view of two galleries.
+- [ ] To decide: printing through the system dialog (needs `zbus`) or Medley's own dialog with
+      CUPS; a hex view of files.
+
 Acceptance: synthetic folders cover each command; links survive renames made in Medley; no file
 moves without a preview and a confirmation.
+
+## 4b. Formats
+
+Decided codecs for the formats stage; exact versions are pinned when it starts. Medley stays
+MIT OR Apache-2.0 and keeps risky C parsers out of the main process.
+
+- [ ] Base: `image` 0.25 for PNG, TIFF, GIF, BMP, ICO, TGA, QOI, OpenEXR, WebP and AVIF (saving
+      through `ravif`); JPEG reading with `zune-jpeg`, at reduced scale for first thumbnails.
+- [ ] JPEG saving with mozjpeg (IJG, Zlib and BSD-3), which encodes only Medley's own pixels.
+- [ ] WebP: `image-webp` to read and save without loss; libwebp (`webp`) only for lossy saving,
+      never for reading untrusted files.
+- [ ] JPEG XL: `jxl-oxide` to read, `zune-jpegxl` for lossless saving, own thin bindings to libjxl
+      (BSD-3) for lossy saving. Not `jpegxl-rs` or `jpegxl-sys`, which are GPL-3.0.
+- [ ] RAW (CR3, NEF, ARW, RAF, ORF, RW2, PEF, CR2), DNG and CinemaDNG with `rawler` (LGPL) in an
+      isolated helper process; raw data saved as DNG 1.7 with JPEG XL compression.
+- [ ] HEIC and HEIF with libheif (`libheif-rs`, LGPL) only in an isolated helper; AVIF offered
+      for saving; HEIC saving only through libheif with kvazaar (BSD), never x265 (GPL).
+- [ ] Metadata: `kamadak-exif` to read, `little_exif` to write; resizing with
+      `fast_image_resize`.
+- [ ] Quality settings for every save format: ready levels in Simple, every encoder parameter in
+      Advanced; conversion from any supported format to any other.
+
+## 4c. Motion photos and video
+
+Playback and conversion run in an isolated helper process that parses the media and returns
+frames and sound; the helper has no access to files beyond the one it plays, the network, the
+sound system or the microphone, and Medley plays the sound. StegoCode stays JPEG only.
+
+- [ ] Motion photos: Samsung and Google (MP4 after the JPEG, found through XMP or the Samsung
+      trailer) and iPhone Live Photos (photo and MOV linked by their content identifier), played
+      in the photo window. HEVC is needed from the start.
+- [ ] Video files (MP4, MOV, MKV, WebM, AVI) with thumbnails and an inline player, through the
+      system GStreamer (`gstreamer` crates); codecs come from the distribution or the Flatpak
+      runtime.
+- [ ] Conversion with presets, container, codec, quality, size limit, resolution and frame rate,
+      using permissively licensed encoders (SVT-AV1, rav1e, libvpx, OpenH264, VA-API, Opus).
 
 ## 5. Private session
 
@@ -113,7 +162,12 @@ is not authentication or a stealth guarantee.
 
 Each system gets an installer and a portable build.
 
-- [ ] Linux installers: `.deb` and `.rpm` packages; evaluate a Flatpak. Each ships a `.desktop`
+- [ ] Flatpak and Snap packages. Inside the sandbox the file dialogs, opening programs and the
+      trash go through XDG portals (FileChooser, OpenURI, Trash) instead of Zenity and `gio`; SPC's
+      systemd no-swap scope needs session-bus access, `pkexec` memory preparation is unreachable
+      and the host's locked-memory limit applies. Every StegoCode protection is checked again
+      inside each sandbox; one that cannot be met refuses the operation, never weakens it.
+- [ ] Linux installers: `.deb` and `.rpm` packages. Each ships a `.desktop`
       file with the `MimeType` list and icons, so Medley can become the default viewer.
 - [ ] Linux portable: AppImage with a pinned runtime, bundled dependencies, reproducible payload and
       signatures, plus a plain archive; runtime dependencies and supported-host tests.
