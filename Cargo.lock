@@ -2720,7 +2720,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags 2.13.2",
- "block2 0.6.2",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-core-graphics",
@@ -4018,6 +4017,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 [[package]]
 name = "stego-core"
 version = "0.1.0"
+source = "git+https://github.com/hobby-eng/stego-core?rev=36c96f79413c68cd19d9b9b5b8433ddfeb21ecf9#36c96f79413c68cd19d9b9b5b8433ddfeb21ecf9"
 dependencies = [
  "argon2",
  "chacha20",
@@ -4034,22 +4034,18 @@ dependencies = [
 [[package]]
 name = "stegocode"
 version = "0.1.0"
+source = "git+https://github.com/hobby-eng/stegocode?rev=842ee6ff9b7a8abd74394e9a4f1e7847d14518c1#842ee6ff9b7a8abd74394e9a4f1e7847d14518c1"
 dependencies = [
- "block2 0.6.2",
  "fontique",
  "getrandom",
  "image",
  "libc",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
  "secret-protection-core",
  "sha2",
  "slint",
  "stego-core",
  "unicode-segmentation",
  "wayland-client",
- "windows",
 ]
 
 [[package]]

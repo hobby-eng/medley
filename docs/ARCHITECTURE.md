@@ -32,8 +32,9 @@ A live operating system does not establish that execution leaves no traces.
 | `medley`                       | Application lifecycle, workspaces, UI, file selection, media services and packaging.                                       |
 | StegoCode workspace            | The stego screen and its jobs. The same code also runs the standalone [StegoCode](https://github.com/hobby-eng/stegocode). |
 
-The adapter in `src/workspaces/stegocode/host.rs` connects Medley to the sibling StegoCode
-crate. The viewer and editor still live under the historical module name in this checkout.
+The adapter in `src/workspaces/stegocode/host.rs` connects Medley to the StegoCode crate, which
+Cargo takes from GitHub at an exact commit. The viewer and editor still live under the
+historical module name in this checkout.
 
 Target source layout:
 
@@ -388,7 +389,10 @@ and their thumbnail threads pause, so work already running finishes without writ
 
 ## Shared StegoCode window
 
-Medley links the StegoCode desktop crate from the sibling checkout. Both executables install
+Medley links the StegoCode desktop crate and stego-core from GitHub at exact commits named in
+`Cargo.toml`, the same stego-core commit as StegoCode's own, so work in progress in their
+checkouts never reaches Medley; a new StegoCode version arrives only when a Medley commit moves
+both revisions. Both executables install
 the SPC allocator and call `Desktop::start` before starting their UI. This dispatches the helper and
 worker roles of the current executable and selects the Slint backend once.
 

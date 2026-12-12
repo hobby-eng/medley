@@ -24,13 +24,12 @@ steganography.
 
 ## Run on Linux
 
-Keep Medley, [StegoCode](https://github.com/hobby-eng/stegocode) and
-[Stego Core](https://github.com/hobby-eng/stego-core) in sibling folders. Use a StegoCode checkout
-that contains the desktop library in `src/lib.rs`. `rust-toolchain.toml` selects Rust 1.100.1:
+Cargo takes [StegoCode](https://github.com/hobby-eng/stegocode) and
+[Stego Core](https://github.com/hobby-eng/stego-core) from GitHub at the exact commits that
+`Cargo.toml` names, so the first build needs the network once. `rust-toolchain.toml` selects
+Rust 1.100.1:
 
 ```sh
-git clone https://github.com/hobby-eng/stego-core
-git clone https://github.com/hobby-eng/stegocode
 git clone https://github.com/hobby-eng/medley
 cd medley
 cargo run --locked --release
