@@ -7,6 +7,7 @@ use super::{
         Facts,
         thumbnails::{Job, Thumb},
     },
+    order,
 };
 use crate::files::{
     self,
@@ -147,6 +148,10 @@ impl Library {
         let entry = &mut self.items[item];
         if let Some(dims) = thumb.dims {
             entry.row.dims = dims_text(dims).into();
+            // A size that only the thumbnail gave moves the photo in a sort by pixels.
+            self.order_due |=
+                entry.pixels != Some(dims) && order::uses_pixels(ui.get_browser_sort());
+            entry.pixels = Some(dims);
         }
         if entry.thumb.is_none_or(|held| held <= thumb.size) {
             entry.row.thumb = Image::from_rgba8(thumb.pixels);
@@ -185,7 +190,7 @@ impl Library {
     /// Takes the facts of listed photos. When they change the order, the order is redone at
     /// most every `ORDER_PAUSE` while more arrive, so thousands of photos sort a few times only.
     pub(super) fn take_facts(&mut self, ui: &Main, facts: Vec<Facts>) {
-        let reorders = matches!(ui.get_browser_sort(), 1 | 2) || ui.get_browser_group() == 1;
+        let reorders = order::uses_facts(ui.get_browser_sort()) || ui.get_browser_group() == 1;
         for fact in facts {
             let Some(item) = self.items.find(&fact.path) else {
                 continue;
@@ -198,10 +203,12 @@ impl Library {
             }
             entry.row.date = fact.date.as_str().into();
             entry.date = fact.date;
+            entry.modified = fact.modified;
             if let Some(dims) = fact.dims
                 && !entry.failed
             {
                 entry.row.dims = dims_text(dims).into();
+                entry.pixels = Some(dims);
             }
             if !reorders && let Some(photo) = self.photo_of(item) {
                 self.rows.set_row_data(photo, self.items[item].row.clone());

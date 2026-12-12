@@ -11,7 +11,8 @@ use std::{
 pub(super) struct Query<'a> {
     /// Lowercase text that a name or a tag must contain.
     pub text: &'a str,
-    /// 0 name, 1 date, 2 file size, 3 format.
+    /// 0 name, 1 date taken, 2 file size, 3 format, 4 path, 5 date modified, 6 pixel size,
+    /// 7 orientation, 8 aspect ratio.
     pub sort: i32,
     /// 0 no groups, 1 by month, 2 by folder.
     pub grouping: i32,
@@ -87,9 +88,8 @@ fn group(item: &Item, query: &Query<'_>, sets: &HashMap<&Path, usize>) -> Option
     })
 }
 
-/// The month of a `YYYY-MM-DD HH:MM` date as a sort key and a title such as `May 2026`. Photos
-/// without a date come last.
-fn month(date: &str) -> (String, String) {
+/// The English name of month `number`, 1 to 12.
+pub(super) fn month_name(number: usize) -> Option<&'static str> {
     const NAMES: [&str; 12] = [
         "January",
         "February",
@@ -104,14 +104,17 @@ fn month(date: &str) -> (String, String) {
         "November",
         "December",
     ];
+    NAMES.get(number.checked_sub(1)?).copied()
+}
+
+/// The month of a `YYYY-MM-DD HH:MM` date as a sort key and a title such as `May 2026`. Photos
+/// without a date come last.
+fn month(date: &str) -> (String, String) {
     let year = date
         .get(0..4)
         .filter(|y| y.bytes().all(|b| b.is_ascii_digit()));
     let month = date.get(5..7).and_then(|m| m.parse::<usize>().ok());
-    match (
-        year,
-        month.and_then(|m| Some((m, NAMES.get(m.checked_sub(1)?)?))),
-    ) {
+    match (year, month.and_then(|m| Some((m, month_name(m)?)))) {
         (Some(year), Some((number, name))) => {
             (format!("{year}-{number:02}"), format!("{name} {year}"))
         }
@@ -119,14 +122,66 @@ fn month(date: &str) -> (String, String) {
     }
 }
 
-/// The sort order inside a group; equal values fall back to the name.
+/// Whether a sort order depends on facts that arrive after the listing, so that the order is
+/// redone as they come.
+pub(super) fn uses_facts(sort: i32) -> bool {
+    matches!(sort, 1 | 2 | 5..=8)
+}
+
+/// Whether a sort order depends on the pixel size, which a thumbnail may bring late.
+pub(super) fn uses_pixels(sort: i32) -> bool {
+    matches!(sort, 6..=8)
+}
+
+/// The sort order inside a group; equal values fall back to the name. Photos whose pixel size is
+/// not known yet come after the others.
 fn compare(a: &Item, b: &Item, sort: i32) -> Ordering {
     let name = || a.key.cmp(&b.key);
     match sort {
         1 => a.date.cmp(&b.date).then_with(name),
         2 => a.size_bytes.cmp(&b.size_bytes).then_with(name),
         3 => a.row.format.cmp(&b.row.format).then_with(name),
+        // The folder first, then the name as the name order compares it.
+        4 => a.path().parent().cmp(&b.path().parent()).then_with(name),
+        5 => a.modified.cmp(&b.modified).then_with(name),
+        6 => {
+            known_first(pixels(a), pixels(b), |(w, h)| u64::from(w) * u64::from(h)).then_with(name)
+        }
+        7 => known_first(pixels(a), pixels(b), orientation).then_with(name),
+        8 => match (pixels(a), pixels(b)) {
+            // Width over height, compared without division: w1 / h1 against w2 / h2. A zero side
+            // never gets here, which keeps the comparison a total order.
+            (Some((w1, h1)), Some((w2, h2))) => (u64::from(w1) * u64::from(h2))
+                .cmp(&(u64::from(w2) * u64::from(h1)))
+                .then_with(name),
+            (a_pixels, b_pixels) => known_first(a_pixels, b_pixels, |_| 0).then_with(name),
+        },
         _ => name(),
+    }
+}
+
+/// The pixel size to sort by; a file that claims a zero side counts as unknown.
+fn pixels(item: &Item) -> Option<(u32, u32)> {
+    item.pixels
+        .filter(|(width, height)| *width > 0 && *height > 0)
+}
+
+/// Compares two optional values by `key`; an unknown value comes last.
+fn known_first<T, K: Ord>(a: Option<T>, b: Option<T>, key: impl Fn(T) -> K) -> Ordering {
+    match (a, b) {
+        (Some(a), Some(b)) => key(a).cmp(&key(b)),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
+/// Landscape photos first, then square ones, then portraits.
+fn orientation((width, height): (u32, u32)) -> u8 {
+    match width.cmp(&height) {
+        Ordering::Greater => 0,
+        Ordering::Equal => 1,
+        Ordering::Less => 2,
     }
 }
 
@@ -188,6 +243,56 @@ mod tests {
         assert_eq!(titles(&groups), vec![(String::new(), 0, 4)]);
         query.text = "zeb";
         assert_eq!(order(items.iter(), &query).0, vec![0]);
+    }
+
+    #[test]
+    fn photos_sort_by_path_change_pixels_orientation_and_aspect() {
+        let photo = |path: &str, modified: &str, pixels: Option<(u32, u32)>| {
+            let mut item = item(path, "", 0);
+            item.modified = modified.into();
+            item.pixels = pixels;
+            item
+        };
+        let items = [
+            photo("/b/wide.jpg", "2026-01-03 10:00", Some((300, 100))),
+            photo("/a/tall.jpg", "2026-01-01 10:00", Some((100, 400))),
+            photo("/a/square.jpg", "2026-01-02 10:00", Some((200, 200))),
+            photo("/a/unknown.jpg", "", None),
+            photo("/a/photo.jpg", "2025-12-31 10:00", Some((400, 300))),
+            photo("/a/zero.jpg", "", Some((0, 0))),
+        ];
+        let sorted = |sort: i32| {
+            let query = Query {
+                text: "",
+                sort,
+                grouping: 0,
+                duplicates: None,
+            };
+            order(items.iter(), &query).0
+        };
+        assert_eq!(
+            sorted(4),
+            vec![4, 2, 1, 3, 5, 0],
+            "the folder, then the name"
+        );
+        assert_eq!(
+            sorted(5),
+            vec![3, 5, 4, 1, 2, 0],
+            "no date first, as text sorts"
+        );
+        assert_eq!(
+            sorted(6),
+            vec![0, 2, 1, 4, 3, 5],
+            "unknown and zero sizes last"
+        );
+        assert_eq!(
+            sorted(7),
+            vec![4, 0, 2, 1, 3, 5],
+            "landscape, square, portrait"
+        );
+        assert_eq!(sorted(8), vec![1, 2, 4, 0, 3, 5], "tall to wide");
+        assert!(uses_facts(6) && !uses_facts(4));
+        assert!(uses_pixels(8) && !uses_pixels(5));
     }
 
     #[test]

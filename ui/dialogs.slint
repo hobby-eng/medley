@@ -53,10 +53,12 @@ component Buttons inherits HorizontalLayout {
 // Output choices for a new file: the format, how a JPEG is compressed, the pixel size and the
 // colour profile. The same dialog converts every photo of the list into a chosen folder.
 export component SaveDialog inherits DialogFrame {
-    // 0 a copy, 1 a smaller copy, 2 a conversion of the whole list.
+    // 0 a copy, 1 a smaller copy, 2 a conversion of the selection or of the whole list.
     in property <int> purpose;
     in property <string> name;
     in property <int> photos;
+    // The photos converted are the selected ones, not the whole list.
+    in property <bool> selection;
     in property <int> image-width;
     in property <int> image-height;
     in property <int> steps;
@@ -80,7 +82,7 @@ export component SaveDialog inherits DialogFrame {
         Heading { text: root.purpose == 2 ? "Convert photos" : root.purpose == 3 ? "Convert to another format" : root.purpose == 1 ? "Save a smaller copy" : "Save a copy"; height: 28px; }
         Text {
             text: root.purpose == 2
-                ? (root.photos == 1 ? "1 photo of the list, as it is on disk." : root.photos + " photos of the list, as they are on disk.")
+                ? (root.photos == 1 ? "1 photo" : root.photos + " photos") + (root.selection ? " selected" : " of the list") + (root.photos == 1 ? ", as it is on disk." : ", as they are on disk.")
                 : root.name + " · " + root.image-width + " × " + root.image-height + " px" + (root.steps == 0 ? "" : root.steps == 1 ? " · 1 edit" : " · " + root.steps + " edits");
             color: Theme.soft; wrap: word-wrap;
         }
@@ -153,15 +155,18 @@ export component RenameDialog inherits DialogFrame {
 // Session tags of the selected photo.
 export component TagsDialog inherits DialogFrame {
     in-out property <string> tags;
+    // The tags typed are added to each selected photo instead of replacing one photo's tags.
+    in property <bool> adding;
+    in property <int> photos: 1;
     callback cancel();
     callback apply();
     init => { field.focus-all(); }
     VerticalLayout { padding: 20px; spacing: 12px;
-        Heading { text: "Tags"; height: 28px; }
+        Heading { text: !root.adding ? "Tags" : root.photos == 1 ? "Add tags to 1 photo" : "Add tags to " + root.photos + " photos"; height: 28px; }
         Caption { text: "Separate tags with commas"; height: 16px; font-size: 11px; }
         field := LineField { text <=> root.tags; accepted => { root.apply(); } }
         Text { text: "Tags help to search and filter while Medley runs. They are not written into the file and are gone when Medley closes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-        Buttons { confirm-text: "Apply tags"; cancel => { root.cancel(); } confirm => { root.apply(); } }
+        Buttons { confirm-text: root.adding ? "Add tags" : "Apply tags"; cancel => { root.cancel(); } confirm => { root.apply(); } }
     }
 }
 
@@ -213,7 +218,9 @@ export component ShortcutsDialog inherits DialogFrame {
                     { key: "F11", action: "Full screen" },
                     { key: "F5", action: "Slideshow" },
                     { key: "Space", action: "Pause or play the slideshow" },
-                    { key: "Esc", action: "Leave full screen or the slideshow" },
+                    { key: "Esc", action: "Leave full screen or the slideshow, else select none" },
+                    { key: "Ctrl+click, Shift+click", action: "Add or take out a photo, select a run" },
+                    { key: "Ctrl+A, Ctrl+Shift+I", action: "Select all photos, invert the selection" },
                     { key: "F9", action: "Folders panel" },
                     { key: "Ctrl+I", action: "Details panel" },
                     { key: "Ctrl+M", action: "Menu bar" },
@@ -321,6 +328,8 @@ export component TrashDialog inherits DialogFrame {
 // New names for every photo of the list from one pattern, with a preview before anything changes.
 export component RenameAllDialog inherits DialogFrame {
     in property <int> photos;
+    // The photos renamed are the selected ones, not the whole list.
+    in property <bool> selection;
     in-out property <string> template;
     in-out property <int> first-number;
     in-out property <int> digits;
@@ -332,7 +341,7 @@ export component RenameAllDialog inherits DialogFrame {
     init => { field.focus-all(); root.preview(); }
     VerticalLayout { padding: 20px; spacing: 12px;
         Heading { text: "Rename photos"; height: 28px; }
-        Text { text: (root.photos == 1 ? "1 photo" : root.photos + " photos") + " of the list, in the order shown. Each keeps its folder and its extension."; color: Theme.soft; wrap: word-wrap; }
+        Text { text: (root.photos == 1 ? "1 photo" : root.photos + " photos") + (root.selection ? " selected" : " of the list") + ", in the order shown. Each keeps its folder and its extension."; color: Theme.soft; wrap: word-wrap; }
         Caption { text: "Name pattern"; height: 16px; font-size: 11px; }
         field := LineField { text <=> root.template; edited => { root.preview(); } accepted => { if root.problem == "" { root.rename(); } } }
         Text { text: "{name} old name · {n} number · {date} 2026-04-10 · {year} {month} {day} · {time} 10-30 · {folder} folder name"; color: Theme.muted; wrap: word-wrap; font-size: 11px; }

@@ -112,7 +112,7 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
         let library = library.borrow();
         if purpose == 2 {
             let paths = library
-                .visible
+                .batch_items()
                 .iter()
                 .map(|i| library.items[*i].path().to_path_buf())
                 .collect::<Vec<_>>();

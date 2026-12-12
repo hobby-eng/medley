@@ -10,6 +10,7 @@ mod io;
 mod lines;
 mod order;
 mod residency;
+mod selection;
 mod session;
 mod tree;
 use super::{Cell, FolderRow, LineMetrics, Main, PhotoGroup, PhotoLine, PhotoRow};
@@ -59,6 +60,8 @@ struct Library {
     selected: Option<PathBuf>,
     /// The selection was made by a click or a key, not picked for a new listing.
     chosen: bool,
+    /// The photo a Shift+click marks the run from: the one clicked before.
+    shift_from: Option<PathBuf>,
     /// The window shows; while it is hidden, as while StegoCode is open, no thumbnail work runs.
     showing: bool,
     /// Sets of identical files while a duplicate search is shown.
@@ -172,6 +175,7 @@ impl Library {
         for (photo, item) in self.visible.iter().enumerate() {
             self.position[*item] = Some(photo);
         }
+        self.unmark_hidden();
         self.layout.set_groups(&groups, self.visible.len());
         if let Some((path, offset)) = anchor
             && let Some(photo) = self.items.find(&path).and_then(|i| self.photo_of(i))
@@ -186,6 +190,7 @@ impl Library {
         );
         ui.set_browser_rows(ModelRc::from(self.rows.clone()));
         ui.set_browser_groups(ModelRc::new(VecModel::from(groups)));
+        self.show_marked(ui);
         let plan = extra_copies(self.duplicates.as_deref().unwrap_or_default())
             .into_iter()
             .map(|(keep, extra)| {
@@ -272,8 +277,8 @@ impl Library {
             // Files already moved are reported even when another folder opened meanwhile.
             Event::Trashed(moved, error) => self.trashed(ui, &moved, error),
             Event::Listed(g, paths) if g == self.scan_id() => self.add_listed(ui, paths),
-            Event::Duplicates(g, sets, skipped) if g == self.scan_id() => {
-                self.show_duplicates(ui, sets, skipped)
+            Event::Duplicates(g, sets, skipped, compared) if g == self.scan_id() => {
+                self.show_duplicates(ui, sets, skipped, compared)
             }
             Event::Facts(g, facts) if g == self.scan_id() => self.take_facts(ui, facts),
             Event::Thumbnail(thumb) => self.take_thumbnail(ui, *thumb),
@@ -304,10 +309,23 @@ impl Library {
         }
     }
     /// Shows only the sets of identical files, or says that there are none.
-    fn show_duplicates(&mut self, ui: &Main, sets: Vec<Vec<PathBuf>>, skipped: usize) {
+    fn show_duplicates(
+        &mut self,
+        ui: &Main,
+        sets: Vec<Vec<PathBuf>>,
+        skipped: usize,
+        compared: usize,
+    ) {
         let photos: usize = sets.iter().map(Vec::len).sum();
         let message = match sets.len() {
-            0 => format!("No exact duplicates among {} photos.", self.items.len()),
+            0 => format!(
+                "No exact duplicates among {}.",
+                if compared == 1 {
+                    "1 photo".to_owned()
+                } else {
+                    format!("{compared} photos")
+                }
+            ),
             1 => {
                 format!("{photos} photos have identical bytes. Show all photos to leave this view.")
             }
@@ -360,6 +378,7 @@ impl Library {
         let path = self.selected.clone().ok_or("Select a photo first.")?;
         let renamed = files::rename_file(&path, name)?;
         self.items.rename(&path, renamed.clone());
+        self.follow_renames(&[(path.clone(), renamed.clone())]);
         self.relist_unknown(std::slice::from_ref(&renamed));
         for set in self.duplicates.iter_mut().flatten() {
             for entry in set.iter_mut().filter(|entry| **entry == path) {
@@ -451,6 +470,7 @@ pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>, opener: Opener) -> Result<Tim
         open_folder: None,
         selected: None,
         chosen: false,
+        shift_from: None,
         showing: true,
         duplicates: None,
         opener,
@@ -465,6 +485,7 @@ pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>, opener: Opener) -> Result<Tim
     wire_files(ui, &state);
     commands::wire(ui, &state);
     actions::wire(ui, &state);
+    selection::wire(ui, &state);
     if !paths.is_empty() {
         state.borrow().send(ui, Request::Files(1, paths));
     }
@@ -564,11 +585,15 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
     ui.on_find_duplicates(move || {
         if let Some(ui) = weak.upgrade() {
             let s = library.borrow();
-            let paths = s
-                .items
-                .iter()
-                .map(|item| item.path().to_path_buf())
-                .collect();
+            // Two or more selected photos, else every listed photo, shown or not.
+            let paths = if s.marked().len() > 1 {
+                s.targets()
+            } else {
+                s.items
+                    .iter()
+                    .map(|item| item.path().to_path_buf())
+                    .collect()
+            };
             s.send(&ui, Request::Duplicates(s.scan_id(), paths));
         }
     });
@@ -613,27 +638,6 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
     ui.on_browser_filter(move || {
         if let Some(ui) = weak.upgrade() {
             library.borrow_mut().refresh(&ui);
-        }
-    });
-    let (weak, library) = (ui.as_weak(), state.clone());
-    ui.on_tags_save(move |text| {
-        if let Some(ui) = weak.upgrade() {
-            if text.len() > 4096 {
-                ui.set_browser_status("Tags are limited to 4096 bytes.".into());
-                return;
-            }
-            let mut s = library.borrow_mut();
-            let path = s.selected.clone();
-            if let Some(item) = path.and_then(|path| s.items.get_mut(&path)) {
-                item.tags = text
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|t| !t.is_empty())
-                    .take(32)
-                    .map(str::to_owned)
-                    .collect();
-            }
-            s.refresh(&ui);
         }
     });
 }

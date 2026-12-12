@@ -33,6 +33,9 @@ export component MenuBar inherits Rectangle {
         { text: "Reset edits", command: Command.reset-edits },
         { text: "Edit photo…", keys: "Ctrl+E", command: Command.edit-photo, rule: true },
         { text: "Edit tags…", keys: "Ctrl+T", command: Command.edit-tags },
+        { text: "Select all", keys: "Ctrl+A", command: Command.select-all, rule: true },
+        { text: "Select none", keys: "Esc", command: Command.select-none },
+        { text: "Invert selection", keys: "Ctrl+Shift+I", command: Command.invert-selection },
         { text: "Find", keys: "Ctrl+F", command: Command.find, rule: true },
     ];
     property <[MenuEntry]> view-entries: [

@@ -36,6 +36,7 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         open_folder: None,
         selected: None,
         chosen: false,
+        shift_from: None,
         showing: true,
         duplicates: None,
         opener: Rc::new(|_| {}),
@@ -84,6 +85,7 @@ fn facts(g: u64, path: &str, date: &str, bytes: u64) -> Event {
             path: path.into(),
             bytes: Some(bytes),
             date: date.into(),
+            modified: date.into(),
             dims: Some((9, 9)),
         }],
     )

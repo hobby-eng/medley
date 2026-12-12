@@ -51,6 +51,8 @@ pub(super) struct Facts {
     pub bytes: Option<u64>,
     /// When the photo was taken, else when the file changed: `YYYY-MM-DD HH:MM`.
     pub date: String,
+    /// When the file last changed, `YYYY-MM-DD HH:MM` in UTC; empty when unknown.
+    pub modified: String,
     /// The upright pixel size, when the header gives it.
     pub dims: Option<(u32, u32)>,
 }
@@ -67,9 +69,9 @@ pub(super) enum Event {
     /// Files moved to the trash, and why the rest stayed when one could not be moved.
     Trashed(Vec<PathBuf>, Option<String>),
     Listed(u64, Vec<PathBuf>),
-    /// Sets of listed photos with identical bytes, two or more in each, and how many files were
-    /// too large to compare.
-    Duplicates(u64, Vec<Vec<PathBuf>>, usize),
+    /// Sets of listed photos with identical bytes, two or more in each, how many files were too
+    /// large to compare and how many photos were compared.
+    Duplicates(u64, Vec<Vec<PathBuf>>, usize, usize),
     ScanAborted(u64, String),
     /// Facts of photos of listing `g`.
     Facts(u64, Vec<Facts>),
@@ -196,7 +198,8 @@ impl Worker {
                     Event::Message(format!("Comparing the bytes of {} photos…", paths.len())),
                 )?;
                 let (sets, skipped) = duplicates::find(g, &paths, &self.scan)?;
-                send(&self.events, Event::Duplicates(g, sets, skipped))?;
+                let compared = paths.len().saturating_sub(skipped);
+                send(&self.events, Event::Duplicates(g, sets, skipped, compared))?;
             }
             Request::Trash(pairs) => {
                 let mut moved = Vec::new();

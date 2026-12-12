@@ -24,8 +24,14 @@ pub(super) fn load(ui: &Main) {
     ui.set_slide_seconds(settings.slide_seconds);
     crate::files::thumbnails::switch(settings.thumbnail_cache);
     ui.set_thumbnail_cache(settings.thumbnail_cache);
-    let keys =
-        shortcut::check(&settings.stegocode_keys).unwrap_or_else(|_| shortcut::built_in().into());
+    // A saved sequence that a newer Medley uses for itself falls back to the default, and says so.
+    let keys = shortcut::check(&settings.stegocode_keys).unwrap_or_else(|problem| {
+        ui.set_browser_status(
+            format!("The saved StegoCode keys are not used: {problem} Settings records new ones.")
+                .into(),
+        );
+        shortcut::built_in().into()
+    });
     KEYS.with(|shared| *shared.borrow_mut() = keys.clone());
     ui.set_stegocode_keys(keys.into());
 }

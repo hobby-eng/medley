@@ -15,7 +15,7 @@ steganography.
 | Feature                                         | What it does                                                                           |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------- |
 | [Browsing](#browsing-and-views)                 | Folder tree, grid, list, table, large preview, full screen and slideshow.              |
-| [Organizing](#organizing)                       | Sorting, grouping by month or folder, search, session tags and exact duplicates.       |
+| [Organizing](#organizing)                       | Nine sort orders, grouping, search, multiple selection, tags and exact duplicates.     |
 | [Editing](#editing)                             | Crop, rotate, flip, resize, colours, sharpening, filters, red eye and auto level.      |
 | [Saving and converting](#saving-and-converting) | Copies in JPEG, PNG, WebP, TIFF, GIF or BMP, one photo or the whole list.              |
 | [Files](#files)                                 | Rename by pattern, clean metadata, open with other programs, show in the file manager. |
@@ -67,10 +67,17 @@ thumbnails: the JPEG decoder Medley uses has no reduced-size decoding.
 
 ## Organizing
 
-Photos sort by name, date taken, file size or format, from the toolbar, the View menu or the table
-headers, and group under headings by month or by folder. The search field (**Ctrl+F**) finds names
-and tags. Tags (**Ctrl+T**) help while Medley runs; they are not written into the files and are
-gone when Medley closes.
+Photos sort by name, date taken, date modified, file size, format, path, pixel size, orientation
+or aspect ratio, from the toolbar, the View menu or the table headers, and group under headings by
+month or by folder. The search field (**Ctrl+F**) finds names and tags. Tags (**Ctrl+T**) help
+while Medley runs; they are not written into the files and are gone when Medley closes.
+
+**Ctrl+click** adds a photo to the selection or takes it out, **Shift+click** selects the run
+from the photo clicked before, **Ctrl+A** selects every photo shown, **Ctrl+Shift+I** inverts the
+selection and **Esc** clears it; the Edit menu has the same commands, and a search that hides a
+photo takes it out of the selection. Converting, renaming, finding duplicates and tags act on the
+selected photos; without a selection, tags act on the current photo and the others on every photo
+shown.
 
 **Tools → Find exact duplicates** compares the bytes of the listed photos and shows only the sets
 of identical files. **Move extra copies to trash…** keeps the copy with the shortest name in each

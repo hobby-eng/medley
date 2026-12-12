@@ -96,6 +96,7 @@ fn fill(ui: &Main) {
             dims: "4032 × 3024".into(),
             size: format!("{}.{} MiB", 2 + n % 4, n % 10).into(),
             date: format!("2026-0{}-1{} 10:3{}", 4 + n / 6, n % 9, n % 6).into(),
+            marked: false,
         })
         .collect::<Vec<_>>();
     ui.set_browser_rows(ModelRc::new(VecModel::from(rows)));
@@ -173,6 +174,18 @@ fn group_by_month(ui: &Main) {
     ])));
 }
 
+/// Three photos of the selection besides the current one.
+fn select_some(ui: &Main) {
+    let rows = ui.get_browser_rows();
+    for n in [1, 2, 5] {
+        if let Some(mut row) = rows.row_data(n) {
+            row.marked = true;
+            rows.set_row_data(n, row);
+        }
+    }
+    ui.set_browser_marked(3);
+}
+
 fn editor(ui: &Main, tool: i32) {
     ui.set_workspace(1);
     ui.set_edit_tool(tool);
@@ -186,6 +199,17 @@ const SCREENS: &[Screen] = &[
     Screen {
         name: "grid-groups",
         setup: |ui| group_by_month(ui),
+    },
+    Screen {
+        name: "grid-selection",
+        setup: |ui| select_some(ui),
+    },
+    Screen {
+        name: "table-selection",
+        setup: |ui| {
+            ui.set_browser_view(1);
+            select_some(ui);
+        },
     },
     Screen {
         name: "list",

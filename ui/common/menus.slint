@@ -15,6 +15,8 @@ export enum Command {
     filter-mono, filter-sepia, filter-warm, filter-cool, filter-negative, convert-one, convert-all,
     stegocode, clean, file-structure, duplicates, trash-copies, shortcuts, about,
     show-in-folder, remove-tags, rename-all,
+    select-all, select-none, invert-selection,
+    sort-path, sort-modified, sort-pixels, sort-orientation, sort-aspect,
 }
 
 // One command: a check column, the label and its keyboard shortcut, or an arrow when the row
@@ -97,6 +99,8 @@ export struct MenuState {
     theme: int, depth: int, can-undo: bool, can-redo: bool, pending: bool, stegocode-keys: string,
     // Copies a shown duplicate search would move to the trash.
     extra-copies: int,
+    // Shown photos marked by Ctrl+click, Shift+click or Select all.
+    marked: int,
 }
 
 // Which rows can run now, which are ticked, and the rows of each submenu.
@@ -112,6 +116,9 @@ export global MenuLogic {
         if c == Command.reset-edits { return !viewer && s.pending; }
         if c == Command.view-grid || c == Command.view-list || c == Command.view-table || c == Command.view-preview || c == Command.view-large { return viewer; }
         if c == Command.sort-name || c == Command.sort-date || c == Command.sort-size || c == Command.sort-format { return viewer; }
+        if c == Command.sort-path || c == Command.sort-modified || c == Command.sort-pixels || c == Command.sort-orientation || c == Command.sort-aspect { return viewer; }
+        if c == Command.select-all || c == Command.invert-selection { return viewer && s.photos > 0; }
+        if c == Command.select-none { return viewer && s.marked > 0; }
         if c == Command.group-none || c == Command.group-month || c == Command.group-folder { return viewer; }
         if c == Command.zoom-fit { return viewer && photo && (s.view == 3 || s.full); }
         if c == Command.zoom-actual || c == Command.zoom-in || c == Command.zoom-out { return viewer && photo && (s.view == 3 || s.full) && s.can-zoom; }
@@ -139,6 +146,11 @@ export global MenuLogic {
         if c == Command.sort-date { return s.sort == 1; }
         if c == Command.sort-size { return s.sort == 2; }
         if c == Command.sort-format { return s.sort == 3; }
+        if c == Command.sort-path { return s.sort == 4; }
+        if c == Command.sort-modified { return s.sort == 5; }
+        if c == Command.sort-pixels { return s.sort == 6; }
+        if c == Command.sort-orientation { return s.sort == 7; }
+        if c == Command.sort-aspect { return s.sort == 8; }
         if c == Command.group-none { return s.group == 0; }
         if c == Command.group-month { return s.group == 1; }
         if c == Command.group-folder { return s.group == 2; }
@@ -167,9 +179,14 @@ export global MenuLogic {
         if id == 2 {
             return [
                 { text: "Name", command: Command.sort-name },
-                { text: "Date", command: Command.sort-date },
+                { text: "Date taken", command: Command.sort-date },
+                { text: "Date modified", command: Command.sort-modified },
                 { text: "File size", command: Command.sort-size },
                 { text: "Format", command: Command.sort-format },
+                { text: "Path", command: Command.sort-path },
+                { text: "Pixel size", command: Command.sort-pixels, rule: true },
+                { text: "Orientation", command: Command.sort-orientation },
+                { text: "Aspect ratio", command: Command.sort-aspect },
             ];
         }
         if id == 3 {

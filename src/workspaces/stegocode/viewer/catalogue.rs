@@ -18,8 +18,13 @@ pub(super) struct Item {
     pub tags: Vec<String>,
     pub structure: String,
     pub size_bytes: u64,
-    /// `YYYY-MM-DD HH:MM`; sorts as text.
+    /// When the photo was taken, else when the file last changed: `YYYY-MM-DD HH:MM`; sorts as
+    /// text.
     pub date: String,
+    /// When the file last changed, `YYYY-MM-DD HH:MM` in UTC; empty until the facts arrive.
+    pub modified: String,
+    /// The upright pixel size, once a header or a thumbnail gave it.
+    pub pixels: Option<(u32, u32)>,
     /// The file size, date and pixel size have been read.
     pub known: bool,
     /// The size of the thumbnail in `row.thumb`, when it holds one.
@@ -51,6 +56,8 @@ impl Item {
             structure: "Reading the file…".into(),
             size_bytes: 0,
             date: String::new(),
+            modified: String::new(),
+            pixels: None,
             known: false,
             thumb: None,
             failed: false,

@@ -6,8 +6,8 @@ import { Theme } from "theme.slint";
 import { Caption } from "browser.slint";
 
 // One listed photo. `date` is when it was taken, else when the file last changed. `thumb` is
-// empty while the photo is far from the view.
-export struct PhotoRow { thumb: image, name: string, format: string, size: string, dims: string, date: string }
+// empty while the photo is far from the view. `marked` photos make the selection.
+export struct PhotoRow { thumb: image, name: string, format: string, size: string, dims: string, date: string, marked: bool }
 // A run of rows under one heading; `first` indexes the rows. An empty title draws no heading.
 export struct PhotoGroup { title: string, first: int, count: int }
 // One line of the gallery at `y`: a group's heading with its title and photo count, or the
@@ -93,23 +93,37 @@ component ColumnHead inherits Rectangle {
     }
 }
 
-// One photo of a line: its highlight, and the clicks the gallery turns into commands.
+// One photo of a line: its highlight, the check of a selected photo, and the clicks the gallery
+// turns into commands.
 component PhotoCell inherits Rectangle {
     in property <PhotoRow> photo;
     in property <bool> chosen;
-    callback clicked();
+    // A click, with Ctrl and Shift as they were held when the button went down.
+    callback clicked(bool, bool);
     callback double-clicked();
     // A right click at this window position.
     callback context(length, length);
     border-radius: 6px;
     border-width: 1px;
     border-color: root.chosen ? Theme.accent : transparent;
-    background: root.chosen ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
+    background: root.chosen || root.photo.marked ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
     @children
+    if root.photo.marked: Rectangle {
+        x: 4px; y: 4px; width: 18px; height: 18px;
+        border-radius: 9px;
+        background: Theme.accent;
+        Image { width: 12px; height: 12px; source: @image-url("../assets/imgIconCheck.svg"); colorize: Theme.accent-ink; }
+    }
     hover := TouchArea {
-        clicked => { root.clicked(); }
+        property <bool> ctrl;
+        property <bool> shift;
+        clicked => { root.clicked(self.ctrl, self.shift); }
         double-clicked => { root.double-clicked(); }
         pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                self.ctrl = e.modifiers.control;
+                self.shift = e.modifiers.shift;
+            }
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
                 root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
@@ -131,7 +145,9 @@ export component Gallery inherits FocusScope {
     // 0 fits the photo into the window; otherwise screen pixels per photo pixel.
     in property <float> zoom;
     in property <image> preview;
+    // Keys choose a photo with `select`; clicks with `choose`, which also gets Ctrl and Shift.
     callback select(int);
+    callback choose(int, bool, bool);
     callback open(int);
     callback sort-by(int);
     callback context(int, length, length);
@@ -160,9 +176,9 @@ export component Gallery inherits FocusScope {
             root.select(Math.max(0, Math.min(root.rows.length - 1, index)));
         }
     }
-    function pick(index: int) {
+    function pick(index: int, ctrl: bool, shift: bool) {
         root.focus();
-        root.select(index);
+        root.choose(index, ctrl, shift);
     }
     key-pressed(e) => {
         if root.rows.length == 0 || e.modifiers.control || e.modifiers.alt || e.modifiers.meta { return reject; }
@@ -214,7 +230,7 @@ export component Gallery inherits FocusScope {
                 spacing: 12px;
                 ColumnHead { text: "Name"; key: 0; sort: root.sort; horizontal-stretch: 1; clicked => { root.sort-by(0); } }
                 ColumnHead { text: "Format"; key: 3; sort: root.sort; width: 96px; clicked => { root.sort-by(3); } }
-                ColumnHead { text: "Dimensions"; key: -1; sort: root.sort; width: 104px; }
+                ColumnHead { text: "Dimensions"; key: 6; sort: root.sort; width: 104px; clicked => { root.sort-by(6); } }
                 ColumnHead { text: "File size"; key: 2; sort: root.sort; width: 80px; clicked => { root.sort-by(2); } }
                 ColumnHead { text: "Date"; key: 1; sort: root.sort; width: 124px; clicked => { root.sort-by(1); } }
             }
@@ -245,7 +261,7 @@ export component Gallery inherits FocusScope {
                             height: root.tile-height;
                             photo: root.rows[self.index];
                             chosen: self.index == root.selected;
-                            clicked => { root.pick(self.index); }
+                            clicked(ctrl, shift) => { root.pick(self.index, ctrl, shift); }
                             double-clicked => { root.open(self.index); }
                             context(x, y) => { root.context(self.index, x, y); }
                             Image { x: 8px; y: 8px; width: parent.width - 16px; height: root.picture - 8px; source: tile.photo.thumb; image-fit: contain; }
@@ -256,7 +272,7 @@ export component Gallery inherits FocusScope {
                     if !line.heading && root.view == 0: item := PhotoCell {
                         photo: root.rows[line.first];
                         chosen: line.first == root.selected;
-                        clicked => { root.pick(line.first); }
+                        clicked(ctrl, shift) => { root.pick(line.first, ctrl, shift); }
                         double-clicked => { root.open(line.first); }
                         context(x, y) => { root.context(line.first, x, y); }
                         HorizontalLayout {
@@ -274,7 +290,7 @@ export component Gallery inherits FocusScope {
                     if !line.heading && root.view == 1: row := PhotoCell {
                         photo: root.rows[line.first];
                         chosen: line.first == root.selected;
-                        clicked => { root.pick(line.first); }
+                        clicked(ctrl, shift) => { root.pick(line.first, ctrl, shift); }
                         double-clicked => { root.open(line.first); }
                         context(x, y) => { root.context(line.first, x, y); }
                         HorizontalLayout {

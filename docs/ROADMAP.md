@@ -12,7 +12,7 @@ lists its limitations. Visual design precedes integration; this plan does not mo
 - [x] Central thumbnail grid, list, details table and large-photo view; bottom filmstrip in Preview.
 - [x] Large view: fit, 100%, zoom steps, scrolling, full screen, previous/next and slideshow.
 - [x] Sorting by name, date, size and format; grouping by month or folder; details panel.
-- [ ] Multiple selection (Ctrl+click, Shift+click, Ctrl+A) for the context menu and batch commands.
+- [x] Multiple selection (Ctrl+click, Shift+click, Ctrl+A) for the context menu and batch commands.
 - [x] Shared folder/selection state across views; panels that hide for narrow windows.
 - [x] Menu bar, context menu and keys from one command list; Open photo in a window of its own.
 - [x] Folders of any size: only visible tiles built, thumbnails decoded on several threads and
@@ -83,7 +83,7 @@ Excluded: cloud/accounts, network sharing, generative fills and background remov
 - [ ] Browse menu: Photos, Albums, Collections, Tags, Dates (years, months, days), Map and People.
 - [ ] Favorites: a star on photos, a built-in Favorites collection first in Browse with the
       categories Travel, Family, Nature and New category…; stored only in Medley's lists.
-- [ ] Selection rows in Edit: Select all, Select none, Invert selection.
+- [x] Selection rows in Edit: Select all, Select none, Invert selection.
 - [ ] More photo sort orders (path, date modified, pixel size, orientation, aspect ratio, GPS);
       albums sorted by name, date, folder and category.
 - [ ] Map of photos with GPS positions; tiles load from the network in the public viewer only.

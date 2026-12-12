@@ -10,7 +10,8 @@ use std::{
 };
 
 /// What the list shows and sorts by, read without decoding: the file size, the date taken (else
-/// the last change) and the upright pixel size. A file that cannot be read gives what is known.
+/// the last change), the last change and the upright pixel size. A file that cannot be read gives
+/// what is known.
 pub(super) fn facts(path: PathBuf) -> Facts {
     let mut options = std::fs::OpenOptions::new();
     options
@@ -20,9 +21,11 @@ pub(super) fn facts(path: PathBuf) -> Facts {
         .open(&path)
         .ok()
         .filter(|file| file.metadata().is_ok_and(|info| info.is_file()));
+    let changed = modified(&path).unwrap_or_default();
     let Some(file) = file else {
         return Facts {
-            date: modified(&path).unwrap_or_default(),
+            date: changed.clone(),
+            modified: changed,
             path,
             bytes: None,
             dims: None,
@@ -41,8 +44,8 @@ pub(super) fn facts(path: PathBuf) -> Facts {
         date: camera
             .and_then(|e| e.taken)
             .map(|taken| exif::date(&taken))
-            .or_else(|| modified(&path))
-            .unwrap_or_default(),
+            .unwrap_or_else(|| changed.clone()),
+        modified: changed,
         dims: size.map(|(w, h)| if turned { (h, w) } else { (w, h) }),
         bytes,
         path,

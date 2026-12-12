@@ -195,7 +195,9 @@ export component Viewer inherits Rectangle {
         { text: "Convert…", command: Command.convert-one },
         { text: "Clean metadata…", command: Command.clean },
     ];
+    // Keys choose a photo with `select`; clicks with `pick`, which also gets Ctrl and Shift.
     callback select(int);
+    callback pick(int, bool, bool);
     callback advance(int);
     callback folder(int);
     callback folder-toggle(int);
@@ -263,7 +265,7 @@ export component Viewer inherits Rectangle {
                         clear := TouchArea { mouse-cursor: pointer; clicked => { root.query = ""; root.search-changed(); } }
                     }
                 }
-                Picker { width: root.width < 1200px ? 144px : 168px; height: Theme.control-height + 4px; label: "Sort"; options: ["Name", "Date", "File size", "Format"]; current <=> root.sort; changed => { root.sort-changed(); } }
+                Picker { width: root.width < 1200px ? 144px : 168px; height: Theme.control-height + 4px; label: "Sort"; options: ["Name", "Date taken", "File size", "Format", "Path", "Date modified", "Pixel size", "Orientation", "Aspect ratio"]; current <=> root.sort; changed => { root.sort-changed(); } }
                 Picker { width: root.width < 1200px ? 144px : 168px; height: Theme.control-height + 4px; label: "Group"; options: ["None", "Month", "Folder"]; current <=> root.group; changed => { root.sort-changed(); } }
             }
             Rectangle {
@@ -285,7 +287,8 @@ export component Viewer inherits Rectangle {
                         if root.filter-label != "" && root.state.extra-copies > 0: VerticalLayout { alignment: center; Action { text: "Move extra copies to trash…"; clicked => { root.command(Command.trash-copies); } } }
                         if root.filter-label != "": VerticalLayout { alignment: center; Action { text: "Show all photos"; clicked => { root.clear-filter(); } } }
                         Caption {
-                            text: (root.rows.length == 1 ? "1 photo" : root.rows.length + " photos") + (root.selected >= 0 ? " · " + (root.selected + 1) + " selected" : "");
+                            text: (root.rows.length == 1 ? "1 photo" : root.rows.length + " photos")
+                                + (root.state.marked > 0 ? " · " + root.state.marked + " selected" : root.selected >= 0 ? " · photo " + (root.selected + 1) : "");
                             font-size: 12px;
                             horizontal-alignment: right;
                         }
@@ -304,10 +307,12 @@ export component Viewer inherits Rectangle {
                         view: root.bare ? 3 : root.view;
                         zoom: root.slideshow ? 0 : root.zoom;
                         select(i) => { root.select(i); }
+                        choose(i, ctrl, shift) => { root.pick(i, ctrl, shift); }
                         open(i) => { root.select(i); root.view = 3; }
                         sort-by(key) => { root.sort = key; root.sort-changed(); }
                         context(i, x, y) => {
-                            root.select(i);
+                            // A right click inside the selection keeps it; elsewhere it chooses one photo.
+                            if root.rows[i].marked { root.select(i); } else { root.pick(i, false, false); }
                             root.menu-x = Math.max(0px, Math.min(x - root.absolute-position.x, root.width - 284px));
                             root.menu-y = Math.max(0px, Math.min(y - root.absolute-position.y, root.height - 400px));
                             context-menu.show();

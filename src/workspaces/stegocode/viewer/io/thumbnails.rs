@@ -231,6 +231,7 @@ fn read_facts(
                 path,
                 bytes: None,
                 date: String::new(),
+                modified: String::new(),
                 dims: None,
             }),
         }

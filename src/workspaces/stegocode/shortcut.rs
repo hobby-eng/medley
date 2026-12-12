@@ -135,6 +135,7 @@ const TAKEN: &[&str] = &[
     "Ctrl+E",
     "Ctrl+F",
     "Ctrl+I",
+    "Ctrl+Shift+I",
     "Ctrl+M",
     "Ctrl+L",
     "Ctrl+R",

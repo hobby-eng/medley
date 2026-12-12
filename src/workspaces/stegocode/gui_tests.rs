@@ -270,6 +270,100 @@ fn check_rename(ui: &Main, base: &Path) -> Outcome {
     Ok(())
 }
 
+fn marked(ui: &Main) -> Vec<String> {
+    let rows = ui.get_browser_rows();
+    (0..rows.row_count())
+        .filter_map(|i| rows.row_data(i))
+        .filter(|row| row.marked)
+        .map(|row| row.name.to_string())
+        .collect()
+}
+
+/// Ctrl+click, Shift+click, Select all, Invert selection and Esc; tags and a batch rename on
+/// the selected photos only.
+fn check_selection(ui: &Main) -> Outcome {
+    ui.invoke_run(Command::SortName);
+    assert_eq!(names(ui), ["trip-01.jpg", "trip-02.jpg", "trip-03.jpg"]);
+    ui.invoke_browser_pick(0, false, false);
+    ui.invoke_browser_pick(2, true, false);
+    assert_eq!(
+        marked(ui),
+        ["trip-01.jpg", "trip-03.jpg"],
+        "Ctrl+click adds to the first photo"
+    );
+    assert_eq!(ui.get_browser_marked(), 2);
+    ui.set_query("trip-01".into());
+    ui.invoke_browser_filter();
+    assert_eq!(
+        ui.get_browser_marked(),
+        1,
+        "a hidden photo leaves the selection"
+    );
+    ui.set_query("".into());
+    ui.invoke_browser_filter();
+    assert_eq!(marked(ui), ["trip-01.jpg"], "and does not come back");
+    ui.invoke_browser_pick(2, true, false);
+    ui.invoke_tags_save("Sea".into());
+    ui.set_query("sea".into());
+    ui.invoke_browser_filter();
+    assert_eq!(
+        names(ui),
+        ["trip-01.jpg", "trip-03.jpg"],
+        "the tag went to both"
+    );
+    ui.set_query("".into());
+    ui.invoke_browser_filter();
+    press(ui, &[], Key::Escape);
+    assert!(marked(ui).is_empty(), "Esc selects none");
+    ui.invoke_browser_pick(0, false, false);
+    ui.invoke_browser_pick(2, false, true);
+    assert_eq!(marked(ui).len(), 3, "Shift+click selects the run");
+    press(ui, &[Key::Control, Key::Shift], "I");
+    assert!(marked(ui).is_empty(), "inverting every mark leaves none");
+    ui.invoke_browser_select(1);
+    press(ui, &[Key::Control, Key::Shift], "I");
+    assert_eq!(
+        marked(ui),
+        ["trip-01.jpg", "trip-03.jpg"],
+        "all but the current photo"
+    );
+    press(ui, &[Key::Control], "a");
+    assert_eq!(ui.get_browser_marked(), 3, "Ctrl+A selects all");
+    ui.invoke_browser_pick(1, false, false);
+    assert!(marked(ui).is_empty(), "a plain click chooses one photo");
+    ui.invoke_browser_pick(0, false, false);
+    ui.invoke_browser_select(1);
+    ui.invoke_browser_pick(2, true, true);
+    assert_eq!(
+        marked(ui).len(),
+        3,
+        "Ctrl+Shift+click marks the run from the photo clicked last, not the current one"
+    );
+    ui.invoke_browser_pick(1, false, false);
+    ui.invoke_browser_pick(2, true, false);
+    ui.set_rename_template("pick-{n}".into());
+    ui.invoke_rename_preview();
+    assert_eq!(
+        ui.get_rename_lines().row_count(),
+        2,
+        "only the selection is renamed"
+    );
+    ui.invoke_rename_all();
+    assert_eq!(names(ui), ["pick-01.jpg", "pick-02.jpg", "trip-01.jpg"]);
+    ui.invoke_run(Command::SelectNone);
+    for (command, sort) in [
+        (Command::SortPath, 4),
+        (Command::SortModified, 5),
+        (Command::SortAspect, 8),
+    ] {
+        ui.invoke_run(command);
+        assert_eq!(ui.get_browser_sort(), sort);
+        assert_eq!(names(ui).len(), 3);
+    }
+    ui.invoke_run(Command::SortName);
+    Ok(())
+}
+
 #[test]
 fn the_viewer_works_on_a_real_folder() -> Outcome {
     match slint::platform::set_platform(Box::new(Headless)) {
@@ -293,6 +387,7 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         check_keys(&ui)?;
         check_editing(&ui)?;
         check_rename(&ui, &base)?;
+        check_selection(&ui)?;
         Ok(())
     })();
     std::fs::remove_dir_all(&base)?;

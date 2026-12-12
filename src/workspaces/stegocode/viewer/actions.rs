@@ -1,5 +1,6 @@
-//! Commands that hand a photo to the desktop or rename files: open with another program, show
-//! in the file manager, remove tags, and rename the whole list by a pattern.
+//! Commands that hand a photo to the desktop, tag photos or rename files: open with another
+//! program, show in the file manager, add and remove tags, and rename the selection or the whole
+//! list by a pattern.
 use super::{Library, Main};
 use crate::files::{self, batch, desktop};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -33,9 +34,55 @@ impl Library {
         self.programs.current = apps;
     }
 
-    /// The paths and dates of the shown photos, in the order shown.
-    fn shown(&self) -> Vec<(PathBuf, String)> {
-        self.visible
+    /// Most tags of one photo.
+    const MAX_TAGS: usize = 32;
+    /// The longest text of tags typed at once, in bytes.
+    const MAX_TAGS_TEXT: usize = 4096;
+
+    /// Session tags typed with commas between them. Several selected photos each get the tags
+    /// they lack; one photo gets exactly these tags.
+    fn tag(&mut self, ui: &Main, text: &str) {
+        if text.len() > Self::MAX_TAGS_TEXT {
+            let limit = Self::MAX_TAGS_TEXT;
+            ui.set_browser_status(format!("Tags are limited to {limit} bytes.").into());
+            return;
+        }
+        let typed: Vec<String> = text
+            .split(',')
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .take(Self::MAX_TAGS)
+            .map(str::to_owned)
+            .collect();
+        if self.has_selection() {
+            for item in self.marked() {
+                let tags = &mut self.items[item].tags;
+                for tag in &typed {
+                    if !tags.contains(tag) && tags.len() < Self::MAX_TAGS {
+                        tags.push(tag.clone());
+                    }
+                }
+            }
+        } else if let Some(item) = self.selected.clone().and_then(|p| self.items.get_mut(&p)) {
+            item.tags = typed;
+        }
+        self.refresh(ui);
+    }
+
+    /// Takes every tag off the selected photos, else off the current photo.
+    fn untag(&mut self, ui: &Main) {
+        for path in self.targets() {
+            if let Some(item) = self.items.get_mut(&path) {
+                item.tags.clear();
+            }
+        }
+        self.refresh(ui);
+    }
+
+    /// The paths and dates of the photos a batch rename acts on: the selection, else the shown
+    /// photos, in the order shown.
+    fn batch_photos(&self) -> Vec<(PathBuf, String)> {
+        self.batch_items()
             .iter()
             .map(|i| {
                 (
@@ -48,7 +95,7 @@ impl Library {
 
     /// The rename plan for the pattern in the dialog.
     fn rename_plan(&self, ui: &Main) -> Result<Vec<(PathBuf, PathBuf)>, String> {
-        let shown = self.shown();
+        let shown = self.batch_photos();
         let photos = shown
             .iter()
             .map(|(path, date)| batch::Photo { path, date })
@@ -93,6 +140,7 @@ impl Library {
         };
         // The pairs hold at once: in a swap, one photo takes the name another one leaves.
         self.items.rename_all(&done);
+        self.follow_renames(&done);
         let moved: HashMap<&PathBuf, &PathBuf> = done.iter().map(|(from, to)| (from, to)).collect();
         let renamed: Vec<PathBuf> = done.iter().map(|(_, to)| to.clone()).collect();
         self.relist_unknown(&renamed);
@@ -151,13 +199,15 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     });
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_remove_tags(move || {
-        let Some(ui) = weak.upgrade() else { return };
-        let mut s = library.borrow_mut();
-        let path = s.selected.clone();
-        if let Some(item) = path.and_then(|path| s.items.get_mut(&path)) {
-            item.tags.clear();
+        if let Some(ui) = weak.upgrade() {
+            library.borrow_mut().untag(&ui);
         }
-        s.refresh(&ui);
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_tags_save(move |text| {
+        if let Some(ui) = weak.upgrade() {
+            library.borrow_mut().tag(&ui, &text);
+        }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_rename_preview(move || {
