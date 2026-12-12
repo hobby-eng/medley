@@ -84,6 +84,9 @@ pub(super) struct Output {
     pub size: PixelSize,
     /// An ICC profile to embed, when the format can carry one.
     pub profile: Option<Vec<u8>>,
+    /// The largest file in bytes for formats without a quality setting; the pixel size shrinks
+    /// until the file fits. JPEG carries its limit in `quality`.
+    pub limit: Option<u64>,
 }
 
 /// The pixel size of the new file.
@@ -203,18 +206,29 @@ fn jpeg_bytes(
 /// A JPEG at a fixed quality, or the best quality within a byte limit.
 fn jpeg(image: &DynamicImage, quality: Quality, profile: Option<&[u8]>) -> Result<Vec<u8>, String> {
     let image = opaque(image);
-    let target = match quality {
-        Quality::Fixed(quality) => return jpeg_bytes(&image, quality, profile),
-        Quality::MaxBytes(target) => target,
-    };
-    let mut best = jpeg_bytes(&image, 10, profile)?;
+    match quality {
+        Quality::Fixed(quality) => jpeg_bytes(&image, quality, profile),
+        Quality::MaxBytes(target) => jpeg_within(&image, target, profile)?.ok_or_else(|| {
+            "The size limit is too small for this many pixels. Make the photo smaller or allow a larger file.".into()
+        }),
+    }
+}
+
+/// The best-quality JPEG of opaque pixels within `target` bytes; `None` when even the lowest
+/// quality is larger.
+fn jpeg_within(
+    image: &DynamicImage,
+    target: u64,
+    profile: Option<&[u8]>,
+) -> Result<Option<Vec<u8>>, String> {
+    let mut best = jpeg_bytes(image, 10, profile)?;
     if best.len() as u64 > target {
-        return Err("The size limit is too small for this many pixels. Make the photo smaller or allow a larger file.".into());
+        return Ok(None);
     }
     let (mut low, mut high) = (11_u8, 95_u8);
     while low <= high {
         let quality = low + (high - low) / 2;
-        let candidate = jpeg_bytes(&image, quality, profile)?;
+        let candidate = jpeg_bytes(image, quality, profile)?;
         if candidate.len() as u64 <= target {
             best = candidate;
             low = quality + 1;
@@ -222,7 +236,55 @@ fn jpeg(image: &DynamicImage, quality: Quality, profile: Option<&[u8]>) -> Resul
             high = quality - 1;
         }
     }
-    Ok(best)
+    Ok(Some(best))
+}
+
+/// Encodes `image` within the output's byte limit, if it has one, and returns the bytes with the
+/// pixels they hold. JPEG lowers the quality first; every format then shrinks the pixel size,
+/// estimating each step from how far the last file was over the limit.
+pub(super) fn encode_fitting(
+    image: DynamicImage,
+    output: &Output,
+) -> Result<(Vec<u8>, DynamicImage), String> {
+    let target = match (output.format, output.quality) {
+        (Format::Jpeg, Quality::MaxBytes(target)) => target,
+        (Format::Jpeg, Quality::Fixed(_)) => return Ok((encode(&image, output)?, image)),
+        _ => match output.limit {
+            Some(target) => target,
+            None => return Ok((encode(&image, output)?, image)),
+        },
+    };
+    let mut tight = output.clone();
+    tight.compression = 2;
+    let profile = output
+        .profile
+        .as_deref()
+        .filter(|_| output.format.keeps_profile());
+    let mut current = image;
+    for _ in 0..16 {
+        let (bytes, size) = if output.format == Format::Jpeg {
+            let flat = opaque(&current);
+            match jpeg_within(&flat, target, profile)? {
+                Some(bytes) => return Ok((bytes, current)),
+                None => (None, jpeg_bytes(&flat, 10, profile)?.len()),
+            }
+        } else {
+            let bytes = encode(&current, &tight)?;
+            let size = bytes.len();
+            (Some(bytes), size)
+        };
+        if let Some(bytes) = bytes.filter(|b| b.len() as u64 <= target) {
+            return Ok((bytes, current));
+        }
+        let factor = ((target as f64 / size.max(1) as f64).sqrt() * 0.95).clamp(0.3, 0.92);
+        let width = (f64::from(current.width()) * factor).round() as u32;
+        let height = (f64::from(current.height()) * factor).round() as u32;
+        if width < 16 || height < 16 {
+            break;
+        }
+        current = current.resize_exact(width, height, FilterType::Lanczos3);
+    }
+    Err("The size limit is too small even for a tiny picture. Allow a larger file.".into())
 }
 
 /// Encodes `image` as a new file in the output's format.
@@ -307,6 +369,7 @@ mod tests {
             compression: 1,
             size: PixelSize::Original,
             profile: None,
+            limit: None,
         }
     }
 
@@ -369,6 +432,39 @@ mod tests {
             .map_err(|e| e.to_string())?
             .to_rgba8();
         assert_eq!(png.get_pixel(4, 4)[3], 0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_size_limit_fits_every_format_or_is_refused() -> Result<(), String> {
+        let photo = DynamicImage::ImageRgb8(RgbImage::from_fn(256, 192, |x, y| {
+            Rgb([((x * 7) ^ (y * 3)) as u8, (x * y) as u8, (y * 11) as u8])
+        }));
+        for format in [
+            Format::Jpeg,
+            Format::Png,
+            Format::WebP,
+            Format::Tiff,
+            Format::Bmp,
+        ] {
+            let mut fitted = output(format);
+            fitted.quality = if format == Format::Jpeg {
+                Quality::MaxBytes(3000)
+            } else {
+                Quality::Fixed(100)
+            };
+            fitted.limit = (format != Format::Jpeg).then_some(20_000);
+            let (bytes, image) = encode_fitting(photo.clone(), &fitted)?;
+            let limit = if format == Format::Jpeg { 3000 } else { 20_000 };
+            assert!(bytes.len() <= limit, "{format:?} {} bytes", bytes.len());
+            assert!(
+                image.width() < 256 || format == Format::Jpeg,
+                "{format:?} shrank to fit"
+            );
+        }
+        let mut impossible = output(Format::Png);
+        impossible.limit = Some(10);
+        assert!(encode_fitting(photo, &impossible).is_err());
         Ok(())
     }
 

@@ -55,7 +55,7 @@ pub(super) struct Status {
 pub(super) struct SaveRequest {
     /// 0 JPEG, 1 PNG, 2 WebP, 3 TIFF, 4 GIF, 5 BMP.
     pub format: i32,
-    /// JPEG: 0 quality, 1 size limit, 2 percent smaller than the original file.
+    /// 0 best (a quality for JPEG), 1 a size limit, 2 percent smaller than the original file.
     pub mode: i32,
     pub value: i32,
     /// The size limit counts megabytes, else kilobytes.
@@ -94,6 +94,14 @@ impl SaveRequest {
                 export::icc_profile(bytes)
             } else {
                 None
+            },
+            limit: if format == export::Format::Jpeg {
+                None
+            } else {
+                match export::quality(self.mode, self.value, self.megabytes, source)? {
+                    export::Quality::MaxBytes(limit) => Some(limit),
+                    export::Quality::Fixed(_) => None,
+                }
             },
         })
     }
@@ -273,8 +281,7 @@ impl Session {
         };
         self.still_selected(selection)?;
         send(events, Event::Message("Saving the copy…".into()))?;
-        let image = output.size.apply(self.render()?)?;
-        let bytes = export::encode(&image, &output)?;
+        let (bytes, image) = export::encode_fitting(output.size.apply(self.render()?)?, &output)?;
         self.still_selected(selection)?;
         files::publish_copy(&path, &bytes, &self.path)?;
         send(

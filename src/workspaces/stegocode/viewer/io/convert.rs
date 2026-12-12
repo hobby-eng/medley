@@ -51,8 +51,7 @@ pub(super) fn convert(
 fn convert_one(path: &Path, folder: &Path, request: SaveRequest) -> Result<(), String> {
     let bytes = files::read_preview(path)?;
     let output = request.output(bytes.len() as u64, &bytes)?;
-    let image = output.size.apply(decode_bytes(&bytes)?)?;
-    let encoded = export::encode(&image, &output)?;
+    let (encoded, _) = export::encode_fitting(output.size.apply(decode_bytes(&bytes)?)?, &output)?;
     let stem = path
         .file_stem()
         .map_or_else(|| "photo".into(), |s| s.to_string_lossy().into_owned());

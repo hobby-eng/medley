@@ -63,7 +63,7 @@ export component SaveDialog inherits DialogFrame {
     in property <bool> has-profile;
     // 0 JPEG, 1 PNG, 2 WebP, 3 TIFF, 4 GIF, 5 BMP.
     in-out property <int> format;
-    // JPEG: 0 quality, 1 target size, 2 percent smaller.
+    // 0 best (JPEG: a quality), 1 no larger than a size, 2 a percentage smaller; every format.
     in-out property <int> mode;
     in-out property <int> value;
     in-out property <bool> megabytes;
@@ -86,21 +86,35 @@ export component SaveDialog inherits DialogFrame {
         }
         Caption { text: "Format"; height: 16px; font-size: 11px; }
         Seg { items: ["JPEG", "PNG", "WebP", "TIFF", "GIF", "BMP"]; current <=> root.format; }
-        if root.format == 0: VerticalLayout { spacing: 8px;
-            Caption { text: "Size of the file"; height: 16px; font-size: 11px; }
-            Seg { items: ["Quality", "Target size", "Smaller by"]; current <=> root.mode; changed => { root.value = root.mode == 0 ? 92 : root.mode == 1 ? 2 : 50; root.megabytes = root.mode == 1; } }
-            HorizontalLayout { spacing: 12px; height: 32px;
-                Caption { text: root.mode == 0 ? "Quality, 1 to 100" : root.mode == 1 ? "No larger than" : "Percent smaller than the original file"; horizontal-stretch: 1; }
-                SpinBox { width: 128px; minimum: 1; maximum: root.mode == 0 ? 100 : root.mode == 1 ? 65536 : 99; value <=> root.value; }
-                if root.mode == 1: Seg { width: 104px; items: ["KB", "MB"]; current: root.megabytes ? 1 : 0; changed => { root.megabytes = self.current == 1; } }
-            }
+        Caption { text: "Size of the file"; height: 16px; font-size: 11px; }
+        Seg {
+            items: [root.format == 0 ? "Quality" : "Best", "No larger than", "Smaller by"];
+            current <=> root.mode;
+            changed => { root.value = root.mode == 0 ? 92 : root.mode == 1 ? 2 : 50; root.megabytes = root.mode == 1; }
         }
-        if root.format == 1: VerticalLayout { spacing: 8px;
-            Caption { text: "Compression"; height: 16px; font-size: 11px; }
-            Seg { items: ["Fast", "Balanced", "Smallest"]; current <=> root.compression; }
+        if root.mode == 0 && root.format == 0: HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "Quality, 1 to 100"; horizontal-stretch: 1; }
+            SpinBox { width: 128px; minimum: 1; maximum: 100; value <=> root.value; }
         }
-        if root.format >= 2: Text {
-            text: root.format == 2 ? "WebP is saved without loss: every pixel stays." : root.format == 4 ? "GIF holds at most 256 colours, so photos lose colour detail." : "Every pixel stays as it is.";
+        if root.mode == 0 && root.format == 1: HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "Compression"; horizontal-stretch: 1; }
+            Seg { width: 260px; items: ["Fast", "Balanced", "Smallest"]; current <=> root.compression; }
+        }
+        if root.mode == 1: HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "The new file is no larger than"; horizontal-stretch: 1; }
+            SpinBox { width: 128px; minimum: 1; maximum: 65536; value <=> root.value; }
+            Seg { width: 104px; items: ["KB", "MB"]; current: root.megabytes ? 1 : 0; changed => { root.megabytes = self.current == 1; } }
+        }
+        if root.mode == 2: HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "Percent smaller than the original file"; horizontal-stretch: 1; }
+            SpinBox { width: 128px; minimum: 1; maximum: 99; value <=> root.value; }
+        }
+        Text {
+            text: root.mode > 0 && root.format == 0 ? "Medley picks the best quality that fits and makes the photo smaller only when the lowest quality is still too large."
+                : root.mode > 0 ? "This format keeps every pixel it stores, so Medley compresses as hard as it can and then makes the photo smaller until the file fits."
+                : root.format == 2 ? "WebP is saved without loss: every pixel stays."
+                : root.format == 4 ? "GIF holds at most 256 colours, so photos lose colour detail."
+                : root.format == 0 ? "Higher quality keeps more detail and makes a larger file." : "Every pixel stays as it is.";
             color: Theme.soft; wrap: word-wrap; font-size: 12px;
         }
         Caption { text: "Pixel size"; height: 16px; font-size: 11px; }
