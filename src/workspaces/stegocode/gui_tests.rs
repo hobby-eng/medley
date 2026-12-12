@@ -244,6 +244,28 @@ fn check_rename(ui: &Main, base: &Path) -> Outcome {
     ui.set_query("sea".into());
     ui.invoke_browser_filter();
     assert_eq!(names(ui), ["trees.jpg"]);
+    ui.set_query("".into());
+    ui.invoke_browser_filter();
+    ui.invoke_remove_tags();
+    assert_eq!(
+        ui.get_tags().row_count(),
+        0,
+        "Remove tags clears the photo's tags"
+    );
+    ui.set_rename_template("trip-{n}".into());
+    ui.set_rename_digits(2);
+    ui.invoke_rename_preview();
+    assert_eq!(ui.get_rename_lines().row_count(), 3);
+    assert!(ui.get_rename_problem().is_empty());
+    ui.invoke_rename_all();
+    assert_eq!(names(ui), ["trip-01.jpg", "trip-02.jpg", "trip-03.jpg"]);
+    assert!(base.join("trip-03.jpg").is_file());
+    ui.set_rename_template("same".into());
+    ui.invoke_rename_preview();
+    assert!(
+        !ui.get_rename_problem().is_empty(),
+        "two photos may not get one name"
+    );
     Ok(())
 }
 

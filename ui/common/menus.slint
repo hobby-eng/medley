@@ -14,6 +14,7 @@ export enum Command {
     crop, resize, colours, saturation, gamma, sharpen, auto-level, red-eye,
     filter-mono, filter-sepia, filter-warm, filter-cool, filter-negative, convert-one, convert-all,
     stegocode, clean, file-structure, duplicates, trash-copies, shortcuts, about,
+    show-in-folder, remove-tags, rename-all,
 }
 
 // One command: a check column, the label and its keyboard shortcut, or an arrow when the row
@@ -121,7 +122,8 @@ export global MenuLogic {
         if c == Command.crop || c == Command.resize || c == Command.colours || c == Command.saturation || c == Command.gamma || c == Command.sharpen || c == Command.auto-level || c == Command.red-eye { return photo; }
         if c == Command.clean || c == Command.file-structure || c == Command.convert-one { return photo; }
         if c == Command.filter-mono || c == Command.filter-sepia || c == Command.filter-warm || c == Command.filter-cool || c == Command.filter-negative { return photo; }
-        if c == Command.convert-all { return viewer && s.photos > 0; }
+        if c == Command.convert-all || c == Command.rename-all { return viewer && s.photos > 0; }
+        if c == Command.show-in-folder || c == Command.remove-tags { return photo; }
         if c == Command.duplicates { return viewer && s.photos > 1; }
         if c == Command.trash-copies { return viewer && s.extra-copies > 0; }
         return true;
@@ -212,6 +214,21 @@ export global MenuLogic {
                 { text: "Negative", command: Command.filter-negative },
             ];
         }
+        if id == 9 {
+            return [
+                { text: "Rotate left", keys: "Ctrl+L", command: Command.rotate-left },
+                { text: "Rotate right", keys: "Ctrl+R", command: Command.rotate-right },
+                { text: "Rotate 180°", command: Command.rotate-half },
+                { text: "Flip horizontal", command: Command.flip-horizontal, rule: true },
+                { text: "Flip vertical", command: Command.flip-vertical },
+            ];
+        }
+        if id == 10 {
+            return [
+                { text: "Add tag…", keys: "Ctrl+T", command: Command.edit-tags },
+                { text: "Remove tags", command: Command.remove-tags },
+            ];
+        }
         return [];
     }
 }
@@ -234,11 +251,14 @@ component SubmenuList inherits VerticalLayout {
     }
 }
 
-// The rows of a menu. A submenu row opens its list beside the row.
+// The rows of a menu. A submenu row opens its list beside the row; submenu 8 lists the programs
+// that can open the photo.
 export component MenuList inherits VerticalLayout {
     in property <[MenuEntry]> entries;
     in property <MenuState> state;
+    in property <[string]> apps;
     callback pick(Command);
+    callback open-app(int);
     padding: 6px;
     for e in root.entries: VerticalLayout {
         if e.rule: MenuRule {}
@@ -257,10 +277,15 @@ export component MenuList inherits VerticalLayout {
                 width: 236px;
                 close-policy: close-on-click-outside;
                 MenuPanel {
-                    SubmenuList {
+                    if e.sub != 8: SubmenuList {
                         entries: MenuLogic.submenu(e.sub);
                         state: root.state;
                         pick(c) => { sub.close(); root.pick(c); }
+                    }
+                    if e.sub == 8: VerticalLayout {
+                        padding: 6px;
+                        if root.apps.length == 0: MenuRow { text: "No programs found"; available: false; }
+                        for name[i] in root.apps: MenuRow { text: name; clicked => { sub.close(); root.open-app(i); } }
                     }
                 }
             }

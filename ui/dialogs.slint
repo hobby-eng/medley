@@ -19,6 +19,7 @@ export component DialogFrame inherits Rectangle {
 component LineField inherits Rectangle {
     in-out property <string> text <=> input.text;
     callback accepted();
+    callback edited();
     public function focus-all() { input.focus(); input.select-all(); }
     height: 36px;
     background: Theme.panel2;
@@ -31,6 +32,7 @@ component LineField inherits Rectangle {
         color: Theme.text; font-size: 13px;
         selection-background-color: Theme.sel; selection-foreground-color: Theme.text;
         accepted => { root.accepted(); }
+        edited => { root.edited(); }
     }
 }
 
@@ -299,5 +301,50 @@ export component TrashDialog inherits DialogFrame {
             }
         }
         Buttons { confirm-text: "Move to trash"; cancel => { root.cancel(); } confirm => { root.confirm(); } }
+    }
+}
+
+// New names for every photo of the list from one pattern, with a preview before anything changes.
+export component RenameAllDialog inherits DialogFrame {
+    in property <int> photos;
+    in-out property <string> template;
+    in-out property <int> first-number;
+    in-out property <int> digits;
+    in property <[string]> lines;
+    in property <string> problem;
+    callback preview();
+    callback cancel();
+    callback rename();
+    init => { field.focus-all(); root.preview(); }
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Rename photos"; height: 28px; }
+        Text { text: (root.photos == 1 ? "1 photo" : root.photos + " photos") + " of the list, in the order shown. Each keeps its folder and its extension."; color: Theme.soft; wrap: word-wrap; }
+        Caption { text: "Name pattern"; height: 16px; font-size: 11px; }
+        field := LineField { text <=> root.template; edited => { root.preview(); } accepted => { if root.problem == "" { root.rename(); } } }
+        Text { text: "{name} old name · {n} number · {date} 2026-04-10 · {year} {month} {day} · {time} 10-30 · {folder} folder name"; color: Theme.muted; wrap: word-wrap; font-size: 11px; }
+        HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "First number"; }
+            SpinBox { width: 112px; minimum: 0; maximum: 999999; value <=> root.first-number; edited => { root.preview(); } }
+            Caption { text: "Digits"; }
+            SpinBox { width: 96px; minimum: 1; maximum: 9; value <=> root.digits; edited => { root.preview(); } }
+        }
+        Caption { text: "Preview"; height: 16px; font-size: 11px; }
+        Rectangle {
+            height: 180px;
+            background: Theme.panel2;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.line;
+            ScrollView {
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 2px;
+                    alignment: start;
+                    for line in root.lines: Text { text: line; height: 20px; color: Theme.text; font-size: 12px; overflow: elide; vertical-alignment: center; }
+                }
+            }
+        }
+        if root.problem != "": Text { text: root.problem; color: Theme.bad; wrap: word-wrap; font-size: 12px; }
+        Buttons { confirm-text: root.photos == 1 ? "Rename 1 photo" : "Rename " + root.photos + " photos"; available: root.problem == ""; cancel => { root.cancel(); } confirm => { root.rename(); } }
     }
 }

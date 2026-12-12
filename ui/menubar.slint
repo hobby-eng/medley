@@ -6,6 +6,9 @@ import { MenuPanel, MenuList, MenuEntry, MenuState, Command } from "common/menus
 
 export component MenuBar inherits Rectangle {
     in property <MenuState> state;
+    // The programs that can open the selected photo.
+    in property <[string]> apps;
+    callback open-app(int);
     // A menu to open from the keyboard: 1 File, 2 Edit, 3 View, 4 Image, 5 Tools, 6 Help.
     in-out property <int> request;
     callback run(Command);
@@ -20,6 +23,8 @@ export component MenuBar inherits Rectangle {
         { text: "Save a smaller copy…", keys: "Ctrl+Shift+S", command: Command.save-smaller },
         { text: "Rename…", keys: "F2", command: Command.rename, rule: true },
         { text: "Copy file path", keys: "Ctrl+Shift+C", command: Command.copy-path },
+        { text: "Open with", command: Command.copy-path, sub: 8 },
+        { text: "Open containing folder", command: Command.show-in-folder },
         { text: "Exit", keys: "Ctrl+Q", command: Command.exit, rule: true },
     ];
     property <[MenuEntry]> edit-entries: [
@@ -59,6 +64,7 @@ export component MenuBar inherits Rectangle {
         { text: "Clean metadata…", command: Command.clean, rule: true },
         { text: "File structure…", command: Command.file-structure },
         { text: "Convert photos…", command: Command.convert-all, rule: true },
+        { text: "Rename photos…", command: Command.rename-all },
         { text: "Find exact duplicates", command: Command.duplicates },
         { text: "Move extra copies to trash…", command: Command.trash-copies },
         { text: "Settings…", keys: "Ctrl+,", command: Command.settings, rule: true },
@@ -92,28 +98,28 @@ export component MenuBar inherits Rectangle {
     Rule { y: parent.height - 1px; width: parent.width; }
     file-menu := PopupWindow {
         x: file-button.x; y: root.height; width: 280px;
-        MenuPanel { MenuList { entries: root.file-entries; state: root.state; pick(c) => { file-menu.close(); root.run(c); } } }
+        MenuPanel { MenuList { entries: root.file-entries; state: root.state; apps: root.apps; open-app(i) => { file-menu.close(); root.open-app(i); } pick(c) => { file-menu.close(); root.run(c); } } }
     }
     edit-menu := PopupWindow {
         x: edit-button.x; y: root.height; width: 260px;
-        MenuPanel { MenuList { entries: root.edit-entries; state: root.state; pick(c) => { edit-menu.close(); root.run(c); } } }
+        MenuPanel { MenuList { entries: root.edit-entries; state: root.state; apps: root.apps; open-app(i) => { edit-menu.close(); root.open-app(i); } pick(c) => { edit-menu.close(); root.run(c); } } }
     }
     view-menu := PopupWindow {
         x: view-button.x; y: root.height; width: 240px;
         close-policy: close-on-click-outside;
-        MenuPanel { MenuList { entries: root.view-entries; state: root.state; pick(c) => { view-menu.close(); root.run(c); } } }
+        MenuPanel { MenuList { entries: root.view-entries; state: root.state; apps: root.apps; open-app(i) => { view-menu.close(); root.open-app(i); } pick(c) => { view-menu.close(); root.run(c); } } }
     }
     image-menu := PopupWindow {
         x: image-button.x; y: root.height; width: 260px;
         close-policy: close-on-click-outside;
-        MenuPanel { MenuList { entries: root.image-entries; state: root.state; pick(c) => { image-menu.close(); root.run(c); } } }
+        MenuPanel { MenuList { entries: root.image-entries; state: root.state; apps: root.apps; open-app(i) => { image-menu.close(); root.open-app(i); } pick(c) => { image-menu.close(); root.run(c); } } }
     }
     tools-menu := PopupWindow {
         x: tools-button.x; y: root.height; width: 260px;
-        MenuPanel { MenuList { entries: root.tools-entries; state: root.state; pick(c) => { tools-menu.close(); root.run(c); } } }
+        MenuPanel { MenuList { entries: root.tools-entries; state: root.state; apps: root.apps; open-app(i) => { tools-menu.close(); root.open-app(i); } pick(c) => { tools-menu.close(); root.run(c); } } }
     }
     help-menu := PopupWindow {
         x: help-button.x; y: root.height; width: 240px;
-        MenuPanel { MenuList { entries: root.help-entries; state: root.state; pick(c) => { help-menu.close(); root.run(c); } } }
+        MenuPanel { MenuList { entries: root.help-entries; state: root.state; apps: root.apps; open-app(i) => { help-menu.close(); root.open-app(i); } pick(c) => { help-menu.close(); root.run(c); } } }
     }
 }

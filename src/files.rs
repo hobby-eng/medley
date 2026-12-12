@@ -6,8 +6,12 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 const MAX_PHOTO_BYTES: u64 = 64 * 1024 * 1024;
+#[path = "files/batch.rs"]
+pub mod batch;
 #[path = "files/chooser.rs"]
 mod chooser;
+#[path = "files/desktop.rs"]
+pub mod desktop;
 
 /// Read a public preview using the same bounds as job input.
 pub fn read_preview(path: &Path) -> Result<Vec<u8>, String> {
@@ -242,18 +246,20 @@ pub fn rename_file(path: &Path, name: &str) -> Result<PathBuf, String> {
     if renamed == path {
         return Ok(renamed);
     }
-    let taken = || "A file with that name already exists.".to_owned();
+    rename_to(path, &renamed).map(|()| renamed)
+}
+
+/// Moves `from` to the free name `to` in the same file system; a taken name is refused.
+fn rename_to(from: &Path, to: &Path) -> Result<(), String> {
+    let taken = || format!("{} already exists.", label(to));
     // A hard link fails when the name is taken, so the rename cannot replace a file.
-    match std::fs::hard_link(path, &renamed) {
-        Ok(()) => std::fs::remove_file(path)
-            .map(|()| renamed)
+    match std::fs::hard_link(from, to) {
+        Ok(()) => std::fs::remove_file(from)
             .map_err(|e| format!("The new name was added, but the old one stays: {e}")),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(taken()),
         // Some file systems have no hard links; check the name, then rename.
-        Err(_) if renamed.symlink_metadata().is_ok() => Err(taken()),
-        Err(_) => std::fs::rename(path, &renamed)
-            .map(|()| renamed)
-            .map_err(|e| e.to_string()),
+        Err(_) if to.symlink_metadata().is_ok() => Err(taken()),
+        Err(_) => std::fs::rename(from, to).map_err(|e| e.to_string()),
     }
 }
 

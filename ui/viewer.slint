@@ -149,6 +149,8 @@ export component Viewer inherits Rectangle {
     in property <string> selected-tags;
     in property <int> depth;
     in property <MenuState> state;
+    in property <[string]> apps;
+    callback open-app(int);
     in property <bool> folders-visible: true;
     in property <bool> details-visible: true;
     in property <bool> fullscreen-photo;
@@ -167,11 +169,12 @@ export component Viewer inherits Rectangle {
     property <[MenuEntry]> context-entries: [
         { text: "Open in preview", keys: "Enter", command: Command.view-preview },
         { text: "Full screen", keys: "F11", command: Command.full-screen },
-        { text: "Edit photo…", keys: "Ctrl+E", command: Command.edit-photo },
-        { text: "Rotate left", keys: "Ctrl+L", command: Command.rotate-left, rule: true },
-        { text: "Rotate right", keys: "Ctrl+R", command: Command.rotate-right },
+        { text: "Open with", command: Command.copy-path, sub: 8 },
+        { text: "Open containing folder", command: Command.show-in-folder },
+        { text: "Edit photo…", keys: "Ctrl+E", command: Command.edit-photo, rule: true },
+        { text: "Rotate", command: Command.rotate-left, sub: 9 },
         { text: "Rename…", keys: "F2", command: Command.rename, rule: true },
-        { text: "Edit tags…", keys: "Ctrl+T", command: Command.edit-tags },
+        { text: "Tags", command: Command.edit-tags, sub: 10 },
         { text: "Copy file path", keys: "Ctrl+Shift+C", command: Command.copy-path },
         { text: "Save a copy…", keys: "Ctrl+S", command: Command.save-copy, rule: true },
         { text: "Save a smaller copy…", keys: "Ctrl+Shift+S", command: Command.save-smaller },
@@ -283,8 +286,8 @@ export component Viewer inherits Rectangle {
                         sort-by(key) => { root.sort = key; root.sort-changed(); }
                         context(i, x, y) => {
                             root.select(i);
-                            root.menu-x = Math.max(0px, Math.min(x - root.absolute-position.x, root.width - 252px));
-                            root.menu-y = Math.max(0px, Math.min(y - root.absolute-position.y, root.height - 380px));
+                            root.menu-x = Math.max(0px, Math.min(x - root.absolute-position.x, root.width - 284px));
+                            root.menu-y = Math.max(0px, Math.min(y - root.absolute-position.y, root.height - 400px));
                             context-menu.show();
                         }
                     }
@@ -363,11 +366,13 @@ export component Viewer inherits Rectangle {
     context-menu := PopupWindow {
         x: root.menu-x;
         y: root.menu-y;
-        width: 248px;
+        width: 280px;
         MenuPanel {
             MenuList {
                 entries: root.context-entries;
                 state: root.state;
+                apps: root.apps;
+                open-app(i) => { context-menu.close(); root.open-app(i); }
                 pick(c) => { context-menu.close(); root.command(c); }
             }
         }

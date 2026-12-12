@@ -278,6 +278,32 @@ const SCREENS: &[Screen] = &[
         setup: |ui| editor(ui, 4),
     },
     Screen {
+        name: "dialog-rename-all",
+        setup: |ui| {
+            ui.set_rename_lines(names(&[
+                "holiday-01.jpg  →  trip-001.jpg",
+                "holiday-02.jpg  →  trip-002.jpg",
+            ]));
+            ui.set_rename_template("trip-{n}".into());
+            ui.invoke_run(Command::RenameAll);
+        },
+    },
+    Screen {
+        name: "menu-context",
+        setup: |ui| {
+            use slint::platform::{PointerEventButton, WindowEvent};
+            let position = slint::LogicalPosition::new(330.0, 300.0);
+            ui.window().dispatch_event(WindowEvent::PointerPressed {
+                position,
+                button: PointerEventButton::Right,
+            });
+            ui.window().dispatch_event(WindowEvent::PointerReleased {
+                position,
+                button: PointerEventButton::Right,
+            });
+        },
+    },
+    Screen {
         name: "edit-clean",
         setup: |ui| editor(ui, 5),
     },

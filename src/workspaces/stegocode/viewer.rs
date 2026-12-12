@@ -1,4 +1,5 @@
 //! Public library state. Never reads private carriers, passwords or operation reports.
+mod actions;
 mod commands;
 mod export;
 mod io;
@@ -42,6 +43,8 @@ struct Library {
     duplicates: Option<Vec<Vec<PathBuf>>>,
     /// Shows one photo in a window of its own.
     opener: Opener,
+    /// Programs that can open the selected photo.
+    programs: actions::Programs,
     counters: Counters,
     requests: mpsc::Sender<Request>,
 }
@@ -82,6 +85,7 @@ impl Library {
         }
         self.selected = path;
         self.preview_ready = false;
+        self.update_programs(ui);
         let id = self.counters.selection.fetch_add(1, Ordering::Relaxed) + 1;
         ui.set_browser_native_preview(false);
         // A catalogue thumbnail is already available; never blank the preview while
@@ -445,12 +449,14 @@ pub(super) fn wire(ui: &Main, paths: Vec<PathBuf>, opener: Opener) -> Result<Tim
         selected: None,
         duplicates: None,
         opener,
+        programs: actions::Programs::default(),
         counters,
         requests,
     }));
     wire_browse(ui, &state);
     wire_files(ui, &state);
     commands::wire(ui, &state);
+    actions::wire(ui, &state);
     if !paths.is_empty() {
         state.borrow().send(ui, Request::Files(1, paths));
     }
@@ -642,6 +648,7 @@ pub(super) fn check_immediate_preview(ui: &Main) {
         selected: None,
         duplicates: None,
         opener: Rc::new(|_| {}),
+        programs: actions::Programs::default(),
         counters: Counters {
             scan: Arc::new(AtomicU64::new(1)),
             selection: Arc::new(AtomicU64::new(0)),

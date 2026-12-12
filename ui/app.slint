@@ -7,7 +7,7 @@ import { MenuRow, MenuPanel, MenuState, Command } from "common/menus.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox } from "editor.slint";
-import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, TrashDialog } from "dialogs.slint";
+import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, TrashDialog, RenameAllDialog } from "dialogs.slint";
 export { Cell, Theme, PhotoRow, PhotoGroup, FolderRow, EditBox, Command }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
@@ -58,6 +58,19 @@ export component Main inherits Window {
     // One line per extra copy a shown duplicate search would move to the trash.
     in property <[string]> duplicate-plan;
     callback trash-copies();
+    // Programs that can open the selected photo, and the actions that hand it to the desktop.
+    in property <[string]> open-with-apps;
+    callback open-app(int);
+    callback show-in-folder();
+    callback remove-tags();
+    // Renaming the whole list by a pattern; Rust fills the preview lines and any problem.
+    in-out property <string> rename-template: "{name}";
+    in-out property <int> rename-start: 1;
+    in-out property <int> rename-digits: 3;
+    in property <[string]> rename-lines;
+    in property <string> rename-problem;
+    callback rename-preview();
+    callback rename-all();
     callback tags-save(string);
     callback edit-reset();
     callback edit-save();
@@ -306,6 +319,9 @@ export component Main inherits Window {
         else if c == Command.save-smaller { root.show-save(1); }
         else if c == Command.convert-all { if root.workspace == 0 { root.show-save(2); } }
         else if c == Command.convert-one { root.show-save(3); }
+        else if c == Command.show-in-folder { if root.has-photo { root.show-in-folder(); } }
+        else if c == Command.remove-tags { if root.has-photo { root.remove-tags(); } }
+        else if c == Command.rename-all { if root.workspace == 0 && root.browser-rows.length > 0 { rename-all-popup.show(); } }
         else if c == Command.rename { root.show-rename(); }
         else if c == Command.copy-path { if root.has-photo { root.copy-path(); } }
         else if c == Command.exit { root.request-exit(); }
@@ -484,6 +500,8 @@ export component Main inherits Window {
                 visible: root.menu-visible && !root.full-photo;
                 height: self.visible ? 32px : 0px;
                 state: root.menu-state;
+                apps: root.open-with-apps;
+                open-app(i) => { root.open-app(i); }
                 request <=> root.open-menu;
                 run(c) => { root.run(c); }
                 hide => { root.menu-visible = false; }
@@ -495,7 +513,7 @@ export component Main inherits Window {
                 query <=> root.query; search-request: root.search-request;
                 filter-label: root.browser-filter-label; clear-filter => { root.clear-filter(); }
                 path: root.browser-path; location: root.browser-location; structure: root.browser-structure; selected-tags: root.browser-tags;
-                depth: root.depth; state: root.menu-state;
+                depth: root.depth; state: root.menu-state; apps: root.open-with-apps; open-app(i) => { root.open-app(i); }
                 view <=> root.browser-view; sort <=> root.browser-sort; group <=> root.browser-group;
                 folders-visible: root.folders-visible; details-visible: root.details-visible;
                 fullscreen-photo: root.photo-full; slideshow: root.slideshow;
@@ -593,6 +611,16 @@ export component Main inherits Window {
             structure: root.browser-structure;
             copy => { root.copy-text(root.browser-structure); }
             close => { structure-popup.close(); shortcuts.focus(); }
+        }
+    }
+    rename-all-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 560px) / 2; y: Math.max(48px, (root.height - 600px) / 2); width: 560px;
+        RenameAllDialog {
+            photos: root.browser-rows.length;
+            template <=> root.rename-template; first-number <=> root.rename-start; digits <=> root.rename-digits;
+            lines: root.rename-lines; problem: root.rename-problem;
+            preview => { root.rename-preview(); }
+            cancel => { rename-all-popup.close(); shortcuts.focus(); }
+            rename => { rename-all-popup.close(); shortcuts.focus(); root.rename-all(); }
         }
     }
     trash-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(72px, (root.height - 440px) / 2); width: 520px;
