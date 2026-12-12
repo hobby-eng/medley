@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.100.1"
 description = "Media viewer with a protected StegoCode workspace"
+repository = "https://github.com/hobby-eng/medley"
+license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]

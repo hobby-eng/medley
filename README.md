@@ -63,3 +63,9 @@ comparison with other tools are described in the StegoCode repository.
 
 [Audit and verification records](docs/audits/README.md) hold the build and test history from before
 Medley and StegoCode became separate programs. Line coverage has not been measured yet.
+
+## License
+
+Either the [MIT license](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE), at your
+option. The [third-party notices](THIRD_PARTY_NOTICES.md) list the dependencies; Slint is used under
+its royalty-free license.
