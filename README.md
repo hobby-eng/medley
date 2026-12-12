@@ -15,7 +15,7 @@ steganography.
 | Feature                                         | What it does                                                                           |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------- |
 | [Browsing](#browsing-and-views)                 | Folder tree, grid, list, table, large preview, full screen and slideshow.              |
-| [Organizing](#organizing)                       | Nine sort orders, grouping, search, multiple selection, tags and exact duplicates.     |
+| [Organizing](#organizing)                       | Two-level sorting, grouping by date or folder, search, filters, selection, duplicates. |
 | [Albums and favorites](#albums-and-favorites)   | Albums, collections and a star for favorites; files stay where they are.               |
 | [Editing](#editing)                             | Crop, rotate, flip, resize, colours, sharpening, filters, red eye and auto level.      |
 | [Saving and converting](#saving-and-converting) | Copies in JPEG, PNG, WebP, TIFF, GIF or BMP, one photo or the whole list.              |
@@ -68,9 +68,13 @@ thumbnails: the JPEG decoder Medley uses has no reduced-size decoding.
 ## Organizing
 
 Photos sort by name, date taken, date modified, file size, format, path, pixel size, orientation
-or aspect ratio, from the toolbar, the View menu or the table headers, and group under headings by
-month or by folder. The search field (**Ctrl+F**) finds names and tags. Tags (**Ctrl+T**) help
-while Medley runs; they are not written into the files and are gone when Medley closes.
+or aspect ratio, from the Sort button, the View menu or the table headers, from the lowest value
+or from the highest; **Then by** orders photos that are equal in the first order by a second one.
+They group under headings by year, month, day or folder. The search field (**Ctrl+F**) finds names
+and tags, and the filter bar (**Ctrl+Shift+F**) narrows the list to a tag, a format, a shape, a
+range of dates and a range of file sizes, all together with the search; **View → Clear filters**
+empties the search and every filter. Tags (**Ctrl+T**) help while Medley runs; they are not written into the
+files and are gone when Medley closes.
 
 **Ctrl+click** adds a photo to the selection or takes it out, **Shift+click** selects the run
 from the photo clicked before, **Ctrl+A** selects every photo shown, **Ctrl+Shift+I** inverts the

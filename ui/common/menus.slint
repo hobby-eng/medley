@@ -91,6 +91,9 @@ export struct MenuState {
     // photos are an album's and how many of them are missing, the order of the Albums list,
     // whether the photos a command acts on all have a star, and the Collections panel.
     browse: int, in-album: bool, missing: int, album-sort: int, starred: bool, collections: bool,
+    // The sort's direction, the second order (-1 none) and its direction; the filter bar shows,
+    // and a filter or the search text narrows the photos.
+    descending: bool, then: int, then-descending: bool, filter-bar: bool, filtered: bool,
 }
 
 // Which rows can run now, which are ticked, and the rows of each submenu.
@@ -105,8 +108,11 @@ export global MenuLogic {
         if c == Command.redo { return !viewer && s.can-redo; }
         if c == Command.reset-edits { return !viewer && s.pending; }
         if c == Command.view-grid || c == Command.view-list || c == Command.view-table || c == Command.view-preview || c == Command.view-large { return viewer; }
-        if c == Command.sort-name || c == Command.sort-date || c == Command.sort-size || c == Command.sort-format { return viewer; }
-        if c == Command.sort-path || c == Command.sort-modified || c == Command.sort-pixels || c == Command.sort-orientation || c == Command.sort-aspect { return viewer; }
+        if MenuLogic.sort-order(c) >= 0 || MenuLogic.then-order(c) >= -1 || MenuLogic.group-of(c) >= 0 { return viewer; }
+        if c == Command.sort-ascending || c == Command.sort-descending { return viewer; }
+        if c == Command.then-ascending || c == Command.then-descending { return viewer && s.then >= 0; }
+        if c == Command.filter-bar { return viewer && !s.full; }
+        if c == Command.clear-filters { return viewer && s.filtered; }
         if c == Command.select-all || c == Command.invert-selection { return viewer && s.photos > 0; }
         if c == Command.select-none { return viewer && s.marked > 0; }
         if c == Command.browse-photos || c == Command.browse-albums || c == Command.browse-collections || c == Command.browse-tags || c == Command.browse-dates { return viewer; }
@@ -117,7 +123,6 @@ export global MenuLogic {
         if c == Command.album-sort-name || c == Command.album-sort-date || c == Command.album-sort-folder || c == Command.album-sort-category { return viewer && s.browse == 1; }
         if c == Command.new-album || c == Command.open-album || c == Command.album-properties || c == Command.place-album || c == Command.delete-album { return viewer; }
         if c == Command.new-collection || c == Command.rename-collection || c == Command.delete-collection { return viewer; }
-        if c == Command.group-none || c == Command.group-month || c == Command.group-folder { return viewer; }
         if c == Command.zoom-fit { return viewer && photo && (s.view == 3 || s.full); }
         if c == Command.zoom-actual || c == Command.zoom-in || c == Command.zoom-out { return viewer && photo && (s.view == 3 || s.full) && s.can-zoom; }
         if c == Command.full-screen { return viewer && photo; }
@@ -140,18 +145,14 @@ export global MenuLogic {
         if c == Command.view-table { return viewer && s.view == 1; }
         if c == Command.view-preview { return viewer && s.view == 3; }
         if c == Command.view-large { return viewer && s.view == 4; }
-        if c == Command.sort-name { return s.sort == 0; }
-        if c == Command.sort-date { return s.sort == 1; }
-        if c == Command.sort-size { return s.sort == 2; }
-        if c == Command.sort-format { return s.sort == 3; }
-        if c == Command.sort-path { return s.sort == 4; }
-        if c == Command.sort-modified { return s.sort == 5; }
-        if c == Command.sort-pixels { return s.sort == 6; }
-        if c == Command.sort-orientation { return s.sort == 7; }
-        if c == Command.sort-aspect { return s.sort == 8; }
-        if c == Command.group-none { return s.group == 0; }
-        if c == Command.group-month { return s.group == 1; }
-        if c == Command.group-folder { return s.group == 2; }
+        if MenuLogic.sort-order(c) >= 0 { return s.sort == MenuLogic.sort-order(c); }
+        if MenuLogic.then-order(c) >= -1 { return s.then == MenuLogic.then-order(c); }
+        if MenuLogic.group-of(c) >= 0 { return s.group == MenuLogic.group-of(c); }
+        if c == Command.sort-ascending { return !s.descending; }
+        if c == Command.sort-descending { return s.descending; }
+        if c == Command.then-ascending { return s.then >= 0 && !s.then-descending; }
+        if c == Command.then-descending { return s.then >= 0 && s.then-descending; }
+        if c == Command.filter-bar { return s.filter-bar; }
         if c == Command.zoom-fit { return s.zoom == 0; }
         if c == Command.zoom-actual { return s.zoom == 1; }
         if c == Command.toggle-folders { return s.folders; }
@@ -174,6 +175,27 @@ export global MenuLogic {
         if c == Command.depth-advanced { return s.depth == 1; }
         return false;
     }
+    // The sort order a Sort by command chooses: 0 name, 1 date taken, 2 file size, 3 format, 4 path,
+    // 5 date modified, 6 pixel size, 7 orientation, 8 aspect ratio; -1 for other commands.
+    public pure function sort-order(c: Command) -> int {
+        return c == Command.sort-name ? 0 : c == Command.sort-date ? 1 : c == Command.sort-size ? 2
+            : c == Command.sort-format ? 3 : c == Command.sort-path ? 4 : c == Command.sort-modified ? 5
+            : c == Command.sort-pixels ? 6 : c == Command.sort-orientation ? 7 : c == Command.sort-aspect ? 8 : -1;
+    }
+    // The second order a Then by command chooses, as `sort-order` numbers them; -1 for none and -2
+    // for other commands.
+    public pure function then-order(c: Command) -> int {
+        return c == Command.then-none ? -1 : c == Command.then-name ? 0 : c == Command.then-date ? 1
+            : c == Command.then-size ? 2 : c == Command.then-format ? 3 : c == Command.then-path ? 4
+            : c == Command.then-modified ? 5 : c == Command.then-pixels ? 6 : c == Command.then-orientation ? 7
+            : c == Command.then-aspect ? 8 : -2;
+    }
+    // The grouping a Group by command chooses: 0 none, 1 year, 2 month, 3 day, 4 folder; -1 for
+    // other commands.
+    public pure function group-of(c: Command) -> int {
+        return c == Command.group-none ? 0 : c == Command.group-year ? 1 : c == Command.group-month ? 2
+            : c == Command.group-day ? 3 : c == Command.group-folder ? 4 : -1;
+    }
     public pure function submenu(id: int) -> [MenuEntry] {
         if id == 1 {
             return [
@@ -195,13 +217,34 @@ export global MenuLogic {
                 { text: "Pixel size", command: Command.sort-pixels, rule: true },
                 { text: "Orientation", command: Command.sort-orientation },
                 { text: "Aspect ratio", command: Command.sort-aspect },
+                { text: "Ascending", command: Command.sort-ascending, rule: true },
+                { text: "Descending", command: Command.sort-descending },
+                { text: "Then by", command: Command.then-none, sub: 14, rule: true },
+            ];
+        }
+        if id == 14 {
+            return [
+                { text: "Nothing", command: Command.then-none },
+                { text: "Name", command: Command.then-name, rule: true },
+                { text: "Date taken", command: Command.then-date },
+                { text: "Date modified", command: Command.then-modified },
+                { text: "File size", command: Command.then-size },
+                { text: "Format", command: Command.then-format },
+                { text: "Path", command: Command.then-path },
+                { text: "Pixel size", command: Command.then-pixels, rule: true },
+                { text: "Orientation", command: Command.then-orientation },
+                { text: "Aspect ratio", command: Command.then-aspect },
+                { text: "Ascending", command: Command.then-ascending, rule: true },
+                { text: "Descending", command: Command.then-descending },
             ];
         }
         if id == 3 {
             return [
                 { text: "No groups", command: Command.group-none },
+                { text: "Year", command: Command.group-year, rule: true },
                 { text: "Month", command: Command.group-month },
-                { text: "Folder", command: Command.group-folder },
+                { text: "Day", command: Command.group-day },
+                { text: "Folder", command: Command.group-folder, rule: true },
             ];
         }
         if id == 4 {
@@ -266,7 +309,7 @@ export global MenuLogic {
     }
 }
 
-// The rows of a submenu; a submenu has no submenus of its own.
+// The rows of a submenu. A row with a submenu of its own (Then by) opens a last level beside it.
 component SubmenuList inherits VerticalLayout {
     in property <[MenuEntry]> entries;
     in property <MenuState> state;
@@ -277,9 +320,31 @@ component SubmenuList inherits VerticalLayout {
         MenuRow {
             text: e.text;
             shortcut: e.keys;
+            submenu: e.sub > 0;
             available: MenuLogic.can(root.state, e.command);
-            checked: MenuLogic.on(root.state, e.command);
-            clicked => { root.pick(e.command); }
+            checked: e.sub == 0 && MenuLogic.on(root.state, e.command);
+            clicked => { if e.sub > 0 { level.show(); } else { root.pick(e.command); } }
+            level := PopupWindow {
+                x: parent.width - 2px;
+                y: -7px;
+                width: 220px;
+                close-policy: close-on-click-outside;
+                MenuPanel {
+                    VerticalLayout {
+                        padding: 6px;
+                        for item in MenuLogic.submenu(e.sub): VerticalLayout {
+                            if item.rule: MenuRule {}
+                            MenuRow {
+                                text: item.text;
+                                shortcut: item.keys;
+                                available: MenuLogic.can(root.state, item.command);
+                                checked: MenuLogic.on(root.state, item.command);
+                                clicked => { level.close(); root.pick(item.command); }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

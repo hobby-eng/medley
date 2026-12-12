@@ -5,7 +5,8 @@ import { Theme } from "common/theme.slint";
 import { Picker, Cell } from "common/widgets.slint";
 import { Action, Caption, Heading, Rule, Fact } from "common/browser.slint";
 import { Gallery, Filmstrip, PhotoRow, PhotoLine, LineMetrics, FolderRow } from "common/gallery.slint";
-import { MenuPanel, MenuList, MenuEntry, MenuState, Command } from "common/menus.slint";
+import { MenuPanel, MenuList, MenuEntry, MenuState, MenuLogic, Command } from "common/menus.slint";
+import { Filters, FilterBar } from "filters.slint";
 import { Organizer } from "common/organize.slint";
 import { BrowsePane, ShelfList } from "browse.slint";
 
@@ -157,6 +158,47 @@ component Details inherits Rectangle {
     }
 }
 
+// The names of the sort orders, as `MenuLogic.sort-order` numbers them.
+global SortNames {
+    out property <[string]> names: ["Name", "Date taken", "File size", "Format", "Path", "Date modified", "Pixel size", "Orientation", "Aspect ratio"];
+    out property <[Command]> commands: [Command.sort-name, Command.sort-date, Command.sort-size, Command.sort-format, Command.sort-path, Command.sort-modified, Command.sort-pixels, Command.sort-orientation, Command.sort-aspect];
+}
+
+// The Sort button of the search row: it names the order, its direction and the second order, and
+// opens the Sort by menu.
+component SortButton inherits Rectangle {
+    in property <MenuState> state;
+    callback pick(Command);
+    property <string> shown: SortNames.names[root.state.sort] + (root.state.descending ? " ↓" : " ↑")
+        + (root.state.then >= 0 ? " · " + SortNames.names[root.state.then] + (root.state.then-descending ? " ↓" : " ↑") : "");
+    height: Theme.control-height;
+    min-width: Math.min(260px, sort-label.preferred-width + sort-value.preferred-width + 52px);
+    accessible-role: button;
+    accessible-label: "Sort by " + root.shown;
+    Rectangle {
+        border-radius: Theme.radius-sm;
+        background: area.pressed ? Theme.button-down : area.has-hover ? Theme.button-hover : Theme.panel2;
+        border-width: 1px;
+        border-color: Theme.edge;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 8px;
+            spacing: 6px;
+            sort-label := Text { text: "Sort"; color: Theme.muted; font-size: 11px; vertical-alignment: center; }
+            sort-value := Text { text: root.shown; color: Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Image { width: 14px; height: 14px; source: @image-url("assets/imgIconChevronDown.svg"); } }
+        }
+        area := TouchArea { mouse-cursor: pointer; clicked => { menu.show(); } }
+    }
+    menu := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: 240px;
+        close-policy: close-on-click-outside;
+        MenuPanel { MenuList { entries: MenuLogic.submenu(2); state: root.state; pick(c) => { menu.close(); root.pick(c); } } }
+    }
+}
+
 export component Viewer inherits Rectangle {
     in property <[PhotoRow]> rows;
     // The gallery's lines near the view, their whole height and the scroll position.
@@ -304,8 +346,15 @@ export component Viewer inherits Rectangle {
                         clear := TouchArea { mouse-cursor: pointer; clicked => { root.query = ""; root.search-changed(); } }
                     }
                 }
-                Picker { width: root.width < 1200px ? 144px : 168px; height: Theme.control-height + 4px; label: "Sort"; options: ["Name", "Date taken", "File size", "Format", "Path", "Date modified", "Pixel size", "Orientation", "Aspect ratio"]; current <=> root.sort; changed => { root.sort-changed(); } }
-                Picker { width: root.width < 1200px ? 144px : 168px; height: Theme.control-height + 4px; label: "Group"; options: ["None", "Month", "Folder"]; current <=> root.group; changed => { root.sort-changed(); } }
+                SortButton { width: root.width < 1200px ? 184px : 264px; height: Theme.control-height + 4px; state: root.state; pick(c) => { root.command(c); } }
+                Picker { width: root.width < 1200px ? 128px : 148px; height: Theme.control-height + 4px; label: "Group"; options: ["None", "Year", "Month", "Day", "Folder"]; current <=> root.group; changed => { root.sort-changed(); } }
+            }
+            if !root.bare && Organizer.browse == 0 && Filters.visible: FilterBar {
+                searching: root.query != "";
+                // The middle column without its padding, from the panels beside it.
+                narrow: root.width - 32px - ((root.folders-visible || root.collections-visible) ? (root.width < 1200px ? 184px : 208px) : 0px) - (root.details-visible ? (root.width < 1200px ? 244px : 272px) : 0px) < 880px;
+                changed => { root.search-changed(); }
+                clear => { root.command(Command.clear-filters); }
             }
             Rectangle {
                 vertical-stretch: 1;
@@ -327,7 +376,7 @@ export component Viewer inherits Rectangle {
                         if root.filter-label != "": VerticalLayout { alignment: center; Action { text: "Show all photos"; clicked => { root.clear-filter(); } } }
                         if Organizer.in-album && Organizer.missing > 0: VerticalLayout { alignment: center; Action { text: "Find " + Organizer.missing + " missing…"; clicked => { root.command(Command.find-missing); } } }
                         Caption {
-                            text: (root.rows.length == 1 ? "1 photo" : root.rows.length + " photos")
+                            text: (root.state.filtered ? root.rows.length + " of " + Filters.total + " photos" : root.rows.length == 1 ? "1 photo" : root.rows.length + " photos")
                                 + (root.state.marked > 0 ? " · " + root.state.marked + " selected" : root.selected >= 0 ? " · photo " + (root.selected + 1) : "");
                             font-size: 12px;
                             horizontal-alignment: right;
@@ -344,12 +393,14 @@ export component Viewer inherits Rectangle {
                         selected: root.selected;
                         preview: root.preview;
                         sort: root.sort;
+                        descending: root.state.descending;
                         view: root.bare ? 3 : root.view;
                         zoom: root.slideshow ? 0 : root.zoom;
                         select(i) => { root.select(i); }
                         choose(i, ctrl, shift) => { root.pick(i, ctrl, shift); }
                         open(i) => { root.select(i); root.view = 3; }
-                        sort-by(key) => { root.sort = key; root.sort-changed(); }
+                        // A click on the sorted column turns the direction round.
+                        sort-by(key) => { root.command(key == root.sort ? (root.state.descending ? Command.sort-ascending : Command.sort-descending) : SortNames.commands[key]); }
                         context(i, x, y) => {
                             // A right click inside the selection keeps it; elsewhere it chooses one photo.
                             if root.rows[i].marked { root.select(i); } else { root.pick(i, false, false); }

@@ -139,6 +139,16 @@ impl Library {
         let Some(item) = self.items.find(&thumb.path) else {
             return;
         };
+        // A size that only the thumbnail gave moves the photo in a sort by pixels, and may bring a
+        // photo that a shape filter hid back into the list; it is kept even when the photo is not
+        // shown now.
+        if let Some(dims) = thumb.dims {
+            let entry = &mut self.items[item];
+            entry.row.dims = dims_text(dims).into();
+            self.order_due |=
+                entry.pixels != Some(dims) && order::Settings::read(ui).0.uses_pixels();
+            entry.pixels = Some(dims);
+        }
         let Some(photo) = self.photo_of(item) else {
             return;
         };
@@ -146,13 +156,6 @@ impl Library {
             return;
         }
         let entry = &mut self.items[item];
-        if let Some(dims) = thumb.dims {
-            entry.row.dims = dims_text(dims).into();
-            // A size that only the thumbnail gave moves the photo in a sort by pixels.
-            self.order_due |=
-                entry.pixels != Some(dims) && order::uses_pixels(ui.get_browser_sort());
-            entry.pixels = Some(dims);
-        }
         if entry.thumb.is_none_or(|held| held <= thumb.size) {
             entry.row.thumb = Image::from_rgba8(thumb.pixels);
             entry.thumb = Some(thumb.size);
@@ -190,7 +193,7 @@ impl Library {
     /// Takes the facts of listed photos. When they change the order, the order is redone at
     /// most every `ORDER_PAUSE` while more arrive, so thousands of photos sort a few times only.
     pub(super) fn take_facts(&mut self, ui: &Main, facts: Vec<Facts>) {
-        let reorders = order::uses_facts(ui.get_browser_sort()) || ui.get_browser_group() == 1;
+        let reorders = order::Settings::read(ui).0.uses_facts();
         for fact in facts {
             let Some(item) = self.items.find(&fact.path) else {
                 continue;

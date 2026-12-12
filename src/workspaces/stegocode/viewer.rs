@@ -6,6 +6,7 @@ mod browse;
 mod catalogue;
 mod commands;
 mod export;
+mod filters;
 mod gallery;
 mod io;
 mod lines;
@@ -16,7 +17,9 @@ mod residency;
 mod selection;
 mod session;
 mod tree;
-use super::{Cell, FolderRow, LineMetrics, Main, Organizer, PhotoGroup, PhotoLine, PhotoRow};
+use super::{
+    Cell, Filters, FolderRow, LineMetrics, Main, Organizer, PhotoGroup, PhotoLine, PhotoRow,
+};
 use crate::files;
 use catalogue::Catalogue;
 use io::{Counters, Event, Pick, Request, thumbnails::Thumbnails};
@@ -170,15 +173,31 @@ impl Library {
         let anchor = self
             .anchor()
             .filter(|(path, _)| self.chosen && self.selected.as_deref() == Some(path.as_path()));
-        let text = ui.get_query().to_lowercase();
+        // The tags first: a tag filter whose tag is gone falls back to any tag before it filters.
+        let mut tags = self
+            .items
+            .iter()
+            .flat_map(|i| i.tags.iter().cloned())
+            .collect::<Vec<_>>();
+        tags.sort_by_key(|t| t.to_lowercase());
+        tags.dedup();
+        filters::show_tags(ui, &tags);
+        ui.set_tags(super::names(tags.into_iter()));
+        let (settings, problem) = order::Settings::read(ui);
+        ui.global::<Filters>()
+            .set_problem(problem.unwrap_or_default().into());
         let query = order::Query {
-            text: &text,
-            sort: ui.get_browser_sort(),
-            grouping: ui.get_browser_group(),
+            settings: &settings,
             duplicates: self.duplicates.as_deref(),
             narrow: self.narrow.as_ref(),
         };
-        let (visible, groups) = order::order(self.items.iter(), &query);
+        let order::Ordered {
+            shown: visible,
+            groups,
+            considered,
+        } = order::order(self.items.iter(), &query);
+        ui.global::<Filters>()
+            .set_total(i32::try_from(considered).unwrap_or(i32::MAX));
         self.visible = visible;
         self.position = vec![None; self.items.len()];
         for (photo, item) in self.visible.iter().enumerate() {
@@ -226,14 +245,6 @@ impl Library {
             .and_then(|i| i32::try_from(i).ok())
             .unwrap_or(-1);
         self.select_mode(ui, index, false);
-        let mut tags = self
-            .items
-            .iter()
-            .flat_map(|i| i.tags.iter().cloned())
-            .collect::<Vec<_>>();
-        tags.sort_by_key(|t| t.to_lowercase());
-        tags.dedup();
-        ui.set_tags(super::names(tags.into_iter()));
         self.details(ui);
         self.show_lines(ui);
     }

@@ -1,0 +1,120 @@
+// The filters of the photo list, which act together with the search text, and the bar that sets
+// them below the search field. Rust reads the fields when `changed` runs and says in `problem`
+// what it cannot read.
+import { Theme } from "common/theme.slint";
+import { Picker } from "common/widgets.slint";
+import { Action, Caption } from "common/browser.slint";
+
+export global Filters {
+    // The bar shows below the search field (View, Filter bar).
+    in-out property <bool> visible;
+    // "Any" first, then the tags of the listed photos.
+    in property <[string]> tags: ["Any"];
+    in-out property <int> tag;
+    // 0 any, 1 JPEG, 2 PNG, 3 WebP, 4 TIFF, 5 GIF, 6 BMP.
+    in-out property <int> format;
+    // 0 any, 1 landscape, 2 portrait, 3 square.
+    in-out property <int> shape;
+    // Dates as 2024, 2024-05 or 2024-05-31, compared with the date taken (else the last change);
+    // file sizes in MiB.
+    in-out property <string> from;
+    in-out property <string> until;
+    in-out property <string> smallest;
+    in-out property <string> largest;
+    // What Rust could not read in the fields; empty when every field reads.
+    in property <string> problem;
+    // How many photos the list holds before the search text and the filters.
+    in property <int> total;
+    out property <bool> any: Filters.tag > 0 || Filters.format > 0 || Filters.shape > 0 || Filters.from != "" || Filters.until != "" || Filters.smallest != "" || Filters.largest != "";
+    // Empties every filter; the main window empties the search text too.
+    // Feature: clear-filters
+    // Help: View, Clear filters empties the search field and every filter of the filter bar. An
+    // album, a tag or date chosen in Browse and a duplicate search stay as they are.
+    public function clear() {
+        Filters.tag = 0;
+        Filters.format = 0;
+        Filters.shape = 0;
+        Filters.from = "";
+        Filters.until = "";
+        Filters.smallest = "";
+        Filters.largest = "";
+    }
+}
+
+// A short text field with a hint inside while it is empty.
+component SmallField inherits Rectangle {
+    in property <string> hint;
+    in property <string> label;
+    in-out property <string> text <=> input.text;
+    callback edited();
+    height: Theme.control-height;
+    background: Theme.panel2;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.edge;
+    if root.text == "": Text { x: 8px; width: parent.width - 16px; height: parent.height; text: root.hint; color: Theme.muted; font-size: 12px; vertical-alignment: center; overflow: elide; }
+    input := TextInput {
+        accessible-label: root.label;
+        x: 8px;
+        width: parent.width - 16px;
+        height: parent.height;
+        single-line: true;
+        vertical-alignment: center;
+        color: Theme.text;
+        font-size: 12px;
+        edited => { root.edited(); }
+    }
+}
+
+// A range of two fields with a caption before them.
+component Range inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> low-hint;
+    in property <string> high-hint;
+    in property <length> field;
+    in-out property <string> low;
+    in-out property <string> high;
+    callback edited();
+    spacing: 6px;
+    alignment: start;
+    horizontal-stretch: 0;
+    Caption { text: root.label; horizontal-stretch: 0; }
+    SmallField { width: root.field; hint: root.low-hint; label: root.label + " from"; text <=> root.low; edited => { root.edited(); } }
+    Caption { text: "–"; color: Theme.muted; horizontal-stretch: 0; }
+    SmallField { width: root.field; hint: root.high-hint; label: root.label + " to"; text <=> root.high; edited => { root.edited(); } }
+}
+
+// The bar below the search field that sets the filters.
+// Feature: filter-bar
+// Help: View, Filter bar (Ctrl+Shift+F) shows a bar below the search field. It narrows the photos
+// to a tag, a format, a shape (landscape, portrait or square), a range of dates and a range of file
+// sizes in MiB, all at once and together with the search text. Dates read 2024, 2024-05 or
+// 2024-05-31 and count the date taken, else the date the file last changed.
+export component FilterBar inherits VerticalLayout {
+    // The search field holds text, which Clear empties too.
+    in property <bool> searching;
+    // The bar is too narrow for one line: the ranges go to a second one.
+    in property <bool> narrow;
+    callback changed();
+    callback clear();
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 8px;
+        height: Theme.control-height;
+        Picker { horizontal-stretch: 1; label: "Tag"; options: Filters.tags; current <=> Filters.tag; changed => { root.changed(); } }
+        Picker { horizontal-stretch: 1; label: "Format"; options: ["Any", "JPEG", "PNG", "WebP", "TIFF", "GIF", "BMP"]; current <=> Filters.format; changed => { root.changed(); } }
+        Picker { horizontal-stretch: 1; label: "Shape"; options: ["Any", "Landscape", "Portrait", "Square"]; current <=> Filters.shape; changed => { root.changed(); } }
+        if !root.narrow: Range { label: "Date"; low-hint: "2024"; high-hint: "2025-06"; field: 88px; low <=> Filters.from; high <=> Filters.until; edited => { root.changed(); } }
+        if !root.narrow: Range { label: "Size MiB"; low-hint: "0.5"; high-hint: "20"; field: 52px; low <=> Filters.smallest; high <=> Filters.largest; edited => { root.changed(); } }
+        if !root.narrow: Action { text: "Clear"; compact: true; available: Filters.any || root.searching; clicked => { root.clear(); } }
+    }
+    if root.narrow: HorizontalLayout {
+        spacing: 10px;
+        height: Theme.control-height;
+        Range { label: "Date"; low-hint: "2024"; high-hint: "2025-06"; field: 80px; low <=> Filters.from; high <=> Filters.until; edited => { root.changed(); } }
+        Range { label: "Size MiB"; low-hint: "0.5"; high-hint: "20"; field: 48px; low <=> Filters.smallest; high <=> Filters.largest; edited => { root.changed(); } }
+        Rectangle { horizontal-stretch: 1; }
+        Action { text: "Clear"; compact: true; available: Filters.any || root.searching; clicked => { root.clear(); } }
+    }
+    if Filters.problem != "": Text { text: Filters.problem; height: 16px; color: Theme.muted; font-size: 11px; overflow: elide; vertical-alignment: center; }
+}

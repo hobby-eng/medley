@@ -75,16 +75,18 @@ component GroupHeading inherits HorizontalLayout {
     Caption { text: root.count == 1 ? "1 photo" : root.count + " photos"; font-size: 11px; horizontal-stretch: 1; }
 }
 
-// A table column title; a click sorts by the column when `key` is a sort order.
+// A table column title; a click sorts by the column when `key` is a sort order, and a click on the
+// sorted column turns the direction round.
 component ColumnHead inherits Rectangle {
     in property <string> text;
     in property <int> key;
     in property <int> sort;
+    in property <bool> descending;
     callback clicked();
     HorizontalLayout {
         spacing: 4px;
         Caption { text: root.text; color: root.key == root.sort ? Theme.text : Theme.soft; font-size: 12px; horizontal-stretch: 0; }
-        if root.key == root.sort: Caption { text: "▾"; color: Theme.accent; font-size: 11px; horizontal-stretch: 0; }
+        if root.key == root.sort: Caption { text: root.descending ? "▾" : "▴"; color: Theme.accent; font-size: 11px; horizontal-stretch: 0; }
         Rectangle { horizontal-stretch: 1; }
     }
     TouchArea {
@@ -151,6 +153,7 @@ export component Gallery inherits FocusScope {
     in property <int> selected;
     in property <int> view: 2;
     in property <int> sort;
+    in property <bool> descending;
     // 0 fits the photo into the window; otherwise screen pixels per photo pixel.
     in property <float> zoom;
     in property <image> preview;
@@ -237,11 +240,11 @@ export component Gallery inherits FocusScope {
                 padding-left: root.pad + 8px;
                 padding-right: root.pad + 8px + 14px;
                 spacing: 12px;
-                ColumnHead { text: "Name"; key: 0; sort: root.sort; horizontal-stretch: 1; clicked => { root.sort-by(0); } }
-                ColumnHead { text: "Format"; key: 3; sort: root.sort; width: 96px; clicked => { root.sort-by(3); } }
-                ColumnHead { text: "Dimensions"; key: 6; sort: root.sort; width: 104px; clicked => { root.sort-by(6); } }
-                ColumnHead { text: "File size"; key: 2; sort: root.sort; width: 80px; clicked => { root.sort-by(2); } }
-                ColumnHead { text: "Date"; key: 1; sort: root.sort; width: 124px; clicked => { root.sort-by(1); } }
+                ColumnHead { text: "Name"; key: 0; sort: root.sort; descending: root.descending; horizontal-stretch: 1; clicked => { root.sort-by(0); } }
+                ColumnHead { text: "Format"; key: 3; sort: root.sort; descending: root.descending; width: 96px; clicked => { root.sort-by(3); } }
+                ColumnHead { text: "Dimensions"; key: 6; sort: root.sort; descending: root.descending; width: 104px; clicked => { root.sort-by(6); } }
+                ColumnHead { text: "File size"; key: 2; sort: root.sort; descending: root.descending; width: 80px; clicked => { root.sort-by(2); } }
+                ColumnHead { text: "Date"; key: 1; sort: root.sort; descending: root.descending; width: 124px; clicked => { root.sort-by(1); } }
             }
             lines-view := ScrollView {
                 property <LineMetrics> metrics: root.metrics;

@@ -43,9 +43,9 @@ pub(super) fn tags<'a>(photos: impl Iterator<Item = &'a [String]>) -> Vec<Count>
 }
 
 /// The date key of a photo's `YYYY-MM-DD HH:MM` date down to the day; [`NO_DATE`] when it has
-/// none.
-fn day(date: &str) -> &str {
-    let valid = date.len() >= 10
+/// none, or a date no calendar has, such as the `0000:00:00` some cameras write.
+pub(super) fn day(date: &str) -> &str {
+    let shaped = date.len() >= 10
         && date.bytes().take(10).enumerate().all(|(i, b)| {
             if i == 4 || i == 7 {
                 b == b'-'
@@ -53,6 +53,11 @@ fn day(date: &str) -> &str {
                 b.is_ascii_digit()
             }
         });
+    let number = |range: std::ops::Range<usize>| date[range].parse::<u32>().unwrap_or(0);
+    let valid = shaped
+        && number(0..4) >= 1
+        && (1..=12).contains(&number(5..7))
+        && (1..=31).contains(&number(8..10));
     if valid { &date[..10] } else { NO_DATE }
 }
 
@@ -186,6 +191,17 @@ mod tests {
         assert!(under("2026-05-03 10:00", "2026-05"));
         assert!(!under("2026-05-03 10:00", "2026-06"));
         assert!(under("junk", NO_DATE) && !under("2026-05-03 10:00", NO_DATE));
+        assert_eq!(
+            day("0000-00-00 00:00"),
+            NO_DATE,
+            "a camera's empty date is no date"
+        );
+        assert_eq!(day("2026-13-01 10:00"), NO_DATE);
+        assert_eq!(
+            day("2026-02-31 10:00"),
+            "2026-02-31",
+            "the day is not checked per month"
+        );
     }
 
     #[test]

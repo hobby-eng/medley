@@ -21,4 +21,11 @@ export enum Command {
     toggle-star, add-to-album, new-album, open-album, album-properties, place-album, delete-album,
     remove-from-album, new-collection, rename-collection, delete-collection, move-files, find-missing,
     album-sort-name, album-sort-date, album-sort-folder, album-sort-category,
+    // The direction of the sort, a second sort order for equal photos, and its direction.
+    sort-ascending, sort-descending,
+    then-none, then-name, then-date, then-modified, then-size, then-format, then-path, then-pixels,
+    then-orientation, then-aspect, then-ascending, then-descending,
+    group-year, group-day,
+    // The filter bar and the filters it sets, the search text among them.
+    filter-bar, clear-filters,
 }

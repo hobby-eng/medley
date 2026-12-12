@@ -14,9 +14,13 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters }
 }
+
+// Screens of the photo list's order and filters.
+#[path = "check_layout/viewing.rs"]
+mod viewing;
 
 // The viewer's own layout of the gallery's lines, so that the screens show what Medley shows.
 // Moves and reveals of the viewer go unused here.
@@ -284,7 +288,7 @@ struct Screen {
 }
 
 fn group_by_month(ui: &Main) {
-    ui.set_browser_group(1);
+    ui.set_browser_group(2);
     let group = |title: &str, first, count| PhotoGroup {
         title: title.into(),
         first,
@@ -673,7 +677,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if only.as_deref().is_some_and(|selected| selected != name) {
             continue;
         }
-        for screen in SCREENS {
+        for screen in SCREENS.iter().chain(viewing::SCREENS) {
             let ui = Main::new()?;
             ui.window().set_size(size);
             fill(&ui);

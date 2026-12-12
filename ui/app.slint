@@ -3,13 +3,14 @@ import { Theme } from "common/theme.slint";
 import { Cell } from "common/widgets.slint";
 import { Action, Rule } from "common/browser.slint";
 import { PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow } from "common/gallery.slint";
-import { MenuRow, MenuPanel, MenuState, Command } from "common/menus.slint";
+import { MenuRow, MenuPanel, MenuState, MenuLogic, Command } from "common/menus.slint";
+import { Filters } from "filters.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox } from "editor.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -31,8 +32,12 @@ export component Main inherits Window {
     in-out property <string> query;
     in-out property <int> browser-view: 2;
     in-out property <int> browser-sort;
-    // 0 no groups, 1 by month, 2 by folder.
+    // 0 no groups, 1 by year, 2 by month, 3 by day, 4 by folder.
     in-out property <int> browser-group;
+    // The sort's direction, the second sort order for equal photos (-1 none) and its direction.
+    in-out property <bool> browser-descending;
+    in-out property <int> browser-then: -1;
+    in-out property <bool> browser-then-descending;
     in property <[PhotoRow]> browser-rows;
     in property <[PhotoGroup]> browser-groups;
     // The gallery's lines near the view and the height of all of them, from Rust, and how far
@@ -210,6 +215,8 @@ export component Main inherits Window {
         extra-copies: root.duplicate-plan.length, marked: root.browser-marked,
         browse: Organizer.browse, in-album: Organizer.in-album, missing: Organizer.missing,
         album-sort: Organizer.album-sort, starred: Organizer.starred, collections: root.collections-visible,
+        descending: root.browser-descending, then: root.browser-then, then-descending: root.browser-then-descending,
+        filter-bar: Filters.visible, filtered: Filters.any || root.query != "",
     };
     // Rust opens the dialogs that name albums and collections and that confirm a plan.
     public function show-names() { names-popup.show(); }
@@ -254,6 +261,20 @@ export component Main inherits Window {
         if root.workspace == 0 {
             root.browser-sort = sort;
             root.browser-group = group;
+            root.browser-filter();
+        }
+    }
+    // Sets the direction of the sort, or the second order and its direction.
+    // Feature: sort-ascending, sort-descending, then-none, then-name, then-date, then-modified, then-size, then-format, then-path, then-pixels, then-orientation, then-aspect, then-ascending, then-descending
+    // Help: View, Sort by orders the photos by one property, from the lowest value or from the
+    // highest (Ascending, Descending); a click on the sorted column of the table turns the
+    // direction round. Then by orders photos that are equal in the first property by a second
+    // one, again in either direction; photos still equal follow their names.
+    function set-direction(c: Command) {
+        if root.workspace == 0 {
+            if MenuLogic.then-order(c) >= -1 { root.browser-then = MenuLogic.then-order(c); }
+            if c == Command.sort-ascending || c == Command.sort-descending { root.browser-descending = c == Command.sort-descending; }
+            if c == Command.then-ascending || c == Command.then-descending { root.browser-then-descending = c == Command.then-descending; }
             root.browser-filter();
         }
     }
@@ -405,18 +426,16 @@ export component Main inherits Window {
         else if c == Command.view-table { root.set-view(1); }
         else if c == Command.view-preview { root.set-view(3); }
         else if c == Command.view-large { root.set-view(4); }
-        else if c == Command.sort-name { root.set-sort(0, root.browser-group); }
-        else if c == Command.sort-date { root.set-sort(1, root.browser-group); }
-        else if c == Command.sort-size { root.set-sort(2, root.browser-group); }
-        else if c == Command.sort-format { root.set-sort(3, root.browser-group); }
-        else if c == Command.sort-path { root.set-sort(4, root.browser-group); }
-        else if c == Command.sort-modified { root.set-sort(5, root.browser-group); }
-        else if c == Command.sort-pixels { root.set-sort(6, root.browser-group); }
-        else if c == Command.sort-orientation { root.set-sort(7, root.browser-group); }
-        else if c == Command.sort-aspect { root.set-sort(8, root.browser-group); }
-        else if c == Command.group-none { root.set-sort(root.browser-sort, 0); }
-        else if c == Command.group-month { root.set-sort(root.browser-sort, 1); }
-        else if c == Command.group-folder { root.set-sort(root.browser-sort, 2); }
+        else if MenuLogic.sort-order(c) >= 0 { root.set-sort(MenuLogic.sort-order(c), root.browser-group); }
+        else if MenuLogic.group-of(c) >= 0 { root.set-sort(root.browser-sort, MenuLogic.group-of(c)); }
+        else if MenuLogic.then-order(c) >= -1 || c == Command.sort-ascending || c == Command.sort-descending || c == Command.then-ascending || c == Command.then-descending {
+            root.set-direction(c);
+        }
+        else if c == Command.filter-bar {
+            // A field of the bar may hold the keyboard; the window takes it back when the bar goes.
+            if root.workspace == 0 && !root.full-photo { Filters.visible = !Filters.visible; if !Filters.visible { shortcuts.focus(); } }
+        }
+        else if c == Command.clear-filters { if root.workspace == 0 { Filters.clear(); root.query = ""; root.browser-filter(); } }
         else if c == Command.zoom-fit { root.photo-zoom = 0; }
         else if c == Command.zoom-actual { if root.browser-native-preview { root.photo-zoom = 1; } }
         else if c == Command.zoom-in { if root.browser-native-preview { root.zoom-step(true); } }
@@ -468,7 +487,7 @@ export component Main inherits Window {
             if letter == "c" && e.modifiers.shift { root.run(Command.copy-path); return true; }
             if letter == "t" { root.run(Command.edit-tags); return true; }
             if letter == "e" { root.run(Command.edit-photo); return true; }
-            if letter == "f" { root.run(Command.find); return true; }
+            if letter == "f" { root.run(e.modifiers.shift ? Command.filter-bar : Command.find); return true; }
             if letter == "i" { root.run(e.modifiers.shift ? Command.invert-selection : Command.toggle-details); return true; }
             if letter == "m" { root.run(Command.toggle-menu); return true; }
             if e.text == "," { root.run(Command.settings); return true; }

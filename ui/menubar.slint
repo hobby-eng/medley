@@ -50,6 +50,8 @@ export component MenuBar inherits Rectangle {
         { text: "Folders panel", keys: "F9", command: Command.toggle-folders, rule: true },
         { text: "Collections panel", keys: "F8", command: Command.toggle-collections },
         { text: "Details panel", keys: "Ctrl+I", command: Command.toggle-details },
+        { text: "Filter bar", keys: "Ctrl+Shift+F", command: Command.filter-bar },
+        { text: "Clear filters", command: Command.clear-filters },
         { text: "Menu bar", keys: "Ctrl+M", command: Command.toggle-menu },
         { text: "Theme", command: Command.theme-graphite, sub: 5, rule: true },
         { text: "Detail level", command: Command.depth-simple, sub: 6 },

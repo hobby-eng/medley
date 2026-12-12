@@ -94,15 +94,23 @@ Excluded: cloud/accounts, network sharing, generative fills and background remov
 - [ ] Face grouping and People: YuNet and SFace on `tract` by default; models with non-commercial
       weights only as optional downloads under their own licences.
 
-- [ ] Next viewer round: Group by year and day; two-level sorting (Then by, ascending or
-      descending) and a filter bar combining text, tag, format, date, size and orientation; panel
-      switches (search bar, toolbar, filmstrip, status bar); more photo details (flash, exposure
-      bias, artist, copyright, software, comment); Properties…; Send to; Set as desktop
-      background; copy the image to the clipboard (`arboard`); an Effects tool (vignette, blurred
-      edges, vintage, lomography and others); Help with a manual and support; Pixel info; split
-      view of two galleries.
-- [ ] To decide: printing through the system dialog (needs `zbus`) or Medley's own dialog with
-      CUPS; a hex view of files.
+Next viewer round:
+
+- [x] Group by year, month, day or folder; two-level sorting (Sort by, Then by, each ascending or
+      descending) and a filter bar that combines the search text, a tag, a format, a shape, a
+      range of dates and a range of file sizes.
+- [ ] Panel switches (search bar, toolbar, filmstrip, status bar); more photo details (flash,
+      exposure bias, artist, copyright, software, comment); Properties.
+- [ ] A platform module for system features, Linux first; Send to installed programs and drives;
+      Set as desktop background; the image itself on the clipboard (`arboard`).
+- [ ] Print through each system's dialog: the XDG portal (`zbus`), PrintDlgEx with GDI, and
+      NSPrintOperation; Medley writes the PDF itself.
+- [ ] Clean metadata by groups, and a plain JPEG for StegoCode written without re-encoding.
+- [ ] An Effects tool; Levels and Curves in one window.
+- [ ] A Batch window that chains rename, convert, resize, turn and clean steps.
+- [ ] Pixel info; Help with a manual built from feature tags, Support, Report a bug and Check for
+      updates through a downloads module.
+- [ ] Later: split view of two galleries. To decide: a hex view of files.
 
 Acceptance: synthetic folders cover each command; links survive renames made in Medley; no file
 moves without a preview and a confirmation.
