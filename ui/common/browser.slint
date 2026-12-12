@@ -1,0 +1,77 @@
+// Controls shared by the three Figma workspaces.
+import { Theme } from "theme.slint";
+export component Action inherits FocusScope {
+    in property <string> text;
+    in property <bool> active;
+    in property <bool> primary;
+    in property <bool> framed: true;
+    in property <bool> compact: false;
+    private property <length> inset: root.compact ? 8px : Theme.control-padding;
+    in property <bool> available: true;
+    callback clicked();
+    callback focused();
+    changed has-focus => { if self.has-focus { root.focused(); } }
+    min-width: Math.min(label.preferred-width + 2 * (root.inset + Theme.control-gutter), 240px);
+    height: Theme.control-height;
+    horizontal-stretch: 0;
+    enabled: available;
+    key-pressed(e) => { if e.text == " " || e.text == "\n" { root.clicked(); return accept; } return reject; }
+    Rectangle {
+        x: Theme.control-gutter; y: Theme.control-gutter;
+        width: root.width - 2 * Theme.control-gutter;
+        height: root.height - 2 * Theme.control-gutter;
+        border-radius: 6px;
+        background: !root.available ? Theme.raise : root.primary ? (area.pressed ? Theme.accent.darker(0.08) : area.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : area.pressed ? Theme.button-down : root.active ? Theme.sel : area.has-hover ? Theme.button-hover : root.framed ? @linear-gradient(180deg, Theme.button-top 0%, Theme.button-bottom 100%) : transparent;
+        border-width: root.active || root.framed || root.has-focus ? 1px : 0px;
+        border-color: root.active || root.has-focus ? Theme.accent : !root.available ? Theme.line : Theme.edge;
+        label := Text {
+            x: Math.min(root.inset, parent.width / 6); width: parent.width - 2 * self.x;
+            height: parent.height; overflow: elide;
+            text: root.text; color: !root.available ? Theme.muted : root.primary ? Theme.accent-ink : root.active ? Theme.accent : Theme.text;
+            font-size: 13px; horizontal-alignment: center; vertical-alignment: center;
+        }
+        area := TouchArea { mouse-cursor: root.available ? pointer : default; enabled: root.available; clicked => { root.focus(); root.clicked(); } }
+    }
+}
+export component Rule inherits Rectangle { height: 1px; background: Theme.line; }
+export component Caption inherits Text { color: Theme.soft; font-size: 12px; overflow: elide; vertical-alignment: center; }
+export component Heading inherits Text { color: Theme.text; font-size: 15px; font-weight: 600; vertical-alignment: center; }
+export component Fact inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    height: Math.max(32px, detail.preferred-height + 12px);
+    HorizontalLayout { spacing: 10px;
+        Caption { text: root.label; width: 90px; }
+        detail := Text { text: root.value; color: Theme.text; font-size: 12px; wrap: word-wrap; horizontal-alignment: right; vertical-alignment: center; }
+    }
+}
+
+// Navigation is intentionally not styled as an action button.
+export component NavItem inherits FocusScope {
+    in property <string> text;
+    in property <string> marker;
+    in property <bool> active;
+    in property <bool> available: true;
+    in property <bool> centered;
+    in property <bool> underline;
+    callback clicked();
+    height: 36px;
+    horizontal-stretch: 0;
+    min-width: Math.min(label.preferred-width + 24px, 220px);
+    enabled: root.available;
+    key-pressed(e) => { if e.text == " " || e.text == "\n" { root.clicked(); return accept; } return reject; }
+    Rectangle {
+        x: 2px; y: 2px; width: root.width - 4px; height: root.height - 4px;
+        border-radius: 6px;
+        background: hover.pressed ? Theme.button-down : root.active && !root.underline ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
+        border-width: root.has-focus ? 1px : 0px; border-color: Theme.accent;
+        HorizontalLayout { padding-left: 10px; padding-right: 10px; spacing: 8px;
+            if root.marker != "": Text { text: root.marker; width: 16px; color: Theme.muted; font-size: 14px; vertical-alignment: center; }
+            label := Text { text: root.text; color: !root.available ? Theme.muted : root.active ? Theme.accent : Theme.soft; font-size: 13px; font-weight: root.active ? 600 : 400; overflow: elide; vertical-alignment: center; horizontal-alignment: root.centered ? center : left; }
+        }
+        if root.underline && root.active: Rectangle { x: 10px; y: parent.height - 2px; width: parent.width - 20px; height: 2px; background: Theme.accent; }
+        hover := TouchArea { enabled: root.available; mouse-cursor: root.available ? pointer : default; clicked => { root.focus(); root.clicked(); } }
+    }
+}
+export component MenuItem inherits NavItem { height: 28px; centered: false; }
+export component Tab inherits NavItem { centered: true; underline: true; height: Theme.control-height; }

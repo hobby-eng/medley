@@ -1,0 +1,361 @@
+# Architecture
+
+Target specification. Implementation gaps are listed in [Implementation status](#implementation-status);
+work is sequenced in [Roadmap](ROADMAP.md). Requirements below do not imply completed support.
+
+## Product scope
+
+| Area              | Requirement                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| Application       | Medley: a viewer and editor for photos, later other media, with the StegoCode workspace included.    |
+| Media types       | JPEG and PNG now; audio files such as MP3 later, with sorting into folders by their tags.            |
+| Startup           | Open View; expose browsing, comparison, editing, inspection and cleaning.                            |
+| StegoCode         | Opens with Ctrl+F5 today. Whether it keeps no menu item after the split is an open decision.         |
+| Public identity   | Use the configured viewer identity in titles, executable names, settings paths and desktop metadata. |
+| Desktop platforms | Installer and portable build for Linux, Windows and macOS; on Linux also packages and an AppImage.   |
+| Default viewer    | The installer registers the media types Medley reads, so the system can make it the default viewer.  |
+| Mobile platforms  | Android and iOS require separate lifecycle and isolation designs; deferred.                          |
+| UI stack          | Rust, Slint, software renderer. No web view, TypeScript or JavaScript.                               |
+| Extension model   | Compile-time workspace registry. No downloadable plugins or browser edition.                         |
+| Distribution      | Official builds per OS and architecture; no password embedded at build time.                         |
+
+Hidden navigation and a custom identity reduce casual discovery only. Signatures, release metadata,
+code comparison and device inspection can identify the program. They provide no secrecy guarantee.
+A live operating system does not establish that execution leaves no traces.
+
+## Components
+
+| Component                      | Responsibility                                                                                                             |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `stego-core`                   | Record format, embedding, extraction, JPEG container parsing and `inspect()`. Proposed: shared cleaning and recompression. |
+| `secret-protection-core` (SPC) | Protected buffers, process isolation, worker transport and file publication.                                               |
+| `medley`                       | Application lifecycle, workspaces, UI, file selection, media services and packaging.                                       |
+| StegoCode workspace            | The stego screen and its jobs. The same code also runs the standalone [StegoCode](https://github.com/hobby-eng/stegocode). |
+
+Target source layout:
+
+```text
+src/
+  main.rs                 entry point and process-role dispatch
+  app.rs                  process startup, replacement and protection checks
+  identity.rs             application identity
+  workspaces.rs           compile-time registry
+  workspaces/viewer/      browsing, comparison and inspection
+  workspaces/editor/      edit controls and recipes
+  workspaces/stegocode/   core operations, Simple/Advanced controls and reports
+  session.rs              private entry, state and cleanup
+  media/                  catalogue, previews, inspection, editing and export
+  jobs/                   core requests, responses, progress and cancellation
+  files/                  file broker, dialogs and publication
+  security/               platform adapters over SPC
+ui/
+  common/                 shared components and themes
+  viewer.slint
+  editor.slint
+  stegocode.slint
+  entry.slint
+packaging/                per-platform artifacts, identity.toml and signatures
+```
+
+JPEG container rules and camera deviations remain in `stego-core`; the viewer reuses `inspect()`.
+Display decoding is separate from coefficient decoding. Its decoder must support progressive JPEG
+and reduced-resolution decoding where available. Dependency selection remains open.
+
+## Workspace contracts
+
+| Workspace | Operations                                                                      | Persistent state                                                      | Processing                                                   |
+| --------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------ |
+| View      | Folders, thumbnails, zoom, fullscreen, comparison, metadata and JPEG structure. | Recent folders and view preferences.                                  | Media worker.                                                |
+| Edit      | Rotation, crop, resize, brightness, cleaning, reset, recompression and export.  | Edit recipes keyed by source fingerprint. Originals remain unchanged. | Media worker.                                                |
+| StegoCode | All core operations, Simple/Advanced controls, secret and decoy inputs.         | None by default; session memory is cleared on close.                  | Core worker; media worker receives only public carrier data. |
+
+Registry requirements:
+
+- Represent workspaces as a Rust enum with a property table; register them at compile time.
+- Build public navigation from View and Edit only. Always restart in View.
+- Route commands to the active workspace; tag private requests with the session identifier.
+- Keep workspace state separate. Permit View/Edit imports into StegoCode; do not export private
+  state back into those workspaces or their caches.
+- Never send passwords or recovered secret content to the media worker.
+- On leaving StegoCode, close the private session and return to the originating public workspace.
+
+### Shared control layout
+
+- `Theme` defines control dimensions, spacing and state colours for all three themes.
+- `Action` owns a 4 px outer gutter on every side, a 32 px visible button and 14 px horizontal label padding. Adjacent controls retain an 8 px visual gap even in a layout with zero spacing.
+- `SmallButton` reuses `Action`; `Picker` uses the same outer gutter and height. Panels must not override these control dimensions.
+- Explicit panel borders enclose the complete file area, including its empty state and loaded thumbnails or rows. Secondary actions remain outside the file area.
+- Menus and segmented choices remain visually distinct from standalone action buttons.
+
+### Viewer layout
+
+| Region           | Controls and behavior                                                                  |
+| ---------------- | -------------------------------------------------------------------------------------- |
+| Left pane        | Collapsible folder tree; selecting a folder loads its photos in the central area.      |
+| Header           | Current path, folder navigation and central-view selector.                             |
+| Central area     | Switch between thumbnail grid, list, details table and large single-photo view.        |
+| Large-photo view | Fit, fill, 100%, zoom, pan and fullscreen; previous/next within the current folder.    |
+| Bottom strip     | Optional filmstrip; never the only way to browse or select photos.                     |
+| Details panel    | Metadata, dimensions, file size, camera data and JPEG structure for the selected item. |
+
+Maintain one folder and selection model across the tree, central views, filmstrip and details.
+Changing the view preserves the folder and selection; the preview must match the selected file.
+
+### StegoCode controls
+
+- Expose every supported core operation; Simple mode reduces visible detail, not backend capability.
+- Provide separate secret and decoy cards: text/file input, password and work factors.
+- Support the complete `WorkFactor` range: PIM **0–1023**, memory levels **0–29**. Read limits and
+  memory amounts from the core API, not a shortened GUI list.
+- Use numeric PIM entry and a memory selector showing both level and required MiB/GiB/TiB.
+- Default the decoy to the secret's settings; allow independent settings in Advanced mode.
+  Reading behind a decoy requires both passwords and both work-factor pairs.
+- Check available memory before execution. Refuse an unsupported configuration with its reason;
+  never silently lower a selected work factor. Reading requires the original values.
+- Show capacity using the core's calculation for the selected payloads, mode and recovery threshold.
+
+## Process boundaries
+
+Desktop target: five process roles present in both public and private modes.
+
+| Process      | Authority                                                                                      | Excluded data and work                                           |
+| ------------ | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Launcher     | Start/replace children, transfer IPC endpoints, retain AppImage mount descriptors for the run. | No media parsing or secrets.                                     |
+| File broker  | Public file dialogs, selected carrier reads, public exports and system wake requests.          | No passwords or recovered secret bytes.                          |
+| Window       | Software rendering, protected secret input and session state; isolate after window setup.      | No unrestricted file access or process creation after isolation. |
+| Media worker | Isolated decoding, previews, inspection, cleaning and public export.                           | No secrets; restart after a crash.                               |
+| Core worker  | SPC isolation; one entry attempt or core operation, including carrier parsing.                 | No display decoding; no reuse for another operation.             |
+
+Core worker lifecycle:
+
+1. Launcher supplies an idle worker at startup, in either mode.
+2. For each attempt or operation, bind its dedicated channel and protection report to the new worker
+   and request identifiers. A nonce rejects stale reports; it does not authenticate a process alone.
+3. Window sends secrets only after all required protections are confirmed through that channel.
+4. End and replace the worker after every operation or entry attempt, including successful entry,
+   failure and cancellation. Also replace on session close, hang, protocol error or unconfirmed cleanup.
+5. Retain private state in the protected window between operations, never in the reusable worker.
+
+### Linux locked-memory admission
+
+- `Ctrl+F5` checks the default work factor before opening private fields and offers memory
+  preparation when the limit is too low. Preparation opens a new ordinary-user instance; the current window and unsaved
+  state remain intact. No photos, passwords or job requests cross this boundary.
+- The same executable handles `--prepare-memory MIB` and the internal bootstrap. No separately
+  installed application helper is required. Ordinary root GUI/worker startup is refused.
+- Raise a child process's soft limit without authorization when its inherited hard limit permits.
+  Otherwise use the host's `pkexec` (desktop) or `sudo` (interactive terminal). Refusal or a missing
+  authorization facility leaves the current window unchanged. No silent privilege fallback.
+- Validate 256 MiB–1 TiB, at most 80% of currently available RAM; set and read back both limits to
+  the requested size. This is permission to lock memory, not allocation or a guarantee of fit.
+- Privileged bootstrap resolves the authenticated caller, disables dumps, sets its own limit,
+  restores that account's supplementary groups, drops real/effective/saved UID and GID, and checks
+  that effective/permitted/inheritable/ambient capabilities are zero. Regaining root must fail.
+- Only then restore the allowlisted desktop environment and re-exec the same program as that
+  account. There are no arbitrary executable, PID or media-path parameters. Linux/SPC startup,
+  no-swap scope and fresh isolated Core worker checks still apply in the new instance.
+- Before a private job, reject a memlock limit smaller than the selected KDF allocation plus
+  32 MiB. This lower-bound check does not account for every buffer; SPC still checks allocations.
+- No global configuration, installed policy, setuid bit or file capability is written. The helper
+  does not implement authorization itself; a Live system must provide the host authorization and
+  no-swap facilities. AppImage packaging and Live Ubuntu need separate runtime verification.
+
+The launcher controls replacement; neither the isolated window nor the file broker selects a process
+to receive secrets. IPC endpoint transfer and identity verification require a prototype before the
+process split. A fresh worker limits persistence across operations; it does not prevent compromise
+within an operation or conceal process creation from the OS.
+
+Recovered secret files bypass the public file broker: the protected window publishes them through a
+`WritableFolder` capability granted before isolation. Results use new paths without overwriting.
+
+## Private session
+
+| Event                                                  | Required transition                                                                                                                 |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Entry shortcut                                         | Create a temporary session and show an unlabelled input field. Enable input only after window and worker protections are confirmed. |
+| Empty input                                            | Open an empty StegoCode workspace.                                                                                                  |
+| Matching record password                               | Open the workspace with the recovered result.                                                                                       |
+| No match, cancelled entry, focus loss or entry timeout | Close and clear the temporary session.                                                                                              |
+| Operation                                              | Use a new core worker; associate requests and responses with the session and operation.                                             |
+| Close                                                  | Stop commands, cancel work, clear private state, replace the worker and restore the public workspace.                               |
+
+The entry password opens records in selected photos; it is not an application lock. No verifier is
+stored by default. Submitted password checks use the full configured Argon2 work, including failures.
+Persistent private settings and their separate entry password remain an open decision.
+
+During a private session:
+
+- Select files through the private workspace's own list; do not invoke system dialogs or recent lists.
+- Keep inputs, results, private previews and file choices within the session.
+- Request screenshot exclusion where available; do not present it as a capture guarantee.
+- Close on the dedicated close control, double Escape outside a secret field, minimization,
+  screen lock, inactivity, application exit, or backgrounding on mobile.
+- Do not retain the public shortcut-sequence buffer or record private keystrokes.
+
+Cleanup must cover cancellation and errors. Publish a completed result atomically or publish none;
+clear fields, results and private previews; end the worker. A missing cleanup confirmation requires
+worker replacement, not reuse. Publication cleanup failures must remain visible.
+
+Trace acceptance check: compare application directories, recent lists, affected logs and temporary
+files after equivalent runs with and without private entry. Record explicit exports and process-start
+records separately. Unexplained differences block the no-private-persistence claim.
+
+## Image processing
+
+| Operation                     | Contract                                                                                                                                              |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browse/display                | Reduced decoding for thumbnails and fitted views; tiled full-resolution display at 100%. Measure 4K interaction performance.                          |
+| Compare                       | Side-by-side or overlay, synchronized zoom and pan.                                                                                                   |
+| Edit                          | Non-destructive recipe; source unchanged; export to a new file.                                                                                       |
+| Inspect                       | Reuse core findings; expose offsets, sizes and camera deviations. Estimate JPEG quality from quantization tables. GPS is numeric; no maps or network. |
+| Selective cleaning            | Remove selected metadata without recompressing the scan; presets for location, personal data and embedded copies.                                     |
+| Full reset                    | Apply an allowlist; discard unknown data. Specify color and orientation handling before implementation.                                               |
+| Progressive conversion        | Preserve DCT coefficients while converting to a supported sequential JPEG. Reader/FFI choice remains open.                                            |
+| Recompression                 | Decode and encode a sequential JPEG satisfying `plain`, with the selected crop/resize, ordinary tool-compatible output and no camera EXIF.            |
+| Private preparation / `fresh` | Prepare and embed inside core-worker memory; write no intermediate carrier file.                                                                      |
+
+Inspection rows contain description, offset, size, removal effect, category and the applicable
+`DEVIATIONS.md` reference. Categories cover capture data, embedded images, editor records,
+authenticity, maker data, video, trailers, scan data, display requirements and unknown data.
+Cleaning must cover EXIF, GPS, XMP, maker notes, thumbnails, MPF previews, trailers and C2PA as selected.
+
+Reset decisions include orientation, ICC/Adobe color interpretation, scan padding (preserved by
+default) and output-tool compatibility. Full-reset output must satisfy the new `plain` contract;
+selective cleaning may retain segments that do not.
+
+### Proposed `plain` contract
+
+- 8-bit Huffman sequential JPEG, one scan containing all components (1 or 3); no DNL.
+- Allow SOI, DQT, SOF0 or SOF1, DHT, optional DRI, SOS and its entropy data, RST markers and EOI.
+- No bytes before SOI or after EOI. Resolve color exceptions for JFIF, ICC and Adobe APP14.
+- Reject other content with `NotPlain` and the offending structure.
+- Apply to admission for new writes; retain reading of previously written records.
+
+These requirements need changes in `stego-core`. SOF0 denotes baseline; SOF1 is extended sequential.
+The choice to permit both must remain explicit in implementation and UI wording.
+
+### Carrier comparison limits
+
+An exact original or cleaned carrier permits coefficient comparison. Removing metadata, changing
+Huffman tables or restart markers, or converting sequential/progressive representation does not
+remove that comparison. A saved prepared photo is itself a possible reference carrier. Before
+preparing a cleaned carrier, the private UI must warn about comparison with the exact original or
+cleaned copy.
+
+Recompression changes coefficients but has no measured guarantee against detection or linkage to the
+original. Random grid shifts, scaling and rounding are experimental and disabled by default. The
+planned `fresh` path uses shared recompression with a side-informed method such as SI-UNIWARD;
+combining it with random rounding requires separate evaluation. Its architectural guarantee is no
+application-written intermediate carrier, not invisibility or absence of OS traces.
+
+Do not offer a cleaned carrier for camera formats known to retain fragments of earlier images until
+that data can be removed. Ordinary file deletion is not evidence that all copies are gone.
+
+## Identity and private entry
+
+`identity.toml` supplies the name, identifier, icon, default theme/accent, displayed author/version,
+update address and entry configuration. Apply it to titles, About, process/executable names, desktop
+metadata, Wayland `app_id`, X11 `WM_CLASS` and settings/data directories. Preserve the real version
+and build fingerprint in the advanced report. Personal copies have no update address.
+
+### Shortcut recognition
+
+- Default: Ctrl+F5. Personal copies may use a chord or a sequence of up to three chords.
+- Each step contains a non-modifier key press. Ignore releases, modifier-only events and auto-repeat.
+- Recognize only in View/Edit, outside editable fields, using physical key codes through a winit
+  adapter. Do not install a system-wide keyboard hook.
+- After each step, hash the most recent one, two and three steps within the timeout; compare complete
+  candidates with the configured fingerprint. A non-match is not a prefix-validity result.
+- Clear pending steps on Escape, focus loss, workspace change, before secret entry, or timeout.
+  Default inter-step timeout: two seconds; configurable per copy.
+- Reject known OS/application conflicts; require a successful local trial. Shortcut steps must not
+  trigger public commands or text input; consume a completing match.
+- Store SHA-256 of key codes with a per-copy random salt, not the readable sequence. Low entropy
+  makes this brute-forceable; the fingerprint is not an authentication mechanism.
+- Mobile entry uses a corner-tap sequence; gesture handling remains a separate platform task.
+
+### Personal copies
+
+- Keep a 32-byte identity nonce from the system RNG, independent of the shortcut salt. This changes
+  the package hash; it does not prevent matching executable code or other unchanged files.
+- Support verified AppImage repacking without a compiler and source packaging with an identity file
+  (planned command: `cargo xtask package --identity my.toml`).
+- Verify the official signature and SHA-256 before repacking. Compare full manifests afterward:
+  path mapping, type, permissions, contents and symlink targets.
+- Permit only declared identity/icon/AppStream changes, mapped executable renaming, `.desktop`
+  fields `Name`, `Icon`, `Exec`, `StartupWMClass`, and the explicitly enabled tail described below.
+  Preserve runtime, `AppRun`, libraries and executable code.
+- Keep third-party licenses and provenance. Do not impersonate another product or publisher.
+  Repacked artifacts need their own signature or an unsigned label; they do not retain official
+  artifact-signature validity.
+
+Optional `--random-tail`: disabled on every platform by default; proposed only for ELF inside an
+AppImage. Limit to 16–4096 bytes beyond all `PT_LOAD` file ranges and the section table; refuse a
+last `PT_LOAD` reaching EOF. Obtain the original length from a trusted release manifest, verify the
+permitted differences and run self-tests after repacking. Loader/page-alignment validation is a
+prerequisite to enabling this option. Similarity matching remains possible.
+
+## Desktop distribution
+
+Every desktop system gets two forms: an installer that integrates Medley with the system, and a
+portable build that runs from any folder and writes nothing outside it except the user's own
+output files and settings.
+
+| Platform      | Installer                                                                 | Portable                           | Default-viewer integration                                                                        |
+| ------------- | ------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Linux         | `.deb` and `.rpm` packages; a Flatpak to evaluate.                        | AppImage and a plain archive.      | `.desktop` file with `MimeType` entries and an icon, so the desktop and `xdg-mime` can select it. |
+| Windows       | Installer to select (MSI or an installer framework), with an uninstaller. | Zip with the executable.           | File associations and a ProgID, offered in the system's default-apps settings.                    |
+| macOS         | `.dmg` with the signed `.app` bundle.                                     | The same `.app` run from a folder. | `CFBundleDocumentTypes` in `Info.plist` for the media types Medley reads.                         |
+| Android / iOS | Deferred mobile applications.                                             | —                                  | Separate process/service, lifecycle, input and storage design, with native tests.                 |
+
+Release conditions: document runtime dependencies; test protections, IPC, cleanup and signing on each
+system; test the installers' upgrade and removal paths, and that removal leaves no association behind.
+One product does not imply one binary across operating systems or CPU architectures. Do not promise
+a self-contained Linux executable until its dependencies and portability have been verified.
+
+Official release targets: reproducible build payloads per platform, versioned manifests, SHA-256,
+release attestations and detached signatures. Record platform signing separately from reproducible
+payload checks. Personal identity data is absent from the reproducible official baseline.
+
+AppImage requirements:
+
+- Pin the type2 runtime by SHA-256; verify FUSE requirements on supported hosts.
+- Bundle required display/input libraries and fonts; document host ABI/system dependencies. Build
+  against the oldest supported glibc baseline. Software rendering avoids a bundled GPU driver.
+- Fix squashfs timestamps/order and `SOURCE_DATE_EPOCH`; compare the default artifact byte for byte.
+- Keep mount descriptors in the launcher; close unrelated inherited descriptors in every child.
+- Do not recommend extract-and-run for private use without accounting for its temporary files.
+- Official update/AppStream fields reference the project; personal metadata uses its identity and no
+  update URL. Mount paths and desktop integration can expose that identity.
+
+## Implementation status
+
+Current prototype: Linux, Slint 1.19.1, SPC 0.4.1. Windows and macOS secret-entry paths are unavailable.
+
+| Area             | Current code                                                                                                                                                                                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Startup          | `src/main.rs` dispatches the worker role; `src/security/linux.rs` checks no-swap scope, disables dumps, checks `TracerPid` and forks before UI threads.                                                                                                                                           |
+| Core integration | `src/jobs/` implements requests, progress, cancellation and eight backend operations. The main UI action exposes Hide/Read; the backend alone does not establish UI completeness.                                                                                                                 |
+| File I/O         | `src/files.rs` provides bounded job input and new-path publication. The photo-list read path is separate; file dialogs currently use zenity.                                                                                                                                                      |
+| Fields           | Passwords are masked by default; explicit reveal and clipboard commands are available. Backing buffers use SPC; OS clipboard copies are outside its guarantees. Secret and decoy text display creates ordinary Rust/Slint strings in `fields.rs`; absence of plaintext copies is not established. |
+| Work factors     | Independent PIM 0–1023 and memory levels 0–29 for each password.                                                                                                                                                                                                                                  |
+| Window           | Slint implementation of the Figma View/Edit/Stego shell, folder browsing, five display modes, session tags, basic edits and three themes. Advanced metadata and organization remain incomplete.                                                                                                   |
+| Process model    | GUI reads/decodes photos; full GUI isolation and separate launcher/file/media roles are absent. A fresh Core worker serves each operation.                                                                                                                                                        |
+| Entry/session    | Starts in View; Ctrl+F5 opens the separate private model. Explicit close clears private state and rejects stale chooser/load replies. Configurable sequences, entry-password flow and automatic lock/inactivity handling remain unimplemented.                                                    |
+
+## Open decisions
+
+1. Final API placement for cleaning/reset/recompression; `stego-core` is preferred. Select the
+   progressive coefficient reader and the display decoder separately.
+2. Default public identity, release signing identity and update source.
+3. Whether to support persistent private settings, and their encrypted storage/entry contract.
+4. Exact color/orientation exceptions and SOF0/SOF1 terminology for reset and `plain`.
+5. Descriptor transfer and authenticated worker readiness on each desktop OS.
+6. Optional readback in a separate fresh worker. It adds key derivation cost and limits reliance on
+   the writer's process state; it does not provide an independent parser implementation.
+7. Desktop package details and mobile isolation. Android isolated services require evaluation;
+   iOS must use a design without the desktop child-process model.
+8. After the split into Medley and StegoCode (2026-12-12): whether the StegoCode workspace stays
+   reachable only by shortcut, and whether identity files and personal copies still apply to
+   Medley. The workspace code now exists in both repositories; the plan is to keep it in one place,
+   for example as a library of the StegoCode repository that Medley depends on.

@@ -1,0 +1,25 @@
+import { Theme } from "theme.slint";
+// The drag uses window coordinates so moving the divider does not accumulate its own offset.
+export component VerticalResizer inherits Rectangle {
+    in-out property <length> extent;
+    in property <length> minimum: 128px;
+    in property <length> maximum: 720px;
+    height: 12px;
+    background: Theme.panel2;
+    Rectangle { x: 12px; y: 5px; width: parent.width - 24px; height: 1px; background: drag.has-hover || drag.pressed ? Theme.accent : Theme.line; }
+    Rectangle { x: (parent.width - 32px) / 2; y: 3px; width: 32px; height: 5px; border-radius: 2px; background: drag.has-hover || drag.pressed ? Theme.accent : Theme.edge; }
+    drag := TouchArea {
+        mouse-cursor: ns-resize;
+        property <length> start-y;
+        property <length> start-extent;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                self.start-y = self.mouse-y + self.absolute-position.y;
+                self.start-extent = root.extent;
+            }
+        }
+        moved => {
+            if self.pressed { root.extent = Math.max(root.minimum, Math.min(root.maximum, self.start-extent + self.mouse-y + self.absolute-position.y - self.start-y)); }
+        }
+    }
+}

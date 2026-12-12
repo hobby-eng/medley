@@ -1,0 +1,115 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Caption } from "browser.slint";
+export struct PhotoRow {
+    thumb: image, name: string, format: string, size: string, dims: string,
+    room: string, status: string, ok: bool, out: bool,
+}
+export struct FolderRow { name: string, path: string, depth: int, selected: bool }
+export component Filmstrip inherits ScrollView {
+    in property <[PhotoRow]> rows;
+    in property <int> selected;
+    callback select(int);
+    height: 132px;
+    vertical-scrollbar-policy: always-off;
+    horizontal-scrollbar-policy: always-on;
+    HorizontalLayout { padding: 12px; spacing: 10px; alignment: start;
+        for row[i] in root.rows: Rectangle {
+            width: 112px; height: 84px; border-radius: 4px;
+            border-width: 1px; border-color: i == root.selected ? Theme.accent : transparent;
+            background: i == root.selected ? Theme.sel : transparent;
+            Image { x: 4px; y: 4px; width: 104px; height: 60px; source: row.thumb; image-fit: contain; }
+            Caption { x: 4px; y: 66px; width: 104px; height: 16px; text: row.name; font-size: 10px; }
+            TouchArea { clicked => { root.select(i); } }
+        }
+    }
+}
+export component Gallery inherits Rectangle {
+    in property <[PhotoRow]> rows;
+    in property <int> selected;
+    in property <int> view: 2;
+    in property <bool> carriers;
+    in property <bool> filmstrip: true;
+    in property <bool> actual-size;
+    in property <image> preview;
+    callback select(int);
+    callback open(int);
+    callback context(int);
+    clip: true;
+    if root.rows.length == 0: Text { text: root.carriers ? "Add one or more carrier files" : "Open a folder or add photos"; color: Theme.muted; horizontal-alignment: center; vertical-alignment: center; }
+    if root.view == 3 && root.rows.length > 0: VerticalLayout {
+        Rectangle { background: Theme.panel2; vertical-stretch: 1;
+            if !root.actual-size: Image { x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; source: root.preview; image-fit: contain; }
+            if root.actual-size: ScrollView {
+                horizontal-scrollbar-policy: as-needed; vertical-scrollbar-policy: as-needed;
+                content-width: root.preview.width * 1px; content-height: root.preview.height * 1px;
+                Image { width: root.preview.width * 1px; height: root.preview.height * 1px; source: root.preview; }
+            }
+        }
+        if root.filmstrip: Filmstrip { rows: root.rows; selected: root.selected; select(i) => { root.select(i); } }
+    }
+    if root.view == 2 || root.view == 4: ScrollView {
+        horizontal-scrollbar-policy: always-off;
+        property <length> gap: 16px;
+        property <length> wanted: root.view == 4 ? 350px : 248px;
+        property <int> cols: Math.max(1, Math.floor((self.visible-width + gap) / (wanted + gap)));
+        property <length> tile: (self.visible-width - (cols - 1) * gap) / cols;
+        property <length> tile-height: tile * 0.5625 + 60px;
+        content-height: Math.ceil(root.rows.length / cols) * (tile-height + gap);
+        for row[i] in root.rows: Rectangle {
+            x: Math.mod(i, cols) * (tile + gap); y: Math.floor(i / cols) * (tile-height + gap);
+            width: tile; height: tile-height; border-radius: 6px;
+            background: i == root.selected ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
+            border-width: 1px; border-color: i == root.selected ? Theme.accent : transparent;
+            Image { x: 8px; y: 8px; width: parent.width - 16px; height: tile * 0.5625 - 8px; source: row.thumb; image-fit: contain; }
+            Caption { x: 8px; y: tile * 0.5625 + 8px; height: 18px; width: parent.width - 16px; text: row.name; color: Theme.text; }
+            Caption { x: 8px; y: tile * 0.5625 + 32px; height: 16px; width: parent.width - 16px; text: row.format + " · " + row.dims; font-size: 11px; }
+            hover := TouchArea { clicked => { root.select(i); } double-clicked => { root.open(i); } pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.context(i); } } }
+        }
+    }
+    if root.view == 0 && !root.carriers: ScrollView {
+        horizontal-scrollbar-policy: always-off;
+        VerticalLayout { spacing: 8px; alignment: start;
+            for row[i] in root.rows: Rectangle {
+                height: 72px; border-radius: 5px; border-width: 1px;
+                border-color: i == root.selected ? Theme.accent : Theme.line;
+                background: i == root.selected ? Theme.sel : list-hover.has-hover ? Theme.hover : Theme.panel;
+                HorizontalLayout { padding: 8px; spacing: 12px;
+                    Image { width: 80px; source: row.thumb; image-fit: contain; }
+                    VerticalLayout { alignment: center; spacing: 6px;
+                        Caption { height: 20px; text: row.name; color: Theme.text; }
+                        Caption { height: 18px; text: row.format + " · " + row.dims + " · " + row.size; font-size: 11px; }
+                    }
+                }
+                list-hover := TouchArea { clicked => { root.select(i); } double-clicked => { root.open(i); } pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.context(i); } } }
+            }
+        }
+    }
+    if root.view == 1 || (root.view == 0 && root.carriers): VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            height: 28px; padding-left: 8px; padding-right: 8px; spacing: 12px;
+            Caption { text: "File"; horizontal-stretch: 1; }
+            Caption { text: "Format"; width: 100px; }
+            Caption { text: "Size"; width: 72px; }
+            Caption { text: root.carriers ? "Capacity" : "Dimensions"; width: 96px; }
+        }
+        ScrollView { horizontal-scrollbar-policy: always-off;
+            VerticalLayout { spacing: 8px; alignment: start;
+                for row[i] in root.rows: Rectangle {
+                    height: root.carriers ? 72px : 56px;
+                    background: i == root.selected ? Theme.sel : row-hover.has-hover ? Theme.hover : Theme.panel;
+                    border-radius: 5px; border-width: 1px; border-color: i == root.selected ? Theme.accent : Theme.line;
+                    HorizontalLayout { padding: 8px; spacing: 12px;
+                        Image { width: 64px; source: row.thumb; image-fit: contain; }
+                        Caption { text: row.name; color: Theme.text; horizontal-stretch: 1; }
+                        Caption { text: row.format; width: 100px; font-size: 11px; }
+                        Caption { text: row.size; width: 72px; }
+                        Caption { text: root.carriers ? row.room : row.dims; width: 96px; color: root.carriers ? Theme.good : Theme.soft; }
+                    }
+                    row-hover := TouchArea { clicked => { root.select(i); } double-clicked => { root.open(i); } pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.context(i); } } }
+                }
+            }
+        }
+    }
+}

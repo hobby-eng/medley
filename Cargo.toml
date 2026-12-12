@@ -1,0 +1,63 @@
+[package]
+name = "medley"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.1"
+description = "Media viewer with a protected StegoCode workspace"
+publish = false
+
+[dependencies]
+stego-core = { path = "../stego-core" }
+secret-protection-core = "=0.4.1"
+getrandom = "=0.4.4"
+# Already in Slint's lockfile; editing must not split combining characters.
+unicode-segmentation = "=1.13.3"
+# Thumbnails and previews of the photos in the list.
+image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png"] }
+# The same photo added twice counts once.
+sha2 = "=0.11.3"
+slint = { version = "=1.19.1", default-features = false, features = [
+  "backend-winit",
+  "unstable-winit-030",
+  "compat-1-2",
+  "renderer-software",
+  "software-renderer-systemfonts",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "=0.2.191"
+# Already used by winit; add a file-only Wayland drop receiver on its connection.
+wayland-client = { version = "=0.31.15", features = ["system", "dlopen"] }
+# Slint 1.19's two Fontique versions share one fontconfig-sys build.
+fontique012 = { package = "fontique", version = "=0.12.0", features = ["fontconfig-dlopen"] }
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package.stego-core]
+opt-level = 2
+
+[profile.dev.package.argon2]
+opt-level = 3
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = "warn"
+
+# Interactive thumbnail decoding must not use unoptimized pixel loops in local builds.
+[profile.dev.package.image]
+opt-level = 2
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.zune-core]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3

@@ -1,0 +1,15 @@
+// Reports logical geometry; native file drops do not pass through TouchArea.
+export component DropRegion inherits Rectangle {
+    in property <int> target;
+    in property <length> clip-top: -100000px;
+    in property <length> clip-bottom: 100000px;
+    changed clip-top => { root.update(); }
+    changed clip-bottom => { root.update(); }
+    callback report(int, float, float, float, float);
+    property <Point> origin: self.absolute-position;
+    function update() { root.report(root.target, root.origin.x / 1px, Math.max(root.origin.y, root.clip-top) / 1px, root.width / 1px, Math.max(0px, Math.min(root.origin.y + root.height, root.clip-bottom) - Math.max(root.origin.y, root.clip-top)) / 1px); }
+    init => { root.update(); }
+    changed origin => { root.update(); }
+    changed width => { root.update(); }
+    changed height => { root.update(); }
+}

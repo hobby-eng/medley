@@ -1,0 +1,49 @@
+// Shared geometry and the three Figma palettes.
+import { Palette } from "std-widgets.slint";
+export global Theme {
+    in-out property <int> v: 3;
+    changed v => { Palette.color-scheme = v == 4 ? ColorScheme.light : ColorScheme.dark; }
+    out property <bool> new: true;
+    out property <length> control-height: 28px;
+    out property <length> control-gutter: 0px;
+    out property <length> control-padding: 12px;
+    out property <length> radius: 8px;
+    out property <length> radius-sm: 6px;
+    out property <string> font: "Noto Sans";
+    out property <string> mono: "Noto Sans Mono";
+    out property <color> bg: v == 4 ? #fafafa : v == 1 ? #080b10 : #141415;
+    out property <color> panel: v == 4 ? #ffffff : v == 1 ? #111720 : #19191b;
+    out property <color> panel2: v == 4 ? #f4f4f5 : v == 1 ? #0d131b : #0f0f10;
+    out property <color> raise: v == 4 ? #e6e8ed : v == 1 ? #1c2633 : #262629;
+    out property <color> edge: v == 4 ? #a8adb8 : v == 1 ? #3f536b : #555962;
+    out property <color> line: v == 4 ? #c7cbd3 : v == 1 ? #29323e : #343437;
+    out property <color> line2: line;
+    out property <color> text: v == 4 ? #171719 : v == 1 ? #f2f5f7 : #ededed;
+    out property <color> soft: v == 4 ? #52525a : v == 1 ? #c3ccd6 : #b4b4bb;
+    out property <color> muted: v == 4 ? #666670 : v == 1 ? #8e9aaa : #93939c;
+    out property <color> accent: v == 4 ? #2563eb : v == 1 ? #8fd9c2 : #5b9cf6;
+    out property <color> accent-ink: v == 4 ? #ffffff : #0a1428;
+    out property <color> accent-soft: v == 4 ? #eef3fd : #202d40;
+    out property <color> sel: v == 4 ? #e1eafb : v == 1 ? #1a2a3c : #202d40;
+    out property <color> sel-line: accent;
+    out property <color> hover: v == 4 ? #edf0f5 : v == 1 ? #142235 : #2a2c31;
+    out property <color> button: v == 4 ? #dfe3eb : v == 1 ? #243449 : #34373f;
+    out property <color> button-top: v == 4 ? #f5f6f9 : v == 1 ? #2a3a4d : #3e4149;
+    out property <color> button-bottom: v == 4 ? #dae0e8 : v == 1 ? #1c293a : #2d3037;
+    out property <color> button-hover: v == 4 ? #d7dfec : #465266;
+    out property <color> button-down: v == 4 ? #c8d4e7 : #202b3c;
+    out property <color> header-top: v == 4 ? #f7f8fa : v == 1 ? #243341 : #2b2b2d;
+    out property <color> header-bottom: v == 4 ? #e8edf4 : v == 1 ? #172431 : #212123;
+    out property <color> good: v == 4 ? #16733e : #4cc38a;
+    out property <color> bad: v == 4 ? #b4232c : #ff8080;
+    out property <color> drop-line: edge;
+    out property <color> rec: text;
+    out property <color> rec-line: line;
+    out property <color> rec-tint: panel;
+    out property <color> secret-line: line;
+    out property <color> secret-tint: panel;
+    out property <color> secret-head: text;
+    out property <color> primary: accent;
+    out property <color> primary-ink: accent-ink;
+    out property <color> primary-hover: accent.brighter(0.08);
+}

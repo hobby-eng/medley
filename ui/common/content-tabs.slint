@@ -1,0 +1,33 @@
+import { Theme } from "theme.slint";
+// Adjacent, equal-width tabs for the input type of a record.
+export component ContentTabs inherits FocusScope {
+    in property <int> current;
+    in property <bool> available: true;
+    callback select(int);
+    callback focused();
+    height: 32px;
+    enabled: root.available;
+    changed has-focus => { if self.has-focus { root.focused(); } }
+    key-pressed(e) => {
+        if e.text == " " || e.text == Key.Return { root.select(root.current); return accept; }
+        if e.text == Key.LeftArrow { root.select(0); return accept; }
+        if e.text == Key.RightArrow { root.select(1); return accept; }
+        return reject;
+    }
+    Rectangle {
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: root.has-focus ? Theme.accent : Theme.edge;
+        clip: true;
+        HorizontalLayout { spacing: 0px;
+            for title[i] in ["Text", "File"]: Rectangle {
+                width: root.width / 2;
+                background: root.current == i ? Theme.sel : area.has-hover ? Theme.button-hover : @linear-gradient(180deg, Theme.button-top 0%, Theme.button-bottom 100%);
+                Text { text: title; color: !root.available ? Theme.muted : root.current == i ? Theme.accent : Theme.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                Rectangle { x: 0px; y: parent.height - 2px; width: parent.width; height: 2px; background: root.current == i ? Theme.accent : transparent; }
+                if i == 1: Rectangle { x: 0px; y: 0px; height: parent.height; width: 1px; background: Theme.edge; }
+                area := TouchArea { enabled: root.available; mouse-cursor: pointer; clicked => { root.focus(); root.focused(); root.select(i); } }
+            }
+        }
+    }
+}

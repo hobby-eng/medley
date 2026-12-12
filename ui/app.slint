@@ -1,0 +1,690 @@
+import { ContentTabs } from "common/content-tabs.slint";
+import { VerticalResizer } from "common/vertical-resizer.slint";
+import { ProtectedEditor, EditorTools, EditorGlyph, EditorLayout, EditorPosition } from "common/protected-editor.slint";
+export { EditorTools, EditorGlyph, EditorLayout, EditorPosition }
+import { DropRegion } from "common/drop-region.slint";
+// Native implementation of the Figma viewer, editor and private workspace.
+import { Palette, SpinBox, CheckBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "common/theme.slint";
+import { Cell, Picker, SecretBox, Seg, PassportRow } from "common/widgets.slint";
+import { Action, NavItem, MenuItem as MenuButton, Tab, Caption, Heading, Rule, Fact } from "common/browser.slint";
+import { Gallery, PhotoRow, FolderRow } from "common/gallery.slint";
+import { Viewer } from "viewer.slint";
+import { Editor } from "editor.slint";
+import { SecretText } from "common/secret-text.slint";
+import { WorkFactors } from "common/work-factors.slint";
+export { Cell, Theme, PhotoRow, FolderRow }
+export component Main inherits Window {
+    init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
+    title: root.workspace == 2 ? "StegoCode" : "Medley";
+    no-frame: true;
+    resize-border-width: root.full-photo ? 0px : 6px;
+    callback window-control(int);
+    in-out property <int> active-record: -1;
+    in-out property <length> carrier-list-height: 240px;
+    in-out property <length> carrier-details-height: 160px;
+    changed workspace => { root.active-record = -1; }
+    changed tab => { root.active-record = -1; }
+
+    in property <string> memory-limits;
+    in property <string> memory-result;
+    in property <bool> memory-preparing;
+    property <int> preparation-mib: 1024;
+    callback prepare-memory(int);
+    callback show-memory-preparation();
+    in-out property <bool> memory-prompt-visible;
+    show-memory-preparation() => { root.memory-prompt-visible = true; memory-popup.show(); }
+    callback hide-memory-preparation();
+    hide-memory-preparation() => { root.memory-prompt-visible = false; memory-popup.close(); }
+    preferred-width: 1060px;
+    min-width: 960px;
+    preferred-height: 800px;
+    background: Theme.bg;
+    default-font-family: Theme.font;
+    default-font-size: 13px;
+    in property <[string]> message-lines;
+    in property <[string]> decoy-lines;
+    in-out property <[string]> generated-lines;
+    in-out property <string> generator-status;
+    callback show-generator(int);
+    show-generator(field) => { root.generator-field = field; root.generated-lines = []; root.generator-status = ""; generator-popup.show(); }
+    callback close-generator();
+    close-generator() => { root.generated-lines = []; root.generator-status = ""; generator-popup.close(); }
+    property <int> generator-field;
+    in-out property <int> generator-kind: 1;
+    in-out property <int> generator-count: 6;
+    property <bool> generator-lower: true;
+    property <bool> generator-upper: true;
+    property <bool> generator-digits: true;
+    property <bool> generator-symbols: true;
+    property <bool> exclude-similar: true;
+    pure callback password-entropy(int, int, bool, bool, bool, bool, bool) -> string;
+    callback generate-password(int, int, int, bool, bool, bool, bool, bool);
+    callback copy-generated-password();
+    callback report-drop-area(int, float, float, float, float);
+    callback edit-protected(int, string, int, int, int, bool) -> int;
+    in property <string> message-text;
+    in property <string> decoy-text;
+    out property <string> operation-error;
+    callback show-operation-error(string);
+    callback hide-operation-error();
+    hide-operation-error => { operation-error-popup.close(); root.operation-error = ""; }
+    show-operation-error(message) => { root.operation-error = message; operation-error-popup.show(); }
+    callback password-edit(int, string, bool) -> bool;
+    callback paste-password(int, bool) -> bool;
+    callback clear-password(int);
+    callback toggle-password(int);
+    in-out property <bool> password-visible;
+    in-out property <bool> decoy-password-visible;
+    in property <[PhotoRow]> rows;
+    in-out property <int> capacity-unit: 2;
+    in property <string> capacity-total: "—";
+    in property <string> capacity-note;
+    in property <string> outer-capacity-total: "—";
+    in property <string> outer-capacity-used: "—";
+    in property <string> outer-capacity-free: "—";
+    in property <string> capacity-used: "—";
+    in property <string> capacity-free: "—";
+    callback units-changed();
+    callback choose-output();
+    in property <string> output-label: "Save to…";
+    in-out property <int> sigma-exponent: -6;
+    in-out property <string> tuning-text;
+
+    in-out property <int> selected: 0;
+    in property <image> preview;
+    in property <string> preview-caption;
+    in property <string> count-text;
+    in property <string> memory-text;
+    in property <string> protection;
+    in property <bool> protected;
+    in property <bool> secrets-open;
+    in property <string> pw-dots;
+    in property <string> msg-shown;
+    in property <string> decoy-shown;
+    in property <string> fit-text;
+    in property <bool> fits: true;
+    in property <string> toast;
+    in property <[string]> chips;
+    in property <string> room-title: "Room";
+    in-out property <int> decoy-i: 1;
+    in-out property <string> rename-text;
+    callback add-files();
+    callback remove-selected();
+    callback rename-selected(string);
+    in property <[string]> mode-options;
+    in property <[string]> model-options;
+    in property <[string]> rule-options;
+    in property <[string]> rate-options;
+    in property <[string]> length-options;
+    in property <[string]> memory-options;
+    in property <int> photo-count;
+    in-out property <int> threshold: 2;
+    in-out property <int> decoy-pim: 0;
+    in-out property <int> decoy-level: 0;
+    in-out property <int> decoy-kind: 0;
+    in-out property <bool> read-behind: false;
+    in property <string> payload-label: "Choose a file";
+    in property <string> decoy-label: "Choose a decoy file";
+    callback pick-payload();
+    callback pick-decoy();
+    in-out property <int> mode-i;
+    in-out property <int> model-i;
+    in-out property <int> rule-i;
+    in-out property <int> rate-i;
+    in-out property <int> length-i;
+    in-out property <int> pim-i;
+    in-out property <int> passport-tab;
+    in property <[Cell]> method-cells;
+    in property <[Cell]> key-cells;
+    in property <[Cell]> photo-cells;
+    in property <[Cell]> job-cells;
+    in property <string> profile-text;
+    callback settings-changed();
+    callback switch-tab(int);
+    in-out property <int> view: 0;
+    in-out property <int> tab: 0;
+    in-out property <int> depth: 0;
+    in-out property <int> kind: 0;
+    in-out property <int> level: 0;
+    in-out property <int> spread: 1;
+    in-out property <bool> decoy: true;
+    in-out property <length> list-y;
+    callback select(int);
+    callback pw-key(string) -> bool;
+    callback msg-key(string) -> bool;
+    callback decoy-key(string) -> bool;
+    callback save();
+    callback stop();
+    callback decoy-pw-key(string) -> bool;
+    in property <string> decoy-pw-dots;
+    in property <string> self-test: "Self-test running";
+    in property <bool> self-test-ok;
+    in property <bool> busy;
+    in property <bool> secret-overflow;
+    in property <bool> outer-overflow;
+    in property <float> operation-percent: -1;
+    in property <string> operation-status;
+
+    // Public browsing and private carriers have independent models and selections.
+    in-out property <int> workspace: 0;
+    in-out property <int> session-epoch: 0;
+    in-out property <bool> menu-visible: true;
+    in-out property <string> query;
+    in-out property <int> browser-view: 2;
+    in-out property <int> browser-sort;
+    in-out property <int> browser-group;
+    in property <[PhotoRow]> browser-rows;
+    in property <[FolderRow]> folders;
+    in property <[string]> tags;
+    in property <int> browser-selected: -1;
+    in property <image> browser-preview;
+    in property <image> edit-preview;
+    in property <string> browser-location: "Photos";
+    in property <string> browser-structure;
+    in property <string> browser-tags;
+    in property <string> browser-status: "Open a folder or add photos";
+    in-out property <string> tag-text;
+    callback open-folder();
+    callback browser-add();
+    callback browser-select(int);
+    callback folder-select(int);
+    callback browser-filter();
+    callback tags-save(string);
+    callback edit-change(int, int);
+    callback edit-reset();
+    callback edit-save();
+    in-out property <int> export-mode;
+    in-out property <int> export-value: 1024;
+    callback browser-drop(string);
+    callback browser-fullscreen(bool);
+    in-out property <bool> full-photo;
+    in property <bool> browser-native-preview;
+    callback enter-private();
+    callback close-private();
+    callback leave-choice(int);
+    in-out property <bool> leave-prompt-visible;
+    callback show-leave-prompt();
+    show-leave-prompt() => { root.leave-prompt-visible = true; leave-popup.show(); }
+    callback hide-leave-prompt();
+    hide-leave-prompt() => { root.leave-prompt-visible = false; leave-popup.close(); }
+    callback clear-private();
+    in-out property <int> edit-tool;
+    in-out property <bool> edit-before;
+    forward-focus: shortcuts;
+    shortcuts := FocusScope {
+        width: root.width; height: root.height;
+        key-pressed(e) => {
+            if e.modifiers.control && (e.text == "m" || e.text == "M") {
+                root.menu-visible = !root.menu-visible; return accept;
+            }
+            if e.modifiers.control && e.text == Key.F5 {
+                if root.workspace != 2 { root.enter-private(); } else { root.close-private(); }
+                return accept;
+            }
+            return reject;
+        }
+        VerticalLayout {
+            x: 0px; y: 0px;
+            spacing: 0px;
+            Rectangle { visible: !root.full-photo; height: root.full-photo ? 0px : 64px; background: @linear-gradient(180deg, Theme.header-top 0%, Theme.header-bottom 100%);
+                HorizontalLayout { padding-left: 20px; padding-right: 20px; spacing: 12px;
+                    WindowMoveArea { horizontal-stretch: 1;
+                        HorizontalLayout { spacing: 12px;
+                            VerticalLayout { width: 24px; alignment: center;
+                                Image { width: 24px; height: 24px; source: @image-url("assets/imgIconImage.svg"); }
+                            }
+                            Text { text: root.workspace == 2 ? "StegoCode" : "Medley"; color: Theme.text; font-size: 24px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                        }
+                        TouchArea {
+                            double-clicked => { root.window-control(1); }
+                            pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { title-menu.show(); } }
+                        }
+                    }
+                    VerticalLayout { width: 104px; alignment: center;
+                        Action { text: "Simple"; active: root.depth == 0; clicked => { root.depth = 0; } }
+                    }
+                    VerticalLayout { width: 104px; alignment: center;
+                        Action { text: "Advanced"; active: root.depth == 1; clicked => { root.depth = 1; } }
+                    }
+                    if root.workspace == 2: VerticalLayout { width: 120px; alignment: center;
+                        Action { text: "Close session"; clicked => { root.close-private(); } }
+                    }
+                    VerticalLayout { width: 1px; alignment: center;
+                        Rectangle { height: 24px; background: Theme.edge; }
+                    }
+                    VerticalLayout { width: 120px; alignment: center;
+                        HorizontalLayout { spacing: 6px;
+                            Action { width: 36px; text: "−"; accessible-role: button; accessible-label: "Minimize window"; clicked => { root.window-control(0); } }
+                            Action { width: 36px; text: "□"; accessible-role: button; accessible-label: "Maximize or restore window"; clicked => { root.window-control(1); } }
+                            Action { width: 36px; text: "×"; accessible-role: button; accessible-label: "Close window"; clicked => { root.close(); } }
+                        }
+                    }
+                }
+                Rule { y: parent.height - 1px; width: parent.width; }
+            }
+            if root.menu-visible && !root.full-photo: Rectangle { background: Theme.panel; height: 32px;
+                HorizontalLayout { padding-left: 16px; padding-right: 16px; spacing: 2px;
+                    if root.menu-visible: MenuButton { text: "File"; clicked => { file-menu.show(); } }
+                    if root.menu-visible: MenuButton { text: "Edit"; clicked => { edit-menu.show(); } }
+                    if root.menu-visible: MenuButton { text: "View"; clicked => { view-menu.show({x: 0px, y: 0px}); } }
+                    if root.menu-visible: MenuButton { text: "Image"; clicked => { edit-menu.show(); } }
+                    if root.menu-visible: MenuButton { text: "Tools"; clicked => { tools-menu.show(); } }
+                    if root.menu-visible: MenuButton { text: "Help"; clicked => { help-menu.show(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    MenuButton { text: root.menu-visible ? "Hide menu" : "Show menu"; clicked => { root.menu-visible = !root.menu-visible; } }
+                }
+                Rule { y: parent.height - 1px; width: parent.width; }
+            }
+            if root.workspace == 0: Viewer {
+                vertical-stretch: 1;
+                rows: root.browser-rows; folders: root.folders; tags: root.tags;
+                selected: root.browser-selected; preview: root.browser-preview; native-preview: root.browser-native-preview;
+                query <=> root.query;
+                location: root.browser-location; structure: root.browser-structure; selected-tags: root.browser-tags;
+                depth: root.depth; view <=> root.browser-view; sort <=> root.browser-sort; group <=> root.browser-group;
+                select(i) => { root.browser-select(i); }
+                folder(i) => { root.folder-select(i); }
+                open-folder => { root.open-folder(); }
+                add-files => { root.browser-add(); }
+                search-changed => { root.browser-filter(); }
+                sort-changed => { root.browser-filter(); }
+                tag(t) => { root.query = t; root.browser-filter(); }
+                edit-tags => { root.tag-text = root.browser-tags; tags-popup.show(); }
+                fullscreen(active) => { root.full-photo = active; root.browser-fullscreen(active); }
+                edit => { root.browser-select(root.browser-selected); root.full-photo = false; root.browser-fullscreen(false); root.workspace = 1; }
+            }
+            if root.workspace == 1: Editor {
+                vertical-stretch: 1;
+                rows: root.browser-rows; selected: root.browser-selected;
+                preview: root.edit-preview; original: root.browser-preview;
+                tool <=> root.edit-tool; before <=> root.edit-before; export-mode <=> root.export-mode; export-value <=> root.export-value;
+                select(i) => { root.browser-select(i); }
+                change(t, v) => { root.edit-change(t, v); }
+                reset => { root.edit-reset(); }
+                save => { root.edit-save(); }
+                cancel => { root.edit-reset(); root.workspace = 0; }
+            }
+            if root.workspace == 2: workspace-scroll := ScrollView {
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                VerticalLayout { spacing: 12px; alignment: start;
+
+                Rectangle { height: 40px;
+                    x: 20px; width: workspace-scroll.visible-width - 40px; border-radius: 8px; clip: true;
+                    HorizontalLayout { spacing: 0px;
+                        for name[i] in ["Hide", "Recover"]: Rectangle {
+                            horizontal-stretch: 1;
+                            background: root.tab == i ? Theme.sel : @linear-gradient(180deg, Theme.button-top 0%, Theme.button-bottom 100%);
+                            Text { text: name; color: root.tab == i ? Theme.accent : Theme.text; font-size: 18px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; }
+                            Rectangle { y: parent.height - self.height; width: parent.width; height: root.tab == i ? 3px : 1px; background: root.tab == i ? Theme.accent : Theme.edge; }
+                            TouchArea { enabled: !root.busy; clicked => { root.switch-tab(i); } }
+                        }
+                    }
+                }
+                HorizontalLayout { padding-left: 20px; padding-right: 20px; spacing: 20px; vertical-stretch: 0;
+                    left-column := DropRegion { target: 4;
+                        clip-top: workspace-scroll.absolute-position.y; clip-bottom: workspace-scroll.absolute-position.y + workspace-scroll.visible-height;
+                        report(t,x,y,w,h) => { root.report-drop-area(t,x,y,w,h); }
+                        width: (workspace-scroll.visible-width - 60px) * 0.618;
+                      VerticalLayout { spacing: 12px; alignment: start;
+                        DropRegion { target: 1; report(t,x,y,w,h) => { root.report-drop-area(t,x,y,w,h); } vertical-stretch: 0; background: Theme.panel; border-radius: 8px; border-width: 1px; border-color: Theme.edge;
+                            VerticalLayout { spacing: 0px;
+                                VerticalLayout { padding: 12px; spacing: 8px;
+                                    HorizontalLayout { height: 28px; spacing: 8px;
+                                        Heading { text: root.tab == 0 ? "Carriers" : "Input files"; horizontal-stretch: 1; }
+                                        Action { width: 112px; text: "Add files…"; clicked => { root.add-files(); } }
+                                    }
+                                    Rectangle { height: 60px; background: Theme.panel2; border-radius: 6px; border-width: 1px; border-color: Theme.edge;
+                                        VerticalLayout { padding: 12px; spacing: 4px;
+                                            Caption { text: root.tab == 0 ? "Drop one or more carrier files here" : "Drop files from the set here"; color: Theme.text; }
+                                            Caption { text: "Originals stay in place. Outputs are saved separately."; font-size: 11px; }
+                                        }
+                                    }
+                                }
+                                VerticalLayout { padding-left: 12px; padding-right: 12px; padding-bottom: 8px; height: root.carrier-list-height;
+                                Gallery { vertical-stretch: 1; rows: root.rows; selected: root.selected; preview: root.preview; view: 1; carriers: true;
+                                    select(i) => { root.select(i); } open(i) => { root.select(i); }
+                                }
+                                }
+                                VerticalResizer { extent <=> root.carrier-list-height; }
+                                if root.selected >= 0: Rectangle { height: root.carrier-details-height; background: Theme.panel2;
+                                    VerticalLayout { padding: 12px; spacing: 6px;
+                                        Rule {}
+                                        Text { text: root.preview-caption; color: Theme.text; font-size: 12px; overflow: elide; }
+                                        ScrollView { horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
+                                            VerticalLayout { spacing: 4px;
+                                                for cell in root.photo-cells: Fact { label: cell.label; value: cell.value; }
+                                            }
+                                        }
+                                    }
+                                }
+                                if root.selected >= 0: VerticalResizer { extent <=> root.carrier-details-height; minimum: 112px; maximum: 480px; }
+                                if root.tab == 0: Rectangle { height: (root.capacity-note == "" ? 44px : 72px) + (root.mode-i == 0 ? 0px : 24px); background: Theme.panel2;
+                                    VerticalLayout { padding: 12px; spacing: 4px;
+                                        HorizontalLayout { spacing: 12px;
+                                            Caption { text: "Est. secret capacity: " + root.capacity-total; horizontal-stretch: 1; }
+                                            Caption { text: "Used: " + root.capacity-used; }
+                                            Caption { text: "Free: " + root.capacity-free; }
+                                        }
+                                        if root.mode-i != 0: HorizontalLayout { spacing: 12px;
+                                            Caption { text: (root.mode-i == 2 ? "Est. outer capacity: " : "Est. decoy capacity: ") + root.outer-capacity-total; horizontal-stretch: 1; }
+                                            Caption { text: "Used: " + root.outer-capacity-used; }
+                                            Caption { text: "Free: " + root.outer-capacity-free; }
+                                        }
+                                        if root.capacity-note != "": Text { text: root.capacity-note; font-size: 11px; color: Theme.muted; wrap: word-wrap; }
+                                    }
+                                }
+                                Rule {}
+                                Rectangle { height: 56px; background: Theme.panel2;
+                                    HorizontalLayout { padding: 12px; spacing: 8px;
+                                        Action { width: 142px; text: "Remove selected"; available: !root.busy && root.photo-count > 0; clicked => { root.remove-selected(); } }
+                                        Picker { width: 124px; label: "Units"; options: ["bit", "B", "kB", "MB", "KiB", "MiB"]; current <=> root.capacity-unit; changed => { root.units-changed(); } }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        Caption { text: root.count-text; font-size: 11px; }
+                                    }
+                                }
+                            }
+                        }
+                        if root.tab == 0: settings-panel := Rectangle {
+                            property <length> field-width: Math.min(264px, (self.width - 48px) / 3);
+                            height: (root.depth == 1 ? 158px : 102px) + (root.spread == 0 ? 40px : 0px);
+                            background: Theme.panel; border-radius: 8px;
+                            VerticalLayout { x: 0px; y: 0px; width: settings-panel.field-width * 3 + 48px; height: parent.height; padding: 12px; spacing: 8px;
+                                Heading { text: "Stego settings"; height: 22px; }
+                                HorizontalLayout { height: 48px; spacing: 12px;
+                                    VerticalLayout { width: settings-panel.field-width; spacing: 4px;
+                                        Caption { text: "Record"; height: 16px; font-size: 11px; }
+                                        Picker { min-width: 0px; options: root.mode-options; current <=> root.mode-i; changed => { root.settings-changed(); } }
+                                    }
+                                    VerticalLayout { width: settings-panel.field-width; spacing: 4px;
+                                        Caption { text: "Distribution"; height: 16px; font-size: 11px; }
+                                        Picker { min-width: 0px; options: root.photo-count >= 2 && root.photo-count <= 16 ? ["All photos", "Any k of n"] : [root.photo-count == 1 ? "Single photo" : "All photos"]; current: root.spread == 0 ? 1 : 0;
+                                            changed => { root.spread = self.current == 1 ? 0 : 1; if root.spread == 0 { root.threshold = Math.max(2, Math.min(root.threshold, root.photo-count)); } root.settings-changed(); }
+                                        }
+                                    }
+                                    if root.depth == 1: VerticalLayout { width: settings-panel.field-width; spacing: 4px;
+                                        Caption { text: root.model-i == 0 ? "Cost model / σ exponent E" : "Cost model"; height: 16px; font-size: 11px; }
+                                        HorizontalLayout { spacing: 6px;
+                                            Picker { min-width: 0px; options: root.model-options; current <=> root.model-i; changed => { root.settings-changed(); } }
+                                            if root.model-i == 0: SpinBox { width: 88px; height: 28px; minimum: -12; maximum: -2; value <=> root.sigma-exponent; edited => { root.settings-changed(); } }
+                                        }
+                                    }
+                                    if root.depth == 0: Rectangle { width: settings-panel.field-width; }
+                                }
+                                if root.depth == 1: HorizontalLayout { height: 48px; spacing: 12px;
+                                    VerticalLayout { width: settings-panel.field-width; spacing: 4px;
+                                        Caption { text: "Site rule"; height: 16px; font-size: 11px; }
+                                        Picker { min-width: 0px; options: root.rule-options; current <=> root.rule-i; changed => { root.settings-changed(); } }
+                                    }
+                                    VerticalLayout { width: settings-panel.field-width; spacing: 4px;
+                                        Caption { text: "Payload rate α"; height: 16px; font-size: 11px; }
+                                        Picker { min-width: 0px; options: root.rate-options; current <=> root.rate-i; changed => { root.settings-changed(); } }
+                                    }
+                                    VerticalLayout { width: settings-panel.field-width; spacing: 4px;
+                                        Caption { text: "JPEG length policy"; height: 16px; font-size: 11px; }
+                                        Picker { min-width: 0px; options: root.length-options; current <=> root.length-i; changed => { root.settings-changed(); } }
+                                    }
+                                }
+                                if root.spread == 0: HorizontalLayout { height: 32px; spacing: 12px;
+                                    Caption { text: "Required k"; }
+                                    SpinBox { width: 100px; minimum: 2; maximum: Math.max(2, Math.min(16, root.photo-count)); value <=> root.threshold; edited => { root.settings-changed(); } }
+                                    Caption { text: "of " + root.photo-count + " photos"; }
+                                    Rectangle { horizontal-stretch: 1; }
+                                }
+                            }
+                        }
+                    }
+                    }
+                    right-column := DropRegion { target: 5;
+                        clip-top: workspace-scroll.absolute-position.y; clip-bottom: workspace-scroll.absolute-position.y + workspace-scroll.visible-height;
+                        report(t,x,y,w,h) => { root.report-drop-area(t,x,y,w,h); }
+                        width: (workspace-scroll.visible-width - 60px) * 0.382;
+                        VerticalLayout { spacing: 12px; alignment: start;
+                            for index in root.tab == 0 ? (root.mode-i == 0 ? 1 : 2) : (root.read-behind ? 2 : 1): Rectangle {
+                                property <bool> second: index == 1;
+                                property <bool> last: root.tab == 0 ? (root.mode-i == 0 || self.second) : (!root.read-behind || self.second);
+                                background: Theme.panel; border-radius: 8px; border-width: 1px; border-color: (self.second ? root.outer-overflow : root.secret-overflow) ? Theme.bad : root.active-record == index ? Theme.accent : Theme.edge;
+                                VerticalLayout { padding: 16px; spacing: 8px;
+                                    Heading { height: 26px; text: index == 1 ? (root.mode-i == 2 || root.read-behind ? "Outer record" : "Decoy") : root.tab == 0 ? "Secret" : "Password & parameters"; }
+                                    if root.tab == 0 && (index == 0 ? root.secret-overflow : root.outer-overflow): Text {
+                                        text: (index == 0 ? "Secret" : "Decoy / outer record") + " is too large for the current estimate: " + (index == 0 ? root.capacity-used : root.outer-capacity-used) + " selected; " + (index == 0 ? root.capacity-total : root.outer-capacity-total) + " available. Reduce the payload or add carriers.";
+                                        color: Theme.bad; wrap: word-wrap; font-size: 12px;
+                                    }
+                                    if root.tab == 0: ContentTabs {
+                                        available: !root.busy; current: index == 0 ? root.kind : root.decoy-kind;
+                                        focused => { root.active-record = index; }
+                                        select(kind) => { root.active-record = index; if index == 0 { root.kind = kind; } else { root.decoy-kind = kind; } root.settings-changed(); }
+                                    }
+                                    if root.tab == 0 && (index == 0 ? root.kind : root.decoy-kind) == 0: ProtectedEditor { focused => { root.active-record = index; } single: false; shown: index == 0 ? root.message-text : root.decoy-text; open: root.secrets-open && !root.busy; placeholder: index == 0 ? "Secret text" : "Decoy text"; edit(t,a,c,cmd,paste) => { return root.edit-protected(index == 0 ? 1 : 3,t,a,c,cmd,paste); } }
+                                    if root.tab == 0 && (index == 0 ? root.kind : root.decoy-kind) == 1: DropRegion { target: index == 0 ? 2 : 3; report(t,x,y,w,h) => { root.report-drop-area(t,x,y,w,h); } height: 120px; background: Theme.panel2; border-width: 1px; border-color: Theme.edge; border-radius: 6px;
+                                        VerticalLayout { padding: 12px; alignment: center; spacing: 8px;
+                                            Text { text: index == 0 ? root.payload-label : root.decoy-label; color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+                                            Text { text: "Drop a file here or click to choose"; color: Theme.muted; horizontal-alignment: center; }
+                                        }
+                                        TouchArea { enabled: !root.busy; mouse-cursor: pointer; clicked => { root.active-record = index; if index == 0 { root.pick-payload(); } else { root.pick-decoy(); } } }
+                                    }
+                                    HorizontalLayout { height: 36px; spacing: 8px;
+                                        password-editor := ProtectedEditor { focused => { root.active-record = index; } horizontal-stretch: 1; min-width: 0px; shown: index == 0 ? root.pw-dots : root.decoy-pw-dots; open: root.secrets-open && !root.busy; placeholder: index == 0 ? "Secret password" : "Separate password";
+                                            edit(t,a,c,cmd,paste) => { return root.edit-protected(index == 0 ? 0 : 2,t,a,c,cmd,paste); }
+                                        }
+                                        Action { focused => { root.active-record = index; } height: 36px; width: 36px; available: root.secrets-open && !root.busy; active: index == 0 ? root.password-visible : root.decoy-password-visible;
+                                            accessible-role: button; accessible-label: self.active ? "Hide password" : "Show password";
+                                            Image { x: (parent.width - 18px) / 2; y: (parent.height - 18px) / 2; width: 18px; height: 18px; source: @image-url("assets/eye.svg"); colorize: Theme.text; }
+                                            clicked => { root.active-record = index; root.toggle-password(index); }
+                                        }
+                                        Action { focused => { root.active-record = index; } text: "Paste"; height: 36px; available: root.secrets-open && !root.busy; clicked => { root.active-record = index; password-editor.paste-at-cursor(); } }
+                                        Action { focused => { root.active-record = index; } text: "Clear"; height: 36px; available: root.secrets-open && !root.busy; clicked => { root.active-record = index; root.clear-password(index); } }
+                                    }
+                                    if root.tab == 0: Action { focused => { root.active-record = index; } text: "Generate password…"; available: root.secrets-open && !root.busy; clicked => { root.active-record = index; root.show-generator(index); } }
+                                    if index == 0: WorkFactors { focused => { root.active-record = index; } memories: root.memory-options; pim <=> root.pim-i; memory <=> root.level; changed => { root.settings-changed(); } }
+                                    if index == 1: WorkFactors { focused => { root.active-record = index; } memories: root.memory-options; pim <=> root.decoy-pim; memory <=> root.decoy-level; changed => { root.settings-changed(); } }
+                                    if root.tab == 1 && index == 0: CheckBox { changed has-focus => { if self.has-focus { root.active-record = index; } } text: "Read behind an outer record"; checked <=> root.read-behind; toggled => { root.settings-changed(); } }
+                                    if (root.tab == 0 ? (root.mode-i == 0 || index == 1) : (!root.read-behind || index == 1)): VerticalLayout { padding-top: 12px; padding-bottom: 4px; spacing: 12px;
+                                        if root.busy: VerticalLayout { spacing: 8px;
+                                            Text { text: root.operation-status; color: Theme.text; wrap: word-wrap; font-size: 12px; }
+                                            Rectangle { height: 8px; background: Theme.panel2; border-radius: 4px; clip: true;
+                                                Rectangle { height: parent.height; width: root.operation-percent < 0 ? parent.width * 0.25 : parent.width * root.operation-percent / 100; x: root.operation-percent < 0 ? Math.mod(animation-tick() / 1ms, 1800) / 1800 * parent.width : 0px; background: Theme.accent; border-radius: 4px; }
+                                            }
+                                        }
+                                        Action { focused => { root.active-record = index; } text: root.output-label; available: !root.busy; clicked => { root.active-record = index; root.choose-output(); } }
+                                        HorizontalLayout { spacing: 12px;
+                                            Rectangle { horizontal-stretch: 1; }
+                                            Action { focused => { root.active-record = index; } text: "Clear session"; available: !root.busy; clicked => { root.active-record = index; root.clear-private(); } }
+                                            Action { focused => { root.active-record = index; } text: root.busy ? "Stop operation" : root.tab == 0 ? "Save and verify" : "Recover & verify"; primary: true; available: root.secrets-open; clicked => { root.active-record = index; if root.busy { root.stop(); } else { root.save(); } } }
+                                        }
+                                    }
+                                }
+                            }
+                            Text { text: root.toast; color: Theme.soft; wrap: word-wrap; font-size: 11px; }
+                            if !root.protected: Text { text: root.protection; color: Theme.bad; wrap: word-wrap; font-size: 11px; }
+                        }
+                    }
+                }
+                if root.depth == 1: Rectangle { height: 204px; background: Theme.panel2;
+                    ScrollView { horizontal-scrollbar-policy: as-needed; content-width: Math.max(self.visible-width, 1200px);
+                        VerticalLayout { padding: 12px; spacing: 8px;
+                            Heading { text: "Passport"; height: 20px; }
+                            PassportRow { height: 48px; title: "Method"; cells: root.method-cells; }
+                            PassportRow { height: 48px; title: "Keys and check"; cells: root.key-cells; }
+                            PassportRow { height: 48px; title: "Selected photo"; cells: root.photo-cells; }
+                        }
+                    }
+                }
+            }
+            }
+            if root.workspace != 2 && !root.full-photo: Rectangle { height: 32px; background: Theme.panel;
+                Caption { x: 16px; width: parent.width - 32px; height: parent.height; text: root.browser-status; font-size: 11px; }
+            }
+        }
+    }
+    operation-error-popup := PopupWindow { x: (root.width - 480px) / 2; y: Math.max(100px, root.height / 3); width: 480px;
+        Rectangle { background: Theme.panel; border-radius: 8px; border-width: 1px; border-color: Theme.bad;
+            VerticalLayout { padding: 20px; spacing: 16px;
+                Heading { text: "Operation did not complete"; color: Theme.bad; }
+                Text { text: root.operation-error; color: Theme.text; wrap: word-wrap; }
+                Action { text: "Close"; clicked => { root.hide-operation-error(); } }
+            }
+        }
+    }
+    leave-popup := PopupWindow { close-policy: no-auto-close; x: (root.width - 500px) / 2; y: Math.max(80px, (root.height - 240px) / 2); width: 500px;
+        Rectangle { background: Theme.panel; border-radius: 8px; border-width: 1px; border-color: Theme.edge;
+            VerticalLayout { padding: 20px; spacing: 16px;
+                Heading { text: "Unsaved changes"; height: 28px; }
+                Text { text: root.busy ? "An operation is running. You can stay, or stop and leave after the worker finishes." : "Save the active record before leaving? Leaving clears the session, including text and passwords. Only the selected record mode is saved."; color: Theme.soft; wrap: word-wrap; }
+                HorizontalLayout { spacing: 10px;
+                    Action { text: "Cancel"; width: 90px; clicked => { root.hide-leave-prompt(); root.leave-choice(0); } }
+                    Action { text: root.busy ? "Stop and leave" : "Discard and leave"; width: 164px; clicked => { root.hide-leave-prompt(); root.leave-choice(1); } }
+                    Action { text: root.tab == 0 ? "Save and leave" : "Recover and leave"; width: 164px; primary: true; available: !root.busy; clicked => { root.hide-leave-prompt(); root.leave-choice(2); } }
+                }
+            }
+        }
+    }
+    title-menu := PopupWindow { x: 20px; y: 54px; width: 190px;
+        Rectangle { background: Theme.raise; border-width: 1px; border-color: Theme.edge; border-radius: 6px;
+            VerticalLayout { padding: 6px;
+                MenuButton { text: root.menu-visible ? "Hide menu · Ctrl+M" : "Show menu · Ctrl+M"; clicked => { root.menu-visible = !root.menu-visible; title-menu.close(); } }
+            }
+        }
+    }
+    file-menu := PopupWindow { x: 16px; y: 96px; width: 240px;
+        Rectangle { background: Theme.raise; VerticalLayout { padding: 8px; spacing: 4px;
+            MenuButton { text: "Open folder…"; available: root.workspace != 2; clicked => { root.open-folder(); file-menu.close(); } }
+            MenuButton { text: "Add files…"; clicked => { if root.workspace == 2 { root.add-files(); } else { root.browser-add(); } file-menu.close(); } }
+            MenuButton { text: "Save edited copy…"; available: root.workspace == 1; clicked => { root.edit-save(); file-menu.close(); } }
+            MenuButton { text: "Organize into folders…"; available: false; }
+            Rule {}
+            MenuButton { text: "Exit"; clicked => { file-menu.close(); root.close(); } }
+        } }
+    }
+    edit-menu := PopupWindow { x: 64px; y: 96px; width: 220px;
+        Rectangle { background: Theme.raise; VerticalLayout { padding: 8px;
+            MenuButton { text: "Edit tags…"; available: root.workspace != 2 && root.browser-selected >= 0; clicked => { root.tag-text = root.browser-tags; tags-popup.show(); edit-menu.close(); } }
+            MenuButton { text: "Reset photo edits"; available: root.workspace == 1; clicked => { root.edit-reset(); edit-menu.close(); } }
+        } }
+    }
+    Rectangle { x: 108px; y: 96px; width: 0px; height: 0px;
+        view-menu := ContextMenuArea {
+            Menu {
+                for label[i] in ["List", "Table", "Grid", "Preview", "Large"]: MenuItem { title: label; enabled: root.workspace == 0; activated => { root.browser-view = i; } }
+                MenuSeparator {}
+                Menu { title: "Appearance";
+                    MenuItem { title: "Graphite"; checkable: true; checked: Theme.v == 3; activated => { Theme.v = 3; } }
+                    MenuItem { title: "Light"; checkable: true; checked: Theme.v == 4; activated => { Theme.v = 4; } }
+                    MenuItem { title: "Night"; checkable: true; checked: Theme.v == 1; activated => { Theme.v = 1; } }
+                }
+            }
+        }
+    }
+    tools-menu := PopupWindow { x: 160px; y: 96px; width: 220px;
+        Rectangle { background: Theme.raise; VerticalLayout { padding: 8px;
+            MenuButton { text: "Clean metadata…"; available: root.workspace != 2 && root.browser-selected >= 0; clicked => { root.browser-select(root.browser-selected); root.workspace = 1; root.edit-tool = 4; tools-menu.close(); } }
+            if root.workspace == 2 && root.depth == 1: MenuButton { text: "Prepare memory…"; clicked => { root.show-memory-preparation(); tools-menu.close(); } }
+            MenuButton { text: "Organize into folders…"; available: false; }
+        } }
+    }
+    memory-popup := PopupWindow { close-policy: no-auto-close; x: root.width / 2 - 240px; y: 150px; width: 480px;
+        memory-keys := FocusScope {
+            init => { memory-amount.focus(); }
+            min-height: memory-panel.min-height;
+            preferred-height: memory-panel.preferred-height;
+            forward-focus: memory-amount;
+            key-pressed(e) => {
+                if (e.modifiers.control && e.text == Key.F5) || e.text == Key.Escape {
+                    if !root.memory-preparing { root.hide-memory-preparation(); } return accept;
+                }
+                return reject;
+            }
+        memory-panel := Rectangle { width: parent.width; height: parent.height; background: Theme.panel; border-width: 1px; border-color: Theme.edge; border-radius: 8px;
+            VerticalLayout { padding: 20px; spacing: 12px;
+                Heading { text: "Prepare locked memory"; height: 28px; }
+                Text { text: root.memory-limits; color: Theme.text; wrap: word-wrap; }
+                Caption { text: "New window limit · MiB"; height: 20px; }
+                memory-amount := SpinBox { minimum: 256; maximum: 1048576; value <=> root.preparation-mib; enabled: !root.memory-preparing; }
+                Text { text: "Opens StegoCode with the requested memory limit. System authorization is requested only if needed. SPC protection checks remain required; system settings stay unchanged."; color: Theme.soft; wrap: word-wrap; }
+                Text { text: "This window closes automatically after StegoCode is ready. If authorization or startup fails, this window stays open. Photos and passwords are not transferred."; color: Theme.soft; wrap: word-wrap; }
+                Text { text: root.memory-result; color: Theme.text; wrap: word-wrap; }
+                HorizontalLayout { spacing: 12px;
+                    Action { text: "Close"; available: !root.memory-preparing; clicked => { root.hide-memory-preparation(); } }
+                    Action { text: "Continue to StegoCode"; primary: true; available: !root.memory-preparing && !root.busy; clicked => { root.prepare-memory(root.preparation-mib); } }
+                }
+            }
+        }
+        }
+    }
+    help-menu := PopupWindow { x: 210px; y: 96px; width: 280px;
+        Rectangle { background: Theme.raise; VerticalLayout { padding: 16px;
+            Text { text: "Viewer prototype\nLocal photos · JPEG and PNG\nTags are kept for this run only.\nSome planned tools are not available yet."; color: Theme.soft; wrap: word-wrap; }
+        } }
+    }
+    tags-popup := PopupWindow { x: root.width / 2 - 180px; y: 160px; width: 360px;
+        Rectangle { background: Theme.raise; VerticalLayout { padding: 16px; spacing: 12px;
+            Heading { text: "Tags · separate with commas"; }
+            Rectangle { height: 40px; background: Theme.panel2;
+                TextInput { x: 10px; width: parent.width - 20px; height: parent.height; text <=> root.tag-text; color: Theme.text; single-line: true; }
+            }
+            Caption { text: "Session only · original metadata stays unchanged"; }
+            Action { text: "Apply tags"; primary: true; clicked => { root.tags-save(root.tag-text); tags-popup.close(); } }
+        } }
+    }
+    key-popup := PopupWindow { x: root.width - 420px; y: 120px; width: 400px;
+        Rectangle { background: Theme.raise; VerticalLayout { padding: 20px; spacing: 16px;
+            Heading { text: "Password work factors"; }
+            Caption { text: "Secret"; }
+            Picker { label: "Memory"; options: root.memory-options; current <=> root.level; changed => { root.settings-changed(); } }
+            SpinBox { minimum: 0; maximum: 1023; value <=> root.pim-i; edited => { root.settings-changed(); } }
+            Caption { text: "Decoy / outer record"; }
+            Picker { label: "Memory"; options: root.memory-options; current <=> root.decoy-level; changed => { root.settings-changed(); } }
+            SpinBox { minimum: 0; maximum: 1023; value <=> root.decoy-pim; edited => { root.settings-changed(); } }
+            Action { text: "Done"; clicked => { key-popup.close(); } }
+        } }
+    }
+    recovery-popup := PopupWindow { x: 160px; y: 130px; width: 400px;
+        Rectangle { background: Theme.raise; VerticalLayout { padding: 20px; spacing: 12px;
+            Heading { text: "Recovery"; }
+            Seg { items: ["Any k of n", "All photos"]; current <=> root.spread; changed => { root.settings-changed(); } }
+            if root.spread == 0: SpinBox { minimum: 2; maximum: 16; value <=> root.threshold; edited => { root.settings-changed(); } }
+            Text { text: "Each carrier holds one piece. Threshold recovery requires at least k carriers."; color: Theme.soft; wrap: word-wrap; }
+            Action { text: "Done"; clicked => { recovery-popup.close(); } }
+        } }
+    }
+    profile-popup := PopupWindow { x: 32px; y: 150px; width: 520px;
+        Rectangle { background: Theme.raise; VerticalLayout { padding: 20px; spacing: 12px;
+            Heading { text: "Profile & allocation"; }
+            Picker { label: "Model"; options: root.model-options; current <=> root.model-i; changed => { root.settings-changed(); } }
+            Picker { label: "Sites"; options: root.rule-options; current <=> root.rule-i; changed => { root.settings-changed(); } }
+            Picker { label: "Rate"; options: root.rate-options; current <=> root.rate-i; changed => { root.settings-changed(); } }
+            Picker { label: "Length"; options: root.length-options; current <=> root.length-i; changed => { root.settings-changed(); } }
+            Text { text: root.profile-text; color: Theme.soft; wrap: word-wrap; }
+            Action { text: "Done"; clicked => { profile-popup.close(); } }
+        } }
+    }
+    generator-popup := PopupWindow { close-policy: no-auto-close; x: root.width / 2 - 230px; y: 160px; width: 460px;
+        Rectangle { background: Theme.panel; border-width: 1px; border-color: Theme.edge; border-radius: 8px;
+            VerticalLayout { padding: 20px; spacing: 12px;
+                Heading { text: "Password generator"; height: 28px; }
+                Picker { options: ["Manual input", "Random words · EFF", "Random characters"]; current <=> root.generator-kind; changed => { root.generator-count = self.current == 1 ? 6 : 24; } }
+                if root.generator-kind > 0: Caption { text: root.generator-kind == 1 ? "Number of words · 4–32" : "Number of characters · 12–128"; height: 18px; }
+                if root.generator-kind > 0: SpinBox { minimum: root.generator-kind == 1 ? 4 : 12; maximum: root.generator-kind == 1 ? 32 : 128; value <=> root.generator-count; }
+                if root.generator-kind == 2: VerticalLayout { spacing: 8px;
+                    CheckBox { text: "Lowercase letters"; checked <=> root.generator-lower; }
+                    CheckBox { text: "Uppercase letters"; checked <=> root.generator-upper; }
+                    CheckBox { text: "Digits"; checked <=> root.generator-digits; }
+                    CheckBox { text: "Special characters"; checked <=> root.generator-symbols; }
+                    CheckBox { text: "Exclude similar characters · O o 0 I l 1"; checked <=> root.exclude-similar; }
+                }
+                Text { text: root.password-entropy(root.generator-kind, root.generator-count, root.generator-lower, root.generator-upper, root.generator-digits, root.generator-symbols, root.exclude-similar); color: Theme.text; wrap: word-wrap; }
+                Text { text: "Random generation only; not a cracking-time estimate. Selected sets define the allowed alphabet."; color: Theme.soft; wrap: word-wrap; }
+                SecretText { lines: root.generated-lines; placeholder: "Generated password"; key(t) => { return false; } }
+                Text { text: root.generator-status; color: Theme.soft; wrap: word-wrap; }
+                HorizontalLayout { spacing: 12px;
+                    Action { text: "Close"; clicked => { root.close-generator(); } }
+                    Action { text: "Copy"; available: root.generated-lines.length > 0 && !root.busy; clicked => { root.copy-generated-password(); } }
+                    Action { text: "Clear"; available: root.generated-lines.length > 0 && !root.busy; clicked => { root.clear-password(root.generator-field); } }
+                    Action { text: "Generate and use"; primary: true; available: root.generator-kind == 1 || (root.generator-kind == 2 && (root.generator-lower || root.generator-upper || root.generator-digits || root.generator-symbols)); clicked => { root.generate-password(root.generator-field, root.generator-kind, root.generator-count, root.generator-lower, root.generator-upper, root.generator-digits, root.generator-symbols, root.exclude-similar); } }
+                }
+            }
+        }
+    }
+
+}

@@ -1,0 +1,99 @@
+import { SpinBox, Slider, ScrollView } from "std-widgets.slint";
+import { Picker } from "common/widgets.slint";
+import { Theme } from "common/theme.slint";
+import { Action, Caption, Heading, Rule, Fact } from "common/browser.slint";
+import { Filmstrip, PhotoRow } from "common/gallery.slint";
+export component Editor inherits Rectangle {
+    in property <[PhotoRow]> rows;
+    in property <int> selected;
+    in property <image> preview;
+    in property <image> original;
+    in-out property <int> tool;
+    in-out property <bool> before;
+    in-out property <int> resize-width: 1920;
+    in-out property <int> brightness: 0;
+    in-out property <int> crop: 0;
+    callback select(int);
+    callback change(int, int);
+    callback reset();
+    callback save();
+    in-out property <int> export-mode;
+    in-out property <int> export-value;
+    callback cancel();
+    VerticalLayout {
+        x: 0px; y: 0px;
+        HorizontalLayout {
+            Rectangle { width: root.width < 1100px ? 176px : 208px; background: Theme.panel; border-width: 1px; border-color: Theme.edge;
+                VerticalLayout { padding: 16px; spacing: 8px;
+                    Heading { text: "Edit photo"; height: 24px; }
+                    Caption { text: root.rows[root.selected].name; height: 24px; }
+                    Rule {}
+                    for label[i] in ["Crop", "Rotate", "Resize", "Light", "Clean"]: Rectangle {
+                        height: 40px; border-radius: 5px; background: root.tool == i ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
+                        Image { x: 8px; y: 10px; width: 20px; height: 20px; source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : @image-url("assets/imgIconClean.svg"); }
+                        Caption { x: 36px; width: parent.width - 40px; height: parent.height; text: label; color: Theme.text; }
+                        hover := TouchArea { clicked => { root.tool = i; } }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    Caption { text: "Edits are saved to a new file"; wrap: word-wrap; height: 40px; font-size: 11px; }
+                }
+            }
+            VerticalLayout {
+                HorizontalLayout { padding: 8px; height: Theme.control-height + 16px; spacing: 8px;
+                    Action { text: "Back to photos"; clicked => { root.cancel(); } }
+                    Action { text: "Reset edits"; clicked => { root.reset(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Action { text: root.before ? "Original" : "Before / after"; framed: true; active: root.before; clicked => { root.before = !root.before; } }
+                    Action { text: "Fit"; width: 96px; active: true; clicked => { root.before = false; } }
+                }
+                Rectangle { background: Theme.panel2; vertical-stretch: 1; border-width: 1px; border-color: Theme.edge;
+                    Image { x: 20px; y: 20px; width: parent.width - 40px; height: parent.height - 40px; source: root.before ? root.original : root.preview; image-fit: contain; }
+                }
+                Filmstrip { rows: root.rows; selected: root.selected; select(i) => { root.select(i); } }
+            }
+            Rectangle { width: root.width < 1100px ? 244px : 272px; background: Theme.panel; border-width: 1px; border-color: Theme.edge;
+                ScrollView { horizontal-scrollbar-policy: always-off;
+                    VerticalLayout { padding: 20px; spacing: 16px; alignment: start;
+                        Heading { text: ["Crop", "Rotate", "Resize", "Light", "Clean metadata"][root.tool]; height: 32px; }
+                        Text { text: "Changes are applied to a copy. The original stays intact."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                        Rule {}
+                        if root.tool == 0: VerticalLayout { spacing: 12px;
+                            Caption { text: "Centered crop · aspect ratio"; height: 24px; }
+                            HorizontalLayout { spacing: 6px;
+                                for label[i] in ["1:1", "4:3", "16:9"]: Action { text: label; active: root.crop == i; framed: true; clicked => { root.crop = i; root.change(0, i); } }
+                            }
+                        }
+                        if root.tool == 1: VerticalLayout { spacing: 12px;
+                            Action { text: "Rotate 90° clockwise"; framed: true; clicked => { root.change(1, 1); } }
+                            Action { text: "Flip horizontally"; framed: true; clicked => { root.change(1, 2); } }
+                        }
+                        if root.tool == 2: VerticalLayout { spacing: 12px;
+                            Caption { text: "Width in pixels · keep aspect ratio"; height: 32px; wrap: word-wrap; }
+                            SpinBox { value <=> root.resize-width; minimum: 16; maximum: 16384; }
+                            Action { text: "Apply size"; framed: true; clicked => { root.change(2, root.resize-width); } }
+                        }
+                        if root.tool == 3: VerticalLayout { spacing: 12px;
+                            Caption { text: "Brightness"; height: 24px; }
+                            SpinBox { value <=> root.brightness; minimum: -100; maximum: 100; }
+                            Action { text: "Apply light"; framed: true; clicked => { root.change(3, root.brightness); } }
+                        }
+                        if root.tool == 4: Text { text: "Export decodes and re-encodes the image as JPEG. Original metadata is not copied. This is not the lossless Core cleaning mode and does not certify strict-profile compatibility."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                        Rule {}
+                        Caption { text: "Output"; height: 24px; color: Theme.text; }
+                        Picker { options: ["Quality 95", "Target file size", "Reduce file size by %"]; current <=> root.export-mode; changed => { root.export-value = root.export-mode == 2 ? 50 : 1024; } }
+                        if root.export-mode != 0: Caption { text: root.export-mode == 1 ? "Maximum KiB (1024 KiB = 1 MiB)" : "Percent smaller than original file"; height: 32px; wrap: word-wrap; }
+                        if root.export-mode != 0: SpinBox { value <=> root.export-value; minimum: 1; maximum: root.export-mode == 1 ? 65536 : 99; }
+                        Text { text: "JPEG copy. A size limit adjusts quality, not pixel dimensions. Metadata and colour profiles are not copied."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                    }
+                }
+            }
+        }
+        Rectangle { height: Theme.control-height + 24px; background: Theme.panel2; border-width: 1px; border-color: Theme.edge;
+            HorizontalLayout { padding: 12px; spacing: 16px;
+                Caption { text: "No destructive changes · original preserved"; horizontal-stretch: 1; }
+                Action { text: "Cancel edits"; clicked => { root.cancel(); } }
+                Action { text: "Save copy…"; primary: true; available: root.selected >= 0; clicked => { root.save(); } }
+            }
+        }
+    }
+}

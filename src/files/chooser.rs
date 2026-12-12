@@ -1,0 +1,130 @@
+//! Linux desktop choices. Output kind is explicit: JPEG, photo set, or recovered bytes.
+use std::path::{Path, PathBuf};
+
+pub(super) fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
+    let mut command = std::process::Command::new("/usr/bin/zenity");
+    command.arg("--file-selection");
+    let output = matches!(role, 4 | 8);
+    match role {
+        0 => {
+            command.args(["--title=Choose photos", "--multiple", "--separator=\u{1f}"]);
+        }
+        1 => {
+            command.arg("--title=Choose the additional JPEG");
+        }
+        2 | 3 => {
+            command.arg("--title=Choose a payload file");
+        }
+        5 => {
+            command.args(["--directory", "--title=Open photo folder"]);
+        }
+        4 | 8 if matches!(operation, 3 | 4) => {
+            command.args(["--directory", "--title=Choose recovery folder"]);
+        }
+        4 | 8 => {
+            command.args([
+                "--save",
+                if operation == 2 {
+                    "--title=Name a new output folder"
+                } else {
+                    "--title=Save a new file"
+                },
+            ]);
+        }
+        _ => return Err("Unknown file choice.".into()),
+    }
+    let directory = pictures_dir();
+    if let Some(directory) = directory {
+        let save_name = output && !matches!(operation, 3 | 4);
+        let initial = if save_name {
+            directory.join(suggested_name(operation))
+        } else {
+            directory.join("")
+        };
+        let mut argument = std::ffi::OsString::from("--filename=");
+        argument.push(initial);
+        if !save_name {
+            argument.push(std::path::MAIN_SEPARATOR.to_string());
+        }
+        command.arg(argument);
+    } else if output && !matches!(operation, 3 | 4) {
+        command.arg(format!("--filename={}", suggested_name(operation)));
+    }
+    if output && operation == 1 {
+        command.arg("--file-filter=JPEG image | *.jpg *.jpeg *.JPG *.JPEG");
+    }
+    let result = command
+        .output()
+        .map_err(|e| format!("File chooser unavailable: {e}"))?;
+    if result.status.code() == Some(1) {
+        return Ok(Vec::new());
+    }
+    if !result.status.success() {
+        return Err("The file chooser could not complete.".into());
+    }
+    let chosen = String::from_utf8(result.stdout).map_err(|_| "Choose a UTF-8 file path.")?;
+    chosen
+        .trim_end_matches('\n')
+        .split('\u{1f}')
+        .filter(|s| !s.is_empty())
+        .map(|path| {
+            if output && operation == 1 {
+                jpeg_path(path)
+            } else {
+                Ok(path.to_owned())
+            }
+        })
+        .collect()
+}
+
+fn suggested_name(operation: i32) -> &'static str {
+    match operation {
+        1 => "out.jpg",
+        2 => "out",
+        _ => "recovered.bin",
+    }
+}
+
+fn jpeg_path(value: &str) -> Result<String, String> {
+    let path = Path::new(value);
+    match path.extension().and_then(|ext| ext.to_str()) {
+        None | Some("") => Ok(path.with_extension("jpg").to_string_lossy().into_owned()),
+        Some(ext) if ext.eq_ignore_ascii_case("jpg") || ext.eq_ignore_ascii_case("jpeg") => {
+            Ok(value.to_owned())
+        }
+        Some(_) => Err("The result is a JPEG. Choose a .jpg or .jpeg filename.".into()),
+    }
+}
+
+fn pictures_dir() -> Option<PathBuf> {
+    // XDG resolves localized and relocated Pictures directories without evaluating shell files.
+    if let Ok(result) = std::process::Command::new("/usr/bin/xdg-user-dir")
+        .arg("PICTURES")
+        .output()
+        && result.status.success()
+        && let Ok(text) = String::from_utf8(result.stdout)
+    {
+        let path = PathBuf::from(text.trim_end_matches('\n'));
+        if path.is_absolute() && path.is_dir() {
+            return Some(path);
+        }
+    }
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    let pictures = home.join("Pictures");
+    Some(if pictures.is_dir() { pictures } else { home })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn jpeg_extension_is_added_only_when_missing() {
+        assert_eq!(jpeg_path("/public/out"), Ok("/public/out.jpg".into()));
+        assert_eq!(jpeg_path("/public/out."), Ok("/public/out.jpg".into()));
+        assert_eq!(jpeg_path("/public/out.JPEG"), Ok("/public/out.JPEG".into()));
+        assert!(jpeg_path("/public/out.png").is_err());
+        assert_eq!(suggested_name(1), "out.jpg");
+        assert_eq!(suggested_name(2), "out");
+        assert_eq!(suggested_name(3), "recovered.bin");
+    }
+}

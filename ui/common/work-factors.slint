@@ -1,0 +1,48 @@
+import { SpinBox } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Action, Caption } from "browser.slint";
+import { Picker } from "widgets.slint";
+export component WorkFactors inherits Rectangle {
+    in property <[string]> memories;
+    in-out property <int> pim;
+    in-out property <int> memory;
+    callback changed();
+    callback focused();
+    height: 88px;
+    HorizontalLayout { spacing: 12px;
+        VerticalLayout { spacing: 6px;
+            HorizontalLayout { height: 24px; spacing: 6px;
+                Caption { text: "PIM"; horizontal-stretch: 0; }
+                Action { focused => { root.focused(); } text: "?"; width: 24px; height: 24px; clicked => { pim-help.show(); } }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            SpinBox { changed has-focus => { if self.has-focus { root.focused(); } } height: 32px; minimum: 0; maximum: 1023; value <=> root.pim; edited => { root.changed(); } }
+            Caption { height: 16px; font-size: 10px; text: "0–1023 · integer"; }
+        }
+        VerticalLayout { spacing: 6px;
+            HorizontalLayout { height: 24px; spacing: 6px;
+                Caption { text: "Memory"; horizontal-stretch: 0; }
+                Action { focused => { root.focused(); } text: "?"; width: 24px; height: 24px; clicked => { memory-help.show(); } }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            Picker { focused => { root.focused(); } height: 32px; options: root.memories; current <=> root.memory; changed => { root.changed(); } }
+            Caption { height: 16px; font-size: 10px; text: "Levels 0–29 · 128 MiB–3 TiB"; }
+        }
+    }
+    pim-help := PopupWindow { width: 340px;
+        Rectangle { background: Theme.panel; border-radius: 8px; border-width: 1px; border-color: Theme.edge;
+            VerticalLayout { padding: 16px; spacing: 12px;
+                Text { text: "PIM controls Argon2id work: 3 × (PIM + 1) passes. Enter the same PIM and memory level for recovery. A higher value increases computation time."; wrap: word-wrap; color: Theme.text; }
+                Action { focused => { root.focused(); } text: "Close"; clicked => { pim-help.close(); } }
+            }
+        }
+    }
+    memory-help := PopupWindow { width: 340px;
+        Rectangle { background: Theme.panel; border-radius: 8px; border-width: 1px; border-color: Theme.edge;
+            VerticalLayout { padding: 16px; spacing: 12px;
+                Text { text: "Memory is the Argon2id allocation, not the total application memory. The values in the list come from Stego Core. Recovery requires the same level. Unavailable protected memory refuses the operation."; wrap: word-wrap; color: Theme.text; }
+                Action { focused => { root.focused(); } text: "Close"; clicked => { memory-help.close(); } }
+            }
+        }
+    }
+}
