@@ -1,0 +1,367 @@
+//! The selected photo's edit inside the image worker: the untouched source, its recipe and the
+//! live preview. Saving renders the full photo; cleaning copies the original file without its
+//! metadata. Both write new files only.
+
+use super::export;
+use super::io::{Event, pixels, send};
+use crate::files;
+use crate::media::{
+    clean::{self, Keep},
+    container,
+    edit::{self, Adjust, Area, Axis, Rect, Turn},
+    recipe::{Recipe, Step},
+};
+use image::{DynamicImage, imageops::FilterType};
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
+/// The largest preview the editor shows.
+const PREVIEW: (u32, u32) = (1600, 1200);
+
+/// A change to the edit, as the window asks for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Change {
+    /// A step kind with its four numbers, as in the window's `edit-step` callback.
+    Step(i32, [i32; 4]),
+    /// Live colour settings with their sequence number; older numbers are skipped.
+    Tone(u64, Adjust),
+    /// The live colour settings become a step.
+    ApplyTone,
+    Undo,
+    Redo,
+    /// Every step is taken back; redo puts them back.
+    Reset,
+    /// Every step and the redo history are dropped.
+    Discard,
+}
+
+/// What the window shows about the edit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Status {
+    pub width: u32,
+    pub height: u32,
+    pub steps: usize,
+    pub undo: bool,
+    pub redo: bool,
+}
+
+/// How to write a new JPEG copy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SaveRequest {
+    /// 0 quality, 1 size limit in KiB, 2 percent smaller than the original file.
+    pub mode: i32,
+    pub value: i32,
+    /// The longest side in pixels, when the copy should be no larger.
+    pub max_side: Option<u32>,
+    pub smaller: bool,
+}
+
+pub(super) struct Session {
+    pub generation: u64,
+    path: PathBuf,
+    bytes: Arc<Vec<u8>>,
+    source: DynamicImage,
+    copy: DynamicImage,
+    shown: DynamicImage,
+    recipe: Recipe,
+    tone: Adjust,
+}
+
+impl Session {
+    /// A new edit of `source`, the decoded and upright file at `path`.
+    pub fn new(generation: u64, path: PathBuf, bytes: Arc<Vec<u8>>, source: DynamicImage) -> Self {
+        let copy = if source.width() > PREVIEW.0 || source.height() > PREVIEW.1 {
+            source.thumbnail(PREVIEW.0, PREVIEW.1)
+        } else {
+            source.clone()
+        };
+        Self {
+            generation,
+            path,
+            bytes,
+            shown: copy.clone(),
+            copy,
+            source,
+            recipe: Recipe::default(),
+            tone: Adjust::default(),
+        }
+    }
+
+    fn full(&self) -> (u32, u32) {
+        (self.source.width(), self.source.height())
+    }
+
+    /// The edit as the window shows it.
+    pub fn status(&self) -> Status {
+        let (width, height) = self.recipe.size(self.full());
+        Status {
+            width,
+            height,
+            steps: self.recipe.len(),
+            undo: !self.recipe.is_empty(),
+            redo: self.recipe.can_redo(),
+        }
+    }
+
+    /// Applies a change, then sends the new preview and status. A stale colour setting is
+    /// skipped without a reply.
+    pub fn change(
+        &mut self,
+        change: Change,
+        latest_tone: &AtomicU64,
+        events: &std::sync::mpsc::Sender<Event>,
+    ) -> Result<(), String> {
+        match change {
+            Change::Step(kind, values) => {
+                let step = self.step(kind, values)?;
+                self.recipe.push(step)?;
+                self.replay()?;
+            }
+            Change::Tone(serial, tone) => {
+                if serial != latest_tone.load(Ordering::Relaxed) {
+                    return Ok(());
+                }
+                self.tone = tone.clamped();
+            }
+            Change::ApplyTone => {
+                let tone = std::mem::take(&mut self.tone);
+                self.recipe.push(Step::Adjust(tone))?;
+                self.replay()?;
+            }
+            Change::Undo => {
+                self.recipe.undo();
+                self.replay()?;
+            }
+            Change::Redo => {
+                self.recipe.redo();
+                self.replay()?;
+            }
+            Change::Reset => {
+                self.recipe.reset();
+                self.tone = Adjust::default();
+                self.replay()?;
+            }
+            Change::Discard => {
+                self.recipe.clear();
+                self.tone = Adjust::default();
+                self.replay()?;
+            }
+        }
+        self.show(events)
+    }
+
+    fn replay(&mut self) -> Result<(), String> {
+        self.shown = self.recipe.preview(&self.copy, self.full(), PREVIEW)?;
+        Ok(())
+    }
+
+    fn show(&self, events: &std::sync::mpsc::Sender<Event>) -> Result<(), String> {
+        let image = edit::adjust(&self.shown, self.tone);
+        send(
+            events,
+            Event::Preview(self.generation, pixels(&image, PREVIEW.0, PREVIEW.1), false),
+        )?;
+        send(events, Event::Edited(self.generation, self.status()))
+    }
+
+    /// The step the window's numbers stand for, with areas in pixels of the edited photo.
+    fn step(&self, kind: i32, [a, b, c, d]: [i32; 4]) -> Result<Step, String> {
+        let number =
+            |value: i32| u32::try_from(value).map_err(|_| "A size or position is negative.");
+        let (width, height) = self.recipe.size(self.full());
+        let area = || -> Result<Area, String> {
+            let rect = Rect {
+                x: number(a)?,
+                y: number(b)?,
+                w: number(c)?,
+                h: number(d)?,
+            };
+            Area::from_pixels(rect, width, height)
+                .ok_or_else(|| "The area is outside the photo.".into())
+        };
+        Ok(match (kind, a) {
+            (0, 1) => Step::Turn(Turn::Right),
+            (0, 2) => Step::Turn(Turn::Half),
+            (0, 3) => Step::Turn(Turn::Left),
+            (1, 0) => Step::Flip(Axis::Horizontal),
+            (1, 1) => Step::Flip(Axis::Vertical),
+            (2, _) => Step::Crop(area()?),
+            (3, _) => Step::Resize(number(a)?, number(b)?),
+            (4, _) => Step::RedEye(area()?),
+            (5, _) => Step::AutoLevel,
+            _ => return Err("This edit is not known.".into()),
+        })
+    }
+
+    /// Refuses to write when another photo was selected meanwhile.
+    fn still_selected(&self, selection: &AtomicU64) -> Result<(), String> {
+        if selection.load(Ordering::Relaxed) == self.generation {
+            Ok(())
+        } else {
+            Err("Another photo was selected meanwhile. Nothing was saved.".into())
+        }
+    }
+
+    /// The full photo with every step and the live colour settings.
+    pub fn render(&self) -> Result<DynamicImage, String> {
+        Ok(edit::adjust(&self.recipe.render(&self.source)?, self.tone))
+    }
+
+    /// Asks for a new file name and writes the edited photo there as JPEG.
+    pub fn save(
+        &self,
+        request: SaveRequest,
+        selection: &AtomicU64,
+        events: &std::sync::mpsc::Sender<Event>,
+    ) -> Result<(), String> {
+        let output = export::output(request.mode, request.value, self.bytes.len() as u64)?;
+        let suffix = if request.smaller {
+            "small"
+        } else if self.recipe.is_empty() && self.tone.is_neutral() {
+            "copy"
+        } else {
+            "edited"
+        };
+        let suggested = files::free_name(&self.path, suffix, "jpg");
+        let Some(path) = files::choose_new(files::NewFile::Jpeg, &suggested)? else {
+            return Ok(());
+        };
+        self.still_selected(selection)?;
+        send(events, Event::Message("Saving the copy…".into()))?;
+        let mut image = self.render()?;
+        if let Some(side) = request.max_side
+            && (image.width() > side || image.height() > side)
+        {
+            image = image.resize(side, side, FilterType::Lanczos3);
+        }
+        let bytes = export::jpeg(&image, output)?;
+        self.still_selected(selection)?;
+        files::publish_copy(&path, &bytes, &self.path)?;
+        send(
+            events,
+            Event::Message(format!(
+                "Saved {} · {} × {} px · {}. The original is unchanged.",
+                files::label(&path),
+                image.width(),
+                image.height(),
+                files::size_text(bytes.len() as u64)
+            )),
+        )
+    }
+
+    /// Asks for a new file name and writes the original file there without its metadata.
+    pub fn clean(
+        &self,
+        keep: Keep,
+        selection: &AtomicU64,
+        events: &std::sync::mpsc::Sender<Event>,
+    ) -> Result<(), String> {
+        let cleaned = clean::clean(&self.bytes, keep)?;
+        let (kind, extension) = if container::is_png(&self.bytes) {
+            (files::NewFile::Png, "png")
+        } else {
+            (files::NewFile::Jpeg, "jpg")
+        };
+        let suggested = files::free_name(&self.path, "clean", extension);
+        let Some(path) = files::choose_new(kind, &suggested)? else {
+            return Ok(());
+        };
+        self.still_selected(selection)?;
+        files::publish_copy(&path, &cleaned, &self.path)?;
+        send(
+            events,
+            Event::Message(format!(
+                "Saved {} without metadata. The image data is unchanged and the original stays as it was.",
+                files::label(&path)
+            )),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{GenericImageView, Rgb, RgbImage};
+    use std::sync::mpsc;
+
+    fn session() -> Session {
+        let image = DynamicImage::ImageRgb8(RgbImage::from_fn(200, 100, |x, y| {
+            Rgb([(x % 256) as u8, (y * 2) as u8, 128])
+        }));
+        Session::new(4, "public.jpg".into(), Arc::new(Vec::new()), image)
+    }
+
+    #[test]
+    fn steps_from_the_window_change_the_edit_and_report_it() {
+        let mut edit = session();
+        let (events, received) = mpsc::channel();
+        let tone = AtomicU64::new(0);
+        edit.change(Change::Step(0, [1, 0, 0, 0]), &tone, &events)
+            .unwrap();
+        assert!(matches!(
+            received.try_recv(),
+            Ok(Event::Preview(4, _, false))
+        ));
+        match received.try_recv() {
+            Ok(Event::Edited(4, status)) => {
+                assert_eq!((status.width, status.height, status.steps), (100, 200, 1));
+                assert!(status.undo && !status.redo);
+            }
+            _ => panic!("the status must follow the preview"),
+        }
+        edit.change(Change::Step(2, [10, 20, 50, 100]), &tone, &events)
+            .unwrap();
+        assert_eq!(edit.status().width, 50);
+        assert!(
+            edit.change(Change::Step(2, [90, 0, 50, 50]), &tone, &events)
+                .is_err()
+        );
+        assert!(
+            edit.change(Change::Step(9, [0; 4]), &tone, &events)
+                .is_err()
+        );
+        edit.change(Change::Undo, &tone, &events).unwrap();
+        assert_eq!((edit.status().width, edit.status().redo), (100, true));
+        edit.change(Change::Reset, &tone, &events).unwrap();
+        assert_eq!(edit.status().steps, 0);
+        edit.change(Change::Redo, &tone, &events).unwrap();
+        assert_eq!(edit.status().steps, 1);
+        edit.change(Change::Discard, &tone, &events).unwrap();
+        assert_eq!(
+            edit.status(),
+            Status {
+                width: 200,
+                height: 100,
+                steps: 0,
+                undo: false,
+                redo: false
+            }
+        );
+    }
+
+    #[test]
+    fn live_colours_apply_only_when_current_and_become_a_step() {
+        let mut edit = session();
+        let (events, received) = mpsc::channel();
+        let tone = AtomicU64::new(2);
+        let bright = Adjust {
+            brightness: 100,
+            ..Adjust::default()
+        };
+        edit.change(Change::Tone(1, bright), &tone, &events)
+            .unwrap();
+        assert!(received.try_recv().is_err(), "an older setting is skipped");
+        edit.change(Change::Tone(2, bright), &tone, &events)
+            .unwrap();
+        assert_eq!(edit.render().unwrap().get_pixel(0, 0)[2], 255);
+        edit.change(Change::ApplyTone, &tone, &events).unwrap();
+        assert_eq!(edit.status().steps, 1);
+        assert_eq!(edit.tone, Adjust::default());
+        assert_eq!(edit.render().unwrap().get_pixel(0, 0)[2], 255);
+    }
+}

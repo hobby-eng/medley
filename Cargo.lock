@@ -2457,6 +2457,7 @@ dependencies = [
  "sha2",
  "slint",
  "stego-core",
+ "stegocode",
  "unicode-segmentation",
  "wayland-client",
 ]
@@ -4017,6 +4018,22 @@ dependencies = [
  "sha2",
  "unicode-normalization",
  "zeroize",
+]
+
+[[package]]
+name = "stegocode"
+version = "0.1.0"
+dependencies = [
+ "fontique",
+ "getrandom",
+ "image",
+ "libc",
+ "secret-protection-core",
+ "sha2",
+ "slint",
+ "stego-core",
+ "unicode-segmentation",
+ "wayland-client",
 ]
 
 [[package]]

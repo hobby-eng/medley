@@ -3,11 +3,11 @@
     dead_code,
     reason = "the check reuses the production broker and worker modules"
 )]
-#[path = "../src/files.rs"]
+#[path = "../../stegocode/src/files.rs"]
 mod files;
-#[path = "../src/jobs.rs"]
+#[path = "../../stegocode/src/jobs.rs"]
 mod jobs;
-#[path = "../src/security.rs"]
+#[path = "../../stegocode/src/security.rs"]
 mod security;
 use jobs::{Inputs, Job, Session};
 use secret_protection_core::Secret;

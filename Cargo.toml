@@ -9,6 +9,8 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
+# The complete desktop workspace, including its Slint views and worker protocol.
+stegocode = { path = "../stegocode" }
 stego-core = { path = "../stego-core" }
 secret-protection-core = "=0.4.1"
 getrandom = "=0.4.4"

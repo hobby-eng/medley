@@ -1,0 +1,69 @@
+// Drop-down menus of the menu bar and the photo context menu.
+import { Theme } from "theme.slint";
+
+// One command: a check column, the label and its keyboard shortcut.
+export component MenuRow inherits Rectangle {
+    in property <string> text;
+    in property <string> shortcut;
+    in property <bool> available: true;
+    in property <bool> checked;
+    callback clicked();
+    height: 28px;
+    border-radius: 5px;
+    background: area.has-hover && root.available ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 10px;
+        spacing: 6px;
+        VerticalLayout {
+            width: 16px;
+            alignment: center;
+            Image {
+                width: 16px;
+                height: 16px;
+                visible: root.checked;
+                source: @image-url("../assets/imgIconCheck.svg");
+                colorize: Theme.accent;
+            }
+        }
+        Text {
+            text: root.text;
+            color: root.available ? Theme.text : Theme.muted;
+            font-size: 13px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: root.shortcut;
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+    }
+    area := TouchArea {
+        enabled: root.available;
+        mouse-cursor: root.available ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// A thin line between groups of commands.
+export component MenuRule inherits Rectangle {
+    height: 9px;
+    Rectangle { y: 4px; height: 1px; background: Theme.line; }
+}
+
+// The frame of an open menu.
+export component MenuPanel inherits Rectangle {
+    background: Theme.raise;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.edge;
+    drop-shadow-blur: 12px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: #00000060;
+}

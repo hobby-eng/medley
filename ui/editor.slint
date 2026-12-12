@@ -1,98 +1,305 @@
-import { SpinBox, Slider, ScrollView } from "std-widgets.slint";
-import { Picker } from "common/widgets.slint";
+// The photo editor: tools on the left, the photo in the middle, the tool's settings on the
+// right. Every change is an edit step; the original file is never written.
+import { SpinBox, Slider, ScrollView, CheckBox } from "std-widgets.slint";
+import { Seg } from "common/widgets.slint";
 import { Theme } from "common/theme.slint";
-import { Action, Caption, Heading, Rule, Fact } from "common/browser.slint";
+import { Action, Caption, Heading, Rule } from "common/browser.slint";
 import { Filmstrip, PhotoRow } from "common/gallery.slint";
+
+// A rectangle in pixels of the edited photo.
+export struct EditBox { x: int, y: int, w: int, h: int }
+
+// A number field with its caption above it.
+component Field inherits VerticalLayout {
+    in property <string> label;
+    in property <int> minimum;
+    in property <int> maximum;
+    in-out property <int> value;
+    callback edited(int);
+    spacing: 4px;
+    Caption { text: root.label; height: 16px; font-size: 11px; }
+    SpinBox {
+        height: 32px;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        value <=> root.value;
+        edited(v) => { root.edited(v); }
+    }
+}
+
+// A slider with its caption and current value.
+component Setting inherits VerticalLayout {
+    in property <string> label;
+    in property <float> minimum;
+    in property <float> maximum;
+    in property <string> shown;
+    in-out property <float> value;
+    callback changed();
+    spacing: 2px;
+    HorizontalLayout {
+        height: 18px;
+        Caption { text: root.label; horizontal-stretch: 1; }
+        Caption { text: root.shown; color: Theme.text; horizontal-alignment: right; }
+    }
+    Slider {
+        height: 24px;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        step: 1;
+        value <=> root.value;
+        changed => { root.changed(); }
+    }
+}
+
 export component Editor inherits Rectangle {
     in property <[PhotoRow]> rows;
     in property <int> selected;
     in property <image> preview;
     in property <image> original;
+    in property <int> image-width;
+    in property <int> image-height;
+    in property <int> steps;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
     in-out property <int> tool;
     in-out property <bool> before;
-    in-out property <int> resize-width: 1920;
-    in-out property <int> brightness: 0;
-    in-out property <int> crop: 0;
+    // Crop box and its aspect preset: 0 free, 1 square, 2 is 4:3, 3 is 3:2, 4 is 16:9.
+    in-out property <int> crop-x;
+    in-out property <int> crop-y;
+    in-out property <int> crop-w;
+    in-out property <int> crop-h;
+    in-out property <int> preset;
+    in-out property <bool> portrait;
+    // The red-eye box while it is dragged; zero width when there is none.
+    in-out property <EditBox> eye;
+    // Colour settings; gamma in hundredths.
+    in-out property <float> brightness: 0;
+    in-out property <float> contrast: 0;
+    in-out property <float> saturation: 0;
+    in-out property <float> gamma: 100;
+    in-out property <float> sharpen: 0;
+    out property <bool> tone-changed: root.brightness != 0 || root.contrast != 0 || root.saturation != 0 || root.gamma != 100 || root.sharpen != 0;
+    property <int> resize-unit;
+    property <int> resize-w;
+    property <int> resize-h;
+    property <int> resize-percent: 50;
+    property <bool> keep-ratio: true;
+    property <int> result-w: root.resize-unit == 0 ? root.resize-w : Math.max(1, Math.round(root.image-width * root.resize-percent / 100));
+    property <int> result-h: root.resize-unit == 0 ? root.resize-h : Math.max(1, Math.round(root.image-height * root.resize-percent / 100));
     callback select(int);
-    callback change(int, int);
+    callback back();
+    callback step(int, int, int, int, int);
+    callback tone(int, int, int, int, int);
+    callback apply-tone();
+    callback undo();
+    callback redo();
     callback reset();
-    callback save();
-    in-out property <int> export-mode;
-    in-out property <int> export-value;
-    callback cancel();
+    callback save(bool);
+    callback clean();
+    pure callback drag-box(int, int, int, int) -> EditBox;
+    pure callback typed-box(EditBox, bool) -> EditBox;
+    pure callback initial-box() -> EditBox;
+
+    public function whole-crop() {
+        root.set-crop(root.initial-box());
+    }
+    function set-crop(b: EditBox) {
+        root.crop-x = b.x; root.crop-y = b.y; root.crop-w = b.w; root.crop-h = b.h;
+    }
+    function typed(height-leads: bool) {
+        root.set-crop(root.typed-box({ x: root.crop-x, y: root.crop-y, w: root.crop-w, h: root.crop-h }, height-leads));
+    }
+    function send-tone() {
+        root.tone(Math.round(root.brightness), Math.round(root.contrast), Math.round(root.saturation), Math.round(root.gamma), Math.round(root.sharpen));
+    }
+    public function reset-tone() {
+        root.brightness = 0; root.contrast = 0; root.saturation = 0; root.gamma = 100; root.sharpen = 0;
+        root.send-tone();
+    }
+    function reset-resize() {
+        root.resize-w = root.image-width; root.resize-h = root.image-height;
+    }
+    changed image-width => { root.whole-crop(); root.reset-resize(); }
+    changed image-height => { root.whole-crop(); root.reset-resize(); }
+    changed tool => { root.before = false; if root.tool == 0 { root.whole-crop(); } if root.tool == 2 { root.reset-resize(); } }
+    init => { root.whole-crop(); root.reset-resize(); }
+
     VerticalLayout {
         x: 0px; y: 0px;
         HorizontalLayout {
-            Rectangle { width: root.width < 1100px ? 176px : 208px; background: Theme.panel; border-width: 1px; border-color: Theme.edge;
-                VerticalLayout { padding: 16px; spacing: 8px;
+            vertical-stretch: 1;
+            Rectangle { width: root.width < 1100px ? 176px : 208px; background: Theme.panel;
+                VerticalLayout { padding: 16px; spacing: 6px;
                     Heading { text: "Edit photo"; height: 24px; }
-                    Caption { text: root.rows[root.selected].name; height: 24px; }
+                    Caption { text: root.selected >= 0 ? root.rows[root.selected].name : "No photo selected"; height: 20px; }
                     Rule {}
-                    for label[i] in ["Crop", "Rotate", "Resize", "Light", "Clean"]: Rectangle {
-                        height: 40px; border-radius: 5px; background: root.tool == i ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
-                        Image { x: 8px; y: 10px; width: 20px; height: 20px; source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : @image-url("assets/imgIconClean.svg"); }
-                        Caption { x: 36px; width: parent.width - 40px; height: parent.height; text: label; color: Theme.text; }
-                        hover := TouchArea { clicked => { root.tool = i; } }
+                    for label[i] in ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Red eye"]: Rectangle {
+                        height: 36px; border-radius: 5px;
+                        background: root.tool == i ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
+                        accessible-role: button; accessible-label: label;
+                        Image { x: 8px; y: 8px; width: 20px; height: 20px; colorize: root.tool == i ? Theme.accent : Theme.soft;
+                            source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : @image-url("assets/eye.svg");
+                        }
+                        Caption { x: 36px; width: parent.width - 40px; height: parent.height; text: label; color: root.tool == i ? Theme.accent : Theme.text; }
+                        hover := TouchArea { mouse-cursor: pointer; clicked => { root.tool = i; } }
                     }
                     Rectangle { vertical-stretch: 1; }
-                    Caption { text: "Edits are saved to a new file"; wrap: word-wrap; height: 40px; font-size: 11px; }
+                    Caption { text: root.steps == 0 ? "No edits yet" : root.steps == 1 ? "1 edit" : root.steps + " edits"; height: 20px; }
+                    Caption { text: root.image-width + " × " + root.image-height + " px"; height: 20px; }
                 }
             }
+            Rectangle { width: 1px; background: Theme.line; }
             VerticalLayout {
+                horizontal-stretch: 1;
                 HorizontalLayout { padding: 8px; height: Theme.control-height + 16px; spacing: 8px;
-                    Action { text: "Back to photos"; clicked => { root.cancel(); } }
-                    Action { text: "Reset edits"; clicked => { root.reset(); } }
+                    Action { text: "Back to photos"; clicked => { root.back(); } }
                     Rectangle { horizontal-stretch: 1; }
-                    Action { text: root.before ? "Original" : "Before / after"; framed: true; active: root.before; clicked => { root.before = !root.before; } }
-                    Action { text: "Fit"; width: 96px; active: true; clicked => { root.before = false; } }
+                    Action { text: "Undo"; width: 72px; available: root.can-undo; clicked => { root.undo(); } }
+                    Action { text: "Redo"; width: 72px; available: root.can-redo; clicked => { root.redo(); } }
+                    Action { text: "Reset edits"; available: root.steps > 0; clicked => { root.reset(); } }
+                    Action { text: "Show original"; active: root.before; available: root.selected >= 0; clicked => { root.before = !root.before; } }
                 }
-                Rectangle { background: Theme.panel2; vertical-stretch: 1; border-width: 1px; border-color: Theme.edge;
-                    Image { x: 20px; y: 20px; width: parent.width - 40px; height: parent.height - 40px; source: root.before ? root.original : root.preview; image-fit: contain; }
+                stage := Rectangle { background: Theme.panel2; vertical-stretch: 1; clip: true;
+                    property <float> iw: Math.max(1, root.image-width);
+                    property <float> ih: Math.max(1, root.image-height);
+                    // Length of one photo pixel on screen; the photo fits with a 20 px margin.
+                    property <length> k: Math.max(0.0001px, Math.min((self.width - 40px) / self.iw, (self.height - 40px) / self.ih));
+                    property <length> shown-w: self.iw * self.k;
+                    property <length> shown-h: self.ih * self.k;
+                    property <length> ox: (self.width - self.shown-w) / 2;
+                    property <length> oy: (self.height - self.shown-h) / 2;
+                    if root.selected < 0: Text { text: "Select a photo to edit"; color: Theme.muted; horizontal-alignment: center; vertical-alignment: center; }
+                    if root.before && root.selected >= 0: Image { x: 20px; y: 20px; width: parent.width - 40px; height: parent.height - 40px; source: root.original; image-fit: contain; }
+                    if !root.before && root.selected >= 0: Image { x: stage.ox; y: stage.oy; width: stage.shown-w; height: stage.shown-h; source: root.preview; image-fit: fill; }
+                    if root.tool == 0 && !root.before && root.selected >= 0: Rectangle {
+                        x: stage.ox; y: stage.oy; width: stage.shown-w; height: stage.shown-h;
+                        property <length> bx: root.crop-x * stage.k;
+                        property <length> by: root.crop-y * stage.k;
+                        property <length> bw: root.crop-w * stage.k;
+                        property <length> bh: root.crop-h * stage.k;
+                        Rectangle { x: 0px; y: 0px; width: parent.width; height: parent.by; background: #000000a0; }
+                        Rectangle { x: 0px; y: parent.by + parent.bh; width: parent.width; height: Math.max(0px, parent.height - parent.by - parent.bh); background: #000000a0; }
+                        Rectangle { x: 0px; y: parent.by; width: parent.bx; height: parent.bh; background: #000000a0; }
+                        Rectangle { x: parent.bx + parent.bw; y: parent.by; width: Math.max(0px, parent.width - parent.bx - parent.bw); height: parent.bh; background: #000000a0; }
+                        Rectangle { x: parent.bx + parent.bw / 3; y: parent.by; width: 1px; height: parent.bh; background: #ffffff50; }
+                        Rectangle { x: parent.bx + parent.bw * 2 / 3; y: parent.by; width: 1px; height: parent.bh; background: #ffffff50; }
+                        Rectangle { x: parent.bx; y: parent.by + parent.bh / 3; width: parent.bw; height: 1px; background: #ffffff50; }
+                        Rectangle { x: parent.bx; y: parent.by + parent.bh * 2 / 3; width: parent.bw; height: 1px; background: #ffffff50; }
+                        Rectangle { x: parent.bx; y: parent.by; width: parent.bw; height: parent.bh; border-width: 2px; border-color: #ffffff; }
+                    }
+                    if root.tool == 4 && !root.before && root.eye.w > 0: Rectangle {
+                        x: stage.ox + root.eye.x * stage.k; y: stage.oy + root.eye.y * stage.k;
+                        width: root.eye.w * stage.k; height: root.eye.h * stage.k;
+                        border-width: 2px; border-color: Theme.accent; border-radius: 3px;
+                    }
+                    drag := TouchArea {
+                        enabled: (root.tool == 0 || root.tool == 4) && !root.before && root.selected >= 0;
+                        property <int> px: Math.max(0, Math.min(root.image-width, Math.round((self.mouse-x - stage.ox) / stage.k)));
+                        property <int> py: Math.max(0, Math.min(root.image-height, Math.round((self.mouse-y - stage.oy) / stage.k)));
+                        property <bool> over-box: self.px >= root.crop-x && self.px <= root.crop-x + root.crop-w && self.py >= root.crop-y && self.py <= root.crop-y + root.crop-h;
+                        property <int> start-x;
+                        property <int> start-y;
+                        property <bool> moving;
+                        property <EditBox> start-box;
+                        mouse-cursor: root.tool == 0 && self.over-box ? move : crosshair;
+                        pointer-event(e) => {
+                            if e.button != PointerEventButton.left { return; }
+                            if e.kind == PointerEventKind.down {
+                                self.start-x = self.px; self.start-y = self.py;
+                                self.moving = root.tool == 0 && self.over-box;
+                                self.start-box = { x: root.crop-x, y: root.crop-y, w: root.crop-w, h: root.crop-h };
+                                if root.tool == 4 { root.eye = { x: self.px, y: self.py, w: 0, h: 0 }; }
+                            }
+                            if e.kind == PointerEventKind.up && root.tool == 4 {
+                                if root.eye.w >= 2 && root.eye.h >= 2 { root.step(4, root.eye.x, root.eye.y, root.eye.w, root.eye.h); }
+                                root.eye = { x: 0, y: 0, w: 0, h: 0 };
+                            }
+                        }
+                        moved => {
+                            if !self.pressed { return; }
+                            if root.tool == 4 {
+                                root.eye = { x: Math.min(self.start-x, self.px), y: Math.min(self.start-y, self.py), w: Math.abs(self.px - self.start-x), h: Math.abs(self.py - self.start-y) };
+                            } else if self.moving {
+                                root.crop-x = Math.max(0, Math.min(root.image-width - self.start-box.w, self.start-box.x + self.px - self.start-x));
+                                root.crop-y = Math.max(0, Math.min(root.image-height - self.start-box.h, self.start-box.y + self.py - self.start-y));
+                            } else {
+                                root.set-crop(root.drag-box(self.start-x, self.start-y, self.px, self.py));
+                            }
+                        }
+                    }
                 }
                 Filmstrip { rows: root.rows; selected: root.selected; select(i) => { root.select(i); } }
             }
-            Rectangle { width: root.width < 1100px ? 244px : 272px; background: Theme.panel; border-width: 1px; border-color: Theme.edge;
-                ScrollView { horizontal-scrollbar-policy: always-off;
-                    VerticalLayout { padding: 20px; spacing: 16px; alignment: start;
-                        Heading { text: ["Crop", "Rotate", "Resize", "Light", "Clean metadata"][root.tool]; height: 32px; }
-                        Text { text: "Changes are applied to a copy. The original stays intact."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-                        Rule {}
+            Rectangle { width: 1px; background: Theme.line; }
+            Rectangle { width: root.width < 1100px ? 244px : 272px; background: Theme.panel;
+                ScrollView { horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
+                    VerticalLayout { padding: 20px; spacing: 12px; alignment: start;
+                        Heading { text: ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Remove red eye"][root.tool]; height: 28px; }
                         if root.tool == 0: VerticalLayout { spacing: 12px;
-                            Caption { text: "Centered crop · aspect ratio"; height: 24px; }
-                            HorizontalLayout { spacing: 6px;
-                                for label[i] in ["1:1", "4:3", "16:9"]: Action { text: label; active: root.crop == i; framed: true; clicked => { root.crop = i; root.change(0, i); } }
+                            Text { text: "Drag on the photo to choose the area. Drag inside the area to move it."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            Caption { text: "Aspect ratio"; height: 16px; font-size: 11px; }
+                            Seg { items: ["Free", "1:1", "4:3", "3:2", "16:9"]; current <=> root.preset; changed => { root.whole-crop(); } }
+                            CheckBox { text: "Portrait"; enabled: root.preset >= 2; checked <=> root.portrait; toggled => { root.whole-crop(); } }
+                            HorizontalLayout { spacing: 12px;
+                                Field { label: "Left"; minimum: 0; maximum: Math.max(0, root.image-width - 1); value <=> root.crop-x; edited => { root.typed(false); } }
+                                Field { label: "Top"; minimum: 0; maximum: Math.max(0, root.image-height - 1); value <=> root.crop-y; edited => { root.typed(false); } }
+                            }
+                            HorizontalLayout { spacing: 12px;
+                                Field { label: "Width"; minimum: 1; maximum: Math.max(1, root.image-width); value <=> root.crop-w; edited => { root.typed(false); } }
+                                Field { label: "Height"; minimum: 1; maximum: Math.max(1, root.image-height); value <=> root.crop-h; edited => { root.typed(true); } }
+                            }
+                            HorizontalLayout { spacing: 8px;
+                                Action { text: "Whole photo"; horizontal-stretch: 1; clicked => { root.preset = 0; root.whole-crop(); } }
+                                Action { text: "Apply crop"; primary: true; horizontal-stretch: 1; available: root.selected >= 0 && (root.crop-w < root.image-width || root.crop-h < root.image-height); clicked => { root.step(2, root.crop-x, root.crop-y, root.crop-w, root.crop-h); } }
                             }
                         }
-                        if root.tool == 1: VerticalLayout { spacing: 12px;
-                            Action { text: "Rotate 90° clockwise"; framed: true; clicked => { root.change(1, 1); } }
-                            Action { text: "Flip horizontally"; framed: true; clicked => { root.change(1, 2); } }
+                        if root.tool == 1: VerticalLayout { spacing: 8px;
+                            Action { text: "Rotate left"; clicked => { root.step(0, 3, 0, 0, 0); } }
+                            Action { text: "Rotate right"; clicked => { root.step(0, 1, 0, 0, 0); } }
+                            Action { text: "Rotate 180°"; clicked => { root.step(0, 2, 0, 0, 0); } }
+                            Action { text: "Flip horizontal"; clicked => { root.step(1, 0, 0, 0, 0); } }
+                            Action { text: "Flip vertical"; clicked => { root.step(1, 1, 0, 0, 0); } }
                         }
                         if root.tool == 2: VerticalLayout { spacing: 12px;
-                            Caption { text: "Width in pixels · keep aspect ratio"; height: 32px; wrap: word-wrap; }
-                            SpinBox { value <=> root.resize-width; minimum: 16; maximum: 16384; }
-                            Action { text: "Apply size"; framed: true; clicked => { root.change(2, root.resize-width); } }
+                            Seg { items: ["Pixels", "Percent"]; current <=> root.resize-unit; }
+                            if root.resize-unit == 0: HorizontalLayout { spacing: 12px;
+                                Field { label: "Width"; minimum: 1; maximum: 16384; value <=> root.resize-w; edited(v) => { if root.keep-ratio { root.resize-h = Math.max(1, Math.round(v * root.image-height / Math.max(1, root.image-width))); } } }
+                                Field { label: "Height"; minimum: 1; maximum: 16384; value <=> root.resize-h; edited(v) => { if root.keep-ratio { root.resize-w = Math.max(1, Math.round(v * root.image-width / Math.max(1, root.image-height))); } } }
+                            }
+                            if root.resize-unit == 0: CheckBox { text: "Keep the ratio"; checked <=> root.keep-ratio; toggled => { if root.keep-ratio { root.resize-h = Math.max(1, Math.round(root.resize-w * root.image-height / Math.max(1, root.image-width))); } } }
+                            if root.resize-unit == 1: Field { label: "Percent of the current size"; minimum: 1; maximum: 400; value <=> root.resize-percent; }
+                            Caption { text: "Now " + root.image-width + " × " + root.image-height + " px · after " + root.result-w + " × " + root.result-h + " px"; height: 32px; wrap: word-wrap; }
+                            Action { text: "Apply size"; primary: true; available: root.selected >= 0 && (root.result-w != root.image-width || root.result-h != root.image-height); clicked => { root.step(3, root.result-w, root.result-h, 0, 0); } }
                         }
-                        if root.tool == 3: VerticalLayout { spacing: 12px;
-                            Caption { text: "Brightness"; height: 24px; }
-                            SpinBox { value <=> root.brightness; minimum: -100; maximum: 100; }
-                            Action { text: "Apply light"; framed: true; clicked => { root.change(3, root.brightness); } }
+                        if root.tool == 3: VerticalLayout { spacing: 10px;
+                            Setting { label: "Brightness"; minimum: -100; maximum: 100; value <=> root.brightness; shown: Math.round(root.brightness); changed => { root.send-tone(); } }
+                            Setting { label: "Contrast"; minimum: -100; maximum: 100; value <=> root.contrast; shown: Math.round(root.contrast); changed => { root.send-tone(); } }
+                            Setting { label: "Saturation"; minimum: -100; maximum: 100; value <=> root.saturation; shown: Math.round(root.saturation); changed => { root.send-tone(); } }
+                            Setting { label: "Gamma"; minimum: 20; maximum: 300; value <=> root.gamma; shown: (Math.round(root.gamma) / 100).to-fixed(2); changed => { root.send-tone(); } }
+                            Setting { label: "Sharpening"; minimum: 0; maximum: 100; value <=> root.sharpen; shown: Math.round(root.sharpen); changed => { root.send-tone(); } }
+                            HorizontalLayout { spacing: 8px;
+                                Action { text: "Reset sliders"; horizontal-stretch: 1; available: root.tone-changed; clicked => { root.reset-tone(); } }
+                                Action { text: "Apply"; primary: true; horizontal-stretch: 1; available: root.tone-changed; clicked => { root.apply-tone(); } }
+                            }
+                            Rule {}
+                            Action { text: "Auto level"; available: root.selected >= 0; clicked => { root.step(5, 0, 0, 0, 0); } }
+                            Text { text: "Auto level stretches each colour channel to the full range."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                         }
-                        if root.tool == 4: Text { text: "Export decodes and re-encodes the image as JPEG. Original metadata is not copied. This is not the lossless Core cleaning mode and does not certify strict-profile compatibility."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-                        Rule {}
-                        Caption { text: "Output"; height: 24px; color: Theme.text; }
-                        Picker { options: ["Quality 95", "Target file size", "Reduce file size by %"]; current <=> root.export-mode; changed => { root.export-value = root.export-mode == 2 ? 50 : 1024; } }
-                        if root.export-mode != 0: Caption { text: root.export-mode == 1 ? "Maximum KiB (1024 KiB = 1 MiB)" : "Percent smaller than original file"; height: 32px; wrap: word-wrap; }
-                        if root.export-mode != 0: SpinBox { value <=> root.export-value; minimum: 1; maximum: root.export-mode == 1 ? 65536 : 99; }
-                        Text { text: "JPEG copy. A size limit adjusts quality, not pixel dimensions. Metadata and colour profiles are not copied."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                        if root.tool == 4: VerticalLayout { spacing: 12px;
+                            Text { text: "Drag a small box over each red eye. Strongly red pixels inside the box turn dark grey; other pixels stay as they are."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            Text { text: "Each box is one edit step; Undo takes back the last one."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                        }
                     }
                 }
             }
         }
-        Rectangle { height: Theme.control-height + 24px; background: Theme.panel2; border-width: 1px; border-color: Theme.edge;
-            HorizontalLayout { padding: 12px; spacing: 16px;
-                Caption { text: "No destructive changes · original preserved"; horizontal-stretch: 1; }
-                Action { text: "Cancel edits"; clicked => { root.cancel(); } }
-                Action { text: "Save copy…"; primary: true; available: root.selected >= 0; clicked => { root.save(); } }
+        Rectangle { height: 1px; background: Theme.line; }
+        Rectangle { height: Theme.control-height + 24px; background: Theme.panel2;
+            HorizontalLayout { padding: 12px; spacing: 8px;
+                Caption { text: "Edits stay in Medley until you save a copy. The original file never changes."; horizontal-stretch: 1; }
+                Action { text: "Clean metadata…"; available: root.selected >= 0; clicked => { root.clean(); } }
+                Action { text: "Save a smaller copy…"; available: root.selected >= 0; clicked => { root.save(true); } }
+                Action { text: "Save a copy…"; primary: true; available: root.selected >= 0; clicked => { root.save(false); } }
             }
         }
     }

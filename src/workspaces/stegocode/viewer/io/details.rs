@@ -4,7 +4,7 @@ use std::sync::{Condvar, Mutex};
 
 pub(super) struct Job {
     pub generation: u64,
-    pub bytes: Vec<u8>,
+    pub bytes: Arc<Vec<u8>>,
 }
 #[derive(Default)]
 struct Pending {

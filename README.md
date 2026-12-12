@@ -20,11 +20,13 @@ in JPEG photos, so one program covers both everyday viewing and steganography.
 
 ## Run on Linux
 
-Medley builds against [stego-core](https://github.com/hobby-eng/stego-core) in the folder beside
-it, and `rust-toolchain.toml` selects Rust 1.100.1:
+Keep Medley, [StegoCode](https://github.com/hobby-eng/stegocode) and
+[Stego Core](https://github.com/hobby-eng/stego-core) in sibling folders. Use a StegoCode checkout
+that contains the desktop library in `src/lib.rs`. `rust-toolchain.toml` selects Rust 1.100.1:
 
 ```sh
 git clone https://github.com/hobby-eng/stego-core
+git clone https://github.com/hobby-eng/stegocode
 git clone https://github.com/hobby-eng/medley
 cd medley
 cargo run --locked --release
@@ -53,11 +55,17 @@ given percentage smaller.
 
 ## StegoCode
 
-**Ctrl+F5** opens the StegoCode workspace. It is the same screen as the standalone
-[StegoCode](https://github.com/hobby-eng/stegocode) program, with the same protections: secrets
-are typed into protected memory, every operation runs in a fresh isolated worker, and an operation
-is refused when a required protection is missing. How the hiding works, its modes and limits, and a
-comparison with other tools are described in the StegoCode repository.
+Press **Ctrl+F5** to open StegoCode. Press it again or choose **Close session** to return to
+the same photo. Medley asks about unsaved work before leaving. Each new session starts with
+an empty carrier list. The two windows share the theme, detail level and menu visibility.
+
+Medley builds the [StegoCode](https://github.com/hobby-eng/stegocode) desktop library into its
+executable. That library supplies the Slint interface, the session and the protected workers.
+After changing StegoCode, rebuild Medley to pick up the change. You can run Medley without
+installing a separate StegoCode executable.
+
+On Linux, raising the locked-memory limit starts a prepared process. Save any work first.
+The new process starts with an empty viewer and opens StegoCode directly.
 
 ## Audits
 

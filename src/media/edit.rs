@@ -1,0 +1,877 @@
+//! Pixel operations of the editor. Each one returns a new image and leaves its input unchanged.
+
+use image::{DynamicImage, imageops::FilterType};
+
+/// The longest side a resize may produce.
+pub const MAX_SIDE: u32 = 16_384;
+/// The most pixels a resize may produce, about 128 MiB as RGBA.
+pub const MAX_PIXELS: u64 = 32_000_000;
+
+/// A quarter turn clockwise, a half turn or a quarter turn counter-clockwise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    /// 90° clockwise.
+    Right,
+    /// 180°.
+    Half,
+    /// 90° counter-clockwise.
+    Left,
+}
+
+/// The mirror direction of a flip.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Axis {
+    /// Left and right change places.
+    Horizontal,
+    /// Top and bottom change places.
+    Vertical,
+}
+
+/// A rectangle in pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rect {
+    /// Left edge.
+    pub x: u32,
+    /// Top edge.
+    pub y: u32,
+    /// Width, at least 1 for a real area.
+    pub w: u32,
+    /// Height, at least 1 for a real area.
+    pub h: u32,
+}
+
+/// A rectangle in fractions of the image it was drawn on. The same area then fits the full photo
+/// and its reduced preview.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Area {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+impl Area {
+    /// The area of a pixel rectangle on a `width` × `height` image; `None` when it is empty or
+    /// reaches outside the image.
+    pub fn from_pixels(rect: Rect, width: u32, height: u32) -> Option<Self> {
+        if width == 0 || height == 0 || rect.w == 0 || rect.h == 0 {
+            return None;
+        }
+        if rect.x.checked_add(rect.w)? > width || rect.y.checked_add(rect.h)? > height {
+            return None;
+        }
+        let (width, height) = (f64::from(width), f64::from(height));
+        Some(Self {
+            x: f64::from(rect.x) / width,
+            y: f64::from(rect.y) / height,
+            w: f64::from(rect.w) / width,
+            h: f64::from(rect.h) / height,
+        })
+    }
+
+    /// The pixel rectangle on an image of the given size, always inside it and at least 1 × 1.
+    pub fn pixels(&self, width: u32, height: u32) -> Rect {
+        let (x, w) = span(self.x, self.w, width);
+        let (y, h) = span(self.y, self.h, height);
+        Rect { x, y, w, h }
+    }
+}
+
+/// Start and length of one side of an area on `size` pixels.
+fn span(start: f64, length: f64, size: u32) -> (u32, u32) {
+    let size = f64::from(size.max(1));
+    let first = (start * size).round().clamp(0.0, size - 1.0);
+    let end = ((start + length) * size).round().clamp(first + 1.0, size);
+    (first as u32, (end - first) as u32)
+}
+
+/// Turns the image by a quarter or a half turn.
+pub fn turn(image: &DynamicImage, turn: Turn) -> DynamicImage {
+    match turn {
+        Turn::Right => image.rotate90(),
+        Turn::Half => image.rotate180(),
+        Turn::Left => image.rotate270(),
+    }
+}
+
+/// Mirrors the image.
+pub fn flip(image: &DynamicImage, axis: Axis) -> DynamicImage {
+    match axis {
+        Axis::Horizontal => image.fliph(),
+        Axis::Vertical => image.flipv(),
+    }
+}
+
+/// Keeps only the area.
+pub fn crop(image: &DynamicImage, area: Area) -> DynamicImage {
+    let rect = area.pixels(image.width(), image.height());
+    image.crop_imm(rect.x, rect.y, rect.w, rect.h)
+}
+
+/// Refuses sizes a resize may not produce.
+pub fn check_size(width: u32, height: u32) -> Result<(), String> {
+    if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
+        return Err(format!("Each side must be 1–{MAX_SIDE} pixels."));
+    }
+    if u64::from(width) * u64::from(height) > MAX_PIXELS {
+        return Err("A resized photo is limited to 32 megapixels.".into());
+    }
+    Ok(())
+}
+
+/// Scales the image to exactly `width` × `height`.
+pub fn resize(image: &DynamicImage, width: u32, height: u32) -> Result<DynamicImage, String> {
+    check_size(width, height)?;
+    Ok(image.resize_exact(width, height, FilterType::Lanczos3))
+}
+
+/// The other side for a new `side` that keeps the `side` : `other` ratio, at least 1.
+pub fn keep_ratio(side: u32, other: u32, new_side: u32) -> u32 {
+    if side == 0 {
+        return 1;
+    }
+    let value = (f64::from(new_side) * f64::from(other) / f64::from(side)).round();
+    value.clamp(1.0, f64::from(u32::MAX)) as u32
+}
+
+/// Both sides scaled by `percent`, each at least 1.
+#[cfg(test)]
+pub fn scaled(width: u32, height: u32, percent: u32) -> (u32, u32) {
+    let side = |value: u32| {
+        (f64::from(value) * f64::from(percent) / 100.0)
+            .round()
+            .clamp(1.0, f64::from(u32::MAX)) as u32
+    };
+    (side(width), side(height))
+}
+
+/// Colour and detail settings. Neutral values leave the image as it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Adjust {
+    /// −100 to 100; 100 adds half the tonal range.
+    pub brightness: i32,
+    /// −100 to 100; −100 is flat grey, 100 is four times the contrast.
+    pub contrast: i32,
+    /// −100 to 100; −100 is greyscale, 100 doubles the colour.
+    pub saturation: i32,
+    /// Gamma in hundredths, 20 to 300; above 100 brightens the middle tones.
+    pub gamma: i32,
+    /// Unsharp mask strength, 0 to 100.
+    pub sharpen: i32,
+}
+
+impl Default for Adjust {
+    fn default() -> Self {
+        Self {
+            brightness: 0,
+            contrast: 0,
+            saturation: 0,
+            gamma: 100,
+            sharpen: 0,
+        }
+    }
+}
+
+impl Adjust {
+    /// The same settings, each within its range.
+    pub fn clamped(self) -> Self {
+        Self {
+            brightness: self.brightness.clamp(-100, 100),
+            contrast: self.contrast.clamp(-100, 100),
+            saturation: self.saturation.clamp(-100, 100),
+            gamma: self.gamma.clamp(20, 300),
+            sharpen: self.sharpen.clamp(0, 100),
+        }
+    }
+
+    /// True when the settings change nothing.
+    pub fn is_neutral(&self) -> bool {
+        self.clamped() == Self::default()
+    }
+
+    /// Brightness, contrast and gamma as one table per channel value.
+    fn tone_table(&self) -> [u8; 256] {
+        let lift = f64::from(self.brightness) / 200.0;
+        let factor = ((100.0 + f64::from(self.contrast)) / 100.0).powi(2);
+        let power = 100.0 / f64::from(self.gamma);
+        let mut table = [0_u8; 256];
+        for (value, out) in (0_u8..=255).zip(table.iter_mut()) {
+            let x = (f64::from(value) / 255.0 + lift).clamp(0.0, 1.0);
+            let x = ((x - 0.5) * factor + 0.5).clamp(0.0, 1.0);
+            *out = (x.powf(power) * 255.0).round() as u8;
+        }
+        table
+    }
+}
+
+/// Applies brightness, contrast, gamma, saturation and sharpening, in that order.
+pub fn adjust(image: &DynamicImage, settings: Adjust) -> DynamicImage {
+    let settings = settings.clamped();
+    if settings.is_neutral() {
+        return image.clone();
+    }
+    let table = settings.tone_table();
+    let colour = 1.0 + f64::from(settings.saturation) / 100.0;
+    let toned = map_colour(image, |[r, g, b]| {
+        let [r, g, b] = [table[r as usize], table[g as usize], table[b as usize]];
+        if settings.saturation == 0 {
+            return [r, g, b];
+        }
+        let luma = 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
+        let mix = |c: u8| {
+            (luma + (f64::from(c) - luma) * colour)
+                .round()
+                .clamp(0.0, 255.0) as u8
+        };
+        [mix(r), mix(g), mix(b)]
+    });
+    if settings.sharpen == 0 {
+        return toned;
+    }
+    sharpen(&toned, settings.sharpen)
+}
+
+/// Unsharp mask: each pixel moves away from its blurred surroundings.
+fn sharpen(image: &DynamicImage, amount: i32) -> DynamicImage {
+    let strength = amount as f32 / 100.0 * 1.5;
+    let blurred = image.blur(1.0);
+    let mix = |c: u8, b: u8| {
+        let (c, b) = (f32::from(c), f32::from(b));
+        (c + strength * (c - b)).round().clamp(0.0, 255.0) as u8
+    };
+    match (image, &blurred) {
+        (DynamicImage::ImageRgba8(sharp), DynamicImage::ImageRgba8(soft)) => {
+            let mut out = sharp.clone();
+            for (pixel, soft) in out.pixels_mut().zip(soft.pixels()) {
+                for (channel, soft) in pixel.0.iter_mut().zip(soft.0).take(3) {
+                    *channel = mix(*channel, soft);
+                }
+            }
+            DynamicImage::ImageRgba8(out)
+        }
+        (DynamicImage::ImageRgb8(sharp), DynamicImage::ImageRgb8(soft)) => {
+            let mut out = sharp.clone();
+            for (pixel, soft) in out.pixels_mut().zip(soft.pixels()) {
+                for (channel, soft) in pixel.0.iter_mut().zip(soft.0) {
+                    *channel = mix(*channel, soft);
+                }
+            }
+            DynamicImage::ImageRgb8(out)
+        }
+        _ => image.clone(),
+    }
+}
+
+/// Runs `change` on every pixel's red, green and blue; alpha stays. The result is 8-bit RGB or
+/// RGBA.
+fn map_colour(image: &DynamicImage, change: impl Fn([u8; 3]) -> [u8; 3]) -> DynamicImage {
+    if image.has_alpha() {
+        let mut pixels = image.to_rgba8();
+        for pixel in pixels.pixels_mut() {
+            let [r, g, b] = change([pixel[0], pixel[1], pixel[2]]);
+            pixel[0] = r;
+            pixel[1] = g;
+            pixel[2] = b;
+        }
+        DynamicImage::ImageRgba8(pixels)
+    } else {
+        let mut pixels = image.to_rgb8();
+        for pixel in pixels.pixels_mut() {
+            pixel.0 = change(pixel.0);
+        }
+        DynamicImage::ImageRgb8(pixels)
+    }
+}
+
+/// Darkens strongly red pixels inside the area to a neutral grey; other pixels stay.
+pub fn red_eye(image: &DynamicImage, area: Area) -> DynamicImage {
+    let rect = area.pixels(image.width(), image.height());
+    let inside =
+        |x: u32, y: u32| x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
+    let mut out = if image.has_alpha() {
+        DynamicImage::ImageRgba8(image.to_rgba8())
+    } else {
+        DynamicImage::ImageRgb8(image.to_rgb8())
+    };
+    match &mut out {
+        DynamicImage::ImageRgba8(pixels) => {
+            for (x, y, pixel) in pixels.enumerate_pixels_mut() {
+                if inside(x, y)
+                    && let Some(grey) = neutral_eye([pixel[0], pixel[1], pixel[2]])
+                {
+                    pixel[0] = grey;
+                    pixel[1] = grey;
+                    pixel[2] = grey;
+                }
+            }
+        }
+        DynamicImage::ImageRgb8(pixels) => {
+            for (x, y, pixel) in pixels.enumerate_pixels_mut() {
+                if inside(x, y)
+                    && let Some(grey) = neutral_eye(pixel.0)
+                {
+                    pixel.0 = [grey; 3];
+                }
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// The grey for a red-eye pixel: red clearly above both other channels.
+fn neutral_eye([r, g, b]: [u8; 3]) -> Option<u8> {
+    let (r, g, b) = (u32::from(r), u32::from(g), u32::from(b));
+    if r < 60 || r * 100 <= g.max(b) * 160 {
+        return None;
+    }
+    u8::try_from((g + b) / 2 * 4 / 5).ok()
+}
+
+/// Stretches each colour channel so its darkest and brightest 0.5 % reach black and white.
+pub fn auto_level(image: &DynamicImage) -> DynamicImage {
+    let mut counts = [[0_u64; 256]; 3];
+    let mut count = |[r, g, b]: [u8; 3]| {
+        counts[0][r as usize] += 1;
+        counts[1][g as usize] += 1;
+        counts[2][b as usize] += 1;
+    };
+    match image {
+        DynamicImage::ImageRgb8(pixels) => pixels.pixels().for_each(|p| count(p.0)),
+        DynamicImage::ImageRgba8(pixels) => {
+            pixels.pixels().for_each(|p| count([p[0], p[1], p[2]]));
+        }
+        other => other.to_rgb8().pixels().for_each(|p| count(p.0)),
+    }
+    let total = u64::from(image.width()) * u64::from(image.height());
+    let tables = counts.map(|histogram| level_table(&histogram, total));
+    map_colour(image, |[r, g, b]| {
+        [
+            tables[0][r as usize],
+            tables[1][g as usize],
+            tables[2][b as usize],
+        ]
+    })
+}
+
+/// The stretch for one channel; a nearly flat channel stays as it is.
+fn level_table(histogram: &[u64; 256], total: u64) -> [u8; 256] {
+    let clip = total / 200;
+    let mut seen = 0;
+    let low = histogram
+        .iter()
+        .position(|n| {
+            seen += n;
+            seen > clip
+        })
+        .unwrap_or(0);
+    seen = 0;
+    let high = 255
+        - histogram
+            .iter()
+            .rev()
+            .position(|n| {
+                seen += n;
+                seen > clip
+            })
+            .unwrap_or(0);
+    let mut table = [0_u8; 256];
+    for (value, out) in table.iter_mut().enumerate() {
+        *out = if high <= low + 8 {
+            value as u8
+        } else {
+            let stretched = (value as f64 - low as f64) * 255.0 / (high - low) as f64;
+            stretched.round().clamp(0.0, 255.0) as u8
+        };
+    }
+    table
+}
+
+/// Width and height of a crop preset: 0 free, 1 square, 2 is 4:3, 3 is 3:2, 4 is 16:9. Portrait
+/// swaps the sides.
+pub fn ratio(preset: i32, portrait: bool) -> Option<(u32, u32)> {
+    let (w, h) = match preset {
+        1 => (1, 1),
+        2 => (4, 3),
+        3 => (3, 2),
+        4 => (16, 9),
+        _ => return None,
+    };
+    Some(if portrait { (h, w) } else { (w, h) })
+}
+
+/// The largest box of the ratio inside `room_w` × `room_h`, each side at least 1.
+fn fit_ratio((rw, rh): (u32, u32), room_w: u32, room_h: u32) -> (u32, u32) {
+    let (room_w, room_h) = (room_w.max(1), room_h.max(1));
+    if u64::from(room_w) * u64::from(rh) <= u64::from(room_h) * u64::from(rw) {
+        (room_w, keep_ratio(rw, rh, room_w).min(room_h))
+    } else {
+        (keep_ratio(rh, rw, room_h).min(room_w), room_h)
+    }
+}
+
+/// The largest centred box of the preset; the whole image when the preset is free.
+pub fn initial_box(preset: i32, portrait: bool, width: u32, height: u32) -> Rect {
+    let (width, height) = (width.max(1), height.max(1));
+    let (w, h) = match ratio(preset, portrait) {
+        Some(ratio) => fit_ratio(ratio, width, height),
+        None => (width, height),
+    };
+    Rect {
+        x: (width - w) / 2,
+        y: (height - h) / 2,
+        w,
+        h,
+    }
+}
+
+/// The box spanned by a drag from `from` to `to`, kept to the preset and inside the image.
+pub fn drag_box(
+    from: (u32, u32),
+    to: (u32, u32),
+    preset: i32,
+    portrait: bool,
+    width: u32,
+    height: u32,
+) -> Rect {
+    let (width, height) = (width.max(1), height.max(1));
+    let (ax, ay) = (from.0.min(width), from.1.min(height));
+    let (bx, by) = (to.0.min(width), to.1.min(height));
+    let (right, down) = (bx >= ax, by >= ay);
+    let room_w = if right { width - ax } else { ax };
+    let room_h = if down { height - ay } else { ay };
+    let (mut w, mut h) = (ax.abs_diff(bx), ay.abs_diff(by));
+    if let Some((rw, rh)) = ratio(preset, portrait) {
+        // The side that is longer in ratio units leads; the other follows it.
+        (w, h) = if u64::from(w) * u64::from(rh) >= u64::from(h) * u64::from(rw) {
+            (w, keep_ratio(rw, rh, w))
+        } else {
+            (keep_ratio(rh, rw, h), h)
+        };
+        if w > room_w || h > room_h {
+            (w, h) = fit_ratio((rw, rh), w.min(room_w), h.min(room_h));
+        }
+    }
+    let (w, h) = (w.clamp(1, width), h.clamp(1, height));
+    let x = if right { ax } else { ax.saturating_sub(w) };
+    let y = if down { ay } else { ay.saturating_sub(h) };
+    Rect {
+        x: x.min(width - w),
+        y: y.min(height - h),
+        w,
+        h,
+    }
+}
+
+/// A box typed into the number fields, kept to the preset and inside the image. The width leads
+/// unless `height_leads`.
+pub fn typed_box(
+    rect: Rect,
+    preset: i32,
+    portrait: bool,
+    width: u32,
+    height: u32,
+    height_leads: bool,
+) -> Rect {
+    let (width, height) = (width.max(1), height.max(1));
+    let (mut w, mut h) = (rect.w.clamp(1, width), rect.h.clamp(1, height));
+    if let Some((rw, rh)) = ratio(preset, portrait) {
+        if height_leads {
+            w = keep_ratio(rh, rw, h);
+        } else {
+            h = keep_ratio(rw, rh, w);
+        }
+        (w, h) = fit_ratio((rw, rh), w.min(width), h.min(height));
+    }
+    Rect {
+        x: rect.x.min(width - w),
+        y: rect.y.min(height - h),
+        w,
+        h,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{GenericImageView, Rgb, RgbImage};
+
+    fn size(image: &DynamicImage) -> (u32, u32) {
+        image.dimensions()
+    }
+    fn solid(width: u32, height: u32, colour: [u8; 3]) -> DynamicImage {
+        DynamicImage::ImageRgb8(RgbImage::from_pixel(width, height, Rgb(colour)))
+    }
+    fn pixel(image: &DynamicImage, x: u32, y: u32) -> [u8; 3] {
+        let p = image.get_pixel(x, y);
+        [p[0], p[1], p[2]]
+    }
+
+    #[test]
+    fn areas_round_trip_and_stay_inside_the_image() {
+        let rect = Rect {
+            x: 10,
+            y: 20,
+            w: 30,
+            h: 40,
+        };
+        let area = Area::from_pixels(rect, 120, 80).unwrap();
+        assert_eq!(area.pixels(120, 80), rect);
+        assert_eq!(
+            area.pixels(60, 40),
+            Rect {
+                x: 5,
+                y: 10,
+                w: 15,
+                h: 20
+            }
+        );
+        let tiny = area.pixels(1, 1);
+        assert_eq!((tiny.x, tiny.y, tiny.w, tiny.h), (0, 0, 1, 1));
+        assert!(
+            Area::from_pixels(
+                Rect {
+                    x: 100,
+                    y: 0,
+                    w: 30,
+                    h: 1
+                },
+                120,
+                80
+            )
+            .is_none()
+        );
+        assert!(
+            Area::from_pixels(
+                Rect {
+                    x: 0,
+                    y: 0,
+                    w: 0,
+                    h: 1
+                },
+                120,
+                80
+            )
+            .is_none()
+        );
+        let cropped = crop(&solid(120, 80, [1, 2, 3]), area);
+        assert_eq!(size(&cropped), (30, 40));
+    }
+
+    #[test]
+    fn turns_and_flips_move_known_pixels() {
+        let mut image = RgbImage::from_pixel(3, 2, Rgb([0, 0, 0]));
+        image.put_pixel(0, 0, Rgb([255, 0, 0]));
+        let image = DynamicImage::ImageRgb8(image);
+        let right = turn(&image, Turn::Right);
+        assert_eq!(size(&right), (2, 3));
+        assert_eq!(pixel(&right, 1, 0), [255, 0, 0]);
+        let left = turn(&image, Turn::Left);
+        assert_eq!(pixel(&left, 0, 2), [255, 0, 0]);
+        let half = turn(&image, Turn::Half);
+        assert_eq!(size(&half), (3, 2));
+        assert_eq!(pixel(&half, 2, 1), [255, 0, 0]);
+        assert_eq!(pixel(&flip(&image, Axis::Horizontal), 2, 0), [255, 0, 0]);
+        assert_eq!(pixel(&flip(&image, Axis::Vertical), 0, 1), [255, 0, 0]);
+    }
+
+    #[test]
+    fn resize_keeps_ratios_and_refuses_oversized_results() {
+        assert_eq!(keep_ratio(4000, 3000, 1000), 750);
+        assert_eq!(keep_ratio(3000, 4000, 750), 1000);
+        assert_eq!(keep_ratio(1000, 1, 10), 1);
+        assert_eq!(scaled(4000, 3000, 25), (1000, 750));
+        assert_eq!(scaled(3, 3, 1), (1, 1));
+        let image = solid(120, 80, [9, 9, 9]);
+        assert_eq!(size(&resize(&image, 60, 40).unwrap()), (60, 40));
+        assert!(resize(&image, 0, 40).is_err());
+        assert!(resize(&image, MAX_SIDE + 1, 40).is_err());
+        assert!(resize(&image, 8000, 8000).is_err());
+    }
+
+    #[test]
+    fn colour_settings_change_known_pixels() {
+        let grey = |v| solid(1, 1, [v, v, v]);
+        let set = |brightness, contrast, gamma| Adjust {
+            brightness,
+            contrast,
+            gamma,
+            ..Adjust::default()
+        };
+        assert_eq!(pixel(&adjust(&grey(0), set(100, 0, 100)), 0, 0), [128; 3]);
+        assert_eq!(pixel(&adjust(&grey(128), set(100, 0, 100)), 0, 0), [255; 3]);
+        assert_eq!(
+            pixel(&adjust(&grey(255), set(-100, 0, 100)), 0, 0),
+            [128; 3]
+        );
+        assert_eq!(pixel(&adjust(&grey(64), set(0, 100, 100)), 0, 0), [0; 3]);
+        assert_eq!(pixel(&adjust(&grey(192), set(0, 100, 100)), 0, 0), [255; 3]);
+        assert_eq!(pixel(&adjust(&grey(30), set(0, -100, 100)), 0, 0), [128; 3]);
+        assert_eq!(pixel(&adjust(&grey(64), set(0, 0, 200)), 0, 0), [128; 3]);
+        let colour = solid(1, 1, [200, 100, 50]);
+        let grey_out = Adjust {
+            saturation: -100,
+            ..Adjust::default()
+        };
+        assert_eq!(pixel(&adjust(&colour, grey_out), 0, 0), [124; 3]);
+        let vivid = Adjust {
+            saturation: 100,
+            ..Adjust::default()
+        };
+        assert_eq!(pixel(&adjust(&colour, vivid), 0, 0), [255, 76, 0]);
+        assert_eq!(adjust(&colour, Adjust::default()), colour);
+        assert!(
+            Adjust {
+                gamma: 1000,
+                ..Adjust::default()
+            }
+            .clamped()
+            .gamma
+                == 300
+        );
+    }
+
+    #[test]
+    fn sharpening_raises_edge_contrast_only() {
+        let mut image = RgbImage::from_pixel(8, 8, Rgb([60, 60, 60]));
+        for y in 0..8 {
+            for x in 4..8 {
+                image.put_pixel(x, y, Rgb([180, 180, 180]));
+            }
+        }
+        let image = DynamicImage::ImageRgb8(image);
+        let sharp = adjust(
+            &image,
+            Adjust {
+                sharpen: 100,
+                ..Adjust::default()
+            },
+        );
+        assert!(pixel(&sharp, 3, 4)[0] < 60);
+        assert!(pixel(&sharp, 4, 4)[0] > 180);
+        assert_eq!(pixel(&sharp, 0, 4), [60; 3]);
+    }
+
+    #[test]
+    fn red_eye_neutralises_a_red_disc_and_nothing_else() {
+        let skin = [200, 150, 120];
+        let mut image = RgbImage::from_pixel(40, 40, Rgb(skin));
+        for (x, y, pixel) in image.enumerate_pixels_mut() {
+            let (dx, dy) = (x as i32 - 20, y as i32 - 20);
+            if dx * dx + dy * dy <= 36 {
+                *pixel = Rgb([220, 30, 40]);
+            }
+        }
+        let image = DynamicImage::ImageRgb8(image);
+        let area = Area::from_pixels(
+            Rect {
+                x: 12,
+                y: 12,
+                w: 16,
+                h: 16,
+            },
+            40,
+            40,
+        )
+        .unwrap();
+        let fixed = red_eye(&image, area);
+        let centre = pixel(&fixed, 20, 20);
+        assert!(centre[0] == centre[1] && centre[1] == centre[2] && centre[0] <= 40);
+        assert_eq!(pixel(&fixed, 13, 13), skin);
+        assert_eq!(pixel(&fixed, 2, 2), skin);
+        let outside = Area::from_pixels(
+            Rect {
+                x: 0,
+                y: 0,
+                w: 8,
+                h: 8,
+            },
+            40,
+            40,
+        )
+        .unwrap();
+        assert_eq!(pixel(&red_eye(&image, outside), 20, 20), [220, 30, 40]);
+    }
+
+    #[test]
+    fn auto_level_stretches_each_channel_and_keeps_flat_images() {
+        let image = DynamicImage::ImageRgb8(RgbImage::from_fn(100, 1, |x, _| {
+            let v = 50 + x as u8;
+            Rgb([v, v / 2 + 20, 90])
+        }));
+        let levelled = auto_level(&image);
+        assert_eq!(pixel(&levelled, 0, 0)[0], 0);
+        assert_eq!(pixel(&levelled, 99, 0)[0], 255);
+        assert_eq!(pixel(&levelled, 99, 0)[1], 255);
+        assert_eq!(pixel(&levelled, 50, 0)[2], 90);
+        assert_eq!(auto_level(&solid(4, 4, [7, 8, 9])), solid(4, 4, [7, 8, 9]));
+    }
+
+    #[test]
+    fn crop_boxes_keep_the_ratio_and_stay_inside() {
+        assert_eq!(
+            initial_box(0, false, 400, 300),
+            Rect {
+                x: 0,
+                y: 0,
+                w: 400,
+                h: 300
+            }
+        );
+        assert_eq!(
+            initial_box(1, false, 400, 300),
+            Rect {
+                x: 50,
+                y: 0,
+                w: 300,
+                h: 300
+            }
+        );
+        assert_eq!(
+            initial_box(4, false, 400, 300),
+            Rect {
+                x: 0,
+                y: 37,
+                w: 400,
+                h: 225
+            }
+        );
+        assert_eq!(
+            initial_box(2, true, 400, 300),
+            Rect {
+                x: 87,
+                y: 0,
+                w: 225,
+                h: 300
+            }
+        );
+        assert_eq!(
+            drag_box((10, 10), (110, 60), 0, false, 400, 300),
+            Rect {
+                x: 10,
+                y: 10,
+                w: 100,
+                h: 50
+            }
+        );
+        assert_eq!(
+            drag_box((110, 60), (10, 10), 0, false, 400, 300),
+            Rect {
+                x: 10,
+                y: 10,
+                w: 100,
+                h: 50
+            }
+        );
+        let square = drag_box((350, 250), (500, 500), 1, false, 400, 300);
+        assert_eq!(
+            square,
+            Rect {
+                x: 350,
+                y: 250,
+                w: 50,
+                h: 50
+            }
+        );
+        for (from, to) in [
+            ((0, 0), (400, 300)),
+            ((200, 150), (0, 0)),
+            ((399, 1), (0, 299)),
+        ] {
+            for preset in 1..=4 {
+                let rect = drag_box(from, to, preset, false, 400, 300);
+                assert!(rect.x + rect.w <= 400 && rect.y + rect.h <= 300);
+                let (rw, rh) = ratio(preset, false).unwrap();
+                let expected = f64::from(rect.w) * f64::from(rh) / f64::from(rw);
+                assert!(
+                    (expected - f64::from(rect.h)).abs() <= 1.0,
+                    "{preset}: {rect:?}"
+                );
+            }
+        }
+        assert_eq!(
+            drag_box((5, 5), (5, 5), 0, false, 400, 300),
+            Rect {
+                x: 5,
+                y: 5,
+                w: 1,
+                h: 1
+            }
+        );
+        assert_eq!(
+            drag_box((400, 300), (500, 400), 0, false, 400, 300),
+            Rect {
+                x: 399,
+                y: 299,
+                w: 1,
+                h: 1
+            }
+        );
+        let typed = typed_box(
+            Rect {
+                x: 300,
+                y: 250,
+                w: 200,
+                h: 10,
+            },
+            2,
+            false,
+            400,
+            300,
+            false,
+        );
+        assert_eq!(
+            typed,
+            Rect {
+                x: 200,
+                y: 150,
+                w: 200,
+                h: 150
+            }
+        );
+        let tall = typed_box(
+            Rect {
+                x: 0,
+                y: 0,
+                w: 10,
+                h: 600,
+            },
+            3,
+            false,
+            400,
+            300,
+            true,
+        );
+        assert_eq!(
+            tall,
+            Rect {
+                x: 0,
+                y: 0,
+                w: 400,
+                h: 267
+            }
+        );
+        let free = typed_box(
+            Rect {
+                x: 390,
+                y: 0,
+                w: 50,
+                h: 50,
+            },
+            0,
+            false,
+            400,
+            300,
+            false,
+        );
+        assert_eq!(
+            free,
+            Rect {
+                x: 350,
+                y: 0,
+                w: 50,
+                h: 50
+            }
+        );
+    }
+}

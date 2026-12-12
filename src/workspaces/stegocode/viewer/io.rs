@@ -1,11 +1,14 @@
 //! Bounded public-image work, serialized off the UI thread.
 mod details;
+mod inspect;
+use super::session::{Change, SaveRequest, Session, Status};
 use crate::files;
-use image::{DynamicImage, ImageReader, Limits};
+use crate::media::clean::{Keep, Survey};
+use image::{DynamicImage, ImageReader, Limits, metadata::Orientation};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::{
     collections::VecDeque,
-    io::{Cursor, Write},
+    io::Cursor,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -21,8 +24,25 @@ pub(super) enum Request {
     Pick(u64, bool),
     Select(u64, PathBuf),
     BackgroundSelect(u64, PathBuf),
-    Edit(u64, i32, i32),
-    Save(u64, i32, i32),
+    Edit(u64, Change),
+    Save(u64, SaveRequest),
+    Clean(u64, Keep),
+}
+/// A listed photo's thumbnail and facts.
+pub(super) struct Thumb {
+    pub path: PathBuf,
+    pub dims: String,
+    pub size: String,
+    pub format: String,
+    pub pixels: SharedPixelBuffer<Rgba8Pixel>,
+    pub size_bytes: u64,
+    /// When the photo was taken, else when the file changed: `YYYY-MM-DD HH:MM`.
+    pub date: String,
+}
+/// What the details panel and the clean dialog show about the selected photo.
+pub(super) struct Inspection {
+    pub facts: Vec<(String, String)>,
+    pub survey: Survey,
 }
 pub(super) enum Event {
     Listed(u64, Vec<PathBuf>),
@@ -30,53 +50,47 @@ pub(super) enum Event {
     Failed(u64, PathBuf, String),
     Native(u64, bool),
     Folder(u64, PathBuf, Vec<PathBuf>),
-    Photo(
-        u64,
-        PathBuf,
-        String,
-        String,
-        String,
-        SharedPixelBuffer<Rgba8Pixel>,
-        u64,
-    ),
+    Photo(u64, Box<Thumb>),
     Preview(u64, SharedPixelBuffer<Rgba8Pixel>, bool),
     Details(u64, String),
+    Inspected(u64, Box<Inspection>),
+    Edited(u64, Status),
     Message(String),
+}
+/// The counters the window and the worker share.
+pub(super) struct Counters {
+    /// The folder scan in force; older listings are dropped.
+    pub scan: Arc<AtomicU64>,
+    /// The selection in force; older previews and edits are dropped.
+    pub selection: Arc<AtomicU64>,
+    /// The newest live colour setting; older ones are skipped.
+    pub tone: Arc<AtomicU64>,
 }
 pub(super) fn start(
     events: mpsc::Sender<Event>,
-    scan: Arc<AtomicU64>,
-    selection: Arc<AtomicU64>,
+    counters: &Counters,
 ) -> std::io::Result<mpsc::Sender<Request>> {
     let (send, receive) = mpsc::channel();
-    let details = details::Worker::start(events.clone(), selection.clone())?;
+    let details = details::Worker::start(events.clone(), counters.selection.clone())?;
+    let mut worker = Worker::new(events, counters);
     std::thread::Builder::new()
         .name("viewer-images".into())
         .spawn(move || {
-            let mut editing: Option<(u64, DynamicImage, u64)> = None;
-            let mut pending = VecDeque::new();
-            let mut deferred = Deferred::default();
-            while let Some(work) = next_work(&receive, &mut pending, &mut deferred) {
+            while let Some(work) = next_work(&receive, &mut worker.pending, &mut worker.deferred) {
                 let result = match work {
-                    Work::Request(request) => handle(
-                        request,
-                        &events,
-                        &scan,
-                        &selection,
-                        &mut editing,
-                        &mut pending,
-                        &mut deferred,
-                    ),
-                    Work::Thumbnail(g, path) => load_files(g, vec![path], &events, &scan),
+                    Work::Request(request) => worker.handle(request),
+                    Work::Thumbnail(g, path) => {
+                        inspect::load_files(g, vec![path], &worker.events, &worker.scan)
+                    }
                 };
-                if pending.is_empty()
-                    && deferred.preview.is_none()
-                    && let Some(job) = deferred.details.take()
+                if worker.pending.is_empty()
+                    && worker.deferred.preview.is_none()
+                    && let Some(job) = worker.deferred.details.take()
                 {
                     details.submit(job);
                 }
                 if let Err(error) = result
-                    && events.send(Event::Message(error)).is_err()
+                    && worker.events.send(Event::Message(error)).is_err()
                 {
                     break;
                 }
@@ -119,133 +133,170 @@ fn enqueue(pending: &mut VecDeque<(u64, PathBuf)>, g: u64, paths: Vec<PathBuf>, 
         pending.extend(paths.into_iter().take(remaining).map(|path| (g, path)));
     }
 }
-fn announce(
-    pending: &mut VecDeque<(u64, PathBuf)>,
-    g: u64,
-    paths: Vec<PathBuf>,
-    scan: &AtomicU64,
-    events: &mpsc::Sender<Event>,
-) -> Result<(), String> {
-    pending.retain(|(generation, _)| *generation == scan.load(Ordering::Relaxed));
-    if g != scan.load(Ordering::Relaxed) {
-        return Ok(());
-    }
-    let paths: Vec<_> = paths
-        .into_iter()
-        .take(MAX_IMAGES.saturating_sub(pending.len()))
-        .collect();
-    send(events, Event::Listed(g, paths.clone()))?;
-    enqueue(pending, g, paths, scan);
-    Ok(())
+
+/// The image worker's state: queues, the selected photo's edit and the shared counters.
+struct Worker {
+    events: mpsc::Sender<Event>,
+    scan: Arc<AtomicU64>,
+    selection: Arc<AtomicU64>,
+    tone: Arc<AtomicU64>,
+    editing: Option<Session>,
+    pending: VecDeque<(u64, PathBuf)>,
+    deferred: Deferred,
 }
-fn handle(
-    request: Request,
-    events: &mpsc::Sender<Event>,
-    scan: &AtomicU64,
-    selection: &AtomicU64,
-    editing: &mut Option<(u64, DynamicImage, u64)>,
-    pending: &mut VecDeque<(u64, PathBuf)>,
-    deferred: &mut Deferred,
-) -> Result<(), String> {
-    match request {
-        Request::Pick(g, folder) => {
-            let result = files::choose(if folder { 5 } else { 0 }, 0).and_then(|paths| {
-                if folder {
-                    match paths.first() {
-                        Some(path) => folder_files(g, PathBuf::from(path), events, scan),
-                        None => Err("Folder selection cancelled.".into()),
-                    }
-                } else {
-                    Ok(paths.into_iter().map(PathBuf::from).collect())
-                }
-            });
-            match result {
-                Ok(paths) => announce(pending, g, paths, scan, events)?,
-                Err(error) if folder => send(events, Event::ScanAborted(g, error))?,
-                Err(error) => return Err(error),
-            }
+
+impl Worker {
+    fn new(events: mpsc::Sender<Event>, counters: &Counters) -> Self {
+        Self {
+            events,
+            scan: counters.scan.clone(),
+            selection: counters.selection.clone(),
+            tone: counters.tone.clone(),
+            editing: None,
+            pending: VecDeque::new(),
+            deferred: Deferred::default(),
         }
-        Request::Folder(g, path) => match folder_files(g, path, events, scan) {
-            Ok(paths) => announce(pending, g, paths, scan, events)?,
-            Err(error) => send(events, Event::ScanAborted(g, error))?,
-        },
-        Request::Files(g, paths) => announce(pending, g, paths, scan, events)?,
-        Request::BackgroundSelect(g, path) => {
-            deferred.preview = Some((g, path));
+    }
+
+    fn announce(&mut self, g: u64, paths: Vec<PathBuf>) -> Result<(), String> {
+        let current = self.scan.load(Ordering::Relaxed);
+        self.pending
+            .retain(|(generation, _)| *generation == current);
+        if g != current {
+            return Ok(());
         }
-        Request::Select(g, path) => {
-            deferred.preview = None;
-            deferred.details = None;
-            if selection.load(Ordering::Relaxed) != g {
-                return Ok(());
-            }
-            let bytes = files::read_preview(&path)?;
-            let image = decode_bytes(&bytes)?;
-            let native = u64::from(image.width()) * u64::from(image.height()) <= 16_000_000;
-            let pixels = if native {
-                pixels(&image, image.width(), image.height())
-            } else {
-                pixels(&image, 1100, 700)
-            };
-            if selection.load(Ordering::Relaxed) != g {
-                return Ok(());
-            }
-            *editing = Some((g, image, bytes.len() as u64));
-            // Rendering does not wait for the much more expensive JPEG structure parser.
-            send(events, Event::Preview(g, pixels, true))?;
-            send(events, Event::Native(g, native))?;
-            deferred.details = Some(details::Job {
-                generation: g,
-                bytes,
-            });
-        }
-        Request::Edit(g, tool, value) => {
-            if selection.load(Ordering::Relaxed) != g {
-                return Ok(());
-            }
-            let Some((current, image, _)) = editing else {
-                return Err("Select a photo first.".into());
-            };
-            if g != *current {
-                return Err("The selected photo changed.".into());
-            }
-            *image = apply(image, tool, value)?;
-            send(events, Event::Preview(g, pixels(image, 1100, 700), false))?;
-        }
-        Request::Save(g, mode, value) => {
-            let Some((current, image, source_size)) = editing else {
-                return Err("Select a photo first.".into());
-            };
-            if g != *current || selection.load(Ordering::Relaxed) != g {
-                return Err("The selected photo changed.".into());
-            }
-            let chosen = files::choose(4, 1)?;
-            let Some(path) = chosen.first() else {
-                return Ok(());
-            };
-            // The chooser is asynchronous to the UI; refuse a stale selection before publishing.
-            if selection.load(Ordering::Relaxed) != g {
-                return Err(
-                    "Selection changed while choosing the output. Nothing was saved.".into(),
-                );
-            }
-            let target = super::export::target(mode, value, Some(*source_size))?;
-            let bytes = super::export::jpeg(image, target)?;
-            if selection.load(Ordering::Relaxed) != g {
-                return Err("Selection changed during encoding. Nothing was saved.".into());
-            }
-            secret_protection_core::publish_new_file(Path::new(path), |file| {
-                file.write_all(&bytes)
-            })
-            .map_err(|e| e.to_string())?;
+        let paths: Vec<_> = paths
+            .into_iter()
+            .take(MAX_IMAGES.saturating_sub(self.pending.len()))
+            .collect();
+        send(&self.events, Event::Listed(g, paths.clone()))?;
+        enqueue(&mut self.pending, g, paths, &self.scan);
+        Ok(())
+    }
+
+    /// Lists chosen or dropped files, leaving out what the viewer cannot show.
+    fn add_files(&mut self, g: u64, paths: Vec<PathBuf>) -> Result<(), String> {
+        let total = paths.len();
+        let photos: Vec<_> = paths.into_iter().filter(|p| supported(p)).collect();
+        if photos.len() < total {
+            let skipped = total - photos.len();
             send(
-                events,
-                Event::Message("Saved a new JPEG copy; the original is unchanged.".into()),
+                &self.events,
+                Event::Message(format!(
+                    "Skipped {skipped} {} that {} not JPEG or PNG.",
+                    if skipped == 1 { "file" } else { "files" },
+                    if skipped == 1 { "is" } else { "are" }
+                )),
             )?;
         }
+        self.announce(g, photos)
     }
-    Ok(())
+
+    fn handle(&mut self, request: Request) -> Result<(), String> {
+        match request {
+            Request::Pick(g, folder) => {
+                let result = files::choose(if folder { 5 } else { 0 }, 0).and_then(|paths| {
+                    if folder {
+                        match paths.first() {
+                            Some(path) => {
+                                folder_files(g, PathBuf::from(path), &self.events, &self.scan)
+                            }
+                            None => Err("Folder selection cancelled.".into()),
+                        }
+                    } else {
+                        Ok(paths.into_iter().map(PathBuf::from).collect())
+                    }
+                });
+                match result {
+                    Ok(paths) if folder => self.announce(g, paths)?,
+                    Ok(paths) => self.add_files(g, paths)?,
+                    Err(error) if folder => send(&self.events, Event::ScanAborted(g, error))?,
+                    Err(error) => return Err(error),
+                }
+            }
+            Request::Folder(g, path) => match folder_files(g, path, &self.events, &self.scan) {
+                Ok(paths) => self.announce(g, paths)?,
+                Err(error) => send(&self.events, Event::ScanAborted(g, error))?,
+            },
+            Request::Files(g, paths) => self.add_files(g, paths)?,
+            Request::BackgroundSelect(g, path) => {
+                self.deferred.preview = Some((g, path));
+            }
+            Request::Select(g, path) => self.select(g, path)?,
+            Request::Edit(g, change) => {
+                let tone = self.tone.clone();
+                let events = self.events.clone();
+                self.session(g)?.change(change, &tone, &events)?;
+            }
+            Request::Save(g, request) => {
+                let selection = self.selection.clone();
+                let events = self.events.clone();
+                self.session(g)?.save(request, &selection, &events)?;
+            }
+            Request::Clean(g, keep) => {
+                let selection = self.selection.clone();
+                let events = self.events.clone();
+                self.session(g)?.clean(keep, &selection, &events)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The edit of selection `g`, loading the photo first when its preview still waits.
+    fn session(&mut self, g: u64) -> Result<&mut Session, String> {
+        if self.selection.load(Ordering::Relaxed) != g {
+            return Err("Another photo was selected meanwhile.".into());
+        }
+        if self.editing.as_ref().map(|s| s.generation) != Some(g)
+            && let Some((waiting, path)) = self.deferred.preview.take()
+        {
+            if waiting == g {
+                self.select(g, path)?;
+            } else {
+                self.deferred.preview = Some((waiting, path));
+            }
+        }
+        self.editing
+            .as_mut()
+            .filter(|session| session.generation == g)
+            .ok_or_else(|| "Select a photo first.".into())
+    }
+
+    fn select(&mut self, g: u64, path: PathBuf) -> Result<(), String> {
+        self.deferred.preview = None;
+        self.deferred.details = None;
+        if self.selection.load(Ordering::Relaxed) != g {
+            return Ok(());
+        }
+        let bytes = Arc::new(files::read_preview(&path)?);
+        let image = decode_bytes(&bytes)?;
+        let native = u64::from(image.width()) * u64::from(image.height()) <= 16_000_000;
+        let shown = if native {
+            pixels(&image, image.width(), image.height())
+        } else {
+            pixels(&image, 1100, 700)
+        };
+        if self.selection.load(Ordering::Relaxed) != g {
+            return Ok(());
+        }
+        // Rendering does not wait for the much more expensive JPEG structure parser.
+        send(&self.events, Event::Preview(g, shown, true))?;
+        send(&self.events, Event::Native(g, native))?;
+        let session = Session::new(g, path.clone(), bytes.clone(), image);
+        send(&self.events, Event::Edited(g, session.status()))?;
+        send(
+            &self.events,
+            Event::Inspected(g, Box::new(inspect::inspect(&path, &bytes))),
+        )?;
+        self.editing = Some(session);
+        self.deferred.details = Some(details::Job {
+            generation: g,
+            bytes,
+        });
+        Ok(())
+    }
 }
+
 fn folder_files(
     g: u64,
     path: PathBuf,
@@ -268,8 +319,8 @@ fn folder_files(
         }
         let entry = entry.map_err(|e| e.to_string())?;
         let kind = entry.file_type().map_err(|e| e.to_string())?;
-        // Do not follow directory symlinks while building the tree.
-        if kind.is_dir() {
+        // Hidden folders stay hidden; directory symlinks are not followed.
+        if kind.is_dir() && !entry.file_name().to_string_lossy().starts_with('.') {
             folders.push(entry.path());
         }
         if kind.is_file() && supported(&entry.path()) {
@@ -280,7 +331,7 @@ fn folder_files(
             }
         }
     }
-    folders.sort();
+    folders.sort_by_key(|p| files::label(p).to_lowercase());
     files.sort();
     send(events, Event::Folder(g, path, folders))?;
     if truncated {
@@ -296,50 +347,7 @@ fn supported(path: &Path) -> bool {
         .and_then(|e| e.to_str())
         .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png"))
 }
-fn load_files(
-    g: u64,
-    paths: Vec<PathBuf>,
-    events: &mpsc::Sender<Event>,
-    scan: &AtomicU64,
-) -> Result<(), String> {
-    for path in paths.into_iter().take(MAX_IMAGES) {
-        if scan.load(Ordering::Relaxed) != g {
-            break;
-        }
-        let result = files::read_preview(&path).and_then(|bytes| {
-            let size_bytes = bytes.len() as u64;
-            let image = decode_bytes(&bytes)?;
-            let dims = format!("{} × {}", image.width(), image.height());
-            let size = size_bytes;
-            let size = if size >= 1 << 20 {
-                format!("{:.2} MiB", size as f64 / 1048576.0)
-            } else {
-                format!("{:.1} KiB", size as f64 / 1024.0)
-            };
-            let format = path
-                .extension()
-                .and_then(|s| s.to_str())
-                .unwrap_or("Image")
-                .to_uppercase();
-            send(
-                events,
-                Event::Photo(
-                    g,
-                    path.clone(),
-                    dims,
-                    size,
-                    format,
-                    pixels(&image, 480, 300),
-                    size_bytes,
-                ),
-            )
-        });
-        if let Err(error) = result {
-            send(events, Event::Failed(g, path, error))?;
-        }
-    }
-    Ok(())
-}
+/// Decodes within memory limits and turns the photo upright as its EXIF orientation says.
 fn decode_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
@@ -349,9 +357,22 @@ fn decode_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
     limits.max_image_width = Some(32768);
     limits.max_image_height = Some(32768);
     reader.limits(limits);
-    reader.decode().map_err(|e| e.to_string())
+    let mut image = reader.decode().map_err(|e| e.to_string())?;
+    if let Some(orientation) = crate::media::container::exif_block(bytes)
+        .and_then(crate::media::exif::parse)
+        .and_then(|exif| exif.orientation)
+        .and_then(|value| u8::try_from(value).ok())
+        .and_then(Orientation::from_exif)
+    {
+        image.apply_orientation(orientation);
+    }
+    Ok(image)
 }
-fn pixels(image: &DynamicImage, width: u32, height: u32) -> SharedPixelBuffer<Rgba8Pixel> {
+pub(super) fn pixels(
+    image: &DynamicImage,
+    width: u32,
+    height: u32,
+) -> SharedPixelBuffer<Rgba8Pixel> {
     let small = if width >= image.width() && height >= image.height() {
         image.to_rgba8()
     } else {
@@ -359,89 +380,75 @@ fn pixels(image: &DynamicImage, width: u32, height: u32) -> SharedPixelBuffer<Rg
     };
     SharedPixelBuffer::clone_from_slice(small.as_raw(), small.width(), small.height())
 }
-fn apply(image: &DynamicImage, tool: i32, value: i32) -> Result<DynamicImage, String> {
-    Ok(match tool {
-        0 => {
-            let (a, b) = match value {
-                0 => (1, 1),
-                1 => (4, 3),
-                2 => (16, 9),
-                _ => return Err("Unknown crop ratio.".into()),
-            };
-            let width = image.width().min(image.height() * a / b).max(1);
-            let height = image.height().min(width * b / a).max(1);
-            image.crop_imm(
-                (image.width() - width) / 2,
-                (image.height() - height) / 2,
-                width,
-                height,
-            )
-        }
-        1 if value == 1 => image.rotate90(),
-        1 if value == 2 => image.fliph(),
-        2 if (16..=16384).contains(&value) => {
-            let width = u32::try_from(value).map_err(|e| e.to_string())?;
-            let height =
-                ((u64::from(image.height()) * u64::from(width)) / u64::from(image.width())).max(1);
-            if u64::from(width) * height > 32_000_000 {
-                return Err("Resize is limited to 32 megapixels.".into());
-            }
-            image.resize_exact(
-                width,
-                u32::try_from(height).map_err(|e| e.to_string())?,
-                image::imageops::FilterType::Lanczos3,
-            )
-        }
-        3 if (-100..=100).contains(&value) => image.brighten(value),
-        _ => return Err("Unsupported edit.".into()),
-    })
-}
-fn send(events: &mpsc::Sender<Event>, event: Event) -> Result<(), String> {
+pub(super) fn send(events: &mpsc::Sender<Event>, event: Event) -> Result<(), String> {
     events.send(event).map_err(|_| "The viewer closed.".into())
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn worker() -> (Worker, mpsc::Receiver<Event>) {
+        let (events, receive) = mpsc::channel();
+        let counters = Counters {
+            scan: Arc::new(AtomicU64::new(1)),
+            selection: Arc::new(AtomicU64::new(1)),
+            tone: Arc::new(AtomicU64::new(0)),
+        };
+        (Worker::new(events, &counters), receive)
+    }
+
+    fn folder(name: &str) -> Result<PathBuf, String> {
+        let mut nonce = [0_u8; 8];
+        getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
+        let directory =
+            std::env::temp_dir().join(format!("medley-{name}-{:016x}", u64::from_le_bytes(nonce)));
+        std::fs::create_dir(&directory).map_err(|e| e.to_string())?;
+        Ok(directory)
+    }
+
     #[test]
     fn folder_names_are_visible_before_any_image_is_decoded() -> Result<(), String> {
-        let directory =
-            std::env::temp_dir().join(format!("photoview-list-first-{}", std::process::id()));
-        std::fs::create_dir(&directory).map_err(|e| e.to_string())?;
+        let directory = folder("list-first")?;
         let result = (|| {
             // Deliberately invalid image bytes: listing must not depend on successful decoding.
-            for name in ["first.jpg", "second.png"] {
+            for name in ["first.jpg", "second.png", "notes.txt"] {
                 std::fs::write(directory.join(name), b"public undecoded fixture")
                     .map_err(|e| e.to_string())?;
             }
-            let (send, receive) = mpsc::channel();
-            handle(
-                Request::Folder(1, directory.clone()),
-                &send,
-                &AtomicU64::new(1),
-                &AtomicU64::new(0),
-                &mut None,
-                &mut VecDeque::new(),
-                &mut Deferred::default(),
-            )?;
-            let names: usize = receive
-                .try_iter()
-                .filter_map(|event| match event {
-                    Event::Listed(1, paths) => Some(paths.len()),
-                    _ => None,
-                })
-                .sum();
-            if names != 2 {
-                return Err(format!(
-                    "Expected both filenames before decode; got {names}."
-                ));
+            std::fs::create_dir(directory.join(".hidden")).map_err(|e| e.to_string())?;
+            std::fs::create_dir(directory.join("Album")).map_err(|e| e.to_string())?;
+            let (mut worker, receive) = worker();
+            worker.handle(Request::Folder(1, directory.clone()))?;
+            let mut names = 0;
+            let mut folders = Vec::new();
+            for event in receive.try_iter() {
+                match event {
+                    Event::Listed(1, paths) => names += paths.len(),
+                    Event::Folder(1, _, children) => folders = children,
+                    _ => {}
+                }
             }
+            if names != 2 {
+                return Err(format!("Expected both photos before decode; got {names}."));
+            }
+            assert_eq!(folders, vec![directory.join("Album")]);
             Ok(())
         })();
-        for name in ["first.jpg", "second.png"] {
-            let _ = std::fs::remove_file(directory.join(name));
-        }
-        std::fs::remove_dir(directory).map_err(|e| e.to_string())?;
+        std::fs::remove_dir_all(directory).map_err(|e| e.to_string())?;
         result
+    }
+
+    #[test]
+    fn dropped_files_that_are_no_photos_are_skipped() -> Result<(), String> {
+        let (mut worker, receive) = worker();
+        worker.handle(Request::Files(
+            1,
+            vec!["a.JPG".into(), "b.txt".into(), "c.png".into()],
+        ))?;
+        let events: Vec<_> = receive.try_iter().collect();
+        assert!(matches!(&events[0], Event::Message(m) if m.contains("Skipped 1 file")));
+        assert!(matches!(&events[1], Event::Listed(1, paths) if paths.len() == 2));
+        Ok(())
     }
 
     #[test]
@@ -464,44 +471,72 @@ mod tests {
     }
 
     #[test]
-    fn preview_is_delivered_before_file_structure() -> Result<(), String> {
-        use std::io::Write as _;
-        let path = std::env::temp_dir().join(format!(
-            "photoview-preview-order-{}.png",
-            std::process::id()
-        ));
-        let image = DynamicImage::new_rgb8(24, 16);
-        let mut bytes = Cursor::new(Vec::new());
+    fn orientation_turns_the_decoded_photo_upright() -> Result<(), String> {
+        let image = DynamicImage::new_rgb8(30, 20);
+        let mut plain = Cursor::new(Vec::new());
         image
-            .write_to(&mut bytes, image::ImageFormat::Png)
+            .write_to(&mut plain, image::ImageFormat::Jpeg)
             .map_err(|e| e.to_string())?;
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
+        let plain = plain.into_inner();
+        let tiff =
+            crate::media::exif::tests::tiff(&[vec![(0x0112, crate::media::exif::tests::short(6))]]);
+        let mut file = plain[..2].to_vec();
+        file.extend([0xFF, 0xE1]);
+        file.extend(((tiff.len() + 8) as u16).to_be_bytes());
+        file.extend(b"Exif\0\0");
+        file.extend(tiff);
+        file.extend(&plain[2..]);
+        let upright = decode_bytes(&file)?;
+        assert_eq!((upright.width(), upright.height()), (20, 30));
+        Ok(())
+    }
+
+    #[test]
+    fn preview_is_delivered_before_file_structure() -> Result<(), String> {
+        let directory = folder("preview-order")?;
+        let path = directory.join("public.png");
+        let image = DynamicImage::new_rgb8(24, 16);
+        image
+            .save_with_format(&path, image::ImageFormat::Png)
             .map_err(|e| e.to_string())?;
-        file.write_all(bytes.get_ref()).map_err(|e| e.to_string())?;
-        drop(file);
-        let (send, receive) = mpsc::channel();
-        let mut deferred = Deferred::default();
-        let result = handle(
-            Request::Select(1, path.clone()),
-            &send,
-            &AtomicU64::new(0),
-            &AtomicU64::new(1),
-            &mut None,
-            &mut VecDeque::new(),
-            &mut deferred,
-        );
-        std::fs::remove_file(path).map_err(|e| e.to_string())?;
+        let (mut worker, receive) = worker();
+        let result = worker.handle(Request::Select(1, path.clone()));
+        std::fs::remove_dir_all(directory).map_err(|e| e.to_string())?;
         result?;
         assert!(matches!(receive.try_recv(), Ok(Event::Preview(1, _, true))));
         assert!(matches!(receive.try_recv(), Ok(Event::Native(1, true))));
+        assert!(matches!(receive.try_recv(), Ok(Event::Edited(1, s)) if s.width == 24));
+        assert!(matches!(receive.try_recv(), Ok(Event::Inspected(1, _))));
         assert!(
             receive.try_recv().is_err(),
             "Structure work must not run before pending thumbnails"
         );
-        assert_eq!(deferred.details.as_ref().map(|job| job.generation), Some(1));
+        assert_eq!(
+            worker.deferred.details.as_ref().map(|job| job.generation),
+            Some(1)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn edits_wait_for_a_deferred_preview_and_refuse_stale_selections() -> Result<(), String> {
+        let directory = folder("deferred-edit")?;
+        let path = directory.join("public.png");
+        DynamicImage::new_rgb8(24, 16)
+            .save_with_format(&path, image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?;
+        let (mut worker, receive) = worker();
+        worker.handle(Request::BackgroundSelect(1, path.clone()))?;
+        let result = worker.handle(Request::Edit(1, Change::Step(0, [1, 0, 0, 0])));
+        std::fs::remove_dir_all(directory).map_err(|e| e.to_string())?;
+        result?;
+        let status = receive.try_iter().find_map(|event| match event {
+            Event::Edited(1, status) if status.steps == 1 => Some(status),
+            _ => None,
+        });
+        assert_eq!(status.map(|s| (s.width, s.height)), Some((16, 24)));
+        worker.selection.store(2, Ordering::Relaxed);
+        assert!(worker.handle(Request::Edit(1, Change::Undo)).is_err());
         Ok(())
     }
 
@@ -558,17 +593,5 @@ mod tests {
             next_work(&receive, &mut pending, &mut deferred),
             Some(Work::Request(Request::Select(2, _)))
         ));
-    }
-
-    #[test]
-    fn crop_rotate_and_resize_have_expected_dimensions() {
-        let image = DynamicImage::new_rgb8(120, 80);
-        let square = apply(&image, 0, 0).unwrap();
-        assert_eq!((square.width(), square.height()), (80, 80));
-        let rotated = apply(&image, 1, 1).unwrap();
-        assert_eq!((rotated.width(), rotated.height()), (80, 120));
-        let resized = apply(&image, 2, 60).unwrap();
-        assert_eq!((resized.width(), resized.height()), (60, 40));
-        assert!(apply(&image, 2, 16384).is_err());
     }
 }

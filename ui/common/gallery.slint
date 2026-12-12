@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Caption } from "browser.slint";
+// `status` is a carrier's state in StegoCode and the photo's date in the viewer.
 export struct PhotoRow {
     thumb: image, name: string, format: string, size: string, dims: string,
     room: string, status: string, ok: bool, out: bool,
@@ -34,7 +35,7 @@ export component Gallery inherits Rectangle {
     in property <image> preview;
     callback select(int);
     callback open(int);
-    callback context(int);
+    callback context(int, length, length);
     clip: true;
     if root.rows.length == 0: Text { text: root.carriers ? "Add one or more carrier files" : "Open a folder or add photos"; color: Theme.muted; horizontal-alignment: center; vertical-alignment: center; }
     if root.view == 3 && root.rows.length > 0: VerticalLayout {
@@ -64,7 +65,7 @@ export component Gallery inherits Rectangle {
             Image { x: 8px; y: 8px; width: parent.width - 16px; height: tile * 0.5625 - 8px; source: row.thumb; image-fit: contain; }
             Caption { x: 8px; y: tile * 0.5625 + 8px; height: 18px; width: parent.width - 16px; text: row.name; color: Theme.text; }
             Caption { x: 8px; y: tile * 0.5625 + 32px; height: 16px; width: parent.width - 16px; text: row.format + " · " + row.dims; font-size: 11px; }
-            hover := TouchArea { clicked => { root.select(i); } double-clicked => { root.open(i); } pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.context(i); } } }
+            hover := TouchArea { clicked => { root.select(i); } double-clicked => { root.open(i); } pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.context(i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } } }
         }
     }
     if root.view == 0 && !root.carriers: ScrollView {
@@ -81,7 +82,7 @@ export component Gallery inherits Rectangle {
                         Caption { height: 18px; text: row.format + " · " + row.dims + " · " + row.size; font-size: 11px; }
                     }
                 }
-                list-hover := TouchArea { clicked => { root.select(i); } double-clicked => { root.open(i); } pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.context(i); } } }
+                list-hover := TouchArea { clicked => { root.select(i); } double-clicked => { root.open(i); } pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.context(i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } } }
             }
         }
     }
@@ -93,6 +94,7 @@ export component Gallery inherits Rectangle {
             Caption { text: "Format"; width: 100px; }
             Caption { text: "Size"; width: 72px; }
             Caption { text: root.carriers ? "Capacity" : "Dimensions"; width: 96px; }
+            if !root.carriers: Caption { text: "Date"; width: 116px; }
         }
         ScrollView { horizontal-scrollbar-policy: always-off;
             VerticalLayout { spacing: 8px; alignment: start;
@@ -106,8 +108,9 @@ export component Gallery inherits Rectangle {
                         Caption { text: row.format; width: 100px; font-size: 11px; }
                         Caption { text: row.size; width: 72px; }
                         Caption { text: root.carriers ? row.room : row.dims; width: 96px; color: root.carriers ? Theme.good : Theme.soft; }
+                        if !root.carriers: Caption { text: row.status; width: 116px; }
                     }
-                    row-hover := TouchArea { clicked => { root.select(i); } double-clicked => { root.open(i); } pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.context(i); } } }
+                    row-hover := TouchArea { clicked => { root.select(i); } double-clicked => { root.open(i); } pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.context(i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } } }
                 }
             }
         }

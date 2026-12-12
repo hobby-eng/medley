@@ -1,0 +1,229 @@
+// Contents of the viewer's dialogs. The windows that hold them live in app.slint.
+import { SpinBox, CheckBox, AboutSlint, ScrollView } from "std-widgets.slint";
+import { Theme } from "common/theme.slint";
+import { Seg } from "common/widgets.slint";
+import { Action, Caption, Heading, Rule } from "common/browser.slint";
+
+// The frame every dialog shares.
+export component DialogFrame inherits Rectangle {
+    background: Theme.panel;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.edge;
+    drop-shadow-blur: 16px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: #00000070;
+}
+
+// A one-line text field with the shared frame.
+component LineField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    callback accepted();
+    public function focus-all() { input.focus(); input.select-all(); }
+    height: 36px;
+    background: Theme.panel2;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.edge;
+    input := TextInput {
+        x: 10px; width: parent.width - 20px; height: parent.height;
+        single-line: true; vertical-alignment: center;
+        color: Theme.text; font-size: 13px;
+        selection-background-color: Theme.sel; selection-foreground-color: Theme.text;
+        accepted => { root.accepted(); }
+    }
+}
+
+// Two buttons at the bottom right: cancel and the main action.
+component Buttons inherits HorizontalLayout {
+    in property <string> cancel-text: "Cancel";
+    in property <string> confirm-text;
+    in property <bool> available: true;
+    callback cancel();
+    callback confirm();
+    spacing: 8px;
+    alignment: end;
+    height: Theme.control-height;
+    Action { text: root.cancel-text; clicked => { root.cancel(); } }
+    Action { text: root.confirm-text; primary: true; available: root.available; clicked => { root.confirm(); } }
+}
+
+// Output choices for a new JPEG: quality, a size limit or a reduction, and a pixel limit.
+export component SaveDialog inherits DialogFrame {
+    in property <bool> smaller;
+    in property <string> name;
+    in property <int> image-width;
+    in property <int> image-height;
+    in property <int> steps;
+    in-out property <int> mode;
+    in-out property <int> value;
+    in-out property <bool> limit-side;
+    in-out property <int> side;
+    callback cancel();
+    callback save();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: root.smaller ? "Save a smaller copy" : "Save a copy"; height: 28px; }
+        Text { text: root.name + " · " + root.image-width + " × " + root.image-height + " px" + (root.steps == 0 ? "" : root.steps == 1 ? " · 1 edit" : " · " + root.steps + " edits"); color: Theme.soft; wrap: word-wrap; }
+        Caption { text: "Size of the new file"; height: 16px; font-size: 11px; }
+        Seg { items: ["JPEG quality", "File size limit", "Percent smaller"]; current <=> root.mode; changed => { root.value = root.mode == 0 ? 92 : root.mode == 1 ? 1024 : 50; } }
+        HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: root.mode == 0 ? "Quality, 1 to 100" : root.mode == 1 ? "Largest size in KiB" : "Percent smaller than the original file"; horizontal-stretch: 1; }
+            SpinBox { width: 128px; minimum: 1; maximum: root.mode == 0 ? 100 : root.mode == 1 ? 65536 : 99; value <=> root.value; }
+        }
+        HorizontalLayout { spacing: 12px; height: 32px;
+            CheckBox { text: "Limit the longest side to"; checked <=> root.limit-side; horizontal-stretch: 1; }
+            SpinBox { width: 128px; enabled: root.limit-side; minimum: 16; maximum: 16384; value <=> root.side; }
+        }
+        Text { text: "Medley writes a new JPEG file and never changes the original. Camera data, GPS position and other metadata are not copied. A size limit lowers the quality, not the pixel size."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Buttons { confirm-text: "Choose file and save…"; cancel => { root.cancel(); } confirm => { root.save(); } }
+    }
+}
+
+// A new name for the selected file.
+export component RenameDialog inherits DialogFrame {
+    in-out property <string> name;
+    in property <string> error;
+    callback cancel();
+    callback rename();
+    init => { field.focus-all(); }
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Rename"; height: 28px; }
+        field := LineField { text <=> root.name; accepted => { root.rename(); } }
+        if root.error != "": Text { text: root.error; color: Theme.bad; wrap: word-wrap; font-size: 12px; }
+        Text { text: "The file stays in its folder and keeps its type. A name that is already taken is refused."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Buttons { confirm-text: "Rename"; available: root.name != ""; cancel => { root.cancel(); } confirm => { root.rename(); } }
+    }
+}
+
+// Session tags of the selected photo.
+export component TagsDialog inherits DialogFrame {
+    in-out property <string> tags;
+    callback cancel();
+    callback apply();
+    init => { field.focus-all(); }
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Tags"; height: 28px; }
+        Caption { text: "Separate tags with commas"; height: 16px; font-size: 11px; }
+        field := LineField { text <=> root.tags; accepted => { root.apply(); } }
+        Text { text: "Tags help to search and filter while Medley runs. They are not written into the file and are gone when Medley closes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Buttons { confirm-text: "Apply tags"; cancel => { root.cancel(); } confirm => { root.apply(); } }
+    }
+}
+
+// What the selected file holds besides its pixels, and what to keep.
+export component CleanDialog inherits DialogFrame {
+    in property <string> name;
+    in property <[string]> found;
+    in property <bool> has-profile;
+    in property <bool> has-orientation;
+    in property <int> steps;
+    in-out property <bool> keep-profile;
+    in-out property <bool> keep-orientation;
+    callback cancel();
+    callback save();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Clean metadata"; height: 28px; }
+        Text { text: root.name; color: Theme.soft; wrap: word-wrap; }
+        Caption { text: "Found in this file"; height: 16px; font-size: 11px; }
+        VerticalLayout { spacing: 4px;
+            if root.found.length == 0: Text { text: "No metadata found."; color: Theme.text; }
+            for line in root.found: HorizontalLayout { spacing: 8px;
+                Text { text: "•"; color: Theme.muted; width: 8px; }
+                Text { text: line; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+        }
+        if root.has-profile: CheckBox { text: "Keep the colour profile, so colours stay the same"; checked <=> root.keep-profile; }
+        if root.has-orientation: CheckBox { text: "Keep the orientation, so the photo stays upright"; checked <=> root.keep-orientation; }
+        Text { text: "Medley writes a new file. The image data is copied byte for byte, so the quality stays the same. The original file does not change."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        if root.steps > 0: Text { text: "The copy is made from the original file, without your edits. Copies saved with Save a copy never include metadata."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Buttons { confirm-text: "Save cleaned copy…"; cancel => { root.cancel(); } confirm => { root.save(); } }
+    }
+}
+
+// Asked before unsaved edits are dropped.
+export component DiscardDialog inherits DialogFrame {
+    in property <string> name;
+    in property <int> steps;
+    callback keep();
+    callback discard();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Discard the edits?"; height: 28px; }
+        Text { text: "The edits to " + root.name + " are not saved yet. Save a copy to keep them, or discard them; the original file stays as it is."; color: Theme.soft; wrap: word-wrap; }
+        Buttons { cancel-text: "Keep editing"; confirm-text: "Discard edits"; cancel => { root.keep(); } confirm => { root.discard(); } }
+    }
+}
+
+// Every keyboard shortcut in one list.
+export component ShortcutsDialog inherits DialogFrame {
+    callback close();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Keyboard shortcuts"; height: 28px; }
+        HorizontalLayout { spacing: 24px;
+            for column in [
+                [
+                    { key: "Ctrl+O", action: "Open folder" },
+                    { key: "Ctrl+Shift+O", action: "Open files" },
+                    { key: "Ctrl+S", action: "Save a copy" },
+                    { key: "Ctrl+Shift+S", action: "Save a smaller copy" },
+                    { key: "Ctrl+Q", action: "Exit" },
+                    { key: "Ctrl+Z", action: "Undo an edit" },
+                    { key: "Ctrl+Y", action: "Redo an edit" },
+                    { key: "Ctrl+Shift+C", action: "Copy file path" },
+                    { key: "F2", action: "Rename" },
+                    { key: "Ctrl+T", action: "Edit tags" },
+                    { key: "Ctrl+L", action: "Rotate left" },
+                    { key: "Ctrl+R", action: "Rotate right" },
+                ],
+                [
+                    { key: "Ctrl+1 … Ctrl+5", action: "Grid, List, Table, Preview, Large" },
+                    { key: "← →", action: "Previous or next photo" },
+                    { key: "Home End", action: "First or last photo" },
+                    { key: "F11", action: "Full screen" },
+                    { key: "F5", action: "Slideshow" },
+                    { key: "Space", action: "Pause or play the slideshow" },
+                    { key: "Esc", action: "Leave full screen or the slideshow" },
+                    { key: "Ctrl+I", action: "Details panel" },
+                    { key: "Ctrl+M", action: "Hide or show the menu bar" },
+                    { key: "Alt+F, E, V, I, T, H", action: "Open a menu" },
+                    { key: "F1", action: "Keyboard shortcuts" },
+                ],
+            ]: VerticalLayout { spacing: 2px; alignment: start; horizontal-stretch: 1;
+                for row in column: HorizontalLayout { height: 24px; spacing: 12px;
+                    Text { text: row.key; width: 128px; color: Theme.accent; font-size: 12px; vertical-alignment: center; }
+                    Text { text: row.action; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                }
+            }
+        }
+        HorizontalLayout { alignment: end; Action { text: "Close"; width: 96px; clicked => { root.close(); } } }
+    }
+}
+
+// Version, licence, project link and the Slint attribution.
+export component AboutDialog inherits DialogFrame {
+    in property <string> version;
+    callback close();
+    VerticalLayout { padding: 24px; spacing: 12px;
+        HorizontalLayout { spacing: 14px; height: 48px;
+            VerticalLayout { alignment: center; width: 40px;
+                Image { width: 40px; height: 40px; source: @image-url("assets/imgIconImage.svg"); }
+            }
+            VerticalLayout { alignment: center; spacing: 2px;
+                Text { text: "Medley"; color: Theme.text; font-size: 20px; font-weight: 600; }
+                Text { text: "Version " + root.version; color: Theme.soft; font-size: 12px; }
+            }
+        }
+        Text { text: "Browse photos, inspect metadata and save edited copies without changing the originals."; color: Theme.text; wrap: word-wrap; }
+        HorizontalLayout { spacing: 12px; height: 24px;
+            Caption { text: "Licence"; width: 64px; }
+            Text { text: "MIT OR Apache-2.0"; color: Theme.text; vertical-alignment: center; }
+        }
+        HorizontalLayout { spacing: 12px; height: 24px;
+            Caption { text: "Project"; width: 64px; }
+            TextInput { text: "https://github.com/hobby-eng/medley"; read-only: true; single-line: true; color: Theme.accent; vertical-alignment: center; selection-background-color: Theme.sel; selection-foreground-color: Theme.text; }
+        }
+        Rule {}
+        HorizontalLayout { alignment: center; AboutSlint { } }
+        Text { text: "Built with the Slint toolkit under the Slint Royalty-free License 2.0."; color: Theme.soft; wrap: word-wrap; font-size: 12px; horizontal-alignment: center; }
+        HorizontalLayout { alignment: end; Action { text: "Close"; width: 96px; clicked => { root.close(); } } }
+    }
+}

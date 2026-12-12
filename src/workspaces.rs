@@ -1,4 +1,3 @@
-//! The program's workspaces. StegoCode is the first; the viewer and the editor join it as a list
-//! checked by the compiler (docs/ARCHITECTURE.md, the workspace registry).
+//! Public viewer and editor. The host adapter opens the shared StegoCode library.
 
 pub mod stegocode;

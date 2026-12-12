@@ -1,6 +1,5 @@
 // The building blocks every part of the window shares.
 import { Theme } from "theme.slint";
-import { Action } from "browser.slint";
 import { ScrollView } from "std-widgets.slint";
 
 
@@ -82,48 +81,6 @@ export component Label inherits Text {
     letter-spacing: Theme.new ? 0px : 0.6px;
 }
 
-// A field of our own: keys go to the host one by one, the field shows what the host gives back.
-export component SecretBox inherits FocusScope {
-    in property <string> shown;
-    in property <string> placeholder;
-    in property <bool> open;
-    in property <length> box-height: Theme.new ? 40px : 38px;
-    callback key(string, bool) -> bool;
-    callback paste(bool) -> bool;
-    property <bool> selected-all;
-    enabled: open;
-    height: box-height;
-    key-pressed(event) => {
-        if event.modifiers.control || event.modifiers.meta {
-            if event.text == "a" || event.text == "A" { root.selected-all = true; return accept; }
-            if event.text == "v" || event.text == "V" { if root.paste(root.selected-all) { root.selected-all = false; } return accept; }
-            return reject;
-        }
-        if root.key(event.text, root.selected-all) { root.selected-all = false; return accept; }
-        return reject;
-    }
-    Rectangle {
-        border-radius: Theme.radius-sm;
-        background: root.has-focus && root.selected-all ? Theme.sel : Theme.panel2;
-        border-width: 1px;
-        border-color: root.has-focus ? Theme.accent : Theme.line;
-        ScrollView {
-            x: 12px; y: 1px; width: parent.width - 24px; height: parent.height - 2px;
-            horizontal-scrollbar-policy: as-needed; vertical-scrollbar-policy: always-off;
-            content-width: Math.max(self.visible-width, value.preferred-width);
-            content-height: self.visible-height;
-            value := Text {
-                width: parent.width; height: parent.height;
-                horizontal-alignment: center; vertical-alignment: center;
-                text: root.shown == "" ? root.placeholder : root.shown;
-                color: root.shown == "" ? Theme.muted : Theme.text;
-                font-size: 13px;
-                TouchArea { clicked => { root.selected-all = false; root.focus(); } }
-            }
-        }
-    }
-}
-
 // A choice that opens a list below it.
 export component Picker inherits Rectangle {
     in property <string> label;
@@ -168,42 +125,6 @@ export component Picker inherits Rectangle {
                     pick := TouchArea { clicked => { root.current = i; root.changed(); list.close(); } }
                 }
             }}
-        }
-    }
-}
-
-export component CellView inherits Rectangle {
-    in property <Cell> cell;
-    border-radius: 8px;
-    background: Theme.panel2;
-    border-width: 1px;
-    border-color: cell.warn ? Theme.bad : Theme.line2;
-    VerticalLayout {
-        padding: 10px;
-        spacing: 3px;
-        alignment: start;
-        Text { text: cell.label; color: Theme.muted; font-size: 11px; }
-        Text { text: cell.value; color: cell.warn ? Theme.bad : Theme.text; font-family: Theme.mono; font-size: 12px; wrap: word-wrap; }
-        Text { text: cell.note; color: Theme.muted; font-size: 11px; wrap: word-wrap; }
-    }
-}
-
-// Legacy callers use the same control, including its spacing and focus states.
-export component SmallButton inherits Action {}
-
-// One category per row, with separate equally sized value tiles.
-export component PassportRow inherits Rectangle {
-    in property <string> title;
-    in property <[Cell]> cells;
-    HorizontalLayout { spacing: 8px;
-        Text { text: root.title; width: 96px; color: Theme.muted; font-size: 12px; vertical-alignment: center; wrap: word-wrap; }
-        for c in root.cells: Rectangle {
-            horizontal-stretch: 1; min-width: 112px;
-            border-radius: 6px; border-width: 1px; border-color: Theme.line; background: Theme.panel;
-            VerticalLayout { padding: 6px; spacing: 3px;
-                Text { text: c.label; color: Theme.muted; font-size: 10px; overflow: elide; }
-                Text { text: c.value; color: c.warn ? Theme.bad : Theme.text; font-size: 11px; overflow: elide; }
-            }
         }
     }
 }

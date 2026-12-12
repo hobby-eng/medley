@@ -4,6 +4,7 @@ The locked dependency graph is in `Cargo.lock`. The direct runtime dependencies 
 
 | Component                                                                 | Version                   | Use and license                                                                                                    |
 | ------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| [StegoCode](https://github.com/hobby-eng/stegocode)                       | 0.1.0, workspace checkout | Shared desktop workspace, Slint components and worker protocol. MIT or Apache-2.0.                                 |
 | [Stego Core](https://github.com/hobby-eng/stego-core)                     | 0.1.0, workspace checkout | Baseline JPEG and protected record operations. MIT or Apache-2.0.                                                  |
 | [Secret Protection Core](https://crates.io/crates/secret-protection-core) | 0.4.1                     | Protected buffers, isolated worker and atomic output publication. MIT or Apache-2.0.                               |
 | [Slint](https://crates.io/crates/slint)                                   | 1.19.1                    | Native window, keyboard events and software rendering. GPL-3.0-only, Slint Royalty-free 2.0 or Slint Software 3.0. |

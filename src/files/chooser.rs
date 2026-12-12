@@ -77,6 +77,33 @@ pub(super) fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
         .collect()
 }
 
+/// Asks for the name of a new public file, starting at `initial`; `None` when cancelled.
+pub(super) fn choose_new(
+    title: &str,
+    initial: &Path,
+    filter: &str,
+) -> Result<Option<String>, String> {
+    let mut command = std::process::Command::new("/usr/bin/zenity");
+    command.args(["--file-selection", "--save"]);
+    command.arg(format!("--title={title}"));
+    let mut argument = std::ffi::OsString::from("--filename=");
+    argument.push(initial);
+    command.arg(argument);
+    command.arg(format!("--file-filter={filter}"));
+    let result = command
+        .output()
+        .map_err(|e| format!("File chooser unavailable: {e}"))?;
+    if result.status.code() == Some(1) {
+        return Ok(None);
+    }
+    if !result.status.success() {
+        return Err("The file chooser could not complete.".into());
+    }
+    let chosen = String::from_utf8(result.stdout).map_err(|_| "Choose a UTF-8 file path.")?;
+    let chosen = chosen.trim_end_matches('\n');
+    Ok((!chosen.is_empty()).then(|| chosen.to_owned()))
+}
+
 fn suggested_name(operation: i32) -> &'static str {
     match operation {
         1 => "out.jpg",

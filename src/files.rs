@@ -1,89 +1,17 @@
-//! Explicit host-side file choices and bounded transfers to the pathless worker.
+//! Public viewer and editor files. The shared StegoCode library owns all private operations.
 
-use secret_protection_core::{
-    PublishError, Secret, displayable_os, publish_new_file, publish_new_folder,
-};
-use sha2::{Digest as _, Sha256};
+use secret_protection_core::{PublishError, displayable_os, publish_new_file};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use crate::jobs::{Inputs, OutputFile};
-
 const MAX_PHOTO_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_PAYLOAD_BYTES: u64 = 32 * 1024 * 1024;
-pub(crate) const MAX_PHOTOS: usize = 256;
 #[path = "files/chooser.rs"]
 mod chooser;
-
-#[derive(Default)]
-pub struct Sources {
-    pub covers: Vec<PathBuf>,
-    pub cover_hashes: Vec<[u8; 32]>,
-    pub additional: Option<PathBuf>,
-    pub payload: Option<PathBuf>,
-    pub decoy: Option<PathBuf>,
-    pub output: Option<PathBuf>,
-}
-
-pub fn load(
-    sources: &Sources,
-    mut inputs: Inputs,
-    operation: u8,
-    use_decoy: bool,
-    check_stop: impl Fn() -> Result<(), String>,
-) -> Result<Inputs, String> {
-    check_stop()?;
-    if sources.covers.len() > MAX_PHOTOS {
-        return Err(format!("Choose at most {MAX_PHOTOS} photos."));
-    }
-    if matches!(operation, 6 | 7) {
-        return Ok(inputs);
-    }
-    let mut reserved = 1024 * 1024_u64;
-    let budget = secret_protection_core::available_memory()
-        .map(|bytes| (bytes / 3).min(512 * 1024 * 1024))
-        .ok_or_else(|| "Cannot confirm memory available for input.".to_owned())?;
-    if !sources.cover_hashes.is_empty() && sources.cover_hashes.len() != sources.covers.len() {
-        return Err("The photo selection changed; add the photos again.".into());
-    }
-    for (index, path) in sources.covers.iter().enumerate() {
-        check_stop()?;
-        let bytes = read_photo(path, &mut reserved, budget)?;
-        if let Some(expected) = sources.cover_hashes.get(index) {
-            let actual: [u8; 32] = Sha256::digest(&bytes).into();
-            if *expected != actual {
-                return Err("A photo changed on disk; remove it and add it again.".into());
-            }
-        }
-        inputs.covers.push(bytes);
-    }
-    if let Some(path) = &sources.additional {
-        check_stop()?;
-        inputs.additional = Some(read_photo(path, &mut reserved, budget)?);
-    }
-    if matches!(operation, 1 | 2) {
-        if let Some(path) = &sources.payload {
-            check_stop()?;
-            (inputs.payload, inputs.payload_name) = read_payload(path, &mut reserved, budget)?;
-        }
-        if use_decoy && let Some(path) = &sources.decoy {
-            check_stop()?;
-            (inputs.decoy_payload, inputs.decoy_name) = read_payload(path, &mut reserved, budget)?;
-        }
-    }
-    Ok(inputs)
-}
 
 /// Read a public preview using the same bounds as job input.
 pub fn read_preview(path: &Path) -> Result<Vec<u8>, String> {
     read_photo(path, &mut 0, 64 * 1024 * 1024)
-}
-
-/// Check a payload and return its length without reading its contents.
-pub fn payload_size(path: &Path) -> Result<usize, String> {
-    let (_, size) = regular(path, MAX_PAYLOAD_BYTES).map_err(|e| e.to_string())?;
-    usize::try_from(size).map_err(|e| e.to_string())
 }
 
 fn regular(path: &Path, limit: u64) -> io::Result<(File, u64)> {
@@ -129,91 +57,6 @@ fn read_photo(path: &Path, reserved: &mut u64, budget: u64) -> Result<Vec<u8>, S
     Ok(bytes)
 }
 
-fn read_payload(path: &Path, reserved: &mut u64, budget: u64) -> Result<(Secret, Secret), String> {
-    let (mut file, expected) =
-        regular(path, MAX_PAYLOAD_BYTES).map_err(|error| error.to_string())?;
-    *reserved = reserved
-        .checked_add(expected)
-        .ok_or_else(|| "The selected input is too large.".to_owned())?;
-    if *reserved > budget {
-        return Err("The photos and payload exceed the input-memory budget.".into());
-    }
-    let length = usize::try_from(expected).map_err(|error| error.to_string())?;
-    let mut bytes = Secret::try_zeroed(length)
-        .and_then(|b| b.require(crate::security::GUARANTEES))
-        .map_err(|e| e.to_string())?;
-    file.read_exact(bytes.as_mut_bytes())
-        .map_err(|error| error.to_string())?;
-    if file.metadata().map_err(|error| error.to_string())?.len() != expected {
-        return Err("The payload size changed while it was read.".into());
-    }
-    let name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("payload.bin");
-    let mut kept = crate::security::buffer(name.len())?;
-    kept.push(name.as_bytes())
-        .map_err(|error| error.to_string())?;
-    Ok((bytes, kept))
-}
-
-pub fn save(operation: u8, path: &Path, files: &[OutputFile]) -> Result<String, String> {
-    let recovered;
-    let path = if matches!(operation, 3 | 4) {
-        let [only] = files else {
-            return Err("Recovery must produce one file.".into());
-        };
-        recovered = recovery_path(path, &only.name)?;
-        &recovered
-    } else {
-        path
-    };
-    let publication = if operation == 2 && files.len() != 1 {
-        publish_new_folder(path, |folder| {
-            for (position, output) in files.iter().enumerate() {
-                let mut file = folder.new_file(format!("photo-{:03}.jpg", position + 1))?;
-                file.write_all(output.bytes.as_bytes())?;
-            }
-            Ok(())
-        })
-    } else {
-        let [only] = files else {
-            return Err("The selected operation must produce one output file.".into());
-        };
-        publish_new_file(path, |file| file.write_all(only.bytes.as_bytes()))
-    };
-    let target = displayable_os(path.as_os_str());
-    match publication {
-        Ok(()) => Ok(format!("Saved to {target}.")),
-        Err(PublishError::LeftStagingLink { staging, .. }) => {
-            let staging = displayable_os(staging.as_os_str());
-            Ok(format!(
-                "Saved to {target}. Cleanup is incomplete at {staging}."
-            ))
-        }
-        Err(PublishError::Replaced(_)) => Err(format!(
-            "The output was published, but its identity at {target} could not be confirmed."
-        )),
-        Err(error) => Err(error.to_string()),
-    }
-}
-
-/// Worker names are data, never relative paths or instructions to overwrite a file.
-fn recovery_path(folder: &Path, name: &str) -> Result<PathBuf, String> {
-    use std::path::Component;
-    let mut parts = Path::new(name).components();
-    if !folder.is_dir()
-        || !matches!(parts.next(), Some(Component::Normal(_)))
-        || parts.next().is_some()
-        || name.contains(['/', '\\', ':'])
-        || name.chars().any(char::is_control)
-        || name.ends_with(['.', ' '])
-    {
-        return Err("The recovered filename or destination is not valid.".into());
-    }
-    Ok(folder.join(name))
-}
-
 /// The optional Linux file chooser runs in its own process with no secret arguments.
 pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
     chooser::choose(role, operation)
@@ -224,81 +67,212 @@ pub fn label(path: &Path) -> String {
     displayable_os(path.file_name().unwrap_or(path.as_os_str())).into_owned()
 }
 
+/// A size as people read it.
+pub fn size_text(bytes: u64) -> String {
+    if bytes >= 1 << 20 {
+        format!("{:.2} MiB", bytes as f64 / 1_048_576.0)
+    } else {
+        format!("{:.1} KiB", bytes as f64 / 1024.0)
+    }
+}
+
+/// The kind of new file a save dialog asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NewFile {
+    /// A JPEG photo: `.jpg` or `.jpeg`.
+    Jpeg,
+    /// A PNG image: `.png`.
+    Png,
+}
+
+impl NewFile {
+    fn extensions(self) -> &'static [&'static str] {
+        match self {
+            NewFile::Jpeg => &["jpg", "jpeg"],
+            NewFile::Png => &["png"],
+        }
+    }
+}
+
+/// Asks for the name of a new file of the kind, starting at `initial`; `None` when cancelled.
+/// A missing extension is added; another file type's extension is refused.
+pub fn choose_new(kind: NewFile, initial: &Path) -> Result<Option<PathBuf>, String> {
+    let (title, filter) = match kind {
+        NewFile::Jpeg => (
+            "Save a new JPEG file",
+            "JPEG image | *.jpg *.jpeg *.JPG *.JPEG",
+        ),
+        NewFile::Png => ("Save a new PNG file", "PNG image | *.png *.PNG"),
+    };
+    match chooser::choose_new(title, initial, filter)? {
+        Some(chosen) => with_extension(kind, Path::new(&chosen)).map(Some),
+        None => Ok(None),
+    }
+}
+
+fn with_extension(kind: NewFile, path: &Path) -> Result<PathBuf, String> {
+    let wanted = kind.extensions();
+    match path.extension().and_then(|e| e.to_str()) {
+        None | Some("") => Ok(path.with_extension(wanted[0])),
+        Some(ext) if wanted.iter().any(|w| ext.eq_ignore_ascii_case(w)) => Ok(path.to_path_buf()),
+        Some(_) => Err(format!(
+            "The copy is a {} file. Choose a name ending in .{}.",
+            wanted[0].to_uppercase(),
+            wanted[0]
+        )),
+    }
+}
+
+/// A name beside `source` that is free now: `photo-edited.jpg`, else `photo-edited-2.jpg` and
+/// on. Only a suggestion; publishing still refuses a name taken meanwhile.
+pub fn free_name(source: &Path, suffix: &str, extension: &str) -> PathBuf {
+    let folder = source.parent().unwrap_or_else(|| Path::new(""));
+    let stem = source
+        .file_stem()
+        .map_or_else(|| "photo".into(), |s| s.to_string_lossy().into_owned());
+    let name = |n: u32| {
+        if n == 1 {
+            folder.join(format!("{stem}-{suffix}.{extension}"))
+        } else {
+            folder.join(format!("{stem}-{suffix}-{n}.{extension}"))
+        }
+    };
+    (1..100)
+        .map(name)
+        .find(|path| path.symlink_metadata().is_err())
+        .unwrap_or_else(|| name(1))
+}
+
+/// Writes `bytes` as a new file at `path`. The source and any name already taken are refused;
+/// nothing is ever replaced.
+pub fn publish_copy(path: &Path, bytes: &[u8], source: &Path) -> Result<(), String> {
+    let same = path == source
+        || matches!((path.canonicalize(), source.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    if same {
+        return Err("Medley never overwrites the original. Choose another name.".into());
+    }
+    match publish_new_file(path, |file| file.write_all(bytes)) {
+        Ok(()) | Err(PublishError::LeftStagingLink { .. }) => Ok(()),
+        Err(PublishError::Taken(_)) => Err(
+            "A file with that name already exists. Nothing was saved; choose another name.".into(),
+        ),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Gives the file a new name in its folder and returns the new path. The type stays (`.jpg`
+/// and `.jpeg` count as one) and a name that is taken is refused.
+pub fn rename_file(path: &Path, name: &str) -> Result<PathBuf, String> {
+    let name = name.trim();
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains(['/', '\\'])
+        || name.chars().any(char::is_control)
+    {
+        return Err("Enter a file name without slashes.".into());
+    }
+    if name.len() > 255 {
+        return Err("The name is too long.".into());
+    }
+    let renamed = path.with_file_name(name);
+    let kind = |p: &Path| {
+        let ext = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase)
+            .unwrap_or_default();
+        if ext == "jpeg" { "jpg".to_owned() } else { ext }
+    };
+    if kind(path) != kind(&renamed) {
+        return Err(format!(
+            "Keep the .{} extension so the file keeps its type.",
+            kind(path)
+        ));
+    }
+    if renamed == path {
+        return Ok(renamed);
+    }
+    let taken = || "A file with that name already exists.".to_owned();
+    // A hard link fails when the name is taken, so the rename cannot replace a file.
+    match std::fs::hard_link(path, &renamed) {
+        Ok(()) => std::fs::remove_file(path)
+            .map(|()| renamed)
+            .map_err(|e| format!("The new name was added, but the old one stays: {e}")),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(taken()),
+        // Some file systems have no hard links; check the name, then rename.
+        Err(_) if renamed.symlink_metadata().is_ok() => Err(taken()),
+        Err(_) => std::fs::rename(path, &renamed)
+            .map(|()| renamed)
+            .map_err(|e| e.to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn single_carrier_publishes_a_file_and_sets_publish_a_folder()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0; 8];
+    fn copies_never_replace_the_source_or_a_taken_name() -> Result<(), Box<dyn std::error::Error>> {
+        let mut nonce = [0_u8; 8];
         getrandom::fill(&mut nonce)?;
         let base =
-            std::env::temp_dir().join(format!("public-output-{:x}", u64::from_le_bytes(nonce)));
+            std::env::temp_dir().join(format!("medley-copies-{:x}", u64::from_le_bytes(nonce)));
         std::fs::create_dir(&base)?;
-        let output = || -> Result<OutputFile, String> {
-            let mut bytes = crate::security::buffer(16)?;
-            bytes.push(b"public JPEG").map_err(|e| e.to_string())?;
-            Ok(OutputFile {
-                name: "out.jpg".into(),
-                bytes,
-            })
-        };
-        let path = base.join("out.jpg");
-        save(2, &path, &[output()?])?;
-        assert!(path.is_file());
-        assert!(save(2, &path, &[output()?]).is_err());
-        let folder = base.join("set");
-        save(2, &folder, &[output()?, output()?])?;
-        assert!(folder.join("photo-001.jpg").is_file());
-        assert!(folder.join("photo-002.jpg").is_file());
-        let mut recovered = output()?;
-        recovered.name = "public-original.backup".into();
-        save(3, &base, &[recovered])?;
-        assert!(base.join("public-original.backup").is_file());
-        let mut collision = output()?;
-        collision.name = "public-original.backup".into();
-        assert!(save(4, &base, &[collision]).is_err());
-        for name in [
-            "../escape",
-            "/escape",
-            "..",
-            "",
-            "nested/file",
-            "nested\\file",
-        ] {
-            assert!(recovery_path(&base, name).is_err());
-        }
-        std::fs::remove_file(base.join("public-original.backup"))?;
-        std::fs::remove_file(path)?;
-        std::fs::remove_file(folder.join("photo-001.jpg"))?;
-        std::fs::remove_file(folder.join("photo-002.jpg"))?;
-        std::fs::remove_dir(folder)?;
-        std::fs::remove_dir(base)?;
-        Ok(())
+        let source = base.join("photo.jpg");
+        std::fs::write(&source, b"public original")?;
+        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+            assert!(publish_copy(&source, b"edited", &source).is_err());
+            let alias = base.join(".").join("photo.jpg");
+            assert!(publish_copy(&alias, b"edited", &source).is_err());
+            let free = free_name(&source, "edited", "jpg");
+            assert_eq!(free, base.join("photo-edited.jpg"));
+            publish_copy(&free, b"edited", &source)?;
+            assert!(publish_copy(&free, b"again", &source).is_err());
+            assert_eq!(std::fs::read(&free)?, b"edited");
+            assert_eq!(
+                free_name(&source, "edited", "jpg"),
+                base.join("photo-edited-2.jpg")
+            );
+            assert_eq!(std::fs::read(&source)?, b"public original");
+            assert_eq!(
+                with_extension(NewFile::Jpeg, Path::new("/a/out"))?,
+                Path::new("/a/out.jpg")
+            );
+            assert!(with_extension(NewFile::Jpeg, Path::new("/a/out.png")).is_err());
+            assert_eq!(
+                with_extension(NewFile::Png, Path::new("/a/out.PNG"))?,
+                Path::new("/a/out.PNG")
+            );
+            Ok(())
+        })();
+        std::fs::remove_dir_all(&base)?;
+        result
     }
     #[test]
-    fn changed_carrier_is_refused_before_worker_submission()
+    fn rename_keeps_the_folder_and_type_and_refuses_taken_names()
     -> Result<(), Box<dyn std::error::Error>> {
         let mut nonce = [0_u8; 8];
         getrandom::fill(&mut nonce)?;
-        let path = std::env::temp_dir().join(format!(
-            "stegocode-public-{:016x}.jpg",
-            u64::from_le_bytes(nonce)
-        ));
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)?;
-        file.write_all(b"public changed carrier")?;
-        drop(file);
-        let sources = Sources {
-            covers: vec![path.clone()],
-            cover_hashes: vec![[0; 32]],
-            ..Default::default()
-        };
-        let result = load(&sources, Inputs::empty()?, 2, false, || Ok(()));
-        std::fs::remove_file(path)?;
-        assert!(matches!(result, Err(e) if e.contains("changed on disk")));
-        Ok(())
+        let base =
+            std::env::temp_dir().join(format!("medley-rename-{:x}", u64::from_le_bytes(nonce)));
+        std::fs::create_dir(&base)?;
+        let first = base.join("first.jpg");
+        let second = base.join("second.jpg");
+        std::fs::write(&first, b"one")?;
+        std::fs::write(&second, b"two")?;
+        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+            assert!(rename_file(&first, "second.jpg").is_err());
+            assert_eq!(std::fs::read(&second)?, b"two");
+            for bad in ["", "../out.jpg", "a/b.jpg", "first.png", "first"] {
+                assert!(rename_file(&first, bad).is_err(), "{bad} must be refused");
+            }
+            let renamed = rename_file(&first, " holiday.JPEG ")?;
+            assert_eq!(renamed, base.join("holiday.JPEG"));
+            assert!(!first.exists());
+            assert_eq!(std::fs::read(&renamed)?, b"one");
+            Ok(())
+        })();
+        std::fs::remove_dir_all(&base)?;
+        result
     }
 }

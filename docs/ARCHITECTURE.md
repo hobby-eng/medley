@@ -32,6 +32,9 @@ A live operating system does not establish that execution leaves no traces.
 | `medley`                       | Application lifecycle, workspaces, UI, file selection, media services and packaging.                                       |
 | StegoCode workspace            | The stego screen and its jobs. The same code also runs the standalone [StegoCode](https://github.com/hobby-eng/stegocode). |
 
+The adapter in `src/workspaces/stegocode/host.rs` connects Medley to the sibling StegoCode
+crate. The viewer and editor still live under the historical module name in this checkout.
+
 Target source layout:
 
 ```text
@@ -42,17 +45,15 @@ src/
   workspaces.rs           compile-time registry
   workspaces/viewer/      browsing, comparison and inspection
   workspaces/editor/      edit controls and recipes
-  workspaces/stegocode/   core operations, Simple/Advanced controls and reports
+  workspaces/stegocode/   adapter for the shared StegoCode workspace
   session.rs              private entry, state and cleanup
   media/                  catalogue, previews, inspection, editing and export
-  jobs/                   core requests, responses, progress and cancellation
   files/                  file broker, dialogs and publication
   security/               platform adapters over SPC
 ui/
   common/                 shared components and themes
   viewer.slint
   editor.slint
-  stegocode.slint
   entry.slint
 packaging/                per-platform artifacts, identity.toml and signatures
 ```
@@ -334,14 +335,14 @@ Current prototype: Linux, Slint 1.19.1, SPC 0.4.1. Windows and macOS secret-entr
 
 | Area             | Current code                                                                                                                                                                                                                                                                                      |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Startup          | `src/main.rs` dispatches the worker role; `src/security/linux.rs` checks no-swap scope, disables dumps, checks `TracerPid` and forks before UI threads.                                                                                                                                           |
-| Core integration | `src/jobs/` implements requests, progress, cancellation and eight backend operations. The main UI action exposes Hide/Read; the backend alone does not establish UI completeness.                                                                                                                 |
-| File I/O         | `src/files.rs` provides bounded job input and new-path publication. The photo-list read path is separate; file dialogs currently use zenity.                                                                                                                                                      |
+| Startup          | The executable installs the SPC allocator and calls `stegocode::Desktop::start()` before Slint starts. The library handles worker startup and the memory handoff.                                                                                                                                 |
+| Core integration | The shared library owns the Slint window, session, Core jobs and workers. Medley keeps the viewer alive until the session returns or exits.                                                                                                                                                       |
+| File I/O         | Medley reads and exports public media. The StegoCode library handles private jobs and publishes output files. Both programs use Zenity on Linux.                                                                                                                                                  |
 | Fields           | Passwords are masked by default; explicit reveal and clipboard commands are available. Backing buffers use SPC; OS clipboard copies are outside its guarantees. Secret and decoy text display creates ordinary Rust/Slint strings in `fields.rs`; absence of plaintext copies is not established. |
 | Work factors     | Independent PIM 0–1023 and memory levels 0–29 for each password.                                                                                                                                                                                                                                  |
 | Window           | Slint implementation of the Figma View/Edit/Stego shell, folder browsing, five display modes, session tags, basic edits and three themes. Advanced metadata and organization remain incomplete.                                                                                                   |
 | Process model    | GUI reads/decodes photos; full GUI isolation and separate launcher/file/media roles are absent. A fresh Core worker serves each operation.                                                                                                                                                        |
-| Entry/session    | Starts in View; Ctrl+F5 opens the separate private model. Explicit close clears private state and rejects stale chooser/load replies. Configurable sequences, entry-password flow and automatic lock/inactivity handling remain unimplemented.                                                    |
+| Entry/session    | Ctrl+F5 opens the shared workspace and returns to the viewer. A prepared process opens StegoCode directly. Automatic locking remains planned.                                                                                                                                                     |
 
 ## Open decisions
 
@@ -355,7 +356,16 @@ Current prototype: Linux, Slint 1.19.1, SPC 0.4.1. Windows and macOS secret-entr
    the writer's process state; it does not provide an independent parser implementation.
 7. Desktop package details and mobile isolation. Android isolated services require evaluation;
    iOS must use a design without the desktop child-process model.
-8. After the split into Medley and StegoCode (2026-12-12): whether the StegoCode workspace stays
-   reachable only by shortcut, and whether identity files and personal copies still apply to
-   Medley. The workspace code now exists in both repositories; the plan is to keep it in one place,
-   for example as a library of the StegoCode repository that Medley depends on.
+8. Whether identity files and personal copies still apply to Medley.
+
+## Shared StegoCode window
+
+Medley links the StegoCode desktop crate from the sibling checkout. Both executables install
+the SPC allocator and call `Desktop::start` before starting their UI. This dispatches the helper and
+worker roles of the current executable and selects the Slint backend once.
+
+Medley keeps its viewer alive while the shared window is visible. Ctrl+F5 calls `Desktop::open`.
+The host passes the window geometry and appearance preferences. StegoCode owns the controls,
+file selection, password fields, worker jobs and leave prompt. On return, Medley shows its
+existing viewer and drops the workspace handle. A prepared process starts with a new viewer
+and enters StegoCode before displaying that viewer. No session contents cross that restart.

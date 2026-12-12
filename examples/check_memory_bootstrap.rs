@@ -4,7 +4,7 @@
     dead_code,
     reason = "The probe reuses the production startup module only"
 )]
-#[path = "../src/security/memory.rs"]
+#[path = "../../stegocode/src/security/memory.rs"]
 mod memory;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

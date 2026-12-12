@@ -1,162 +1,188 @@
+// The photo browser: folders and tags on the left, photos in the middle, details on the right.
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
-import { Picker } from "common/widgets.slint";
+import { Picker, Cell } from "common/widgets.slint";
 import { Action, Caption, Heading, Rule, Fact } from "common/browser.slint";
 import { Gallery, Filmstrip, PhotoRow, FolderRow } from "common/gallery.slint";
+import { MenuRow, MenuRule, MenuPanel } from "common/menus.slint";
+
 export component Viewer inherits Rectangle {
     in property <[PhotoRow]> rows;
     in property <[FolderRow]> folders;
     in property <[string]> tags;
+    in property <[Cell]> facts;
     in property <int> selected: -1;
     in property <image> preview;
     in property <bool> native-preview;
-    in property <string> location;
+    in property <string> path;
     in property <string> structure;
     in property <string> selected-tags;
     in property <int> depth;
+    in property <bool> details-visible: true;
+    in property <bool> fullscreen-photo;
+    in property <bool> slideshow;
+    in-out property <bool> paused;
+    in-out property <bool> zoom;
     in-out property <int> view: 2;
     in-out property <int> sort;
-    in-out property <int> group;
     in-out property <string> query;
-    property <bool> collections;
-    property <bool> zoom;
-    property <bool> fullscreen-photo;
-    property <bool> slideshow;
-    property <bool> paused;
+    property <length> menu-x;
+    property <length> menu-y;
     callback select(int);
+    callback advance(int);
     callback folder(int);
     callback open-folder();
-    callback add-files();
     callback sort-changed();
     callback search-changed();
     callback tag(string);
     callback edit-tags();
     callback edit();
-    callback fullscreen(bool);
-    function advance(delta: int) {
-        if root.rows.length > 0 { root.select(Math.mod(root.selected + delta + root.rows.length, root.rows.length)); }
-    }
+    callback rename();
+    callback copy-path();
+    callback save-copy();
+    callback toggle-fullscreen();
+    callback start-slideshow();
+    callback stop-slideshow();
     Timer { interval: 5s; running: root.slideshow && !root.paused; triggered => { root.advance(1); } }
-    navigation := FocusScope { width: root.width; height: root.height;
-        key-pressed(e) => {
-            if e.text == Key.RightArrow { root.advance(1); return accept; }
-            if e.text == Key.LeftArrow { root.advance(-1); return accept; }
-            if e.text == Key.Escape { root.slideshow = false; root.fullscreen-photo = false; root.fullscreen(false); return accept; }
-            if root.slideshow && e.text == " " { root.paused = !root.paused; return accept; }
-            return reject;
+    HorizontalLayout { x: 0px; y: 0px; width: root.width; height: root.height;
+        if !root.fullscreen-photo && !root.slideshow: Rectangle {
+            width: root.width < 1200px ? 184px : 208px; background: Theme.panel;
+            VerticalLayout { padding: 16px; spacing: 8px;
+                Action { text: "Open folder…"; clicked => { root.open-folder(); } }
+                Caption { text: "Folders"; height: 20px; font-size: 11px; }
+                ScrollView { vertical-stretch: 1; horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
+                    VerticalLayout { alignment: start; spacing: 2px;
+                        if root.folders.length == 0: Text { text: "Open a folder to see its subfolders here."; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                        for f[i] in root.folders: Rectangle {
+                            height: 30px; border-radius: 5px; background: f.selected ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
+                            accessible-role: button; accessible-label: f.name;
+                            Image { x: 8px + f.depth * 12px; y: 7px; width: 16px; height: 16px; source: f.selected ? @image-url("assets/imgIconFolder1.svg") : @image-url("assets/imgIconFolder.svg"); }
+                            Caption { x: 30px + f.depth * 12px; width: Math.max(0px, parent.width - self.x - 4px); height: parent.height; text: f.name; color: f.selected ? Theme.text : Theme.soft; }
+                            hover := TouchArea { mouse-cursor: pointer; clicked => { root.folder(i); } }
+                        }
+                    }
+                }
+                Rule {}
+                HorizontalLayout { height: 20px;
+                    Caption { text: "Tags"; font-size: 11px; horizontal-stretch: 1; }
+                    if root.query != "": Text { text: "Show all"; color: Theme.accent; font-size: 11px; vertical-alignment: center;
+                        TouchArea { mouse-cursor: pointer; clicked => { root.query = ""; root.search-changed(); } }
+                    }
+                }
+                if root.tags.length == 0: Text { text: "No tags yet. Tags added in the details panel appear here."; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                if root.tags.length > 0: ScrollView { height: Math.min(150px, root.tags.length * 30px); horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
+                    VerticalLayout { alignment: start; spacing: 2px;
+                        for t in root.tags: Rectangle {
+                            height: 28px; border-radius: 5px; background: root.query == t ? Theme.sel : tag-hover.has-hover ? Theme.hover : transparent;
+                            accessible-role: button; accessible-label: "Tag " + t;
+                            Caption { x: 10px; width: parent.width - 14px; height: parent.height; text: "# " + t; color: root.query == t ? Theme.accent : Theme.soft; }
+                            tag-hover := TouchArea { mouse-cursor: pointer; clicked => { root.tag(root.query == t ? "" : t); } }
+                        }
+                    }
+                }
+            }
         }
-        HorizontalLayout { x: 0px; y: 0px;
-            if !root.fullscreen-photo && !root.slideshow: Rectangle {
-                width: root.width < 1200px ? 184px : 208px; background: Theme.panel;
-                VerticalLayout { padding: 16px; spacing: 8px;
-                    Action { text: "Open folder…"; clicked => { root.open-folder(); } }
-                    Caption { text: "Folders"; height: 20px; font-size: 11px; }
-                    ScrollView { vertical-stretch: 1; horizontal-scrollbar-policy: always-off;
-                        VerticalLayout { alignment: start; spacing: 2px;
-                            for f[i] in root.folders: Rectangle {
-                                height: 32px; border-radius: 5px; background: f.selected ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
-                                Image { x: 8px + f.depth * 12px; y: 8px; width: 16px; height: 16px; source: f.selected ? @image-url("assets/imgIconFolder1.svg") : @image-url("assets/imgIconFolder.svg"); }
-                                Caption { x: 32px + f.depth * 12px; width: parent.width - self.x - 4px; height: parent.height; text: f.name; color: f.selected ? Theme.text : Theme.soft; }
-                                hover := TouchArea { clicked => { root.folder(i); } }
-                            }
+        VerticalLayout { padding: root.slideshow || root.fullscreen-photo ? 0px : 16px; spacing: 12px;
+            if !root.slideshow && !root.fullscreen-photo: HorizontalLayout { height: Theme.control-height + 4px; spacing: 12px;
+                Rectangle { horizontal-stretch: 1; background: Theme.panel2; border-width: 1px; border-color: search.has-focus ? Theme.accent : Theme.edge; border-radius: 6px;
+                    if root.query == "": Text { x: 12px; width: parent.width - 24px; height: parent.height; text: "Search names and tags"; color: Theme.muted; vertical-alignment: center; }
+                    search := TextInput { x: 12px; width: parent.width - (root.query == "" ? 24px : 44px); height: parent.height; text <=> root.query; color: Theme.text; single-line: true; vertical-alignment: center; edited => { root.search-changed(); } }
+                    if root.query != "": Rectangle { x: parent.width - 30px; y: (parent.height - 24px) / 2; width: 24px; height: 24px; border-radius: 4px;
+                        background: clear.has-hover ? Theme.hover : transparent;
+                        accessible-role: button; accessible-label: "Clear the search";
+                        Text { text: "×"; color: Theme.soft; font-size: 16px; horizontal-alignment: center; vertical-alignment: center; }
+                        clear := TouchArea { mouse-cursor: pointer; clicked => { root.query = ""; root.search-changed(); } }
+                    }
+                }
+                Picker { width: 176px; height: Theme.control-height + 4px; label: "Sort"; options: ["Name", "Date", "File size", "Format"]; current <=> root.sort; changed => { root.sort-changed(); } }
+                Caption { text: root.rows.length + (root.rows.length == 1 ? " photo" : " photos"); font-size: 12px; }
+            }
+            Rectangle { vertical-stretch: 1; background: Theme.panel2; border-radius: root.slideshow || root.fullscreen-photo ? 0px : 8px; border-width: root.slideshow || root.fullscreen-photo ? 0px : 1px; border-color: Theme.edge; clip: true;
+                VerticalLayout { spacing: 0px;
+                    Gallery { vertical-stretch: 1; rows: root.rows; selected: root.selected; preview: root.preview; view: root.slideshow || root.fullscreen-photo ? 3 : root.view; filmstrip: false; actual-size: root.zoom && root.native-preview && !root.slideshow;
+                        select(i) => { root.select(i); } open(i) => { root.select(i); root.view = 3; }
+                        context(i, x, y) => {
+                            root.select(i);
+                            root.menu-x = Math.min(x - root.absolute-position.x, root.width - 252px);
+                            root.menu-y = Math.min(y - root.absolute-position.y, root.height - 236px);
+                            context-menu.show();
                         }
                     }
                     Rule {}
-                    Caption { text: "Pinned folders"; height: 20px; font-size: 11px; }
-                    Action { text: "All loaded photos"; clicked => { root.folder(-1); } }
-                    Action { text: "Collections…"; active: root.collections; clicked => { root.collections = !root.collections; } }
-                    Caption { text: root.folders.length + " folders"; height: 16px; font-size: 10px; }
-                }
-            }
-            VerticalLayout { padding: root.slideshow || root.fullscreen-photo ? 0px : 16px; spacing: 12px;
-                if !root.slideshow && !root.fullscreen-photo: HorizontalLayout { height: 36px; spacing: 12px;
-                    Rectangle { horizontal-stretch: 1; background: Theme.raise; border-width: 1px; border-color: Theme.line; border-radius: 6px;
-                        Text { text: root.query == "" ? "Search photos or tags…" : ""; color: Theme.soft; horizontal-alignment: center; vertical-alignment: center; }
-                        TextInput { x: 12px; width: parent.width - 24px; height: parent.height; text <=> root.query; color: Theme.text; single-line: true; vertical-alignment: center; edited => { root.search-changed(); } }
-                    }
-                    Picker { width: 168px; label: "Sort:"; options: ["Name", "File size", "Format"]; current <=> root.sort; changed => { root.sort-changed(); } }
-                    Caption { text: root.rows.length + " photos · " + (root.selected >= 0 ? "1 selected" : "0 selected"); font-size: 11px; }
-                }
-                if root.collections: Rectangle { height: 124px; background: Theme.panel; border-width: 1px; border-color: Theme.edge; border-radius: 8px;
-                    VerticalLayout { padding: 12px; spacing: 8px;
-                        Heading { text: "Collections"; height: 24px; }
-                        Caption { text: "Virtual views · original files stay in place"; height: 20px; }
+                    toolbar := Rectangle { height: Theme.control-height + 20px; background: Theme.panel2;
+                        private property <bool> compact: self.width < 820px;
                         ScrollView { horizontal-scrollbar-policy: as-needed; vertical-scrollbar-policy: always-off;
-                        HorizontalLayout { spacing: 8px;
-                            for tag in root.tags: Action { text: tag; clicked => { root.tag(tag); } }
-                            Action { text: "All photos"; clicked => { root.query = ""; root.search-changed(); } }
-                        }
-                        }
-                    }
-                }
-                Rectangle { vertical-stretch: 1; background: Theme.panel2; border-radius: 8px; border-width: 1px; border-color: Theme.edge; clip: true;
-                    VerticalLayout { spacing: 0px;
-                        Gallery { vertical-stretch: 1; rows: root.rows; selected: root.selected; preview: root.preview; view: root.slideshow || root.fullscreen-photo ? 3 : root.view; filmstrip: false; actual-size: root.zoom && root.native-preview && !root.slideshow;
-                            select(i) => { root.select(i); } open(i) => { root.select(i); root.view = 3; }
-                            context(i) => { root.select(i); context-menu.show(); }
-                        }
-                        Rule {}
-                        toolbar := Rectangle { height: 64px; background: Theme.panel2;
-                            private property <bool> compact: self.width < 780px;
-                            ScrollView { horizontal-scrollbar-policy: as-needed; vertical-scrollbar-policy: always-off;
-                                content-width: Math.max(self.visible-width, root.view == 3 && !root.fullscreen-photo ? (toolbar.compact ? 598px : 762px) : 348px); content-height: 48px;
-                                HorizontalLayout { padding: 10px; spacing: 0px; alignment: center;
-                                    if !root.slideshow && !root.fullscreen-photo: HorizontalLayout { width: toolbar.compact ? 274px : 328px; horizontal-stretch: 0; spacing: toolbar.compact ? 6px : 8px;
-                                        for name[i] in ["List", "Table", "Grid", "Preview"]: Action { text: name; compact: toolbar.compact; width: toolbar.compact ? 64px : 76px; active: root.view == i; clicked => { root.view = i; } }
+                            content-width: Math.max(self.visible-width, bar.preferred-width); content-height: toolbar.height;
+                            bar := HorizontalLayout { padding: 10px; spacing: 0px; alignment: center;
+                                if !root.slideshow && !root.fullscreen-photo: HorizontalLayout { horizontal-stretch: 0; spacing: toolbar.compact ? 6px : 8px;
+                                    for item in [{ name: "Grid", view: 2 }, { name: "List", view: 0 }, { name: "Table", view: 1 }, { name: "Preview", view: 3 }, { name: "Large", view: 4 }]: Action {
+                                        text: item.name; compact: toolbar.compact; width: toolbar.compact ? 64px : 76px; active: root.view == item.view; clicked => { root.view = item.view; }
                                     }
-                                    if root.view == 3 && !root.slideshow && !root.fullscreen-photo: Rectangle { min-width: 16px; horizontal-stretch: 1; height: Theme.control-height;
-                                        Rectangle { x: (parent.width - 1px) / 2; y: (parent.height - 20px) / 2; width: 1px; height: 20px; background: Theme.edge; }
-                                    }
-                                    if root.fullscreen-photo || root.slideshow: Rectangle { horizontal-stretch: 1; }
-                                    if root.slideshow: HorizontalLayout { spacing: 8px; horizontal-stretch: 0;
-                                        Action { text: root.paused ? "Play" : "Pause"; clicked => { root.paused = !root.paused; } }
-                                        Action { text: "Exit slideshow"; clicked => { root.slideshow = false; root.fullscreen(root.fullscreen-photo); } }
-                                    }
-                                    if !root.slideshow && (root.view == 3 || root.fullscreen-photo): HorizontalLayout { spacing: toolbar.compact ? 6px : 8px; horizontal-stretch: 0;
-                                        Action { text: "Fit"; compact: toolbar.compact; width: toolbar.compact ? 44px : 76px; active: !root.zoom; clicked => { root.zoom = false; } }
-                                        Action { text: "100%"; compact: toolbar.compact; width: toolbar.compact ? 56px : 76px; available: root.native-preview; active: root.zoom && root.native-preview; clicked => { root.zoom = true; } }
-                                        Action { text: root.fullscreen-photo ? "Exit full screen" : "Full screen"; compact: toolbar.compact; width: root.fullscreen-photo ? 134px : toolbar.compact ? 86px : 110px; clicked => { root.fullscreen-photo = !root.fullscreen-photo; root.fullscreen(root.fullscreen-photo); navigation.focus(); } }
-                                        Action { text: "Slideshow"; compact: toolbar.compact; width: toolbar.compact ? 84px : 104px; available: root.rows.length > 0; clicked => { root.slideshow = true; root.paused = false; root.fullscreen(true); navigation.focus(); } }
-                                    }
+                                }
+                                if root.view == 3 && !root.slideshow && !root.fullscreen-photo: Rectangle { width: 33px; height: Theme.control-height;
+                                    Rectangle { x: 16px; y: (parent.height - 20px) / 2; width: 1px; height: 20px; background: Theme.edge; }
+                                }
+                                if root.slideshow: HorizontalLayout { spacing: 8px; horizontal-stretch: 0;
+                                    Action { text: root.paused ? "Play" : "Pause"; width: 76px; clicked => { root.paused = !root.paused; } }
+                                    Action { text: "Exit slideshow"; clicked => { root.stop-slideshow(); } }
+                                }
+                                if !root.slideshow && (root.view == 3 || root.fullscreen-photo): HorizontalLayout { spacing: toolbar.compact ? 6px : 8px; horizontal-stretch: 0;
+                                    Action { text: "Fit"; compact: toolbar.compact; width: toolbar.compact ? 48px : 64px; active: !root.zoom || !root.native-preview; clicked => { root.zoom = false; } }
+                                    Action { text: "100%"; compact: toolbar.compact; width: toolbar.compact ? 56px : 64px; available: root.native-preview; active: root.zoom && root.native-preview; clicked => { root.zoom = true; } }
+                                    Action { text: root.fullscreen-photo ? "Exit full screen" : "Full screen"; compact: toolbar.compact; available: root.selected >= 0; clicked => { root.toggle-fullscreen(); } }
+                                    Action { text: "Slideshow"; compact: toolbar.compact; available: root.rows.length > 0; clicked => { root.start-slideshow(); } }
                                 }
                             }
                         }
-                        if (root.view == 3 || root.fullscreen-photo) && !root.slideshow: Rule {}
-                        if (root.view == 3 || root.fullscreen-photo) && !root.slideshow: Filmstrip { rows: root.rows; selected: root.selected; select(i) => { root.select(i); } }
                     }
+                    if (root.view == 3 || root.fullscreen-photo) && !root.slideshow: Rule {}
+                    if (root.view == 3 || root.fullscreen-photo) && !root.slideshow: Filmstrip { rows: root.rows; selected: root.selected; select(i) => { root.select(i); } }
                 }
             }
-            if !root.fullscreen-photo && !root.slideshow: Rectangle { width: root.width < 1200px ? 244px : 272px; background: Theme.panel;
-                ScrollView { horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
-                    VerticalLayout { padding: 20px; spacing: 12px; alignment: start;
-                        HorizontalLayout { height: 28px;
-                            Heading { text: "Photo details"; horizontal-stretch: 1; }
-                            Image { width: 16px; height: 16px; source: @image-url("assets/imgIconInfo.svg"); }
-                        }
-                        Image { height: 140px; source: root.preview; image-fit: contain; }
-                        Text { text: root.selected >= 0 ? root.rows[root.selected].name : "No photo selected"; color: Theme.text; font-size: 14px; wrap: word-wrap; }
-                        Text { text: root.location; color: Theme.muted; font-size: 11px; wrap: word-wrap; }
-                        Rule {}
-                        Fact { label: "Dimensions"; value: root.rows[root.selected].dims; }
-                        Fact { label: "File size"; value: root.rows[root.selected].size; }
-                        Fact { label: "Format"; value: root.rows[root.selected].format; }
-                        Caption { text: "Tags"; height: 20px; }
-                        Text { text: root.selected-tags == "" ? "No tags" : root.selected-tags; color: Theme.soft; wrap: word-wrap; }
-                        Action { text: "Add tags…"; available: root.selected >= 0; clicked => { root.edit-tags(); } }
-                        Rule {}
-                        if root.depth == 1: Heading { text: "File structure"; height: 24px; }
-                        if root.depth == 1: Text { text: root.structure; color: Theme.soft; wrap: word-wrap; font-size: 11px; }
-                        Action { text: "Edit photo…"; available: root.selected >= 0; clicked => { root.edit(); } }
+        }
+        if root.details-visible && !root.fullscreen-photo && !root.slideshow: Rectangle { width: root.width < 1200px ? 244px : 272px; background: Theme.panel;
+            ScrollView { horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
+                VerticalLayout { padding: 20px; spacing: 10px; alignment: start;
+                    HorizontalLayout { height: 28px;
+                        Heading { text: "Details"; horizontal-stretch: 1; }
+                        VerticalLayout { alignment: center; Image { width: 16px; height: 16px; source: @image-url("assets/imgIconInfo.svg"); } }
                     }
+                    if root.selected >= 0: Rectangle { height: 140px; background: Theme.panel2; border-radius: 6px;
+                        Image { x: 6px; y: 6px; width: parent.width - 12px; height: parent.height - 12px; source: root.preview; image-fit: contain; }
+                    }
+                    Text { text: root.selected >= 0 ? root.rows[root.selected].name : "No photo selected"; color: Theme.text; font-size: 14px; wrap: word-wrap; }
+                    if root.selected >= 0: Text { text: root.path; color: Theme.muted; font-size: 11px; wrap: word-wrap; }
+                    if root.selected >= 0: Rule {}
+                    if root.selected >= 0: Fact { label: "Dimensions"; value: root.rows[root.selected].dims; }
+                    if root.selected >= 0: Fact { label: "File size"; value: root.rows[root.selected].size; }
+                    if root.selected >= 0: Fact { label: "Format"; value: root.rows[root.selected].format; }
+                    if root.selected >= 0: VerticalLayout { spacing: 10px;
+                        for fact in root.facts: Fact { label: fact.label; value: fact.value; }
+                    }
+                    if root.selected >= 0: Rule {}
+                    if root.selected >= 0: Caption { text: "Tags"; height: 20px; }
+                    if root.selected >= 0: Text { text: root.selected-tags == "" ? "No tags" : root.selected-tags; color: Theme.soft; wrap: word-wrap; }
+                    if root.selected >= 0: Action { text: "Edit tags…"; clicked => { root.edit-tags(); } }
+                    if root.selected >= 0 && root.depth == 1: Rule {}
+                    if root.selected >= 0 && root.depth == 1: Heading { text: "File structure"; height: 24px; }
+                    if root.selected >= 0 && root.depth == 1: Text { text: root.structure; color: Theme.soft; wrap: word-wrap; font-size: 11px; }
+                    if root.selected >= 0: Rule {}
+                    if root.selected >= 0: Action { text: "Edit photo…"; primary: true; clicked => { root.edit(); } }
                 }
             }
         }
     }
-    context-menu := PopupWindow { width: 220px;
-        Rectangle { background: Theme.panel; border-radius: 8px; border-width: 1px; border-color: Theme.edge;
-            VerticalLayout { padding: 12px; spacing: 8px;
-                Action { text: "Edit photo…"; clicked => { root.edit(); context-menu.close(); } }
-                Action { text: "Edit tags…"; clicked => { root.edit-tags(); context-menu.close(); } }
+    context-menu := PopupWindow { x: root.menu-x; y: root.menu-y; width: 248px;
+        MenuPanel {
+            VerticalLayout { padding: 6px; spacing: 0px;
+                MenuRow { text: "Open in preview"; clicked => { root.view = 3; } }
+                MenuRow { text: "Edit photo…"; clicked => { root.edit(); } }
+                MenuRule {}
+                MenuRow { text: "Rename…"; shortcut: "F2"; clicked => { root.rename(); } }
+                MenuRow { text: "Edit tags…"; shortcut: "Ctrl+T"; clicked => { root.edit-tags(); } }
+                MenuRow { text: "Copy file path"; shortcut: "Ctrl+Shift+C"; clicked => { root.copy-path(); } }
+                MenuRule {}
+                MenuRow { text: "Save a copy…"; shortcut: "Ctrl+S"; clicked => { root.save-copy(); } }
             }
         }
     }
