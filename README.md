@@ -4,11 +4,15 @@
 > Medley is a beta, not a production release. Edits, conversions and StegoCode output are always
 > saved as new files, but keep copies of anything you cannot afford to lose.
 
-Medley is a desktop viewer and editor for photos, and later for other media. It browses folders,
-shows photos in several views, reads their metadata, edits them and saves or converts copies. It
+One open-source app to view, edit and organize photos, video, music, books and documents, with
+batch tools, metadata editing, offline AI and OCR plugins, cloud sync, and built-in steganography
+powered by StegoCode.
+
+Today the beta covers photos: it browses folders of any size, shows photos in several views,
+reads their metadata, edits them, keeps albums and collections, and saves or converts copies. It
 also includes the [StegoCode](https://github.com/hobby-eng/stegocode) workspace for hiding
-encrypted text or files in JPEG photos, so one program covers both everyday viewing and
-steganography.
+encrypted text or files in JPEG photos. Video, music, books and documents, the plugins and cloud
+sync follow the [Roadmap](docs/ROADMAP.md).
 
 [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Run on Linux](#run-on-linux)
 
