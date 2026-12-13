@@ -359,8 +359,13 @@ metadata fields for sorting and filtering, overlay tools and tool windows with p
       Italian, Spanish and Chinese; eslav PP-OCRv5 for Russian; about 39 MB in all, checked on
       rten 0.28), the model chosen per line or by the chosen languages; text selectable over the
       image; searchable PDF written with `pdf-writer`.
-- [ ] Offline translation of text from OCR, books, documents, captions and tags, for the seven
-      interface languages; each language pair downloaded on its own.
+- [ ] Translation of a selected word, sentence or page in PDFs, books and OCR text: online first
+      when connected, through DeepL, Claude, ChatGPT or Google Translate with the person's own
+      key, off until a service is chosen and with a warning that the text leaves the computer;
+      offline otherwise, through a plugin with one download per language pair, for the seven
+      interface languages.
+- [ ] A dictionary for a selected word, offline, one pack per language: meanings with part of
+      speech, pronunciation, examples and the base form of an inflected word.
 - [ ] Panorama from overlapping photos: matching points, overlap estimate, cylindrical or
       spherical projection, seam blending, crop, manual fixes; Open in Hugin when installed.
 - [ ] An MCP server (`rmcp`) behind one stdio entry, `medley mcp`, so the person's own assistant
