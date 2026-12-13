@@ -367,7 +367,12 @@ metadata fields for sorting and filtering, overlay tools and tool windows with p
       `fxtranslate` with Mozilla's Firefox Translations models (MPL-2.0) translates, one download
       per direction through English, for the seven interface languages.
 - [ ] A dictionary for a selected word, offline, one pack per language: meanings with part of
-      speech, pronunciation, examples and the base form of an inflected word.
+      speech, pronunciation, examples and the base form of an inflected word. Packs built from
+      English Wiktionary (kaikki.org) and CC-CEDICT for Chinese, licensed CC BY-SA 4.0 with
+      attribution and a link to each entry, without audio; looked up with `fst` and `ruzstd`;
+      Chinese word boundaries with `icu_segmenter`.
+- [ ] Each online service's data terms shown before its first use (for example, DeepL's free
+      plan may keep the text).
 - [ ] Panorama from overlapping photos: matching points, overlap estimate, cylindrical or
       spherical projection, seam blending, crop, manual fixes; Open in Hugin when installed.
 - [ ] An MCP server (`rmcp`) behind one stdio entry, `medley mcp`, so the person's own assistant
