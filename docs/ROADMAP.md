@@ -101,7 +101,7 @@ Next viewer round:
       range of dates and a range of file sizes.
 - [x] Panel switches (search bar, toolbar, filmstrip, status bar); more photo details (flash,
       exposure bias, artist, copyright, software, comment); Properties.
-- [ ] A platform module for system features, Linux first; Send to installed programs and drives;
+- [x] A platform module for system features, Linux first; Send to installed programs and drives;
       Set as desktop background; the image itself on the clipboard (`arboard`).
 - [ ] Print through each system's dialog: the XDG portal (`zbus`), PrintDlgEx with GDI, and
       NSPrintOperation; Medley writes the PDF itself.

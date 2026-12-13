@@ -7,12 +7,13 @@ import { MenuRow, MenuPanel, MenuState, MenuLogic, Command } from "common/menus.
 import { Filters } from "filters.slint";
 import { Panels } from "common/panels.slint";
 import { Info, InfoWindows, PropertyRow } from "info.slint";
+import { System } from "common/system.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox } from "editor.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -440,6 +441,7 @@ export component Main inherits Window {
         }
         // A field of a hidden bar may have held the keyboard; the window takes it back.
         else if Panels.toggle(c) { shortcuts.focus(); root.preferences-changed(); }
+        else if c == Command.copy-image || c == Command.set-background || c == Command.send-folder { if root.has-photo { System.act(c); } }
         else if c == Command.properties { if root.workspace == 0 && root.has-photo && !root.full-photo { info.show-properties(); } }
         else if c == Command.filter-bar {
             // A field of the bar may hold the keyboard; the window takes it back when the bar goes.
@@ -494,7 +496,7 @@ export component Main inherits Window {
             if letter == "q" { root.run(Command.exit); return true; }
             if letter == "z" { root.run(e.modifiers.shift ? Command.redo : Command.undo); return true; }
             if letter == "y" { root.run(Command.redo); return true; }
-            if letter == "c" && e.modifiers.shift { root.run(Command.copy-path); return true; }
+            if letter == "c" { root.run(e.modifiers.shift ? Command.copy-path : Command.copy-image); return true; }
             if letter == "t" { root.run(Command.edit-tags); return true; }
             if letter == "e" { root.run(Command.edit-photo); return true; }
             if letter == "f" { root.run(e.modifiers.shift ? Command.filter-bar : Command.find); return true; }

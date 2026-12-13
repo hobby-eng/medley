@@ -19,9 +19,9 @@ mod md5;
 use crate::media::container;
 use image::{ImageEncoder, RgbaImage, codecs::png::PngEncoder};
 use std::{
-    os::unix::{ffi::OsStrExt, fs::MetadataExt},
     path::{Component, Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
+    time::UNIX_EPOCH,
 };
 
 /// Whether the shared cache is switched on. The setting belongs to the process, so a change in
@@ -83,7 +83,13 @@ impl Original {
     pub fn of(path: &Path) -> Result<Self, String> {
         let path = absolute(path)?;
         let info = std::fs::metadata(&path).map_err(|e| e.to_string())?;
-        let mtime = u64::try_from(info.mtime()).map_err(|_| "The file dates from before 1970.")?;
+        // The specification's MTime is the last change in whole seconds since 1970.
+        let mtime = info
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map(|since| since.as_secs())
+            .ok_or("The file dates from before 1970.")?;
         Ok(Self {
             uri: uri(&path),
             path,
@@ -185,7 +191,9 @@ impl Cache {
 /// `%XX` with capital hexadecimal digits.
 fn uri(path: &Path) -> String {
     let mut text = String::from("file://");
-    for &byte in path.as_os_str().as_bytes() {
+    // The bytes as the system stores the name; on Windows, where no freedesktop cache exists,
+    // the name's own encoding.
+    for &byte in path.as_os_str().as_encoded_bytes() {
         if byte.is_ascii_alphanumeric() || b"-_.~!$&'()*+,/:=@".contains(&byte) {
             text.push(char::from(byte));
         } else {
@@ -257,6 +265,8 @@ fn encode(image: &RgbaImage, texts: &[(&str, String)]) -> Result<Vec<u8>, String
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
 
     fn folder(name: &str) -> PathBuf {
         let mut nonce = [0_u8; 8];

@@ -2,21 +2,22 @@
 //! program, show in the file manager, add and remove tags, and rename the selection or the whole
 //! list by a pattern.
 use super::{Library, Main};
-use crate::files::{self, batch, desktop};
+use crate::files::{self, batch};
+use crate::platform::{self, App, desktop};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{cell::RefCell, collections::HashMap, path::PathBuf, rc::Rc};
 
 /// The programs offered for the selected photo, and those already looked up per type.
 #[derive(Default)]
 pub(super) struct Programs {
-    current: Vec<desktop::App>,
-    by_type: HashMap<&'static str, Vec<desktop::App>>,
+    current: Vec<App>,
+    by_type: HashMap<&'static str, Vec<App>>,
 }
 
 impl Library {
     /// Lists the programs for the selected photo's type; each type is asked once.
     pub(super) fn update_programs(&mut self, ui: &Main) {
-        let mime = self.selected.as_deref().and_then(desktop::mime);
+        let mime = self.selected.as_deref().and_then(platform::mime);
         let apps = match mime {
             Some(mime) => self
                 .programs
@@ -179,6 +180,10 @@ impl Library {
 
 pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     let (weak, library) = (ui.as_weak(), state.clone());
+    // Opens the selected photo in a program the desktop offers for its type.
+    // Feature: open-with
+    // Help: File or a photo's menu, Open with lists the programs this computer offers for the
+    // photo's type, its default program first, and opens the photo in the one you choose.
     ui.on_open_app(move |index| {
         let Some(ui) = weak.upgrade() else { return };
         let s = library.borrow();

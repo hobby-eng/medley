@@ -4,6 +4,7 @@ import { Theme } from "theme.slint";
 import { Command } from "commands.slint";
 import { Organizer } from "organize.slint";
 import { Panels } from "panels.slint";
+import { System } from "system.slint";
 export { Command }
 
 // One command: a check column, the label and its keyboard shortcut, or an arrow when the row
@@ -115,6 +116,8 @@ export global MenuLogic {
         if c == Command.filter-bar { return viewer && !s.full; }
         if c == Command.toggle-search-bar || c == Command.toggle-toolbar || c == Command.toggle-filmstrip || c == Command.toggle-status-bar { return !s.full; }
         if c == Command.properties { return viewer && photo && !s.full; }
+        if c == Command.open-with || c == Command.send-to || c == Command.send-folder || c == Command.copy-image { return photo; }
+        if c == Command.set-background { return viewer && photo; }
         if c == Command.clear-filters { return viewer && s.filtered; }
         if c == Command.select-all || c == Command.invert-selection { return viewer && s.photos > 0; }
         if c == Command.select-none { return viewer && s.marked > 0; }
@@ -199,6 +202,19 @@ export global MenuLogic {
     public pure function group-of(c: Command) -> int {
         return c == Command.group-none ? 0 : c == Command.group-year ? 1 : c == Command.group-month ? 2
             : c == Command.group-day ? 3 : c == Command.group-folder ? 4 : -1;
+    }
+    // Whether a row shows at all: the rows of a feature this system does not offer are hidden.
+    public pure function shown(c: Command) -> bool {
+        if c == Command.open-with { return System.open-with; }
+        if c == Command.show-in-folder { return System.reveal; }
+        if c == Command.trash-copies { return System.trash; }
+        if c == Command.send-to { return System.send; }
+        if c == Command.send-folder { return System.send && System.chooser; }
+        if c == Command.set-background { return System.background; }
+        // These ask for a file or a folder.
+        if c == Command.open-folder || c == Command.open-photo || c == Command.add-photos || c == Command.save-copy || c == Command.save-smaller
+            || c == Command.convert-one || c == Command.convert-all || c == Command.clean || c == Command.move-files || c == Command.find-missing { return System.chooser; }
+        return true;
     }
     public pure function submenu(id: int) -> [MenuEntry] {
         if id == 1 {
@@ -320,8 +336,10 @@ component SubmenuList inherits VerticalLayout {
     callback pick(Command);
     padding: 6px;
     for e in root.entries: VerticalLayout {
-        if e.rule: MenuRule {}
+        if e.rule && MenuLogic.shown(e.command): MenuRule {}
         MenuRow {
+            visible: MenuLogic.shown(e.command);
+            height: self.visible ? 28px : 0px;
             text: e.text;
             shortcut: e.keys;
             submenu: e.sub > 0;
@@ -354,8 +372,8 @@ component SubmenuList inherits VerticalLayout {
 }
 
 // The rows of a menu. A submenu row opens its list beside the row. Submenu 8 lists the programs
-// that can open the photo, 11 the collections with their albums for Add to album, and 13 the
-// collections an album can go into.
+// that can open the photo, 11 the collections with their albums for Add to album, 13 the
+// collections an album can go into, and 15 the targets of Send to.
 export component MenuList inherits VerticalLayout {
     in property <[MenuEntry]> entries;
     in property <MenuState> state;
@@ -364,14 +382,20 @@ export component MenuList inherits VerticalLayout {
     callback open-app(int);
     padding: 6px;
     for e in root.entries: VerticalLayout {
-        if e.rule: MenuRule {}
+        if e.rule && MenuLogic.shown(e.command): MenuRule {}
+        // A hidden row stays an element: a row with a popup inside a condition stops the Slint
+        // compiler.
         MenuRow {
+            visible: MenuLogic.shown(e.command);
+            height: self.visible ? 28px : 0px;
             text: e.command == Command.toggle-star ? (root.state.starred ? "Remove from favorites" : "Add to favorites") : e.text;
             shortcut: e.command == Command.stegocode ? root.state.stegocode-keys : e.keys;
             submenu: e.sub > 0;
             available: MenuLogic.can(root.state, e.command);
             checked: e.sub == 0 && MenuLogic.on(root.state, e.command);
             clicked => {
+                // Send to looks for its targets again each time it opens.
+                if e.sub == 15 { System.targets-wanted(); }
                 if e.sub > 0 { sub.show(); } else { root.pick(e.command); }
             }
             sub := PopupWindow {
@@ -380,7 +404,7 @@ export component MenuList inherits VerticalLayout {
                 width: 236px;
                 close-policy: close-on-click-outside;
                 MenuPanel {
-                    if e.sub != 8 && e.sub != 11 && e.sub != 13: SubmenuList {
+                    if e.sub != 8 && e.sub != 11 && e.sub != 13 && e.sub != 15: SubmenuList {
                         entries: MenuLogic.submenu(e.sub);
                         state: root.state;
                         pick(c) => { sub.close(); root.pick(c); }
@@ -431,6 +455,23 @@ export component MenuList inherits VerticalLayout {
                         }
                         MenuRule {}
                         MenuRow { text: "No collection"; clicked => { sub.close(); Organizer.choice-collection = -1; root.pick(Command.place-album); } }
+                    }
+                    // The targets of Send to, once the look for them has ended.
+                    // Feature: send-to, send-folder
+                    // Help: File or a photo's menu, Send to hands the selected photos, else the
+                    // current one, to a program or place found on this computer: e-mail, Telegram,
+                    // a Bluetooth device, a phone through KDE Connect or GSConnect, a Dropbox or
+                    // Google Drive folder, or a removable drive. Another folder… copies them
+                    // anywhere. Medley itself sends nothing over the network and replaces no file.
+                    if e.sub == 15: VerticalLayout {
+                        padding: 6px;
+                        if System.looking: MenuRow { text: "Looking for programs and drives…"; available: false; }
+                        if !System.looking && System.targets.length == 0: MenuRow { text: "No programs or drives found"; available: false; }
+                        if !System.looking: VerticalLayout {
+                            for name[i] in System.targets: MenuRow { text: name; clicked => { sub.close(); System.hand-to(i); } }
+                        }
+                        if MenuLogic.shown(Command.send-folder): MenuRule {}
+                        if MenuLogic.shown(Command.send-folder): MenuRow { text: "Another folder…"; clicked => { sub.close(); root.pick(Command.send-folder); } }
                     }
                     if e.sub == 8: VerticalLayout {
                         padding: 6px;

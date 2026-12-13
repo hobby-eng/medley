@@ -2,8 +2,6 @@
 //! path is written as UTF-8 with `%XX` for `%`, control characters, whitespace other than a plain
 //! space, a final space and bytes that are not UTF-8, so every path the system allows fits on one
 //! line, survives the trimming of the line and reads back byte for byte.
-use std::ffi::OsString;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
 /// The lines of a file that are neither blank nor comments, trimmed, each with its key and value
@@ -22,7 +20,7 @@ pub(super) fn entries(text: &str) -> impl Iterator<Item = (Option<(&str, &str)>,
 
 /// A path as one line of text that `decode_path` turns back into the same bytes.
 pub(super) fn encode_path(path: &Path) -> String {
-    let bytes = path.as_os_str().as_bytes();
+    let bytes = path.as_os_str().as_encoded_bytes();
     let mut text = String::with_capacity(bytes.len());
     for chunk in bytes.utf8_chunks() {
         for c in chunk.valid().chars() {
@@ -71,17 +69,31 @@ pub(super) fn decode_path(text: &str) -> Option<PathBuf> {
             rest = tail;
         }
     }
-    let path = PathBuf::from(OsString::from_vec(bytes));
+    let path = from_bytes(bytes)?;
     path.is_absolute().then_some(path)
+}
+
+/// A path from the bytes `encode_path` wrote: any bytes on Unix; text elsewhere, where every name
+/// the system stores as Unicode reads back the same.
+#[cfg(unix)]
+fn from_bytes(bytes: Vec<u8>) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    Some(PathBuf::from(std::ffi::OsString::from_vec(bytes)))
+}
+#[cfg(not(unix))]
+fn from_bytes(bytes: Vec<u8>) -> Option<PathBuf> {
+    String::from_utf8(bytes).ok().map(PathBuf::from)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn paths_read_back_byte_for_byte() {
-        let odd = OsString::from_vec(b"/p/caf\xC3\xA9 50%\n\xFF end ".to_vec());
+        use std::os::unix::ffi::OsStringExt;
+        let odd = std::ffi::OsString::from_vec(b"/p/caf\xC3\xA9 50%\n\xFF end ".to_vec());
         let samples = [
             PathBuf::from("/home/a/Pictures/beach.jpg"),
             PathBuf::from("/home/a/Фото/лето 2026.jpg"),

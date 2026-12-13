@@ -7,8 +7,11 @@
 //! anything, and renaming it over the old one: a reader sees the old text or the new one, never
 //! a mix, and a link at the name is replaced, not followed. Reads refuse a link at the last step
 //! and anything but a regular file within a size limit. Anyone running as this account can still
-//! read and change these files.
+//! read and change these files. The modes, the refused links and the check of who owns a folder
+//! hold on Unix; a Windows or macOS build without them keeps the system's own defaults until
+//! their backends set access lists.
 use std::io::{Read, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
@@ -23,9 +26,11 @@ pub enum Flush {
 
 /// Creates `path` and its missing parents for the owner only.
 pub fn folder(path: &Path) -> Result<(), String> {
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    builder.mode(0o700);
+    builder
         .create(path)
         .map_err(|e| format!("{}: {e}", super::label(path)))
 }
@@ -37,6 +42,7 @@ pub fn check_private(path: &Path) -> Result<(), String> {
     let label = super::label(path);
     match std::fs::metadata(path) {
         Ok(info) if !info.is_dir() => Err(format!("{label} is not a folder.")),
+        #[cfg(unix)]
         Ok(info) if info.uid() != super::account::effective_uid() || info.mode() & 0o022 != 0 => {
             Err(format!(
                 "{label} belongs to another account or others may write to it."
@@ -58,12 +64,13 @@ pub fn replace(path: &Path, bytes: &[u8], flush: Flush) -> Result<(), String> {
         u64::from_le_bytes(nonce)
     ));
     let written = (|| {
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        options
             .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
-            .open(&staged)?;
+            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
+        let mut file = options.open(&staged)?;
         file.write_all(bytes)?;
         if flush == Flush::Synced {
             file.sync_all()?;
@@ -80,10 +87,11 @@ pub fn replace(path: &Path, bytes: &[u8], flush: Flush) -> Result<(), String> {
 /// The bytes of a regular file of at most `limit` bytes, read without following a link at its
 /// last step.
 pub fn read(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK)
-        .open(path)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    options.custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK);
+    let file = options.open(path)?;
     let info = file.metadata()?;
     if !info.is_file() || info.len() > limit {
         return Err(std::io::ErrorKind::InvalidData.into());
@@ -93,7 +101,7 @@ pub fn read(path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;

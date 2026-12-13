@@ -37,7 +37,9 @@ cargo run --locked --release
 
 Paths given after `--` open in the viewer. File dialogs need Zenity. Open with, Open containing
 folder and moving copies to the trash need `gio` and `gdbus` from GLib, which every GNOME and KDE
-desktop has. Windows and macOS builds have not been verified yet.
+desktop has. Medley compiles for Windows and macOS, where the system features (file dialogs,
+Open with, the trash, Send to, the desktop background) have no backend yet and their menu rows
+are hidden; those builds have not been run yet.
 
 Releases are planned in two forms for each system. The installer adds Medley to the system with a
 menu entry and lets you choose it as the default viewer for photos. The portable version runs from
@@ -145,7 +147,13 @@ saves a copy without EXIF, GPS, embedded thumbnails and other metadata while the
 byte for byte; it works for JPEG and PNG.
 
 The context menu of a photo also offers **Open with** the desktop's programs for the file type,
-**Open containing folder**, rotation, tags and copying the file path.
+**Open containing folder**, rotation, tags and copying the file path. **Copy image** (**Ctrl+C**)
+puts the photo itself on the clipboard, with the editor's edits. **Send to** hands the selected
+photos to what this computer has: e-mail, Telegram, a Bluetooth device, a phone through KDE
+Connect or GSConnect, a Dropbox or Google Drive folder, a removable drive or another folder;
+Medley itself sends nothing over the network, and copies never replace a file. **Set as desktop
+background** works on GNOME and KDE Plasma; Medley copies the photo to
+`~/.local/share/backgrounds` first, so the background stays when the photo moves.
 
 ## Settings
 

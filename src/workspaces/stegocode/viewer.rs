@@ -17,10 +17,11 @@ mod relocate;
 mod residency;
 mod selection;
 mod session;
+mod share;
 mod tree;
 use super::{
-    Cell, Filters, FolderRow, Info, LineMetrics, Main, Organizer, PhotoGroup, PhotoLine, PhotoRow,
-    PropertyRow,
+    Cell, Command, Filters, FolderRow, Info, LineMetrics, Main, Organizer, PhotoGroup, PhotoLine,
+    PhotoRow, PropertyRow, System,
 };
 use crate::files;
 use catalogue::Catalogue;
@@ -82,6 +83,8 @@ struct Library {
     opener: Opener,
     /// Programs that can open the selected photo.
     programs: actions::Programs,
+    /// The programs, phones and folders Send to found.
+    targets: Vec<crate::platform::Target>,
     counters: Counters,
     requests: mpsc::Sender<Request>,
 }
@@ -328,6 +331,7 @@ impl Library {
             Event::Inspected(g, inspection) if g == selection => show_inspection(ui, *inspection),
             Event::Edited(g, status) if g == selection => commands::show_status(ui, status),
             Event::Message(message) => ui.set_browser_status(message.into()),
+            Event::Targets(targets) => self.show_targets(ui, targets),
             // The paths are absolute, so a plan holds whatever the list shows now.
             Event::MovePlan(folder, plan) => self.plan_move(ui, &folder, plan),
             // Files already moved are reported even when another folder opened meanwhile.
@@ -524,6 +528,7 @@ pub(super) fn wire(
         organizing: organize::Organizing::new(store),
         opener,
         programs: actions::Programs::default(),
+        targets: Vec::new(),
         counters,
         requests,
     }));
@@ -536,6 +541,7 @@ pub(super) fn wire(
     actions::wire(ui, &state);
     selection::wire(ui, &state);
     info::wire(ui);
+    share::wire(ui, &state);
     organize::wire(ui, &state);
     state.borrow_mut().start_albums(ui);
     if !paths.is_empty() {

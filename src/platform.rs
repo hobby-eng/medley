@@ -1,0 +1,101 @@
+//! System features behind one small interface each: the file chooser, the programs that open a
+//! photo, the file manager, the trash, Send to and the desktop background. Linux has a backend
+//! for each; on another system the backend offers what it has, `features` says which, and the
+//! window hides the menu rows of the rest. The clipboard (`clipboard`) works on every system.
+use std::path::{Path, PathBuf};
+
+#[path = "platform/clipboard.rs"]
+pub mod clipboard;
+
+#[cfg(target_os = "linux")]
+#[path = "platform/linux.rs"]
+mod system;
+#[cfg(not(target_os = "linux"))]
+#[path = "platform/other.rs"]
+mod system;
+
+/// Which system features this build offers on this system.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Features {
+    pub chooser: bool,
+    pub open_with: bool,
+    pub reveal: bool,
+    pub trash: bool,
+    pub send: bool,
+    pub background: bool,
+}
+
+/// The features of this system.
+pub fn features() -> Features {
+    system::features()
+}
+
+/// A program the desktop offers for a file type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct App {
+    /// The name the program gives itself.
+    pub name: String,
+    /// The file that describes it to the desktop, such as a `.desktop` file.
+    pub file: PathBuf,
+}
+
+/// A place Send to hands photos to: a program, a phone or a folder found on this computer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Target {
+    /// What the menu shows.
+    pub name: String,
+    pub(crate) way: system::share::Way,
+}
+
+/// The MIME type of a photo path, from its extension.
+pub fn mime(path: &Path) -> Option<&'static str> {
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    Some(match extension.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "tif" | "tiff" => "image/tiff",
+        "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        _ => return None,
+    })
+}
+
+/// The file chooser: `choose` for photos and folders by role, `choose_new` for a new file's name,
+/// and `any_open`, which StegoCode checks before it opens.
+pub mod chooser {
+    pub use super::system::chooser::{any_open, choose, choose_new};
+}
+
+/// The programs that open a photo, and the file manager.
+pub mod desktop {
+    pub use super::system::desktop::{apps_for, launch, show_in_folder};
+}
+
+/// The trash, from where files can be restored.
+pub mod trash {
+    pub use super::system::trash::trash;
+}
+
+/// Send to: the targets found on this computer, and handing photos to one.
+pub mod send {
+    pub use super::system::share::{MAX_PHOTOS, send, targets};
+}
+
+/// The desktop background.
+pub mod background {
+    pub use super::system::background::set;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn types_follow_the_file_name() {
+        assert_eq!(mime(Path::new("/p/a.JPG")), Some("image/jpeg"));
+        assert_eq!(mime(Path::new("/p/a.tiff")), Some("image/tiff"));
+        assert_eq!(mime(Path::new("/p/a.txt")), None);
+        assert_eq!(mime(Path::new("/p/noextension")), None);
+    }
+}

@@ -1,0 +1,22 @@
+// The system features this build offers here, which Rust's platform module tells, and the
+// targets that Send to found. The menus hide the rows of a missing feature.
+import { Command } from "commands.slint";
+
+export global System {
+    in property <bool> chooser: true;
+    in property <bool> open-with: true;
+    in property <bool> reveal: true;
+    in property <bool> trash: true;
+    in property <bool> send: true;
+    in property <bool> background: true;
+    // The programs, phones and folders Send to found, in menu order, and whether it is looking for
+    // them now; the list shows only when the look has ended, so it never changes under the pointer.
+    in property <[string]> targets;
+    in property <bool> looking;
+    // A menu that lists the targets opens: Rust looks for them again.
+    callback targets-wanted();
+    // Hands the photos a command acts on to target `index`.
+    callback hand-to(int);
+    // Copies the image to the clipboard, sets the background, or copies to another folder.
+    callback act(Command);
+}

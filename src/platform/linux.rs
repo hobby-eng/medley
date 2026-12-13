@@ -1,0 +1,26 @@
+//! The Linux backend of every system feature: Zenity for the file chooser, GLib's `gio` and
+//! `gdbus` for programs, the file manager and the trash, the programs Send to finds, and the
+//! GNOME and KDE Plasma background.
+// Loaded through a path attribute, this file finds its parts by path too.
+#[path = "linux/background.rs"]
+pub mod background;
+#[path = "linux/chooser.rs"]
+pub mod chooser;
+#[path = "linux/desktop.rs"]
+pub mod desktop;
+#[path = "linux/share.rs"]
+pub mod share;
+#[path = "linux/trash.rs"]
+pub mod trash;
+
+/// Every feature has a backend; the background needs GNOME or KDE Plasma.
+pub fn features() -> super::Features {
+    super::Features {
+        chooser: true,
+        open_with: true,
+        reveal: true,
+        trash: true,
+        send: true,
+        background: background::available(),
+    }
+}

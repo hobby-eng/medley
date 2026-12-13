@@ -49,6 +49,8 @@ fn drop_file(ui: &Main, path: &std::path::Path) {
 
 #[cfg(target_os = "linux")]
 fn wire_wayland(timer: &Timer, ui: &Main) {
+    use slint::TimerMode;
+    use std::time::Duration;
     let weak = ui.as_weak();
     let owner = match wayland::display_owner() {
         Ok(owner) => owner,

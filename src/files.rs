@@ -6,14 +6,13 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 const MAX_PHOTO_BYTES: u64 = 64 * 1024 * 1024;
+#[cfg(unix)]
 #[path = "files/account.rs"]
 mod account;
 #[path = "files/batch.rs"]
 pub mod batch;
-#[path = "files/chooser.rs"]
-mod chooser;
-#[path = "files/desktop.rs"]
-pub mod desktop;
+#[path = "files/copies.rs"]
+pub mod copies;
 #[path = "files/details.rs"]
 pub mod details;
 #[path = "files/moves.rs"]
@@ -99,12 +98,12 @@ fn read_photo(path: &Path, reserved: &mut u64, budget: u64) -> Result<Vec<u8>, S
 
 /// Whether a file chooser is open now.
 pub fn chooser_open() -> bool {
-    chooser::any_open()
+    crate::platform::chooser::any_open()
 }
 
-/// The optional Linux file chooser runs in its own process with no secret arguments.
+/// The system's file chooser for a role; it runs in its own process with no secret arguments.
 pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
-    chooser::choose(role, operation)
+    crate::platform::chooser::choose(role, operation)
 }
 
 /// File name extensions of the photos Medley opens, in lowercase.
@@ -115,36 +114,6 @@ pub fn is_photo(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| PHOTO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-}
-
-/// Glob patterns of the photo extensions in both cases, for a file chooser filter.
-fn photo_patterns() -> String {
-    PHOTO_EXTENSIONS
-        .iter()
-        .flat_map(|e| [format!("*.{e}"), format!("*.{}", e.to_ascii_uppercase())])
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// Moves a file to the desktop trash, from where it can be restored. Grants (CORE-55): `gio`
-/// runs by absolute path with no terminal, gets one path after `--`, and moves only that file.
-pub fn trash(path: &Path) -> Result<(), String> {
-    let result = std::process::Command::new("/usr/bin/gio")
-        .stdin(std::process::Stdio::null())
-        .arg("trash")
-        .arg("--")
-        .arg(path)
-        .output()
-        .map_err(|e| format!("Moving to the trash needs gio: {e}"))?;
-    if result.status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "{} could not be moved to the trash: {}",
-            label(path),
-            String::from_utf8_lossy(&result.stderr).trim()
-        ))
-    }
 }
 
 /// A moment as UTC date and time.
@@ -214,7 +183,7 @@ pub fn choose_new(extension: &str, initial: &Path) -> Result<Option<PathBuf>, St
         .join(" ");
     let title = format!("Save a new {} file", extension.to_ascii_uppercase());
     let filter = format!("{} image | {patterns}", extension.to_ascii_uppercase());
-    match chooser::choose_new(&title, initial, &filter)? {
+    match crate::platform::chooser::choose_new(&title, initial, &filter)? {
         Some(chosen) => with_extension(&wanted, Path::new(&chosen)).map(Some),
         None => Ok(None),
     }
@@ -354,14 +323,19 @@ fn rename_to(from: &Path, to: &Path) -> Result<(), String> {
 /// set-user-ID, set-group-ID or sticky bit, which a move by name would have kept; the copy is
 /// owned by this account, as a move by name across drives cannot keep another owner either.
 fn copy_across(from: &Path, to: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
     let (mut source, length) =
         regular(from, u64::MAX).map_err(|e| format!("{}: {e}", label(from)))?;
     let info = source.metadata().map_err(|e| e.to_string())?;
     let times = std::fs::FileTimes::new()
         .set_accessed(info.accessed().map_err(|e| e.to_string())?)
         .set_modified(info.modified().map_err(|e| e.to_string())?);
-    let mode = std::fs::Permissions::from_mode(info.permissions().mode() & 0o777);
+    #[cfg(unix)]
+    let mode = {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::Permissions::from_mode(info.permissions().mode() & 0o777)
+    };
+    #[cfg(not(unix))]
+    let mode = info.permissions();
     let copied = publish_new_file(to, |file| {
         if io::copy(&mut source, file)? != length {
             return Err(io::Error::other("the file changed while it was copied"));

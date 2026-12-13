@@ -138,6 +138,11 @@ impl Session {
         }
     }
 
+    /// The file being edited.
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
     fn full(&self) -> (u32, u32) {
         (self.source.width(), self.source.height())
     }

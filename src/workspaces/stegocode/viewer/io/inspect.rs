@@ -5,7 +5,6 @@ use crate::files;
 use crate::media::{clean, container, exif, header};
 use std::{
     io::{BufReader, Seek, SeekFrom},
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
 };
 
@@ -14,9 +13,13 @@ use std::{
 /// what is known.
 pub(super) fn facts(path: PathBuf) -> Facts {
     let mut options = std::fs::OpenOptions::new();
-    options
-        .read(true)
-        .custom_flags(libc::O_CLOEXEC | libc::O_NONBLOCK);
+    options.read(true);
+    // A FIFO named like a photo must not block the facts thread.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_CLOEXEC | libc::O_NONBLOCK);
+    }
     let file = options
         .open(&path)
         .ok()

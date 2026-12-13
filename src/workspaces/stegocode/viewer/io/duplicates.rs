@@ -5,9 +5,21 @@ use crate::files;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
+
+/// What identifies a file whatever its name: a second hard link to it is the same file, not a
+/// duplicate. On Unix the device and inode; elsewhere the canonical path.
+#[cfg(unix)]
+fn identity(path: &Path, info: &std::fs::Metadata) -> Option<(u64, u64, PathBuf)> {
+    use std::os::unix::fs::MetadataExt;
+    let _ = path;
+    Some((info.dev(), info.ino(), PathBuf::new()))
+}
+#[cfg(not(unix))]
+fn identity(path: &Path, _info: &std::fs::Metadata) -> Option<(u64, u64, PathBuf)> {
+    path.canonicalize().ok().map(|canonical| (0, 0, canonical))
+}
 
 /// Sets of two or more paths with the same content, in the order of their first path, and how
 /// many files were too large to compare. The same file reached by two paths (a hard link or a
@@ -23,7 +35,7 @@ pub(super) fn find(
     for path in paths {
         if let Ok(info) = std::fs::symlink_metadata(path)
             && info.is_file()
-            && seen.insert((info.dev(), info.ino()))
+            && identity(path, &info).is_some_and(|id| seen.insert(id))
         {
             by_size.entry(info.len()).or_default().push(path);
         }

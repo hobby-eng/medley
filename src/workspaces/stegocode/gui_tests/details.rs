@@ -1,7 +1,26 @@
 //! The bars that View shows or hides, and Properties of a selected photo.
-use super::super::{Command, Info, Main, Panels};
+use super::super::{Command, Info, Main, Panels, System};
 use super::{Outcome, press, wait};
 use slint::{ComponentHandle, Model, platform::Key};
+
+/// The menus show what this system offers: on Linux every feature, the background where the
+/// desktop takes one.
+pub(super) fn check_features(ui: &Main) -> Outcome {
+    let system = ui.global::<System>();
+    let features = crate::platform::features();
+    assert_eq!(
+        (
+            system.get_chooser(),
+            system.get_open_with(),
+            system.get_send()
+        ),
+        (features.chooser, features.open_with, features.send)
+    );
+    assert_eq!(system.get_background(), features.background);
+    #[cfg(target_os = "linux")]
+    assert!(features.chooser && features.trash && features.reveal);
+    Ok(())
+}
 
 pub(super) fn check_bars(ui: &Main) -> Outcome {
     let shown = |command: Command| {

@@ -14,13 +14,15 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System }
 }
 
-// Screens of the photo list's order and filters, and of the photo's details.
+// Screens of the photo list's order and filters, of the photo's details and of Send to.
 #[path = "check_layout/details.rs"]
 mod details;
+#[path = "check_layout/share.rs"]
+mod share;
 #[path = "check_layout/viewing.rs"]
 mod viewing;
 
@@ -687,6 +689,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .iter()
             .chain(viewing::SCREENS)
             .chain(details::SCREENS)
+            .chain(share::SCREENS)
         {
             let ui = Main::new()?;
             ui.window().set_size(size);

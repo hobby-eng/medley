@@ -617,6 +617,7 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         lists::check_sorting(&ui)?;
         lists::check_filters(&ui)?;
         details::check_bars(&ui)?;
+        details::check_features(&ui)?;
         details::check_properties(&ui)?;
         check_keys(&ui)?;
         check_editing(&ui)?;

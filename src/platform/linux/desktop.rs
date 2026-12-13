@@ -9,13 +9,14 @@
 //! account chooses that program; such an account can already run programs as the user. The
 //! service that owns `org.freedesktop.FileManager1` on the session bus learns the photo path.
 //! None of this runs while StegoCode is open, since the viewer windows are hidden then.
+use crate::platform::App;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 /// A desktop helper with no terminal input or output, in a process group of its own, so it
 /// neither reads what is typed in Medley's terminal nor ends with Ctrl+C there (CORE-55).
-fn detached(program: &str) -> Command {
+pub(super) fn detached(program: &str) -> Command {
     let mut command = Command::new(program);
     command
         .stdin(Stdio::null())
@@ -23,29 +24,6 @@ fn detached(program: &str) -> Command {
         .stderr(Stdio::null())
         .process_group(0);
     command
-}
-
-/// A program the desktop offers for a file type.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct App {
-    /// The name the program gives itself.
-    pub name: String,
-    /// Its `.desktop` file.
-    pub file: PathBuf,
-}
-
-/// The MIME type of a photo path, from its extension.
-pub fn mime(path: &Path) -> Option<&'static str> {
-    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-    Some(match extension.as_str() {
-        "jpg" | "jpeg" => "image/jpeg",
-        "png" => "image/png",
-        "webp" => "image/webp",
-        "tif" | "tiff" => "image/tiff",
-        "gif" => "image/gif",
-        "bmp" => "image/bmp",
-        _ => return None,
-    })
 }
 
 /// The programs registered for the type, the default one first; Medley itself is left out.
@@ -93,7 +71,7 @@ fn application_folders() -> Vec<PathBuf> {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .filter(|h| h.is_absolute());
-    let mut folders: Vec<PathBuf> = super::base_folder(super::BaseFolder::Data)
+    let mut folders: Vec<PathBuf> = crate::files::base_folder(crate::files::BaseFolder::Data)
         .into_iter()
         .collect();
     let system =
@@ -160,7 +138,7 @@ pub fn launch(app: &App, photo: &Path) -> Result<(), String> {
 }
 
 /// A `file://` URI with every byte outside the unreserved set percent-encoded.
-fn file_uri(path: &Path) -> String {
+pub(super) fn file_uri(path: &Path) -> String {
     use std::os::unix::ffi::OsStrExt;
     let mut uri = String::from("file://");
     for &byte in path.as_os_str().as_bytes() {
@@ -211,10 +189,7 @@ pub fn show_in_folder(photo: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
-    fn types_and_uris_follow_the_file_name() {
-        assert_eq!(mime(Path::new("/p/a.JPG")), Some("image/jpeg"));
-        assert_eq!(mime(Path::new("/p/a.tiff")), Some("image/tiff"));
-        assert_eq!(mime(Path::new("/p/a.txt")), None);
+    fn uris_encode_every_byte_outside_the_unreserved_set() {
         assert_eq!(
             file_uri(Path::new("/p/my photo#1.jpg")),
             "file:///p/my%20photo%231.jpg"

@@ -5,6 +5,7 @@ mod details;
 mod duplicates;
 mod inspect;
 pub(super) mod properties;
+mod share;
 pub(super) mod thumbnails;
 use super::session::{Change, SaveRequest, Session, Status};
 use crate::albums;
@@ -54,6 +55,16 @@ pub(super) enum Request {
     CheckLinks(u64, Vec<albums::Link>),
     /// Ask for a folder and look there for the photos of these links that are missing.
     FindMissing(u64, Vec<albums::Link>),
+    /// Look for the programs, phones and folders Send to offers.
+    FindTargets,
+    /// Hand these photos to a target of Send to.
+    Send(crate::platform::Target, Vec<PathBuf>),
+    /// Ask for a folder and copy these photos there.
+    SendToFolder(Vec<PathBuf>),
+    /// Show this photo as the desktop background.
+    Background(PathBuf),
+    /// Put the selected photo, with its edits, on the clipboard.
+    CopyImage(u64),
 }
 /// What the list shows and sorts by for one photo, read without decoding it.
 pub(super) struct Facts {
@@ -99,6 +110,8 @@ pub(super) enum Event {
     Inspected(u64, Box<Inspection>),
     Edited(u64, Status),
     Message(String),
+    /// The targets Send to found.
+    Targets(Vec<crate::platform::Target>),
     /// The folder chosen for a move and where each photo goes.
     MovePlan(PathBuf, Vec<(PathBuf, files::moves::Step)>),
     /// Photos moved, why the rest stayed when one could not move, and why the albums could not
@@ -236,7 +249,7 @@ impl Worker {
                         ));
                         continue;
                     }
-                    match files::trash(&path) {
+                    match crate::platform::trash::trash(&path) {
                         Ok(()) => moved.push(path),
                         Err(problem) => {
                             error = Some(problem);
@@ -272,6 +285,15 @@ impl Worker {
                 let selection = self.selection.clone();
                 let events = self.events.clone();
                 self.session(g)?.clean(keep, &selection, &events)?;
+            }
+            Request::FindTargets => share::find_targets(&self.events)?,
+            Request::Send(target, photos) => share::to_target(&self.events, target, photos)?,
+            Request::SendToFolder(photos) => share::to_folder(&self.events, photos)?,
+            Request::Background(photo) => share::background(&self.events, photo)?,
+            Request::CopyImage(g) => {
+                let events = self.events.clone();
+                let session = self.session(g)?;
+                share::to_clipboard(&events, &files::label(session.path()), &session.render()?)?;
             }
             Request::ChooseMoveFolder(paths) => match files::choose(9, 0)?.into_iter().next() {
                 Some(folder) => {

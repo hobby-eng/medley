@@ -43,6 +43,7 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         organizing: organize::Organizing::new(None),
         opener: Rc::new(|_| {}),
         programs: actions::Programs::default(),
+        targets: Vec::new(),
         counters,
         requests,
     }

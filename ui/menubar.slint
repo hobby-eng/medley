@@ -23,8 +23,9 @@ export component MenuBar inherits Rectangle {
         { text: "Save a smaller copy…", keys: "Ctrl+Shift+S", command: Command.save-smaller },
         { text: "Rename…", keys: "F2", command: Command.rename, rule: true },
         { text: "Copy file path", keys: "Ctrl+Shift+C", command: Command.copy-path },
-        { text: "Open with", command: Command.copy-path, sub: 8 },
+        { text: "Open with", command: Command.open-with, sub: 8 },
         { text: "Open containing folder", command: Command.show-in-folder },
+        { text: "Send to", command: Command.send-to, sub: 15 },
         { text: "Move files to folder…", command: Command.move-files },
         { text: "Properties…", keys: "Alt+Enter", command: Command.properties },
         { text: "Exit", keys: "Ctrl+Q", command: Command.exit, rule: true },
@@ -35,6 +36,7 @@ export component MenuBar inherits Rectangle {
         { text: "Reset edits", command: Command.reset-edits },
         { text: "Edit photo…", keys: "Ctrl+E", command: Command.edit-photo, rule: true },
         { text: "Edit tags…", keys: "Ctrl+T", command: Command.edit-tags },
+        { text: "Copy image", keys: "Ctrl+C", command: Command.copy-image },
         { text: "Select all", keys: "Ctrl+A", command: Command.select-all, rule: true },
         { text: "Select none", keys: "Esc", command: Command.select-none },
         { text: "Invert selection", keys: "Ctrl+Shift+I", command: Command.invert-selection },
@@ -78,6 +80,7 @@ export component MenuBar inherits Rectangle {
         { text: "Resize…", keys: "Ctrl+Shift+R", command: Command.resize },
         { text: "Adjust", command: Command.colours, sub: 7 },
         { text: "Remove red eye…", command: Command.red-eye },
+        { text: "Set as desktop background", command: Command.set-background, rule: true },
     ];
     property <[MenuEntry]> tools-entries: [
         { text: "StegoCode…", command: Command.stegocode },

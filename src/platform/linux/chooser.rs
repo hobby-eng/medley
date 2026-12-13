@@ -21,11 +21,11 @@ impl Drop for Open {
 }
 
 /// Whether a file chooser is open.
-pub(super) fn any_open() -> bool {
+pub fn any_open() -> bool {
     OPEN.load(Ordering::SeqCst) > 0
 }
 
-pub(super) fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
+pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
     let mut command = std::process::Command::new("/usr/bin/zenity");
     command.arg("--file-selection");
     let output = matches!(role, 4 | 8);
@@ -60,12 +60,12 @@ pub(super) fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
                 "--title=Choose the folder to look for the missing photos in",
             ]);
         }
+        11 => {
+            command.args(["--directory", "--title=Choose the folder for the copies"]);
+        }
         6 => {
             command.arg("--title=Open a photo");
-            command.arg(format!(
-                "--file-filter=Photos | {}",
-                super::photo_patterns()
-            ));
+            command.arg(format!("--file-filter=Photos | {}", photo_patterns()));
         }
         4 | 8 if matches!(operation, 3 | 4) => {
             command.args(["--directory", "--title=Choose recovery folder"]);
@@ -129,11 +129,7 @@ pub(super) fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
 }
 
 /// Asks for the name of a new public file, starting at `initial`; `None` when cancelled.
-pub(super) fn choose_new(
-    title: &str,
-    initial: &Path,
-    filter: &str,
-) -> Result<Option<String>, String> {
+pub fn choose_new(title: &str, initial: &Path, filter: &str) -> Result<Option<String>, String> {
     let mut command = std::process::Command::new("/usr/bin/zenity");
     command.args(["--file-selection", "--save"]);
     command.arg(format!("--title={title}"));
@@ -155,6 +151,15 @@ pub(super) fn choose_new(
     let chosen = String::from_utf8(result.stdout).map_err(|_| "Choose a UTF-8 file path.")?;
     let chosen = chosen.trim_end_matches('\n');
     Ok((!chosen.is_empty()).then(|| chosen.to_owned()))
+}
+
+/// Glob patterns of the photo extensions in both cases, for a file chooser filter.
+fn photo_patterns() -> String {
+    crate::files::PHOTO_EXTENSIONS
+        .iter()
+        .flat_map(|e| [format!("*.{e}"), format!("*.{}", e.to_ascii_uppercase())])
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn suggested_name(operation: i32) -> &'static str {
