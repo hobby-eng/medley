@@ -361,9 +361,11 @@ metadata fields for sorting and filtering, overlay tools and tool windows with p
       image; searchable PDF written with `pdf-writer`.
 - [ ] Translation of a selected word, sentence or page in PDFs, books and OCR text: online first
       when connected, through DeepL, Claude, ChatGPT or Google Translate with the person's own
-      key, off until a service is chosen and with a warning that the text leaves the computer;
-      offline otherwise, through a plugin with one download per language pair, for the seven
-      interface languages.
+      key (never built in), off until a service is chosen and with a warning before the first use
+      that the text leaves the computer; a language model may also get the previous paragraph and
+      a glossary of names and terms; a whole page translates at once. Offline, or without a key,
+      `fxtranslate` with Mozilla's Firefox Translations models (MPL-2.0) translates, one download
+      per direction through English, for the seven interface languages.
 - [ ] A dictionary for a selected word, offline, one pack per language: meanings with part of
       speech, pronunciation, examples and the base form of an inflected word.
 - [ ] Panorama from overlapping photos: matching points, overlap estimate, cylindrical or
@@ -425,9 +427,6 @@ smart albums; Analyze, MINC and pathology slide formats; WMF and EMF.
 
 - PDF and the RAR, 7z and DjVu readers in the base program or as plugins.
 - OCR engine: PaddleOCR on `rten` (checked) or Tesseract as a second plugin.
-- Translation engine: `fxtranslate` with Mozilla's Firefox Translations models (MPL-2.0, about
-  37 to 70 MB per direction, better quality) or Opus-MT tiny models on `rten` (Apache-2.0,
-  smaller, weaker, no English to Chinese).
 - A newer `zune-jpeg` for reduced-scale thumbnail decoding.
 - Arranging files by collections: whether a photo in several albums moves or is copied.
 - The program's name.
