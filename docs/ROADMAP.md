@@ -250,6 +250,9 @@ rest stays as it was.
       series and number, language, year, ISBN, genre and cover, sorted and grouped like the photo
       catalogue; a simple reflowed text view; books with DRM are detected and not opened;
       a Calibre library can be imported read-only from its `metadata.opf` files.
+- [ ] Reading mode for books, PDF, DjVu and comics: bookmarks, notes attached to a place, and
+      Continue reading from the last place or a chosen bookmark; kept in Medley's own data,
+      never written into the file; notes exported as text.
 
 ## 4c. Motion photos and video
 
