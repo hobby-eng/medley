@@ -5,6 +5,11 @@ The Linux beta already provides Slint software rendering, SPC startup/worker che
 input buffers, carrier previews and Hide/Read actions. [Implementation status](ARCHITECTURE.md#implementation-status)
 lists its limitations. Visual design precedes integration; this plan does not modify the mockup.
 
+The feature list is closed as of 2026-12-13: later work builds what this file lists. Every
+library and system feature is chosen for Linux, Windows and macOS; a feature without a backend on
+a system is hidden there, never shown as a control that does nothing. The base program stays
+small: everything heavy is a plugin ([section 9](#9-plugins)).
+
 ## 1. Viewer layout
 
 - [x] Collapsible folder tree on the left; selecting a folder loads its contents centrally.
@@ -20,6 +25,16 @@ lists its limitations. Visual design precedes integration; this plan does not mo
 - [ ] Reduced-scale JPEG decoding for thumbnails, once a decoder in use offers it (zune-jpeg
       0.5.15 does not).
 - [x] Public View/Edit navigation; private StegoCode workspace within the same shell.
+- [ ] File → Recent: the last ten folders and photos, a missing one greyed out with Remove,
+      Clear list; a Settings switch to stop remembering; nothing from StegoCode is recorded.
+- [ ] View → Show grid over the photo in preview, full screen and the editor, with Grid size
+      (8 to 128 image pixels or custom), a key to toggle it and keys or the wheel to resize it.
+- [ ] View → Toolbars and panels: every panel switch in one submenu with check marks, Show all
+      and Reset to default; Customize toolbar chooses and orders the toolbar's buttons.
+- [ ] Split view: the work area splits into two independent galleries, side by side or one above
+      the other, each with its own folder, view and selection.
+- [ ] Compare two or more photos: side by side or stacked, zoom and pan linked, a before/after
+      slider and a difference overlay.
 
 Acceptance: browsing works with the filmstrip hidden; view changes retain selection; preview and
 details match the selected file. Integrate the visual concept before restyling it.
@@ -33,6 +48,25 @@ details match the selected file. Integrate the visual concept before restyling i
 - [ ] Add the password-based entry attempt flow.
 - [ ] Separate public file access from private publication through a pre-granted directory.
 - [ ] Add compile-time workspace registry and session/operation identifiers.
+- [x] A platform module for system features: one small interface per feature, a Linux backend
+      first, Windows and macOS backends later (`windows`, `objc2`, `objc2-app-kit`,
+      `objc2-foundation`, at the versions Slint already locks).
+- [x] StegoCode and stego-core taken from GitHub at exact commits, stego-core at the same commit
+      as StegoCode's own dependency; work in progress in their checkouts never reaches Medley.
+- [ ] Move to StegoCode's Windows and macOS release (4e22bc2) in a commit of its own.
+- [ ] One downloads module for everything that goes online (update check, plugins, models, map
+      tiles): HTTPS only, short timeouts, size caps, signature or checksum checks, a download
+      only on a click, and no network at all while StegoCode is open.
+
+Build options remove whole parts from the binary and their entries from the menus:
+
+- [ ] `stegocode` (on by default). A build without it is a plain viewer without stegocode,
+      stego-core or SPC: Medley gets its own small file module for writing a new file and
+      renaming without replacing anything (renameat2 `RENAME_NOREPLACE`, renamex_np
+      `RENAME_EXCL`, MoveFileEx without `REPLACE_EXISTING`), tested against SPC's behaviour, and
+      installs SPC's allocator only with StegoCode.
+- [ ] `ai-chat`, `mcp`, `audio`, `medical` and `network`; a build without `network` never goes
+      online and installs plugins from files.
 
 Acceptance: Linux tests cover admission failure, stale/substituted reports, cancellation, crashes,
 replacement and publication failure. Secrets never reach the media worker or public file broker.
@@ -42,6 +76,10 @@ replacement and publication failure. Secrets never reach the media worker or pub
 The workspace follows the [StegoCode roadmap](https://github.com/hobby-eng/stegocode/blob/main/docs/ROADMAP.md).
 Medley takes the screen and its jobs from the StegoCode code rather than keeping a second copy
 ([open decision 8](ARCHITECTURE.md#open-decisions)).
+
+- StegoCode works with JPEG now; MP3 carriers are planned in its core first. Files open in Medley
+  never become carriers by themselves: the StegoCode window starts with an empty carrier list.
+- The viewer never hints at StegoCode, for example by calling a photo a suitable carrier.
 
 ## 4. Viewer and editor operations
 
@@ -68,31 +106,11 @@ Medley takes the screen and its jobs from the StegoCode code rather than keeping
 Acceptance: public/synthetic files cover each operation, source preservation, color/orientation and
 full-reset admission. Selective cleaning need not satisfy `plain`.
 
-Later: progressive conversion, horizon/red-eye/levels, similar photos, EXIF field editing and
-recompressed preparation. Specify and evaluate `fresh`/randomized recompression before recommending it.
+Later: progressive conversion, horizon/red-eye/levels, similar photos and recompressed preparation.
+Specify and evaluate `fresh`/randomized recompression before recommending it.
 
-Excluded: cloud/accounts, network sharing, generative fills and background removal.
-
-## 4a. Organizing
-
-- [x] Albums and collections as references: a collection holds zero or more albums, albums can
-      stand alone and carry categories; files stay where they are. Stored as small text files in
-      `~/.local/share/medley`; Medley's renames and moves update them; missing photos are found
-      again by name and size.
-- [x] Add to album from the context menu (collection, then album); Move files to folder on
-      request, with a preview of every move; a Collections panel (F8).
-- [ ] Arrange files by collections, with a preview of every move.
-- [x] Browse menu: Photos, Albums, Collections, Tags, Dates (years, months, days).
-- [ ] Map and People in Browse, with the map and face grouping.
-- [x] Favorites: a star on photos, a built-in Favorites collection first in Browse with the
-      categories Travel, Family, Nature and New category…; stored only in Medley's lists.
-- [x] Selection rows in Edit: Select all, Select none, Invert selection.
-- [x] More photo sort orders (path, date modified, pixel size, orientation, aspect ratio);
-      albums sorted by name, date, folder and category. GPS position comes with the map.
-- [ ] Map of photos with GPS positions; tiles load from the network in the public viewer only.
-- [ ] Edit EXIF fields and the GPS position: coordinates or a city from a built-in list.
-- [ ] Face grouping and People: YuNet and SFace on `tract` by default; models with non-commercial
-      weights only as optional downloads under their own licences.
+Excluded: generation models inside Medley (generation goes through connectors, section 9), and
+anything that runs while StegoCode is open.
 
 Next viewer round:
 
@@ -105,12 +123,82 @@ Next viewer round:
       Set as desktop background; the image itself on the clipboard (`arboard`).
 - [ ] Print through each system's dialog: the XDG portal (`zbus`), PrintDlgEx with GDI, and
       NSPrintOperation; Medley writes the PDF itself.
-- [ ] Clean metadata by groups, and a plain JPEG for StegoCode written without re-encoding.
-- [ ] An Effects tool; Levels and Curves in one window.
-- [ ] A Batch window that chains rename, convert, resize, turn and clean steps.
-- [ ] Pixel info; Help with a manual built from feature tags, Support, Report a bug and Check for
-      updates through a downloads module.
-- [ ] Later: split view of two galleries. To decide: a hex view of files.
+- [ ] Clean metadata by groups (location, camera and lens, dates, author, captions, previews,
+      maker notes, XMP, software); a plain JPEG for StegoCode written without re-encoding.
+- [ ] An Effects tool with previews and strength (warmer, cooler, vignette, blurred edges,
+      vintage, lomography, halftone, infrared, film grain, tilt-shift, fade, duotone, pixelate,
+      oil paint and watercolour, pencil and colour pencil sketch, raindrops); Levels and Curves in
+      one window, for RGB or each channel, with the channel's histogram.
+- [ ] Image → Set DPI, Swap colours, Extract channel and Remove alpha channel.
+- [ ] Pixel info (an eyedropper that copies RGB, HEX and HSL) and Replace colour with a
+      tolerance, keeping the shading or painting flat.
+- [ ] The editor shows the photo before editing and the live result side by side, both large,
+      zoom and pan linked; a single view with hold-to-compare stays for small screens.
+- [ ] A Batch window (Ctrl+B) over the selection or the list: steps chained in a chosen order and
+      saved as named presets (rename, convert, resize or fit, canvas to a ratio, border, turn by
+      any angle, flip, apply or only set the EXIF orientation, colours, effects, sharpen, set DPI,
+      clean metadata, tags, rating, album); adjustment steps can go through the photos one by one
+      with Previous and Next, Apply to all selected, or skip a file; a preview of the results,
+      progress, cancel, and nothing replaced.
+- [ ] Image information (key I) opens Properties, extended: JPEG quality and chroma subsampling,
+      baseline or progressive, DPI with Change, megapixels and aspect, print sizes, colour depth,
+      unique colours, size on disk and in memory, position in the list, load time, format by
+      content against the extension, embedded extras, frames and pages, main colours with a small
+      histogram, SHA-256, every date, Copy all as text.
+- [ ] Help: a manual built from feature tags (`cargo xtask features` writes `docs/FEATURES.md`
+      in StegoCode's layout), Keyboard shortcuts, Support, Report a bug (the issue page with the
+      version and system filled in, no personal data) and Check for updates (on a click only).
+
+Later editor work:
+
+- [ ] Exposure in stops (linear light), Highlights and Shadows, white balance (temperature and
+      tint with a grey picker) and vibrance; also as Batch steps.
+- [ ] Selections: rectangle, ellipse or circle, freehand lasso, polygon; expand, contract,
+      feather, invert, add and subtract, move; crop to the selection, cut it out (a new file with
+      transparency, the clipboard, or the Join images canvas), fill it, or apply any tool only
+      inside it.
+- [ ] Auto-crop borders against the scanner lid or an even border, with a tolerance and a check of
+      the found edge; straighten a tilted page, correct a page's perspective, and split several
+      photos scanned at once into separate files. In the editor, while scanning and in Batch.
+- [ ] Canvas tools: Join images (two or more photos on one canvas, each moved, scaled, cropped and
+      edited with every editor tool, saved as one new file), Draw (pen, line, arrow, shapes), Add
+      text and Add watermark (also a Batch step), on `tiny-skia` and `resvg`.
+- [ ] Save a copy can keep the metadata (date taken, camera, lens; GPS on its own switch).
+- [ ] Slideshow settings: random order, repeat or stop at the end, file name shown or hidden.
+- [ ] A read-only hex view in Advanced inside File structure (click a segment to see its bytes),
+      and Open in hex editor for an installed GHex, Okteta, HxD or Hex Fiend.
+
+Acceptance: synthetic folders cover each command; links survive renames made in Medley; no file
+moves without a preview and a confirmation.
+
+## 4a. Organizing
+
+- [x] Albums and collections as references: a collection holds zero or more albums, albums can
+      stand alone and carry categories; files stay where they are. Stored as small text files in
+      `~/.local/share/medley`; Medley's renames and moves update them; missing photos are found
+      again by name and size.
+- [x] Add to album from the context menu (collection, then album); Move files to folder on
+      request, with a preview of every move; a Collections panel (F8).
+- [ ] Arrange files by collections (collection folders with album folders inside), with a preview
+      of every move, no replaced files and updated links.
+- [x] Browse menu: Photos, Albums, Collections, Tags, Dates (years, months, days).
+- [ ] Map and People in Browse, with the map and face grouping.
+- [x] Favorites: a star on photos, a built-in Favorites collection first in Browse with the
+      categories Travel, Family, Nature and New category…; stored only in Medley's lists.
+- [x] Selection rows in Edit: Select all, Select none, Invert selection.
+- [x] More photo sort orders (path, date modified, pixel size, orientation, aspect ratio);
+      albums sorted by name, date, folder and category. GPS position comes with the map.
+- [ ] Map of photos with GPS positions; tiles load from the network in the public viewer only.
+- [ ] Edit metadata in one window with an EXIF tab and an XMP tab (author, copyright, caption,
+      keywords, date, place) written consistently to both; the GPS position as coordinates or a
+      city from a built-in list. Saved as a copy or a sidecar, never over the original.
+- [ ] Tags and captions written to XMP: a `photo.jpg.xmp` sidecar by default and the XMP of
+      saved copies.
+- [ ] Face grouping and People: YuNet and SFace on `rten`, behind one adapter; models with
+      non-commercial weights only as optional downloads under their own licences.
+- [ ] Import from a scanner, one page or a batch: the document feeder in one run (both sides where
+      possible) or flatbed pages with Scan next, files named by a pattern into a folder or album;
+      SANE on Linux, WIA on Windows, ImageCaptureCore on macOS.
 
 Acceptance: synthetic folders cover each command; links survive renames made in Medley; no file
 moves without a preview and a confirmation.
@@ -125,8 +213,9 @@ MIT OR Apache-2.0 and keeps risky C parsers out of the main process.
 - [ ] JPEG saving with mozjpeg (IJG, Zlib and BSD-3), which encodes only Medley's own pixels.
 - [ ] WebP: `image-webp` to read and save without loss; libwebp (`webp`) only for lossy saving,
       never for reading untrusted files.
-- [ ] JPEG XL: `jxl-oxide` to read, `zune-jpegxl` for lossless saving, own thin bindings to libjxl
-      (BSD-3) for lossy saving. Not `jpegxl-rs` or `jpegxl-sys`, which are GPL-3.0.
+- [ ] JPEG XL: `jxl-oxide` to read, `zune-jpegxl` for lossless saving, thin bindings to libjxl
+      (BSD-3) such as `jxl-sys` for lossy saving. Not `jpegxl-rs` or `jpegxl-sys`, which are
+      GPL-3.0, nor the AGPL `jxl-encoder`.
 - [ ] RAW (CR3, NEF, ARW, RAF, ORF, RW2, PEF, CR2), DNG and CinemaDNG with `rawler` (LGPL) in an
       isolated helper process; raw data saved as DNG 1.7 with JPEG XL compression.
 - [ ] HEIC and HEIF with libheif (`libheif-rs`, LGPL) only in an isolated helper; AVIF offered
@@ -135,19 +224,51 @@ MIT OR Apache-2.0 and keeps risky C parsers out of the main process.
       `fast_image_resize`.
 - [ ] Quality settings for every save format: ready levels in Simple, every encoder parameter in
       Advanced; conversion from any supported format to any other.
+- [ ] PSD (the flattened composite with `zune-psd`; layers are not saved), OpenRaster (own reader
+      on `zip`, `roxmltree` and `png`), TTF and OTF font previews (`skrifa`, `swash`), and DICOM
+      as an ordinary image (first frame, brightness and contrast).
+
+Several images in one file share one model: each frame or page has a composited picture for the
+strip and the viewer and its stored bytes for saving, so one frame or page can change and the
+rest stays as it was.
+
+- [ ] A frame or page strip, Page Up and Page Down, save chosen pages, split and join pages.
+- [ ] Frames: GIF (`gif`), APNG (`png`), animated WebP (`image-webp`, an own writer that copies
+      untouched frames), AVIF and HEIF sequences and bursts (libheif helper), JPEG XL animation,
+      MPO stereo pairs (own reader of the multi-picture index; HDR gain-map photos are not
+      stereo pairs), ICO and ICNS sizes (`ico`, `icns`).
+- [ ] Multipage TIFF (`tiff`): an edited page is appended and one pointer changes, so the other
+      pages keep their compression, depth and tags; `fax` for bilevel pages. HEIF, AVIF and
+      JPEG XL re-encode every image, so they save as a copy.
+- [ ] Documents: PDF viewing with `hayro` in a child process with limits, page editing with
+      `lopdf` (reorder, delete, insert, rotate, split, merge, replace a page with an edited image,
+      saved incrementally), PDFium only as a fallback plugin; DjVu with `djvu-rs` in a sandboxed
+      plugin; never MuPDF (AGPL) or Poppler (GPL).
+- [ ] Comic archives: CBZ (`zip`), CBT (`tar`), CB7 (`sevenz-rust2`) and CBR (`rars`, never
+      unrar), with `ComicInfo.xml` (series, number, writer, year, right-to-left reading).
+- [ ] E-books: EPUB, FB2, MOBI and AZW3 metadata, TXT, and DOCX or ODT metadata: title, author,
+      series and number, language, year, ISBN, genre and cover, sorted and grouped like the photo
+      catalogue; a simple reflowed text view; books with DRM are detected and not opened;
+      a Calibre library can be imported read-only from its `metadata.opf` files.
 
 ## 4c. Motion photos and video
 
 Playback and conversion run in an isolated helper process that parses the media and returns
 frames and sound; the helper has no access to files beyond the one it plays, the network, the
-sound system or the microphone, and Medley plays the sound. StegoCode stays JPEG only.
+sound system or the microphone, and Medley plays the sound.
 
 - [ ] Motion photos: Samsung and Google (MP4 after the JPEG, found through XMP or the Samsung
       trailer) and iPhone Live Photos (photo and MOV linked by their content identifier), played
       in the photo window. HEVC is needed from the start.
-- [ ] Video files (MP4, MOV, MKV, WebM, AVI) with thumbnails and an inline player, through the
-      system GStreamer (`gstreamer` crates); codecs come from the distribution or the Flatpak
-      runtime.
+- [ ] Video files (MP4, MOV, MKV, WebM, AVI, MPG, WMV) with thumbnails and an inline player.
+      Codecs come from each system: GStreamer from the distribution or the Flatpak runtime on
+      Linux (`gstreamer` crates), Media Foundation on Windows, AVFoundation on macOS. Windows
+      without its HEVC extension gets a clear message with a link to it.
+- [ ] An optional codec pack with royalty-free codecs only (AV1, VP8 and VP9, WebM, MKV, Opus,
+      Vorbis, FLAC, AC3), signed and downloaded on a click, run as the sandboxed media helper;
+      H.264, HEVC and AAC always come from the system.
+- [ ] The helper is isolated with each system's means: Landlock, seccomp and rlimits on Linux,
+      AppContainer and job limits on Windows, the sandbox on macOS.
 - [ ] Conversion with presets, container, codec, quality, size limit, resolution and frame rate,
       using permissively licensed encoders (SVT-AV1, rav1e, libvpx, OpenH264, VA-API, Opus).
 
@@ -186,6 +307,10 @@ Each system gets an installer and a portable build.
       settings, and a portable zip.
 - [ ] macOS: a signed `.app` bundle with `CFBundleDocumentTypes`, delivered in a `.dmg`; the same
       bundle works from any folder.
+- [ ] Settings → File associations: make Medley the default for chosen groups of formats, showing
+      the current default and a way back; `xdg-mime` on Linux, the default-apps settings page on
+      Windows (no program may set defaults itself), NSWorkspace with the person's confirmation on
+      macOS. Offered once after installation, never changed without a choice.
 - [ ] Native IPC, input, protection, cleanup, signing and packaging tests on Windows and macOS.
 - [ ] Personal copies, if they still apply after the split: signature verification before
       repacking, manifest-checked identity changes, retained licenses and provenance.
@@ -195,10 +320,14 @@ Installing, upgrading and removing work on each system, and removal leaves no fi
 behind. Refuse StegoCode operations without required protections. Test Linux binary portability
 before claiming it.
 
-## 7. Audio files
+## 7. Music and audio
 
-- [ ] Read tags of MP3 and other common audio formats (ID3v1/ID3v2, Vorbis comments, MP4 tags).
-- [ ] Show tags in the list and table views; sort and group by artist, album, year and genre.
+- [ ] Playback of MP3, AAC, FLAC, OGG, Opus, WAV and AIFF with pause, seek, volume and next track,
+      through the same media helper and system frameworks as video.
+- [ ] Tags and covers read and edited (ID3v1/ID3v2, Vorbis comments, MP4 tags).
+- [ ] Browse and sort by artist, album, genre and year; music in Medley's collections and albums
+      beside photos and video.
+- [ ] Playlists with M3U import and export.
 - [ ] Sort files into folders by their tags, with a preview of the moves before anything changes.
 
 Acceptance: public sample files cover every tag format; moves can be previewed and undone.
@@ -211,12 +340,84 @@ Acceptance: public sample files cover every tag format; moves can be previewed a
 
 Acceptance: platform-specific threat models, lifecycle tests and measured protection reports.
 
+## 9. Plugins
+
+Each optional module is written once as a separate, signed helper program with its own models.
+A build option decides whether it ships inside the package, can be downloaded from the project's
+GitHub Releases (Settings → Plugins, with size and licence, removable), or is left out. The base
+keeps small generic hooks that plugins fill: extra formats, frame or slice navigation, extra
+metadata fields for sorting and filtering, overlay tools and tool windows with parameters.
+
+- [ ] Photo AI on `rten`, each model downloaded on a click, permissive weights only: content
+      search and tags (SigLIP 2), background removal (BiRefNet lite), selecting and removing
+      objects (SAM 2.1 tiny with MI-GAN or LaMa), upscaling (realesr-general-x4v3), denoise and
+      deblur (NAFNet), colorizing (DDColor). Face restoration waits for a cleanly licensed model.
+- [ ] OCR offline: PaddleOCR models on `rten` (PP-OCRv6 small for English, German, French,
+      Italian, Spanish and Chinese; eslav PP-OCRv5 for Russian; about 39 MB in all, checked on
+      rten 0.28), the model chosen per line or by the chosen languages; text selectable over the
+      image; searchable PDF written with `pdf-writer`.
+- [ ] Panorama from overlapping photos: matching points, overlap estimate, cylindrical or
+      spherical projection, seam blending, crop, manual fixes; Open in Hugin when installed.
+- [ ] An MCP server (`rmcp`) behind one stdio entry, `medley mcp`, so the person's own assistant
+      (Claude Desktop, Claude Code, Codex, Gemini's Antigravity, Kimi Code, Qwen Code, LM Studio
+      and others, also offline with local models) can search, tag and sort the library; every
+      tool annotated, every change previewed and confirmed in Medley, text from files treated as
+      untrusted.
+- [ ] An AI chat panel (`ai-chat`) talking to AI providers with the person's own API key, kept in
+      the system keyring and never built in; the same tools as the MCP server.
+- [ ] Image generation through connectors only: cloud services with the person's own key, and
+      programs already installed (A1111-style APIs, ComfyUI); the photo that leaves the computer
+      is shown first.
+- [ ] Sharing: Pinterest and Flickr with the person's own key, DeviantArt with Medley's public
+      client (OAuth with PKCE), sign-in in the system browser, tokens in the keyring; location
+      removed before every upload, every upload previewed. For sites without an upload API,
+      Prepare for… saves a fitting copy and opens the site's upload page.
+- [ ] Remote locations: drives the system mounts (GVfs, network drives and UNC paths, `/Volumes`)
+      listed under Network in the tree; own connections for SFTP, FTPS, WebDAV, SMB, S3-compatible
+      storage, Dropbox, OneDrive and Google Drive (`opendal`), with ranged reads for previews and
+      local thumbnail caching; plain FTP only with a warning.
+- [ ] Sync on top of remote locations, incremental by a manifest: backup, mirror, two-way and
+      import; the selection, an album or a collection laid out by names, dates or original
+      folders; standing rules per album; every deletion only after a preview; albums, tags and
+      favorites shared between computers; nothing from StegoCode is ever synced.
+- [ ] Medical module (`medical`): NIfTI, NRRD and MetaImage, slices with window presets,
+      measurements in millimetres, three planes and a maximum intensity projection, series
+      playback, annotations kept apart, DICOMDIR import from hospital discs, anonymised export
+      to JPEG, PNG or MP4, every DICOM tag with search, and patient, study, series and body part
+      as optional sort fields. A viewer and organizer, not a medical device.
+
+## 10. Interface languages and accessibility
+
+- [ ] Interface text in English, German, Chinese, Russian, French, Italian and Spanish, in
+      per-language catalogs apart from the code, with the same mechanism as StegoCode; the
+      hosted StegoCode window follows Medley's language.
+- [ ] Shared widgets and theme taken once from StegoCode as a Slint library (`slint-build`),
+      Medley's own widgets and skins kept in Medley, renders unchanged in the three themes.
+- [ ] Accessibility: screen readers through Slint's `accessibility` feature (after StegoCode keeps
+      every secret field out of the accessibility tree), keyboard-only use with visible focus,
+      nothing signalled by colour alone, WCAG AA contrast in every theme, a text size setting and
+      a high-contrast theme.
+
 ## Release signatures
 
 - [ ] Detached ML-DSA-87 and SLH-DSA signatures over `SHA256SUMS`, next to platform signatures and
       provenance, as planned for StegoCode.
 
 Record ciphers belong to stego-core and the [StegoCode roadmap](https://github.com/hobby-eng/stegocode/blob/main/docs/ROADMAP.md).
+
+## Not planned unless asked
+
+Ratings, colour labels and pick flags; shifting the date of many photos; import from a memory card
+or phone; copy or move to preset folders with one key; zoom helpers; contact sheets; GPX tracks;
+smart albums; Analyze, MINC and pathology slide formats; WMF and EMF.
+
+## To decide
+
+- PDF and the RAR, 7z and DjVu readers in the base program or as plugins.
+- OCR engine: PaddleOCR on `rten` (checked) or Tesseract as a second plugin.
+- A newer `zune-jpeg` for reduced-scale thumbnail decoding.
+- Arranging files by collections: whether a photo in several albums moves or is copied.
+- The program's name.
 
 ## Dependency candidates
 
@@ -235,5 +436,10 @@ package native dependencies per platform. Candidate status does not establish su
 | Trash             | `trash`                                   | Per-platform behavior.                      |
 | Exact duplicates  | `sha2` (used)                             | Shared catalogue hashing.                   |
 | Audio tags        | `lofty`                                   | Formats, write safety, maintenance.         |
+| Audio decoding    | `symphonia`                               | Formats, licence (MPL-2.0), size.           |
+| Models            | `rten`                                    | Operators, speed, memory (checked for OCR). |
+| PDF               | `hayro`, `lopdf`, `pdf-writer`            | Rendering fidelity, limits, incremental.    |
+| Remote storage    | `opendal`                                 | Backends, ranged reads, maintenance.        |
+| OAuth             | `oauth2`, `keyring`                       | PKCE, loopback redirect, platform stores.   |
 | Linux packages    | `cargo-deb`, `cargo-generate-rpm`         | Reproducibility, desktop-file handling.     |
 | Windows installer | `cargo-wix` (WiX), NSIS, Inno Setup       | Associations, signing, uninstall.           |
