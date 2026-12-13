@@ -359,6 +359,8 @@ metadata fields for sorting and filtering, overlay tools and tool windows with p
       Italian, Spanish and Chinese; eslav PP-OCRv5 for Russian; about 39 MB in all, checked on
       rten 0.28), the model chosen per line or by the chosen languages; text selectable over the
       image; searchable PDF written with `pdf-writer`.
+- [ ] Offline translation of text from OCR, books, documents, captions and tags, for the seven
+      interface languages; each language pair downloaded on its own.
 - [ ] Panorama from overlapping photos: matching points, overlap estimate, cylindrical or
       spherical projection, seam blending, crop, manual fixes; Open in Hugin when installed.
 - [ ] An MCP server (`rmcp`) behind one stdio entry, `medley mcp`, so the person's own assistant
@@ -418,6 +420,9 @@ smart albums; Analyze, MINC and pathology slide formats; WMF and EMF.
 
 - PDF and the RAR, 7z and DjVu readers in the base program or as plugins.
 - OCR engine: PaddleOCR on `rten` (checked) or Tesseract as a second plugin.
+- Translation engine: `fxtranslate` with Mozilla's Firefox Translations models (MPL-2.0, about
+  37 to 70 MB per direction, better quality) or Opus-MT tiny models on `rten` (Apache-2.0,
+  smaller, weaker, no English to Chinese).
 - A newer `zune-jpeg` for reduced-scale thumbnail decoding.
 - Arranging files by collections: whether a photo in several albums moves or is copied.
 - The program's name.
