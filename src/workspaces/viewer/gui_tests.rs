@@ -4,7 +4,7 @@
 //! elements and thumbnails bounded. Only synthetic public photos are used.
 mod details;
 mod lists;
-use super::{Command, Filters, Main, MenuRows, Organizer, PhotoGrid, library};
+use super::{Command, Filters, Main, MenuRows, Organizer, PhotoGrid, PixelInfo, library};
 use slint::{
     ComponentHandle, Model, PhysicalSize,
     platform::{
@@ -687,6 +687,35 @@ fn check_grid(ui: &Main) -> Outcome {
     Ok(())
 }
 
+/// P turns the eyedropper on over the large photo; the pointer reads a pixel, a click keeps it.
+fn check_pixel_info(ui: &Main) -> Outcome {
+    let view = ui.get_browser_view();
+    ui.invoke_browser_select(0);
+    wait(ui, "the photo's own width", |ui| ui.get_photo_width() > 0)?;
+    let info = ui.global::<PixelInfo>();
+    press(ui, &[], "p");
+    assert!(
+        info.get_on() && ui.get_browser_view() == 3,
+        "P shows the large photo"
+    );
+    info.invoke_probe(0.5, 0.5);
+    let text = info.get_text();
+    assert!(text.starts_with("x ") && text.contains(" · #"), "{text}");
+    info.invoke_probe(1.5, 0.5);
+    assert_eq!(info.get_text(), "", "nothing outside the photo");
+    info.invoke_pick(0.25, 0.25);
+    info.invoke_pick(0.25, 0.25);
+    assert_eq!(
+        info.get_picked().row_count(),
+        1,
+        "the same colour is kept once"
+    );
+    press(ui, &[], "з");
+    assert!(!info.get_on(), "P in the Russian layout turns it off");
+    ui.set_browser_view(view);
+    Ok(())
+}
+
 /// File → Recent lists the opened folder, and Clear list empties it.
 fn check_recent(ui: &Main, base: &Path) -> Outcome {
     let menus = ui.global::<MenuRows>();
@@ -762,6 +791,7 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         check_listing_and_grouping(&ui, &base)?;
         check_recent(&ui, &base)?;
         check_grid(&ui)?;
+        check_pixel_info(&ui)?;
         lists::check_sorting(&ui)?;
         lists::check_filters(&ui)?;
         details::check_bars(&ui)?;

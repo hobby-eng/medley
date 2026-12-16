@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -478,6 +478,24 @@ const SCREENS: &[Screen] = &[
             ui.global::<PhotoGrid>().set_shown(true);
             ui.global::<PhotoGrid>().set_size(256);
             ui.set_photo_width(4032);
+        },
+    },
+    Screen {
+        name: "preview-pixel-info",
+        setup: |ui| {
+            ui.set_browser_view(3);
+            let info = ui.global::<PixelInfo>();
+            info.set_on(true);
+            info.set_text("x 2016 y 1512 · #A1B2C3 · RGB 161 178 195 · HSL 210° 22% 70%".into());
+            info.set_colour(slint::Color::from_rgb_u8(161, 178, 195));
+            let picked: Vec<PickedColour> = [(161, 178, 195), (230, 40, 90), (20, 200, 120)]
+                .into_iter()
+                .map(|(r, g, b)| PickedColour {
+                    hex: format!("#{r:02X}{g:02X}{b:02X}").into(),
+                    colour: slint::Color::from_rgb_u8(r, g, b),
+                })
+                .collect();
+            info.set_picked(ModelRc::new(VecModel::from(picked)));
         },
     },
     Screen {

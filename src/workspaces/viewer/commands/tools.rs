@@ -1,8 +1,8 @@
 //! Tools: StegoCode, metadata and file structure, the commands for many photos, duplicates and
 //! Settings.
 use super::image::TOOL_CLEAN;
-use super::keys::{Key, ctrl};
-use super::{Command, Entry, Help, Needs, Situation, System, with_photo};
+use super::keys::{Key, ctrl, plain};
+use super::{Command, Entry, Help, Needs, PixelInfo, Situation, System, viewer_photo, with_photo};
 use slint::ComponentHandle;
 
 fn some_photos(s: &Situation) -> bool {
@@ -57,6 +57,28 @@ pub(super) const ENTRIES: &[Entry] = &[
              JPEG segments, with their offsets and sizes; the text copies with one click.",
         ),
         ..Entry::new(Command::FileStructure, "File structure…")
+    },
+    Entry {
+        keys: &[plain(Key::Letter('p'))],
+        enabled: viewer_photo,
+        checked: |s| s.pixel_info,
+        run: |ui, s| {
+            let info = ui.global::<PixelInfo>();
+            info.set_on(!s.pixel_info);
+            info.set_text("".into());
+            // The eyedropper works on the large photo.
+            if !s.pixel_info && s.state.view != 3 {
+                ui.set_browser_view(3);
+            }
+        },
+        help: Help::Text(
+            "Tools, Pixel info (P) turns the pointer into an eyedropper over the large photo and \
+             in full screen: it shows the colour under it as HEX, RGB and HSL with its position \
+             in the photo's pixels. A click copies the HEX code and keeps the colour in a row \
+             below, where a click copies it again; the last seven stay. On a photo larger than 40 megapixels the \
+             colour is read from the reduced preview.",
+        ),
+        ..Entry::new(Command::PixelInfo, "Pixel info")
     },
     Entry {
         needs: Needs {

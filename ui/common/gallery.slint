@@ -5,6 +5,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Caption } from "browser.slint";
 import { GridLines } from "grid.slint";
+import { PixelInfo, PixelProbe } from "pixels.slint";
 
 // One listed photo. `date` is when it was taken, else when the file last changed. `thumb` is
 // empty while the photo is far from the view. `marked` photos make the selection; a `favorite`
@@ -229,6 +230,7 @@ export component Gallery inherits FocusScope {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 GridLines { width: parent.width; height: parent.height; photo-width: root.photo-width; }
+                PixelProbe { width: parent.width; height: parent.height; }
             }
             if root.zoom > 0: zoomed := ScrollView {
                 horizontal-scrollbar-policy: as-needed;
@@ -252,6 +254,37 @@ export component Gallery inherits FocusScope {
                         view-y: -zoomed.content-y - parent.y;
                         view-w: zoomed.visible-width;
                         view-h: zoomed.visible-height;
+                    }
+                    PixelProbe { width: parent.width; height: parent.height; }
+                }
+            }
+            // The eyedropper's reading and the colours picked; a click on one copies its code.
+            if PixelInfo.on: Rectangle {
+                x: 12px;
+                y: parent.height - self.height - 12px;
+                width: Math.min(parent.width - 24px, 560px);
+                height: readout.preferred-height;
+                clip: true;
+                background: Theme.panel;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Theme.edge;
+                readout := VerticalLayout { padding: 8px; spacing: 6px;
+                    HorizontalLayout { spacing: 8px; height: 20px;
+                        Rectangle { width: 20px; background: PixelInfo.text == "" ? transparent : PixelInfo.colour; border-radius: 3px; border-width: 1px; border-color: Theme.edge; }
+                        Text { text: PixelInfo.text != "" ? PixelInfo.text : "Point at the photo; a click copies the colour's HEX code."; color: PixelInfo.text != "" ? Theme.text : Theme.soft; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    }
+                    if PixelInfo.picked.length > 0: HorizontalLayout { spacing: 4px; height: 22px; alignment: start;
+                        for c in PixelInfo.picked: Rectangle {
+                            width: 72px;
+                            border-radius: 4px;
+                            background: chip.has-hover ? Theme.panel2 : transparent;
+                            HorizontalLayout { spacing: 4px; padding-left: 2px;
+                                Rectangle { width: 14px; height: 14px; y: 4px; background: c.colour; border-radius: 3px; border-width: 1px; border-color: Theme.edge; }
+                                Text { text: c.hex; color: Theme.text; font-size: 11px; vertical-alignment: center; }
+                            }
+                            chip := TouchArea { clicked => { PixelInfo.copy(c.hex); } }
+                        }
                     }
                 }
             }

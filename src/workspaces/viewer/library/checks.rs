@@ -21,6 +21,8 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
     Library {
         rows: Rc::new(VecModel::default()),
         preview_ready: false,
+        preview_pixels: None,
+        photo_size: None,
         items,
         visible: vec![0],
         position: vec![Some(0)],

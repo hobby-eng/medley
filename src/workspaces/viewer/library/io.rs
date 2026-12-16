@@ -107,7 +107,7 @@ pub(super) enum Event {
     Thumbnail(Box<thumbnails::Thumb>),
     /// Result number, photo and reason when its thumbnail could not be made.
     Unreadable(u64, PathBuf, String),
-    Native(u64, bool, u32),
+    Native(u64, bool, (u32, u32)),
     Folder(u64, PathBuf),
     Preview(u64, SharedPixelBuffer<Rgba8Pixel>, bool),
     Details(u64, String),
@@ -435,7 +435,10 @@ impl Worker {
         }
         // Rendering does not wait for the much more expensive JPEG structure parser.
         send(&self.events, Event::Preview(g, shown, true))?;
-        send(&self.events, Event::Native(g, native, image.width()))?;
+        send(
+            &self.events,
+            Event::Native(g, native, (image.width(), image.height())),
+        )?;
         let pixels = (image.width(), image.height());
         let session = Session::new(g, path.clone(), bytes.clone(), image);
         send(&self.events, Event::Edited(g, session.status()))?;

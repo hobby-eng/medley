@@ -13,6 +13,7 @@ mod io;
 mod lines;
 mod order;
 mod organize;
+mod pixels;
 mod relocate;
 mod residency;
 mod selection;
@@ -44,6 +45,10 @@ pub(super) type Opener = Rc<dyn Fn(PathBuf)>;
 struct Library {
     rows: Rc<VecModel<PhotoRow>>,
     preview_ready: bool,
+    /// The pixels of the selected photo's preview and the photo's own size, which Pixel info
+    /// reads.
+    preview_pixels: Option<slint::SharedPixelBuffer<slint::Rgba8Pixel>>,
+    photo_size: Option<(u32, u32)>,
     items: Catalogue,
     /// The shown photos in order, as positions in `items`.
     visible: Vec<usize>,
@@ -130,6 +135,9 @@ impl Library {
         self.selected = path;
         self.chosen = interactive;
         self.preview_ready = false;
+        self.preview_pixels = None;
+        self.photo_size = None;
+        pixels::forget(ui);
         self.update_programs(ui);
         let id = self.counters.selection.fetch_add(1, Ordering::Relaxed) + 1;
         ui.set_browser_native_preview(false);
@@ -318,9 +326,10 @@ impl Library {
             Event::Facts(g, facts) if g == self.scan_id() => self.take_facts(ui, facts),
             Event::Thumbnail(thumb) => self.take_thumbnail(ui, *thumb),
             Event::Unreadable(number, path, error) => self.unreadable(ui, number, &path, error),
-            Event::Native(g, native, width) if g == selection => {
+            Event::Native(g, native, (width, height)) if g == selection => {
                 ui.set_browser_native_preview(native);
                 ui.set_photo_width(i32::try_from(width).unwrap_or(i32::MAX));
+                self.photo_size = Some((width, height));
             }
             Event::Details(g, structure) if g == selection => {
                 if let Some(path) = self.selected.clone()
@@ -331,6 +340,10 @@ impl Library {
                 self.details(ui);
             }
             Event::Preview(g, pixels, original) if g == selection => {
+                if original {
+                    self.preview_pixels = Some(pixels.clone());
+                    pixels::forget(ui);
+                }
                 let image = Image::from_rgba8(pixels);
                 if original {
                     self.preview_ready = true;
@@ -542,6 +555,8 @@ pub(super) fn wire(
     let state = Rc::new(RefCell::new(Library {
         rows: Rc::new(VecModel::default()),
         preview_ready: false,
+        preview_pixels: None,
+        photo_size: None,
         items: Catalogue::default(),
         visible: Vec::new(),
         position: Vec::new(),
@@ -578,6 +593,7 @@ pub(super) fn wire(
     selection::wire(ui, &state);
     info::wire(ui);
     share::wire(ui, &state);
+    pixels::wire(ui, &state);
     organize::wire(ui, &state);
     state.borrow_mut().start_albums(ui);
     if !paths.is_empty() {

@@ -1,0 +1,32 @@
+// Tools → Pixel info: an eyedropper over the photo in the preview and full screen.
+
+// One colour a click picked: its HEX code to copy, and the colour for the swatch.
+export struct PickedColour { hex: string, colour: color }
+
+export global PixelInfo {
+    // The eyedropper is on: the pointer over the photo reads its colour, a click picks it.
+    in-out property <bool> on: false;
+    // Position, HEX, RGB and HSL of the pixel under the pointer, and its colour; empty when the
+    // pointer is off the photo.
+    in property <string> text;
+    in property <color> colour;
+    // The colours picked so far, newest first; Rust keeps as many as the row shows.
+    in property <[PickedColour]> picked;
+    // The pointer is at `fx`, `fy` across the shown photo, each 0 to 1; `pick` also copies the
+    // HEX code and keeps the colour.
+    callback probe(float, float);
+    callback pick(float, float);
+    callback left();
+    // Copies one picked colour's HEX code.
+    callback copy(string);
+}
+
+// Covers the shown photo while the eyedropper is on, with a crosshair pointer.
+export component PixelProbe inherits TouchArea {
+    enabled: PixelInfo.on;
+    mouse-cursor: PixelInfo.on ? crosshair : default;
+    changed mouse-x => { if self.has-hover { PixelInfo.probe(self.mouse-x / self.width, self.mouse-y / self.height); } }
+    changed mouse-y => { if self.has-hover { PixelInfo.probe(self.mouse-x / self.width, self.mouse-y / self.height); } }
+    changed has-hover => { if !self.has-hover { PixelInfo.left(); } }
+    clicked => { PixelInfo.pick(self.mouse-x / self.width, self.mouse-y / self.height); }
+}

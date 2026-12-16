@@ -133,8 +133,10 @@ Next viewer round:
       one window, for RGB or each channel, with the channel's histogram.
 - [x] Image → Channels: Swap colours, Extract channel and Remove alpha channel.
 - [ ] Image → Set DPI.
-- [ ] Pixel info (an eyedropper that copies RGB, HEX and HSL) and Replace colour with a
-      tolerance, keeping the shading or painting flat.
+- [x] Pixel info: an eyedropper over the large photo that shows HEX, RGB and HSL and copies the
+      HEX code, with a row of picked colours.
+- [ ] Pixel info's picked colours saved as a text file.
+- [ ] Replace colour with a tolerance, keeping the shading or painting flat.
 - [ ] The editor shows the photo before editing and the live result side by side, both large,
       zoom and pan linked; a single view with hold-to-compare stays for small screens.
 - [ ] A Batch window (Ctrl+B) over the selection or the list: steps chained in a chosen order and
