@@ -5,6 +5,8 @@ mod actions;
 mod browse;
 mod catalogue;
 mod commands;
+#[cfg(test)]
+pub(super) use commands::{adjust_of, levels_of};
 mod export;
 mod filters;
 mod gallery;

@@ -108,7 +108,7 @@ Medley takes the screen and its jobs from the StegoCode code rather than keeping
 Acceptance: public/synthetic files cover each operation, source preservation, color/orientation and
 full-reset admission. Selective cleaning need not satisfy `plain`.
 
-Later: progressive conversion, horizon/red-eye/levels, similar photos and recompressed preparation.
+Later: progressive conversion, horizon, similar photos and recompressed preparation.
 Specify and evaluate `fresh`/randomized recompression before recommending it.
 
 Excluded: generation models inside Medley (generation goes through connectors, section 9), and
@@ -149,13 +149,14 @@ Next viewer round:
       clean metadata, tags, rating, album); adjustment steps can go through the photos one by one
       with Previous and Next, Apply to all selected, or skip a file; a preview of the results,
       progress, cancel, and nothing replaced.
-- [x] Image information (key I) opens Properties, extended with the aspect, the recorded
-      resolution and its print size, the largest good print at 300 DPI, the format against the
-      name (chroma subsampling, baseline or progressive and megapixels were there).
-- [ ] Image information, the rest: SHA-256 (off the selection's path), JPEG quality estimate, DPI Change, colour depth, unique
-      colours, size in memory, position in the list, load time, embedded extras, frames and
-      pages, main colours with a small histogram, Copy all as text.
-- [x] Help → Support…: the issue page and the version, build and system facts to copy, with no
+- [x] Image information (key I) opens Properties, which already gave chroma subsampling, baseline
+      or progressive and megapixels, and now also the aspect, the recorded resolution with its
+      print size, the largest good print at 300 DPI and a format that does not match the name.
+- [ ] Image information, the rest: SHA-256 (off the selection's path), a JPEG quality estimate,
+      changing the DPI, colour depth, unique colours, size in memory, position in the list, load
+      time, embedded extras, frames and pages, main colours with a small histogram, Copy all as
+      text.
+- [x] Help → Support…: the issue page and the version and system facts to copy, with no
       web page opened and nothing sent.
 - [x] `docs/FEATURES.md`, the manual written from the command registry's texts in StegoCode's
       layout; a test fails when it is stale, and `MEDLEY_WRITE_FEATURES=1 cargo test
@@ -180,7 +181,8 @@ Later editor work:
       text and Add watermark (also a Batch step), on `tiny-skia` and `resvg`.
 - [ ] Save a copy can keep the metadata (date taken, camera, lens; GPS on its own switch).
 - [ ] Slideshow settings: random order, repeat or stop at the end, file name shown or hidden.
-- [x] Open in hex editor, in Advanced, for an installed GHex, Okteta or Bless on Linux.
+- [x] Open in hex editor, in Advanced, for an installed GHex, Okteta, Bless or wxHexEditor on
+      Linux.
 - [ ] A read-only hex view in Advanced inside File structure (click a segment to see its bytes),
       and Open in hex editor for HxD on Windows and Hex Fiend on macOS.
 

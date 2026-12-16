@@ -145,10 +145,12 @@ fn find(id: &str) -> Option<App> {
 
 /// Opens the photo in the program. The program runs on its own; Medley does not wait for it.
 pub fn launch(app: &App, photo: &Path) -> Result<(), String> {
+    // Absolute, so a file name that starts with "-" is never read as an option of gio.
+    let photo = std::path::absolute(photo).map_err(|e| e.to_string())?;
     let mut child = detached("/usr/bin/gio")
         .arg("launch")
         .arg(&app.file)
-        .arg(photo)
+        .arg(&photo)
         .spawn()
         .map_err(|e| format!("Could not start {}: {e}", app.name))?;
     // `gio launch` ends as soon as the program started; collect it so no zombie stays.

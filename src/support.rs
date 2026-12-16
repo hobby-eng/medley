@@ -1,7 +1,6 @@
 //! Help → Support…: the facts a problem report needs, to copy and paste: the version, the build,
 //! the system's name and the desktop, as plain ASCII. Medley reads no path, user or host name
 //! for them, and sends nothing anywhere.
-use std::io::Read;
 use std::path::Path;
 
 /// The project's issue page, where problems are reported.
@@ -13,13 +12,14 @@ pub fn facts() -> String {
 }
 
 fn compose(system: &str, desktop: Option<&str>) -> String {
+    // The build is named only when it holds StegoCode; a build without it says nothing of it.
     let build = if cfg!(feature = "stegocode") {
-        "with StegoCode"
+        " (with StegoCode)"
     } else {
-        "without StegoCode"
+        ""
     };
     let mut lines = vec![
-        format!("Medley {} ({build})", env!("CARGO_PKG_VERSION")),
+        format!("Medley {}{build}", env!("CARGO_PKG_VERSION")),
         format!(
             "System: {system} ({} {})",
             std::env::consts::OS,
@@ -37,20 +37,9 @@ fn compose(system: &str, desktop: Option<&str>) -> String {
 fn system_name() -> String {
     ["/etc/os-release", "/usr/lib/os-release"]
         .iter()
-        .find_map(|path| read_small(Path::new(path)))
+        .find_map(|path| crate::files::read_small_text(Path::new(path), 64 * 1024))
         .and_then(|text| pretty_name(&text))
         .unwrap_or_else(|| std::env::consts::FAMILY.to_owned())
-}
-
-/// A small text file, at most 64 KiB of it.
-fn read_small(path: &Path) -> Option<String> {
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .ok()?
-        .take(64 * 1024)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// `PRETTY_NAME` of an os-release text, the last one as the format says, without its quotes;
@@ -92,7 +81,13 @@ mod tests {
     fn the_facts_name_the_version_the_system_and_the_desktop() {
         let facts = compose("Ubuntu 26.04 LTS", Some("GNOME, wayland"));
         let lines: Vec<&str> = facts.lines().collect();
-        assert!(lines[0].starts_with(&format!("Medley {} (", env!("CARGO_PKG_VERSION"))));
+        assert!(lines[0].starts_with(&format!("Medley {}", env!("CARGO_PKG_VERSION"))));
+        if cfg!(not(feature = "stegocode")) {
+            assert!(
+                !facts.contains("StegoCode"),
+                "a build without it says nothing of it"
+            );
+        }
         assert!(lines[1].starts_with("System: Ubuntu 26.04 LTS ("));
         assert_eq!(lines[2], "Desktop: GNOME, wayland");
         assert_eq!(compose("x", None).lines().count(), 2);

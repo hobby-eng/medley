@@ -1,5 +1,6 @@
 //! The editor's effects: each a whole look, laid over the photo at a strength from 0 to 100.
 //! Own code on the `image` crate; transparency stays as it was.
+use super::colour;
 use image::{DynamicImage, GrayImage, Rgba, RgbaImage, imageops};
 
 /// One effect of Image → Effects…, in the order the tool shows them.
@@ -29,6 +30,15 @@ pub enum Effect {
     Pixelate,
     /// A sharp band across the middle and blur above and below, as a miniature.
     TiltShift,
+}
+
+/// The most pixels an effect works on: it holds three full copies of the photo, which at this
+/// size come to about half a gigabyte.
+pub const MAX_PIXELS: u64 = 50_000_000;
+
+/// Whether an effect works on a photo of this size.
+pub fn fits(width: u32, height: u32) -> bool {
+    u64::from(width) * u64::from(height) <= MAX_PIXELS
 }
 
 /// Every effect, in the tool's order.
@@ -101,18 +111,18 @@ pub fn apply(image: &DynamicImage, effect: Effect, strength: u8) -> DynamicImage
 /// The effect at full strength.
 fn whole(image: &RgbaImage, effect: Effect) -> RgbaImage {
     match effect {
-        Effect::Warmer => colour(image, |[r, g, b]| {
+        Effect::Warmer => recolour(image, |[r, g, b]| {
             [r * 1.12 + 10.0, g * 1.03 + 4.0, b * 0.85]
         }),
-        Effect::Cooler => colour(image, |[r, g, b]| [r * 0.88, g * 1.0, b * 1.12 + 10.0]),
+        Effect::Cooler => recolour(image, |[r, g, b]| [r * 0.88, g * 1.0, b * 1.12 + 10.0]),
         Effect::Vignette => shade(image, |d| 1.0 - 0.75 * ramp(d, 0.45, 1.0)),
         Effect::BlurredEdges => {
             let soft = blurred(image, 0.012);
             mask(image, &soft, |x, y| ramp(radius(x, y), 0.4, 0.95))
         }
         Effect::Vintage => {
-            let toned = colour(image, |[r, g, b]| {
-                let grey = 0.3 * r + 0.59 * g + 0.11 * b;
+            let toned = recolour(image, |[r, g, b]| {
+                let grey = grey([r, g, b]);
                 let warm = [grey * 1.07 + 18.0, grey * 0.98 + 10.0, grey * 0.8 + 4.0];
                 [0, 1, 2]
                     .map(|i| 0.55 * warm[i] + 0.45 * [r, g, b][i])
@@ -121,8 +131,8 @@ fn whole(image: &RgbaImage, effect: Effect) -> RgbaImage {
             shade(&toned, |d| 1.0 - 0.45 * ramp(d, 0.5, 1.0))
         }
         Effect::Lomo => {
-            let punchy = colour(image, |rgb| {
-                let grey = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2];
+            let punchy = recolour(image, |rgb| {
+                let grey = grey(rgb);
                 rgb.map(|c| {
                     let c = grey + (c - grey) * 1.4;
                     let x = c / 255.0;
@@ -131,7 +141,7 @@ fn whole(image: &RgbaImage, effect: Effect) -> RgbaImage {
             });
             shade(&punchy, |d| 1.0 - 0.8 * ramp(d, 0.35, 1.0))
         }
-        Effect::Infrared => colour(image, |[r, g, b]| {
+        Effect::Infrared => recolour(image, |[r, g, b]| {
             let ir = (-0.3 * r + 1.6 * g - 0.3 * b).clamp(0.0, 255.0);
             [ir, ir, ir * 0.95 + 8.0]
         }),
@@ -150,12 +160,12 @@ fn whole(image: &RgbaImage, effect: Effect) -> RgbaImage {
             }
             out
         }
-        Effect::Fade => colour(image, |rgb| {
-            let grey = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2];
+        Effect::Fade => recolour(image, |rgb| {
+            let grey = grey(rgb);
             rgb.map(|c| 40.0 + (grey + (c - grey) * 0.7) * (200.0 / 255.0))
         }),
-        Effect::Duotone => colour(image, |[r, g, b]| {
-            let t = (0.3 * r + 0.59 * g + 0.11 * b) / 255.0;
+        Effect::Duotone => recolour(image, |[r, g, b]| {
+            let t = grey([r, g, b]) / 255.0;
             let (dark, light) = ([20.0, 30.0, 80.0], [250.0, 220.0, 180.0]);
             [0, 1, 2].map(|i| dark[i] + (light[i] - dark[i]) * t)
         }),
@@ -171,8 +181,14 @@ fn whole(image: &RgbaImage, effect: Effect) -> RgbaImage {
     }
 }
 
+/// The brightness of a colour given as floats, by the weights every tool uses.
+fn grey(rgb: [f32; 3]) -> f32 {
+    // Back to f32 from values within 0..=255.
+    colour::luma(rgb.map(f64::from)) as f32
+}
+
 /// Changes each pixel's red, green and blue, 0 to 255 as floats.
-fn colour(image: &RgbaImage, change: impl Fn([f32; 3]) -> [f32; 3]) -> RgbaImage {
+fn recolour(image: &RgbaImage, change: impl Fn([f32; 3]) -> [f32; 3]) -> RgbaImage {
     let mut out = image.clone();
     for pixel in out.pixels_mut() {
         let rgb = change([0, 1, 2].map(|i| f32::from(pixel[i])));
@@ -260,7 +276,10 @@ fn noise(x: u32, y: u32) -> u8 {
 
 /// A pencil drawing: the grey photo divided by its blurred negative (a colour dodge).
 fn sketch(image: &RgbaImage) -> RgbaImage {
-    let grey: GrayImage = DynamicImage::ImageRgba8(image.clone()).to_luma8();
+    let grey = GrayImage::from_fn(image.width(), image.height(), |x, y| {
+        let p = image.get_pixel(x, y);
+        image::Luma([colour::luma8([p[0], p[1], p[2]])])
+    });
     let negative = RgbaImage::from_fn(grey.width(), grey.height(), |x, y| {
         let v = 255 - grey.get_pixel(x, y)[0];
         Rgba([v, v, v, 255])
@@ -319,6 +338,13 @@ fn pixelate(image: &RgbaImage) -> RgbaImage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn effects_take_photos_up_to_fifty_megapixels() {
+        assert!(fits(10_000, 5_000), "exactly 50 MP");
+        assert!(!fits(10_000, 5_001));
+        assert!(fits(u32::MAX, 0));
+    }
 
     fn photo() -> DynamicImage {
         DynamicImage::ImageRgb8(image::RgbImage::from_fn(64, 48, |x, y| {

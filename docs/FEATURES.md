@@ -310,7 +310,7 @@ Image, Adjust, Replace colour… changes one colour of the photo and its near sh
 
 Image menu
 
-Image, Effects… opens the editor's effects with a preview of each on the photo: Warmer, Cooler, Darker edges, Blurred edges, Vintage, Lomo, Infrared, Film grain, Fade, Duotone, Pencil sketch, Pixelate and Tilt-shift. Choose one, set its strength and apply it; each is one step that Undo takes back.
+Image, Effects… opens the editor's effects with a preview of each on the photo: Warmer, Cooler, Darker edges, Blurred edges, Vintage, Lomo, Infrared, Film grain, Fade, Duotone, Pencil sketch, Pixelate and Tilt-shift. Choose one, set its strength and apply it; each is one step that Undo takes back. Effects work on photos of up to 50 megapixels.
 
 ### Remove red eye…
 
@@ -420,7 +420,7 @@ Help, Keyboard shortcuts (F1) lists the keys of Medley's commands.
 
 Help menu
 
-Help, Support… tells how to report a problem: it shows the project's issue page and the facts a report needs (Medley's version and build, the system's name and the desktop), each with a button that copies it. Medley opens no web page and sends nothing.
+Help, Support… tells how to report a problem: it shows the project's issue page and the facts a report needs (Medley's version, the system's name and the desktop), each with a button that copies it. Medley opens no web page and sends nothing.
 
 ### About Medley
 

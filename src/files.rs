@@ -53,6 +53,33 @@ pub fn base_folder(kind: BaseFolder) -> Option<PathBuf> {
     }
 }
 
+/// A small text file of at most `limit` bytes, read through a link as the file it names, and
+/// only when that is a regular file; bytes that are not UTF-8 become U+FFFD. For files the
+/// person keeps by hand or the system owns (settings, os-release), not for Medley's own lists,
+/// which `owner::read` reads without following links.
+pub fn read_small_text(path: &Path, limit: u64) -> Option<String> {
+    use std::io::Read;
+    // Checked before opening, and opened without waiting, so a pipe or a device put in the
+    // file's place never holds the window; checked again on what was opened.
+    if !std::fs::metadata(path).ok()?.is_file() {
+        return None;
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let file = options.open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(limit).read_to_end(&mut bytes).ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// Read a public preview using the same bounds as job input.
 pub fn read_preview(path: &Path) -> Result<Vec<u8>, String> {
     read_photo(path, &mut 0, 64 * 1024 * 1024)
@@ -366,6 +393,25 @@ fn copy_across(from: &Path, to: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn a_small_text_is_read_and_a_pipe_is_refused_without_waiting() {
+        let mut random = [0_u8; 8];
+        getrandom::fill(&mut random).unwrap();
+        let hex: String = random.iter().map(|b| format!("{b:02x}")).collect();
+        let base = std::env::temp_dir().join(format!("medley-small-{hex}"));
+        std::fs::create_dir(&base).unwrap();
+        let text = base.join("text");
+        std::fs::write(&text, "x".repeat(100)).unwrap();
+        assert_eq!(read_small_text(&text, 10).map(|t| t.len()), Some(10));
+        let pipe = base.join("pipe");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        if made.is_ok_and(|status| status.success()) {
+            assert_eq!(read_small_text(&pipe, 10), None);
+        }
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
     #[test]
     fn a_copy_across_drives_keeps_mode_and_time_and_never_replaces()
     -> Result<(), Box<dyn std::error::Error>> {

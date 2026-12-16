@@ -1,5 +1,6 @@
 //! Pixel operations of the editor. Each one returns a new image and leaves its input unchanged.
 
+use super::colour;
 use image::{DynamicImage, imageops::FilterType};
 
 /// The longest side a resize may produce.
@@ -305,8 +306,7 @@ pub fn adjust(image: &DynamicImage, settings: Adjust) -> DynamicImage {
         f64::from(settings.highlights) / 100.0,
         f64::from(settings.shadows) / 100.0,
     );
-    let luma =
-        |[r, g, b]: [u8; 3]| 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
+    let luma = |rgb: [u8; 3]| colour::luma(rgb.map(f64::from));
     let toned = map_colour(image, |[r, g, b]| {
         let mut rgb = [
             light[0][r as usize],
@@ -440,7 +440,8 @@ pub struct Levels {
     pub black: u8,
     /// The input value that becomes the output white, above `black`.
     pub white: u8,
-    /// The middle tones' gamma in hundredths, 10 to 999; above 100 brightens them.
+    /// The middle tones' gamma in hundredths, 10 to 500, as the slider offers; above 100
+    /// brightens them.
     pub gamma: u16,
     /// The darkest and lightest output values.
     pub out_black: u8,
@@ -468,7 +469,7 @@ impl Levels {
             channel: self.channel.min(3),
             black,
             white: self.white.max(black + 1),
-            gamma: self.gamma.clamp(10, 999),
+            gamma: self.gamma.clamp(10, 500),
             out_black: self.out_black,
             out_white: self.out_white,
         }
@@ -529,7 +530,7 @@ pub fn histogram(image: &DynamicImage, channel: u8) -> [u32; 256] {
             2 => g,
             3 => b,
             // Rounded and at most 255: the weights add up to 1.
-            _ => (0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b)).round() as u8,
+            _ => colour::luma8([r, g, b]),
         };
         counts[usize::from(value)] = counts[usize::from(value)].saturating_add(1);
     }
@@ -640,7 +641,7 @@ pub fn filter(image: &DynamicImage, filter: Filter) -> DynamicImage {
         let (r, g, b) = (f64::from(r), f64::from(g), f64::from(b));
         match filter {
             Filter::Mono => {
-                let luma = clamp(0.299 * r + 0.587 * g + 0.114 * b);
+                let luma = clamp(colour::luma([r, g, b]));
                 [luma, luma, luma]
             }
             Filter::Sepia => [

@@ -28,18 +28,25 @@ mod viewing;
 
 // The viewer's command registry, so that the menus show the rows Medley builds and the dialogs
 // open through the same commands. Its key handling goes unused here.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "the key handling and the window's own commands go unused here"
+)]
 #[path = "../src/workspaces/viewer/commands.rs"]
 mod commands;
 
-// The editor's colour parsing, so that Replace colour's swatches show what Medley shows.
+// The editor's colour parsing, so that Replace colour's swatches show what Medley shows; it
+// finds the colour arithmetic as `super::colour`.
+#[allow(dead_code, reason = "only what the colour parsing needs is used here")]
+#[path = "../src/media/colour.rs"]
+mod colour;
 #[allow(dead_code, reason = "the replacement itself goes unused here")]
 #[path = "../src/media/replace.rs"]
 mod replace;
 
 // The viewer's own layout of the gallery's lines, so that the screens show what Medley shows.
 // Moves and reveals of the viewer go unused here.
-#[allow(dead_code)]
+#[allow(dead_code, reason = "moves and reveals of the viewer go unused here")]
 #[path = "../src/workspaces/viewer/library/lines.rs"]
 mod lines;
 

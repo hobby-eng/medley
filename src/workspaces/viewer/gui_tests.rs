@@ -697,6 +697,16 @@ fn check_grid(ui: &Main) -> Outcome {
     Ok(())
 }
 
+/// The window's sliders at rest are the editor's neutral settings: what Slint starts from and
+/// what Rust takes as "no change" are the same.
+fn check_rest_values(ui: &Main) {
+    use crate::media::edit::{Adjust, Levels};
+    use library::{adjust_of, levels_of};
+    assert_eq!(adjust_of(&ui.get_tone()), Adjust::default());
+    assert_eq!(levels_of(&ui.get_levels()), Levels::default());
+    assert_eq!(ui.get_replacing().tolerance, 20.0);
+}
+
 /// P turns the eyedropper on over the large photo; the pointer reads a pixel, a click keeps it.
 fn check_pixel_info(ui: &Main) -> Outcome {
     let view = ui.get_browser_view();
@@ -798,6 +808,7 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
             Rc::new(move |path| seen.borrow_mut().push(path)),
             Some(crate::albums::Store::at(store.clone())),
         )?;
+        check_rest_values(&ui);
         check_listing_and_grouping(&ui, &base)?;
         check_recent(&ui, &base)?;
         check_grid(&ui)?;

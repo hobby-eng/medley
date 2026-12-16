@@ -79,7 +79,9 @@ impl Settings {
 
     /// Reads the file over `defaults`; unknown keys and broken lines are skipped.
     pub fn load(defaults: Self) -> Self {
-        match file().and_then(|path| read_bounded(&path)) {
+        // At most 64 KiB, from a regular file; a settings file kept elsewhere through a link
+        // (a dotfile manager) is read where it lies.
+        match file().and_then(|path| files::read_small_text(&path, 64 * 1024)) {
             Some(text) => Self::parse(&text, defaults),
             None => defaults,
         }
@@ -145,8 +147,15 @@ impl Settings {
             .zip(bars)
             .map(|(key, on)| format!("{key} = {}\n", shown(on)))
             .collect();
+        // A build without StegoCode has no sequence and writes no line for it, but keeps one that a
+        // build with StegoCode saved.
+        let keys = if self.stegocode_keys.is_empty() {
+            String::new()
+        } else {
+            format!("stegocode-keys = {}\n", self.stegocode_keys)
+        };
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\nstegocode-keys = {}\nthumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{bars}",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\n{keys}thumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{bars}",
             self.theme,
             if self.depth == 1 {
                 "advanced"
@@ -155,7 +164,6 @@ impl Settings {
             },
             shown(self.menu_visible),
             self.slide_seconds,
-            self.stegocode_keys,
             if self.thumbnail_cache {
                 "shared"
             } else {
@@ -195,21 +203,6 @@ impl Settings {
     }
 }
 
-/// The settings text, at most 64 KiB, and only from a regular file.
-fn read_bounded(path: &std::path::Path) -> Option<String> {
-    use std::io::Read;
-    if !std::fs::metadata(path).ok()?.is_file() {
-        return None;
-    }
-    let mut text = String::new();
-    std::fs::File::open(path)
-        .ok()?
-        .take(64 * 1024)
-        .read_to_string(&mut text)
-        .ok()?;
-    Some(text)
-}
-
 fn file() -> Option<PathBuf> {
     let base = files::base_folder(files::BaseFolder::Config)?;
     Some(base.join("medley").join("settings.txt"))
@@ -235,6 +228,10 @@ mod tests {
         assert!(text.contains("thumbnail-cache = shared"));
         assert!(text.contains("recent = off"));
         assert!(text.contains("editor-view = single"));
+        assert!(
+            !Settings::new("").text().contains("stegocode"),
+            "no sequence, no line"
+        );
         assert!(
             Settings::new("Ctrl+F5").remember_recent,
             "File → Recent starts on"

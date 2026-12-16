@@ -91,7 +91,15 @@ impl Step {
             Step::Swap(order) => edit::swap(image, *order),
             Step::Extract(channel) => edit::extract(image, *channel),
             Step::Flatten(background) => edit::flatten(image, *background),
-            Step::Effect(effect, strength) => effects::apply(image, *effect, *strength),
+            Step::Effect(effect, strength) => {
+                if !effects::fits(image.width(), image.height()) {
+                    return Err(format!(
+                        "Effects work on photos of up to {} megapixels; resize the photo first.",
+                        effects::MAX_PIXELS / 1_000_000
+                    ));
+                }
+                effects::apply(image, *effect, *strength)
+            }
             Step::Levels(settings) => edit::levels(image, *settings),
             Step::Replace(settings) => replace::replace(image, *settings),
         })

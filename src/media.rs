@@ -3,6 +3,7 @@
 
 pub mod clean;
 pub mod coding;
+pub mod colour;
 pub mod container;
 pub mod edit;
 pub mod effects;

@@ -300,14 +300,14 @@ pub(super) fn no_replacing() -> ReplaceSettings {
 }
 
 /// The Levels tool's settings as the editor's, each rounded and within its range.
-fn levels_of(levels: &LevelSettings) -> Levels {
-    // Slider values: whole steps in 0..=999 after rounding and clamping.
+pub(in crate::workspaces::viewer) fn levels_of(levels: &LevelSettings) -> Levels {
+    // Slider values: whole steps in 0..=500 after rounding and clamping.
     let byte = |value: f32| value.round().clamp(0.0, 255.0) as u8;
     Levels {
         channel: u8::try_from(levels.channel.clamp(0, 3)).unwrap_or(0),
         black: byte(levels.black),
         white: byte(levels.white),
-        gamma: levels.gamma.round().clamp(10.0, 999.0) as u16,
+        gamma: levels.gamma.round().clamp(10.0, 500.0) as u16,
         out_black: byte(levels.out_black),
         out_white: byte(levels.out_white),
     }
@@ -345,7 +345,7 @@ pub(super) fn show_histogram(ui: &Main, channel: u8, counts: &[u32; 256]) {
 }
 
 /// The colour tool's sliders as the editor's settings, each rounded to a whole step.
-fn adjust_of(tone: &Tone) -> Adjust {
+pub(in crate::workspaces::viewer) fn adjust_of(tone: &Tone) -> Adjust {
     // The sliders give whole steps within ranges far inside i32; `clamped` keeps the ranges.
     let whole = |value: f32| value.round() as i32;
     Adjust {
@@ -375,6 +375,32 @@ pub(super) fn neutral_tone() -> Tone {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn slider_values_round_and_stay_in_range() {
+        let tone = Tone {
+            exposure: 450.4,
+            brightness: -12.6,
+            gamma: 100.0,
+            ..Tone::default()
+        };
+        let adjust = adjust_of(&tone);
+        assert_eq!((adjust.exposure, adjust.brightness), (300, -13));
+        let levels = levels_of(&LevelSettings {
+            channel: 9,
+            black: 300.0,
+            white: 10.0,
+            gamma: 900.0,
+            out_black: -5.0,
+            out_white: 255.4,
+        });
+        assert_eq!(levels.channel, 3);
+        assert!(levels.black == 254 && levels.white == 255, "{levels:?}");
+        assert_eq!(
+            (levels.gamma, levels.out_black, levels.out_white),
+            (500, 0, 255)
+        );
+    }
+
     #[test]
     fn a_negative_number_counts_as_zero() {
         assert_eq!(number(-5), 0);

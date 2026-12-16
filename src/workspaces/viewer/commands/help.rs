@@ -13,9 +13,8 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, _| ui.invoke_show_support(),
         help: Help::Text(
             "Help, Support… tells how to report a problem: it shows the project's issue page and \
-             the facts a report needs (Medley's version and build, the system's name and the \
-             desktop), each with a button that copies it. Medley opens no web page and sends \
-             nothing.",
+             the facts a report needs (Medley's version, the system's name and the desktop), \
+             each with a button that copies it. Medley opens no web page and sends nothing.",
         ),
         ..Entry::new(Command::Support, "Support…")
     },

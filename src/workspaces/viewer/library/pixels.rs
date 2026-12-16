@@ -149,26 +149,8 @@ fn show(ui: &Main, found: Option<Probe>) {
 }
 
 /// Hue in degrees, saturation and lightness in percent, rounded.
-pub(super) fn hsl([r, g, b]: [u8; 3]) -> (u32, u32, u32) {
-    let (r, g, b) = (
-        f64::from(r) / 255.0,
-        f64::from(g) / 255.0,
-        f64::from(b) / 255.0,
-    );
-    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
-    let light = (max + min) / 2.0;
-    let delta = max - min;
-    if delta == 0.0 {
-        return (0, 0, percent(light));
-    }
-    let saturation = delta / (1.0 - (2.0 * light - 1.0).abs());
-    let hue = if max == r {
-        60.0 * ((g - b) / delta).rem_euclid(6.0)
-    } else if max == g {
-        60.0 * ((b - r) / delta + 2.0)
-    } else {
-        60.0 * ((r - g) / delta + 4.0)
-    };
+pub(super) fn hsl(rgb: [u8; 3]) -> (u32, u32, u32) {
+    let (hue, saturation, light) = crate::media::colour::hsl(rgb);
     // Rounded to 360 only just below a full turn; that is red again.
     let degrees = hue.round() as u32 % 360;
     (degrees, percent(saturation), percent(light))

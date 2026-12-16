@@ -1,5 +1,6 @@
 //! Image → Replace colour…: every pixel near one colour moves to another, fully at the colour
 //! itself and less towards the edge of the tolerance, so the change has no hard border.
+use super::colour;
 use image::DynamicImage;
 
 /// What to replace with what, and how.
@@ -21,8 +22,8 @@ const WIDEST: f32 = 0.6;
 /// Replaces the colour; transparency stays.
 pub fn replace(image: &DynamicImage, settings: Replace) -> DynamicImage {
     let reach = reach(settings.tolerance);
-    let from_hsl = hsl(settings.from);
-    let to_hsl = hsl(settings.to);
+    let from_hsl = colour::hsl(settings.from);
+    let to_hsl = colour::hsl(settings.to);
     let change = |rgb: [u8; 3]| -> [u8; 3] {
         let d = difference(rgb, settings.from);
         // At the colour itself fully; within the reach less and less; beyond it not at all.
@@ -31,9 +32,9 @@ pub fn replace(image: &DynamicImage, settings: Replace) -> DynamicImage {
         }
         let weight = 1.0 - d / reach;
         let target = if settings.keep_shading {
-            let (_, _, l) = hsl(rgb);
+            let (_, _, l) = colour::hsl(rgb);
             let light = (l + (to_hsl.2 - from_hsl.2)).clamp(0.0, 1.0);
-            rgb_of(to_hsl.0, to_hsl.1, light)
+            colour::from_hsl(to_hsl.0, to_hsl.1, light)
         } else {
             settings.to
         };
@@ -94,54 +95,14 @@ fn reach(tolerance: u8) -> f32 {
 /// shades of one colour count as near and a red shadow changes with the red it belongs to. The
 /// less colour `b` has, the more lightness counts, so a grey does not take every other grey.
 fn difference(a: [u8; 3], b: [u8; 3]) -> f32 {
-    let (ha, sa, la) = hsl(a);
-    let (hb, sb, lb) = hsl(b);
+    let (ha, sa, la) = colour::hsl(a);
+    let (hb, sb, lb) = colour::hsl(b);
     let turn = (ha - hb).abs() % 360.0;
     let hue = turn.min(360.0 - turn) / 180.0 * (sa * sb).sqrt();
     let saturation = (sa - sb).abs() * 0.7;
     let light = (la - lb).abs() * (0.4 + 1.6 * (1.0 - sb).powi(2));
-    (hue * hue + saturation * saturation + light * light).sqrt()
-}
-
-/// Hue 0 to 360, saturation and lightness 0 to 1.
-fn hsl([r, g, b]: [u8; 3]) -> (f32, f32, f32) {
-    let (r, g, b) = (
-        f32::from(r) / 255.0,
-        f32::from(g) / 255.0,
-        f32::from(b) / 255.0,
-    );
-    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
-    let light = (max + min) / 2.0;
-    let delta = max - min;
-    if delta == 0.0 {
-        return (0.0, 0.0, light);
-    }
-    let saturation = delta / (1.0 - (2.0 * light - 1.0).abs());
-    let hue = if max == r {
-        60.0 * ((g - b) / delta).rem_euclid(6.0)
-    } else if max == g {
-        60.0 * ((b - r) / delta + 2.0)
-    } else {
-        60.0 * ((r - g) / delta + 4.0)
-    };
-    (hue, saturation, light)
-}
-
-/// The colour of a hue, saturation and lightness.
-fn rgb_of(hue: f32, saturation: f32, light: f32) -> [u8; 3] {
-    let chroma = (1.0 - (2.0 * light - 1.0).abs()) * saturation;
-    let part = hue / 60.0;
-    let x = chroma * (1.0 - (part.rem_euclid(2.0) - 1.0).abs());
-    let (r, g, b) = match part as u32 {
-        0 => (chroma, x, 0.0),
-        1 => (x, chroma, 0.0),
-        2 => (0.0, chroma, x),
-        3 => (0.0, x, chroma),
-        4 => (x, 0.0, chroma),
-        _ => (chroma, 0.0, x),
-    };
-    let m = light - chroma / 2.0;
-    [r, g, b].map(|c| ((c + m) * 255.0).round().clamp(0.0, 255.0) as u8)
+    // A distance within 0..~2, well inside f32.
+    (hue * hue + saturation * saturation + light * light).sqrt() as f32
 }
 
 /// A colour typed as `#RRGGBB`, `RRGGBB`, `#RGB` or three numbers 0 to 255 such as
@@ -298,15 +259,5 @@ mod tests {
             assert_eq!(parse(bad), None, "{bad:?}");
         }
         assert_eq!(hex([161, 178, 195]), "#A1B2C3");
-        for colour in [[0, 0, 0], [255, 255, 255], [161, 178, 195], [12, 200, 90]] {
-            let (h, s, l) = hsl(colour);
-            let back = rgb_of(h, s, l);
-            for i in 0..3 {
-                assert!(
-                    (i32::from(back[i]) - i32::from(colour[i])).abs() <= 1,
-                    "{colour:?} → {back:?}"
-                );
-            }
-        }
     }
 }
