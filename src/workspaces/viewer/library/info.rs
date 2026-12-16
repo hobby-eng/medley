@@ -1,7 +1,7 @@
 //! The windows that tell about the selected photo: Properties shows the facts the image worker
 //! gathered, and a click on a value copies it.
 use super::{Info, Library, Main, PropertyRow, Request, io::properties::Line};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::{
     path::{Path, PathBuf},
     sync::atomic::Ordering,
@@ -44,6 +44,30 @@ pub(super) fn show(ui: &Main, lines: Vec<Line>) {
         .collect();
     ui.global::<Info>()
         .set_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+/// Adds the file's SHA-256 at the end of the File section of Properties, once.
+pub(super) fn add_hash(ui: &Main, hash: String) {
+    let info = ui.global::<Info>();
+    let mut rows: Vec<PropertyRow> = info.get_rows().iter().collect();
+    if rows.is_empty() || rows.iter().any(|row| row.label == "SHA-256") {
+        return;
+    }
+    // The File section runs from its heading to the next heading.
+    let end = rows
+        .iter()
+        .skip(1)
+        .position(|row| row.heading)
+        .map_or(rows.len(), |at| at + 1);
+    rows.insert(
+        end,
+        PropertyRow {
+            heading: false,
+            label: "SHA-256".into(),
+            value: hash.into(),
+        },
+    );
+    info.set_rows(ModelRc::new(VecModel::from(rows)));
 }
 
 /// Clears the facts of the photo that was selected until the new one is inspected.

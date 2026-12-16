@@ -239,6 +239,34 @@ pub(super) const ENTRIES: &[Entry] = &[
         Help::With(Command::Adjust)
     ),
     tool!(
+        Exposure,
+        "Exposure…",
+        TOOL_COLOURS,
+        &[],
+        Help::With(Command::Adjust)
+    ),
+    tool!(
+        HighlightsShadows,
+        "Highlights and shadows…",
+        TOOL_COLOURS,
+        &[],
+        Help::With(Command::Adjust)
+    ),
+    tool!(
+        WhiteBalance,
+        "White balance…",
+        TOOL_COLOURS,
+        &[],
+        Help::With(Command::Adjust)
+    ),
+    tool!(
+        Vibrance,
+        "Vibrance…",
+        TOOL_COLOURS,
+        &[],
+        Help::With(Command::Adjust)
+    ),
+    tool!(
         Saturation,
         "Saturation…",
         TOOL_COLOURS,

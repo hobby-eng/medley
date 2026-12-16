@@ -63,6 +63,13 @@ pub(super) fn check_properties(ui: &Main) -> Outcome {
             .iter()
             .any(|row| row.label.as_str() == "Name" && row.value.as_str() == "forest.jpg")
     })?;
+    // The hash comes after the rest, in the File section.
+    wait(ui, "the file's SHA-256", |ui| {
+        ui.global::<Info>()
+            .get_rows()
+            .iter()
+            .any(|row| row.label.as_str() == "SHA-256" && row.value.len() == 64)
+    })?;
     let rows: Vec<(bool, String, String)> = ui
         .global::<Info>()
         .get_rows()

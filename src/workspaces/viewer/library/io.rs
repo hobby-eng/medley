@@ -114,6 +114,8 @@ pub(super) enum Event {
     Folder(u64, PathBuf),
     Preview(u64, SharedPixelBuffer<Rgba8Pixel>, bool),
     Details(u64, String),
+    /// The SHA-256 of the selected file `g`, which Properties shows.
+    Hash(u64, String),
     Inspected(u64, Box<Inspection>),
     Edited(u64, Status),
     /// The counts of each value of channel (0 brightness, 1 to 3 red, green, blue) of the edit's

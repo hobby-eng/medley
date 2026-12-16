@@ -156,7 +156,8 @@ Next viewer round:
 - [x] Image information (key I) opens Properties, which already gave chroma subsampling, baseline
       or progressive and megapixels, and now also the aspect, the recorded resolution with its
       print size, the largest good print at 300 DPI and a format that does not match the name.
-- [ ] Image information, the rest: SHA-256 (off the selection's path), a JPEG quality estimate,
+- [x] SHA-256 of the file in Properties, worked out after the photo shows.
+- [ ] Image information, the rest: a JPEG quality estimate,
       changing the DPI, colour depth, unique colours, size in memory, position in the list, load
       time, embedded extras, frames and pages, main colours with a small histogram, Copy all as
       text.

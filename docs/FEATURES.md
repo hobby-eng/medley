@@ -292,7 +292,7 @@ Image menu
 
 Image, Adjust opens the editor's colours with a live preview: exposure in stops, which keeps colours in proportion and rolls bright parts off instead of clipping them; brightness and contrast; highlights and shadows, which recover a bright sky or open dark faces; temperature and tint for the white balance; vibrance, which lifts dull colours more than vivid ones; saturation, gamma and sharpening. Apply makes them one step. Auto level and the filters Black and white, Sepia, Warm, Cool and Negative are there too.
 
-Also shown as: Brightness and contrast…, Saturation…, Gamma…, Sharpen…, Auto level, Black and white, Sepia, Warm, Cool, Negative.
+Also shown as: Brightness and contrast…, Exposure…, Highlights and shadows…, White balance…, Vibrance…, Saturation…, Gamma…, Sharpen…, Auto level, Black and white, Sepia, Warm, Cool, Negative.
 
 ### Levels and curves…
 
@@ -336,7 +336,7 @@ Image, Set DPI… sets the resolution saved copies record, which sets their prin
 
 Image menu, a photo's menu · keys `I`
 
-Image, Image information… (I) opens Properties on the image: beside the file's facts it gives the aspect, the resolution the file records with the print size it means, the largest good print at 300 DPI, the coding (baseline or progressive, subsampling) and a format that does not match the name.
+Image, Image information… (I) opens Properties on the image: beside the file's facts it gives the aspect, the resolution the file records with the print size it means, the largest good print at 300 DPI, the coding (baseline or progressive, subsampling), a format that does not match the name, and the file's SHA-256, which follows a moment after the rest.
 
 ### Set as desktop background
 

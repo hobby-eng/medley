@@ -238,8 +238,9 @@ fn every_key_of_the_registry_belongs_to_a_menu_for_the_shortcuts_list() {
 #[test]
 fn every_planned_command_names_its_item_and_shows_somewhere() {
     let planned: Vec<_> = entries().filter(|e| !e.ready()).collect();
+    // The skeleton shrinks as commands are built; it holds some as long as any are planned.
     assert!(
-        planned.len() > 50,
+        !planned.is_empty(),
         "the menu skeleton lists the planned commands"
     );
     for e in planned {

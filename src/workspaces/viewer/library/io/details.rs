@@ -49,6 +49,15 @@ impl Worker {
                     {
                         return;
                     }
+                    // The file's SHA-256 for Properties, on this thread, after everything the
+                    // selection waits for.
+                    if selection.load(Ordering::Relaxed) == job.generation
+                        && events
+                            .send(Event::Hash(job.generation, sha256(&job.bytes)))
+                            .is_err()
+                    {
+                        return;
+                    }
                 }
             })?;
         Ok(Self(state))
@@ -60,6 +69,15 @@ impl Worker {
         }
     }
 }
+/// The SHA-256 of the bytes in lower-case hexadecimal.
+pub(super) fn sha256(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 impl Drop for Worker {
     fn drop(&mut self) {
         if let Ok(mut pending) = self.0.0.lock() {
@@ -67,5 +85,16 @@ impl Drop for Worker {
             pending.job = None;
             self.0.1.notify_one();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_hash_is_sha_256_in_hexadecimal() {
+        assert_eq!(
+            super::sha256(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
     }
 }

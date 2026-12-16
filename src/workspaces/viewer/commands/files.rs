@@ -177,7 +177,8 @@ pub(super) const ENTRIES: &[Entry] = &[
             "Image, Image information… (I) opens Properties on the image: beside the file's \
              facts it gives the aspect, the resolution the file records with the print size it \
              means, the largest good print at 300 DPI, the coding (baseline or progressive, \
-             subsampling) and a format that does not match the name.",
+             subsampling), a format that does not match the name, and the file's SHA-256, which \
+             follows a moment after the rest.",
         ),
         ..Entry::new(Command::ImageInfo, "Image information…")
     },

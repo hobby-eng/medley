@@ -333,6 +333,7 @@ impl Library {
                 ui.set_photo_width(i32::try_from(width).unwrap_or(i32::MAX));
                 self.photo_size = Some((width, height));
             }
+            Event::Hash(g, hash) if g == selection => info::add_hash(ui, hash),
             Event::Details(g, structure) if g == selection => {
                 if let Some(path) = self.selected.clone()
                     && let Some(item) = self.items.get_mut(&path)
