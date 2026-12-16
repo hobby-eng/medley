@@ -1,5 +1,5 @@
 // Contents of the viewer's dialogs. The windows that hold them live in app.slint.
-import { SpinBox, CheckBox, AboutSlint, ScrollView } from "std-widgets.slint";
+import { SpinBox, CheckBox, AboutSlint, ScrollView, LineEdit } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
 import { Seg } from "common/widgets.slint";
 import { Action, Caption, Heading, Rule } from "common/browser.slint";
@@ -86,6 +86,11 @@ export component SaveDialog inherits DialogFrame {
     in-out property <int> flip;
     in-out property <bool> auto-level;
     in-out property <int> filter;
+    // A batch's watermark: on or off, its text and its place (0 bottom left, 1 bottom middle,
+    // 2 bottom right, 3 middle).
+    in-out property <bool> watermark;
+    in-out property <string> watermark-text;
+    in-out property <int> watermark-place;
     callback cancel();
     callback save();
     VerticalLayout { padding: 20px; spacing: 12px;
@@ -129,12 +134,21 @@ export component SaveDialog inherits DialogFrame {
                 : root.format == 0 ? "Higher quality keeps more detail and makes a larger file." : "Every pixel stays as it is.";
             color: Theme.soft; wrap: word-wrap; font-size: 12px;
         }
-        if root.purpose == 2: Caption { text: "Turn"; height: 16px; font-size: 11px; }
-        if root.purpose == 2: Seg { items: ["None", "Right", "180°", "Left"]; current <=> root.turn; }
-        if root.purpose == 2: Caption { text: "Flip and colour"; height: 16px; font-size: 11px; }
+        if root.purpose == 2: Caption { text: "Turn, flip and colour"; height: 16px; font-size: 11px; }
+        if root.purpose == 2: Seg { items: ["No turn", "Right", "180°", "Left"]; current <=> root.turn; }
         if root.purpose == 2: Seg { items: ["No flip", "Horizontal", "Vertical"]; current <=> root.flip; }
         if root.purpose == 2: Seg { items: ["No filter", "B&W", "Sepia", "Warm", "Cool", "Negative"]; current <=> root.filter; }
-        if root.purpose == 2: CheckBox { text: "Auto level"; checked <=> root.auto-level; }
+        if root.purpose == 2: HorizontalLayout { spacing: 16px;
+            CheckBox { text: "Auto level"; checked <=> root.auto-level; }
+            CheckBox { text: "Add a watermark"; checked <=> root.watermark; }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        // The watermark's text and its place: the bottom left corner, the bottom middle, the
+        // bottom right corner or the middle.
+        if root.purpose == 2 && root.watermark: HorizontalLayout { spacing: 8px;
+            LineEdit { horizontal-stretch: 1; placeholder-text: "Text, such as © 2026 Your name"; text <=> root.watermark-text; }
+            Seg { width: 260px; items: ["↙", "↓", "↘", "Middle"]; current <=> root.watermark-place; accessible-role: list; accessible-label: "Place: bottom left, bottom, bottom right or middle"; }
+        }
         Caption { text: "Pixel size"; height: 16px; font-size: 11px; }
         Seg { items: ["Original", "Longest side", "Percent"]; current <=> root.resize; }
         if root.resize == 1: HorizontalLayout { spacing: 12px; height: 32px;
@@ -147,7 +161,8 @@ export component SaveDialog inherits DialogFrame {
         }
         if (root.has-profile || root.purpose == 2) && root.format <= 3: CheckBox { text: "Keep the colour profile"; checked <=> root.keep-profile; }
         Text { text: "Medley writes " + (root.purpose == 2 ? "new files" : "a new file") + " and never changes the original. Camera data, GPS position and other metadata are not copied."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-        Buttons { confirm-text: root.purpose == 2 ? "Choose folder and convert…" : "Choose file and save…"; cancel => { root.cancel(); } confirm => { root.save(); } }
+        // A watermark needs its text.
+        Buttons { confirm-text: root.purpose == 2 ? "Choose folder and convert…" : "Choose file and save…"; available: !(root.purpose == 2 && root.watermark && root.watermark-text == ""); cancel => { root.cancel(); } confirm => { root.save(); } }
     }
 }
 

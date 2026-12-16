@@ -128,6 +128,21 @@ pub(super) const ENTRIES: &[Entry] = &[
     Entry {
         needs: Needs::CHOOSER,
         enabled: some_photos,
+        run: |ui, _| ui.invoke_show_batch(3),
+        help: Help::Text(
+            "Tools, Batch actions, Add watermark… opens the conversion with Add a watermark \
+             ticked: a line of text in white with a soft shadow, at half opacity and a \
+             twenty-fifth of each photo's shorter side high (smaller when the line would not \
+             fit), in the bottom left corner, the bottom middle, the bottom right corner or the \
+             middle. Every selected photo, else every \
+             listed one, is written into a folder you choose with its other steps; the \
+             originals never change.",
+        ),
+        ..Entry::new(Command::BatchWatermark, "Add watermark…")
+    },
+    Entry {
+        needs: Needs::CHOOSER,
+        enabled: some_photos,
         run: |ui, _| ui.invoke_show_batch_clean(),
         help: Help::Text(
             "Tools, Batch actions, Clean metadata… writes the selected photos, else every listed \

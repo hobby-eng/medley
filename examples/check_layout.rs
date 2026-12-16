@@ -611,6 +611,15 @@ const SCREENS: &[Screen] = &[
         setup: |ui| ui.invoke_run(Command::ConvertAll),
     },
     Screen {
+        name: "dialog-batch-watermark",
+        setup: |ui| {
+            ui.invoke_run(Command::BatchWatermark);
+            // The tallest the dialog gets: a size limit and a longest side as well.
+            ui.set_export_mode(1);
+            ui.set_export_resize(1);
+        },
+    },
+    Screen {
         name: "dialog-structure",
         setup: |ui| ui.invoke_run(Command::FileStructure),
     },

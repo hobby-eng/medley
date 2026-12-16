@@ -670,6 +670,10 @@ already done in Settings.
      set DPI, convert format and quality or file size, rename by pattern, clean metadata by group
      (86), set tags, rating or album, later OCR to text and the photo AI tools (plugins). Steps
      chain in a chosen order, saved as named presets.
+     Watermark step done (2026-12-16): Tools → Batch actions → Add watermark… opens the
+     conversion with Add a watermark ticked, a line of text in white with a shadow at half
+     opacity, a twenty-fifth of the shorter side high, bottom left, bottom, bottom right or
+     middle; it comes after the turn, flip, auto level and filter.
 138. decided (owner, 2026-12-13: exposure and all proposed; not assigned). Exposure in the colour tool: -3 to +3
      stops, applied in linear light (multiply by 2^EV) so colours keep their ratios, unlike
      Brightness, which shifts every value equally; highlights protected from clipping. Approved

@@ -121,7 +121,7 @@ pub(super) struct Status {
 }
 
 /// How to write a new file, as the save dialog chose it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct SaveRequest {
     /// 0 JPEG, 1 PNG, 2 WebP, 3 TIFF, 4 GIF, 5 BMP.
     pub format: i32,
@@ -142,8 +142,8 @@ pub(super) struct SaveRequest {
 }
 
 /// The steps of a batch conversion, in the order they apply: a turn, a flip, auto level, a
-/// filter.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// filter and a watermark.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct BatchSteps {
     /// 0 none, 1 right, 2 half, 3 left.
     pub turn: i32,
@@ -152,6 +152,8 @@ pub(super) struct BatchSteps {
     pub auto_level: bool,
     /// −1 none, else the filter's index as `Filter::from_index` reads it.
     pub filter: i32,
+    /// A line of text laid on each photo.
+    pub watermark: Option<Arc<TextMark>>,
 }
 
 impl Default for BatchSteps {
@@ -162,6 +164,7 @@ impl Default for BatchSteps {
             flip: 0,
             auto_level: false,
             filter: -1,
+            watermark: None,
         }
     }
 }
@@ -192,6 +195,9 @@ impl BatchSteps {
         }
         if let Some(filter) = Filter::from_index(self.filter) {
             recipe.push(Step::Filter(filter))?;
+        }
+        if let Some(mark) = &self.watermark {
+            recipe.push(Step::Text(mark.clone()))?;
         }
         Ok(recipe)
     }
@@ -1011,6 +1017,7 @@ mod tests {
             flip: 2,
             auto_level: true,
             filter: 0,
+            watermark: None,
         };
         let recipe = steps.recipe().unwrap();
         assert_eq!(recipe.len(), 4);
@@ -1034,10 +1041,51 @@ mod tests {
             flip: -1,
             auto_level: false,
             filter: 99,
+            watermark: None,
         };
         assert!(
             odd.recipe().unwrap().is_empty(),
             "unknown choices add nothing"
+        );
+        let Ok(font) = crate::platform::fonts::sans() else {
+            return;
+        };
+        let mark = Arc::new(TextMark {
+            text: "©".into(),
+            size: 40,
+            colour: [255, 255, 255],
+            opacity: 50,
+            place: 8,
+            shadow: true,
+            font,
+        });
+        // Sepia, which would tint the white text if it came after it.
+        let marked = BatchSteps {
+            filter: 1,
+            watermark: Some(mark.clone()),
+            ..BatchSteps::default()
+        };
+        let recipe = marked.recipe().unwrap();
+        assert_eq!(recipe.len(), 2);
+        let bright = recipe
+            .render(&DynamicImage::ImageRgb8(RgbImage::from_pixel(
+                400,
+                300,
+                Rgb([0, 0, 0]),
+            )))
+            .unwrap()
+            .to_rgb8()
+            .pixels()
+            // Half-opaque white over black.
+            .filter(|p| p.0[0] > 60)
+            .map(|p| p.0)
+            .collect::<Vec<_>>();
+        assert!(!bright.is_empty(), "the watermark shows");
+        assert!(
+            bright
+                .iter()
+                .all(|[r, g, b]| r.abs_diff(*g) < 8 && g.abs_diff(*b) < 8),
+            "the watermark comes after the filter, untinted"
         );
     }
 

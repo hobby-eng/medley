@@ -329,6 +329,9 @@ export component Main inherits Window {
     in-out property <bool> export-auto-level;
     // 0 no filter, else the filter's number plus one.
     in-out property <int> export-filter;
+    in-out property <bool> export-watermark;
+    in-out property <string> export-watermark-text: "©";
+    in-out property <int> export-watermark-place: 2;
     in property <bool> clean-supported;
     in-out property <[CleanRow]> clean-rows;
     in property <bool> clean-profile;
@@ -440,15 +443,17 @@ export component Main inherits Window {
             root.export-flip = 0;
             root.export-auto-level = false;
             root.export-filter = 0;
+            root.export-watermark = false;
             save-popup.show();
         }
     }
     // Batch actions: the conversion with a step chosen to start from: 1 a smaller size, 2 a
-    // turn to the right.
+    // turn to the right, 3 a watermark.
     public function show-batch(start: int) {
         root.show-save(2);
         if start == 1 { root.export-resize = 1; }
         if start == 2 { root.export-turn = 1; }
+        if start == 3 { root.export-watermark = true; }
     }
     public function show-rename() {
         if root.has-photo && root.workspace == 0 {
@@ -793,6 +798,7 @@ export component Main inherits Window {
             compression <=> root.export-compression; resize <=> root.export-resize; side <=> root.export-side; percent <=> root.export-percent;
             keep-profile <=> root.export-keep-profile;
             turn <=> root.export-turn; flip <=> root.export-flip; auto-level <=> root.export-auto-level; filter <=> root.export-filter;
+            watermark <=> root.export-watermark; watermark-text <=> root.export-watermark-text; watermark-place <=> root.export-watermark-place;
             cancel => { save-popup.close(); root.refocus(); }
             save => { save-popup.close(); root.refocus(); root.edit-save(); }
         }

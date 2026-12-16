@@ -1,5 +1,5 @@
 //! Converts the photos of the list into new files in a chosen folder, each through the batch's
-//! steps (a turn, a flip, auto level, a filter) when any are chosen. Each photo keeps its name
+//! steps (a turn, a flip, auto level, a filter, a watermark) when any are chosen. Each photo keeps its name
 //! with the new extension, or gets a number when that name is taken.
 use super::{AtomicU64, Event, Ordering, decode_bytes, mpsc, send};
 use crate::files;
@@ -16,7 +16,7 @@ pub(super) fn convert(
     events: &mpsc::Sender<Event>,
 ) -> Result<(), String> {
     into_folder(g, paths, &CONVERT, scan, events, |path, folder| {
-        convert_one(path, folder, request)
+        convert_one(path, folder, &request)
     })
 }
 
@@ -203,7 +203,7 @@ fn into_folder(
     send(events, Event::Message(summary))
 }
 
-fn convert_one(path: &Path, folder: &Path, request: SaveRequest) -> Result<(), String> {
+fn convert_one(path: &Path, folder: &Path, request: &SaveRequest) -> Result<(), String> {
     let bytes = files::read_preview(path)?;
     let output = request.output(bytes.len() as u64, &bytes)?;
     let stepped = request.steps.recipe()?.render(&decode_bytes(&bytes)?)?;

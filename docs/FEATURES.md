@@ -370,7 +370,7 @@ Draw and text submenu
 
 Image, Add text… opens the editor's Text tool: one line in the system's bold sans font, its size a share of the photo's shorter side, its colour, opacity, place (a corner, an edge or the middle) and a shadow, shown on the photo as you type; Apply text makes it a step that Undo takes back. On a photo of more than eight bits a channel, the pixels under the text are written at eight bits.
 
-### Add watermark…
+### Add watermark… (Draw and text submenu)
 
 Draw and text submenu
 
@@ -455,6 +455,12 @@ Tools, Batch actions, Rename… renames the selected photos, else every listed o
 Batch actions submenu · Linux, with the file chooser
 
 Tools, Batch actions, Clean metadata… writes the selected photos, else every listed one, into a folder you choose without the groups of metadata you tick, as Clean metadata does for one photo: the image data byte for byte, JPEG and PNG only. The originals never change.
+
+### Add watermark… (Batch actions submenu)
+
+Batch actions submenu · Linux, with the file chooser
+
+Tools, Batch actions, Add watermark… opens the conversion with Add a watermark ticked: a line of text in white with a soft shadow, at half opacity and a twenty-fifth of each photo's shorter side high (smaller when the line would not fit), in the bottom left corner, the bottom middle, the bottom right corner or the middle. Every selected photo, else every listed one, is written into a folder you choose with its other steps; the originals never change.
 
 ### Find exact duplicates
 
