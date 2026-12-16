@@ -789,7 +789,7 @@ mod tests {
             .unwrap();
         assert_eq!(edit.status().steps, 1, "an effect is one step");
         assert!(
-            edit.change(Change::Step(10, [13, 50, 0, 0]), &tone, &events)
+            edit.change(Change::Step(10, [15, 50, 0, 0]), &tone, &events)
                 .is_err()
         );
         edit.change(Change::Step(11, [600, 0, 0, 0]), &tone, &events)

@@ -128,10 +128,11 @@ Next viewer round:
 - [x] Clean metadata by groups (location, camera and lens, dates, author, captions, previews,
       maker notes, XMP, software); a plain JPEG for StegoCode written without re-encoding.
 - [x] An Effects tool with previews and strength: warmer, cooler, darker and blurred edges,
-      vintage, lomo, infrared, film grain, fade, duotone, pencil sketch, pixelate, tilt-shift.
+      vintage, lomo, infrared, film grain, fade, duotone, pencil sketch, pixelate, tilt-shift,
+      halftone and coloured edges.
 - [x] Levels and Curves in the editor over the histogram, for RGB or one channel, live in the
       preview; curves through up to sixteen points, smooth without overshoot.
-- [ ] More effects (halftone, coloured vignette, oil paint and watercolour, colour pencil,
+- [ ] More effects (oil paint and watercolour, colour pencil,
       raindrops); separate levels and curves kept for each channel at once; the curve's eyedropper,
       grid choice and saved settings.
 - [x] Image → Channels: Swap colours, Extract channel and Remove alpha channel.

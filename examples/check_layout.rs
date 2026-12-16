@@ -701,6 +701,8 @@ const SCREENS: &[Screen] = &[
                 "Pencil sketch",
                 "Pixelate",
                 "Tilt-shift",
+                "Halftone",
+                "Coloured edges",
             ];
             let looks: Vec<EffectLook> = names
                 .iter()

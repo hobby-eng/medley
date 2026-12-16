@@ -30,6 +30,10 @@ pub enum Effect {
     Pixelate,
     /// A sharp band across the middle and blur above and below, as a miniature.
     TiltShift,
+    /// Round dots of each part's colour on white, larger where it is darker, as in print.
+    Halftone,
+    /// Edges fading to a deep blue instead of black.
+    ColouredEdges,
 }
 
 /// The most pixels an effect works on: it holds three full copies of the photo, which at this
@@ -42,7 +46,7 @@ pub fn fits(width: u32, height: u32) -> bool {
 }
 
 /// Every effect, in the tool's order.
-pub const ALL: [Effect; 13] = [
+pub const ALL: [Effect; 15] = [
     Effect::Warmer,
     Effect::Cooler,
     Effect::Vignette,
@@ -56,6 +60,8 @@ pub const ALL: [Effect; 13] = [
     Effect::Sketch,
     Effect::Pixelate,
     Effect::TiltShift,
+    Effect::Halftone,
+    Effect::ColouredEdges,
 ];
 
 impl Effect {
@@ -80,6 +86,8 @@ impl Effect {
             Self::Sketch => "Pencil sketch",
             Self::Pixelate => "Pixelate",
             Self::TiltShift => "Tilt-shift",
+            Self::Halftone => "Halftone",
+            Self::ColouredEdges => "Coloured edges",
         }
     }
 }
@@ -177,6 +185,19 @@ fn whole(image: &RgbaImage, effect: Effect) -> RgbaImage {
                 let from_middle = (y - 0.5).abs() * 2.0;
                 ramp(from_middle, 0.25, 0.75)
             })
+        }
+        Effect::Halftone => halftone(image),
+        Effect::ColouredEdges => {
+            let (width, height) = (image.width().max(1) as f32, image.height().max(1) as f32);
+            let mut out = image.clone();
+            for (x, y, pixel) in out.enumerate_pixels_mut() {
+                let w = ramp(radius(x as f32 / width, y as f32 / height), 0.4, 1.05) * 0.85;
+                for (channel, edge) in [20.0_f32, 40.0, 90.0].into_iter().enumerate() {
+                    let value = f32::from(pixel[channel]);
+                    pixel[channel] = (value + (edge - value) * w).round().clamp(0.0, 255.0) as u8;
+                }
+            }
+            out
         }
     }
 }
@@ -302,11 +323,17 @@ fn sketch(image: &RgbaImage) -> RgbaImage {
     out
 }
 
-/// Squares of about a fortieth of the shorter side, each the average of its pixels.
-fn pixelate(image: &RgbaImage) -> RgbaImage {
+/// The side of the squares Pixelate and Halftone work in: about a fortieth of the shorter side.
+fn block(image: &RgbaImage) -> u32 {
+    (image.width().min(image.height()) / 40).max(2)
+}
+
+/// The average colour of each square of `block` pixels, row by row, and how many squares make
+/// a row.
+fn means(image: &RgbaImage, block: u32) -> (Vec<[u8; 3]>, u32) {
     let (width, height) = image.dimensions();
-    let block = (width.min(height) / 40).max(2);
-    let mut out = image.clone();
+    let across = width.div_ceil(block);
+    let mut out = Vec::new();
     for top in (0..height).step_by(block as usize) {
         for left in (0..width).step_by(block as usize) {
             let (right, bottom) = ((left + block).min(width), (top + block).min(height));
@@ -321,16 +348,50 @@ fn pixelate(image: &RgbaImage) -> RgbaImage {
                     count += 1;
                 }
             }
-            let mean = sum.map(|s| u8::try_from(s / count.max(1)).unwrap_or(u8::MAX));
-            for y in top..bottom {
-                for x in left..right {
-                    let p = out.get_pixel_mut(x, y);
-                    p[0] = mean[0];
-                    p[1] = mean[1];
-                    p[2] = mean[2];
-                }
-            }
+            out.push(sum.map(|s| u8::try_from(s / count.max(1)).unwrap_or(u8::MAX)));
         }
+    }
+    (out, across)
+}
+
+/// Squares, each the average of its pixels.
+fn pixelate(image: &RgbaImage) -> RgbaImage {
+    let block = block(image);
+    let (means, across) = means(image, block);
+    let mut out = image.clone();
+    for (x, y, pixel) in out.enumerate_pixels_mut() {
+        let mean = means[((y / block) * across + x / block) as usize];
+        pixel[0] = mean[0];
+        pixel[1] = mean[1];
+        pixel[2] = mean[2];
+    }
+    out
+}
+
+/// A dot in each square, of its average colour, on white: the darker the square, the larger
+/// its dot, up to touching the square's corners.
+fn halftone(image: &RgbaImage) -> RgbaImage {
+    let block = block(image);
+    let (means, across) = means(image, block);
+    let half = block as f32 / 2.0;
+    let mut out = image.clone();
+    for (x, y, pixel) in out.enumerate_pixels_mut() {
+        let mean = means[((y / block) * across + x / block) as usize];
+        let darkness = 1.0 - f32::from(colour::luma8(mean)) / 255.0;
+        // Area follows darkness; a full square's dot reaches the corners at √2 · half.
+        let reach = half * std::f32::consts::SQRT_2 * darkness.sqrt();
+        let (dx, dy) = (
+            (x % block) as f32 + 0.5 - half,
+            (y % block) as f32 + 0.5 - half,
+        );
+        let ink = if dx.hypot(dy) <= reach {
+            mean
+        } else {
+            [255, 255, 255]
+        };
+        pixel[0] = ink[0];
+        pixel[1] = ink[1];
+        pixel[2] = ink[2];
     }
     out
 }
@@ -374,7 +435,7 @@ mod tests {
                 Some(*effect)
             );
         }
-        assert_eq!(Effect::from_index(13), None);
+        assert_eq!(Effect::from_index(15), None);
         assert_eq!(Effect::from_index(-1), None);
     }
 
@@ -421,6 +482,23 @@ mod tests {
             "the middle band stays sharp"
         );
         assert_ne!(at(&band, 10, 1), at(&checks, 10, 1), "the top is blurred");
+        let wide = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            400,
+            400,
+            image::Rgb([120, 120, 120]),
+        ));
+        let dots = apply(&wide, Effect::Halftone, 100).to_rgb8();
+        assert_eq!(
+            dots.get_pixel(0, 0).0,
+            [255; 3],
+            "paper shows at a square's corner"
+        );
+        assert_eq!(dots.get_pixel(5, 5).0, [120; 3], "ink at its middle");
+        let blue = apply(&grey, Effect::ColouredEdges, 100);
+        assert!(
+            at(&blue, 0, 0)[2] < 120 && at(&blue, 0, 0)[2] > at(&blue, 0, 0)[0],
+            "corners turn blue"
+        );
         let pixels = apply(&photo(), Effect::Pixelate, 100).to_rgb8();
         assert_eq!(
             pixels.get_pixel(0, 0),

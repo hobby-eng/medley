@@ -128,9 +128,9 @@ pub(super) const ENTRIES: &[Entry] = &[
         Help::Text(
             "Image, Effects… opens the editor's effects with a preview of each on the photo: \
              Warmer, Cooler, Darker edges, Blurred edges, Vintage, Lomo, Infrared, Film grain, \
-             Fade, Duotone, Pencil sketch, Pixelate and Tilt-shift. Choose one, set its strength \
-             and apply it; each is one step that Undo takes back. Effects work on photos of up \
-             to 50 megapixels."
+             Fade, Duotone, Pencil sketch, Pixelate, Tilt-shift, Halftone and Coloured edges. \
+             Choose one, set its strength and apply it; each is one step that Undo takes back. \
+             Effects work on photos of up to 50 megapixels."
         )
     ),
     Entry {
