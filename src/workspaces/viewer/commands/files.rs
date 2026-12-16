@@ -170,6 +170,18 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::Properties, "Properties…")
     },
     Entry {
+        keys: &[plain(Key::Letter('i'))],
+        enabled: |s| s.viewer() && s.photo() && !s.state.full,
+        run: |ui, _| ui.invoke_show_properties(),
+        help: Help::Text(
+            "Image, Image information… (I) opens Properties on the image: beside the file's \
+             facts it gives the aspect, the resolution the file records with the print size it \
+             means, the largest good print at 300 DPI, the coding (baseline or progressive, \
+             subsampling) and a format that does not match the name.",
+        ),
+        ..Entry::new(Command::ImageInfo, "Image information…")
+    },
+    Entry {
         keys: &[ctrl(Key::Letter('q'))],
         run: |ui, _| ui.invoke_request_exit(),
         help: Help::Text("File, Exit closes Medley; unsaved edits ask first."),

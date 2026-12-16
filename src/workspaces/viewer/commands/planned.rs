@@ -1,7 +1,7 @@
 //! Planned commands, each with its item in docs/DECISIONS.md. Their rows show greyed out where
 //! `layout` puts them, so the menus already have their final shape; a command moves to its
 //! group's file, ready and with its manual text, in the commit that builds it.
-use super::keys::{Key, alt, ctrl, plain};
+use super::keys::{Key, alt, ctrl};
 use super::{Command, Entry, Help, Kind, Status};
 
 /// A planned command and the DECISIONS item that describes it.
@@ -75,12 +75,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(Draw, "Draw", 114),
     planned!(AddText, "Add text…", 114),
     planned!(AddWatermark, "Add watermark…", 114),
-    planned!(
-        ImageInfo,
-        "Image information…",
-        130,
-        &[plain(Key::Letter('i'))]
-    ),
     // Tools.
     planned!(BatchResize, "Resize…", 138),
     planned!(BatchRotate, "Rotate…", 138),

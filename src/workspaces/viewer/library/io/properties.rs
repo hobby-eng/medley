@@ -1,7 +1,7 @@
 //! Every fact Properties shows about the selected photo, in sections: the file, the image and its
 //! coding, the camera, the place, and the author and comments.
 use crate::files;
-use crate::media::coding;
+use crate::media::{coding, resolution};
 use std::path::Path;
 
 /// One line of Properties: a section heading, or a fact with its label.
@@ -56,9 +56,42 @@ pub(super) fn lines(
         "Dimensions".into(),
         format!("{width} × {height} px ({megapixels:.1} MP)"),
     ));
-    // The format the bytes have, whatever the name says.
+    facts.push((
+        "Image",
+        "Aspect".into(),
+        resolution::aspect((width, height)),
+    ));
+    match resolution::dpi(bytes) {
+        Some(dpi) => {
+            facts.push(("Image", "Resolution".into(), resolution::dpi_text(dpi)));
+            facts.push((
+                "Image",
+                "Print size".into(),
+                resolution::print_size((width, height), dpi),
+            ));
+        }
+        None => facts.push(("Image", "Resolution".into(), "None found".into())),
+    }
+    facts.push((
+        "Image",
+        "Good print at 300 DPI".into(),
+        format!(
+            "Up to {}",
+            resolution::print_size((width, height), (300.0, 300.0))
+        ),
+    ));
+    // The format the bytes have, whatever the name says; a name of another format is noted.
     if let Ok(format) = image::guess_format(bytes) {
-        facts.push(("Image", "Format".into(), format_name(format).into()));
+        let named = image::ImageFormat::from_path(path).ok();
+        let value = match named {
+            Some(named) if named != format && format_name(named) != format_name(format) => format!(
+                "{}, though the name says {}",
+                format_name(format),
+                format_name(named)
+            ),
+            _ => format_name(format).into(),
+        };
+        facts.push(("Image", "Format".into(), value));
     }
     facts.extend(
         coding::describe(bytes)
@@ -145,7 +178,13 @@ mod tests {
                 .map(|l| l.value.as_str())
         };
         assert_eq!(value("Dimensions"), Some("40 × 30 px (0.0 MP)"));
-        assert_eq!(value("Format"), Some("PNG"));
+        assert_eq!(value("Format"), Some("PNG, though the name says JPEG"));
+        assert_eq!(value("Aspect"), Some("4:3 (1.33)"));
+        assert_eq!(value("Resolution"), Some("None found"));
+        assert_eq!(
+            value("Good print at 300 DPI"),
+            Some("Up to 0.3 × 0.3 cm (0.1 × 0.1 in)")
+        );
         assert_eq!(value("Colour"), Some("RGB"));
         assert_eq!(value("GPS longitude"), Some("20.00000° W"));
         let image_rows: Vec<&str> = lines

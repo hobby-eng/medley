@@ -51,6 +51,9 @@ pub struct Exif {
     pub description: Option<String>,
     /// UserComment, in ASCII, Unicode or an undefined code read as UTF-8.
     pub user_comment: Option<String>,
+    /// XResolution and YResolution in dots per inch, as stored (not turned upright), when both
+    /// are given, plausible, and the unit is the inch (2, also when absent) or the centimetre (3).
+    pub resolution: Option<(f64, f64)>,
 }
 
 /// Reads an EXIF block that starts with its TIFF header.
@@ -60,8 +63,13 @@ pub fn parse(block: &[u8]) -> Option<Exif> {
     let mut exif = Exif::default();
     let mut sub = None;
     let mut gps = None;
+    let (mut x, mut y, mut unit) = (None, None, 2);
     for entry in tiff.entries(first)? {
         match entry.tag {
+            // RATIONAL only: a signed value read as unsigned would be billions of dots.
+            0x011A if entry.kind == 5 => x = tiff.rational(&entry, 0),
+            0x011B if entry.kind == 5 => y = tiff.rational(&entry, 0),
+            0x0128 => unit = tiff.short(&entry).unwrap_or(2),
             0x010E => exif.description = tiff.text_up_to(&entry, MAX_LONG_TEXT),
             0x010F => exif.make = tiff.text(&entry),
             0x0110 => exif.model = tiff.text(&entry),
@@ -95,6 +103,16 @@ pub fn parse(block: &[u8]) -> Option<Exif> {
     if let Some(offset) = gps {
         exif.gps = true;
         exif.position = position(&tiff, offset);
+    }
+    let per_inch = match unit {
+        2 => Some(1.0),
+        3 => Some(2.54),
+        _ => None,
+    };
+    if let (Some((xt, xb)), Some((yt, yb)), Some(scale)) = (x, y, per_inch) {
+        let dpi = |top: u32, bottom: u32| f64::from(top) / f64::from(bottom) * scale;
+        exif.resolution = Some((dpi(xt, xb), dpi(yt, yb)))
+            .filter(|(a, b)| super::resolution::plausible(*a) && super::resolution::plausible(*b));
     }
     Some(exif)
 }
@@ -555,6 +573,29 @@ pub(crate) mod tests {
             .flat_map(|(a, b)| a.to_be_bytes().into_iter().chain(b.to_be_bytes()))
             .collect();
         Value::Bytes(5, values.len() as u32, bytes)
+    }
+
+    #[test]
+    fn the_resolution_reads_in_dots_per_inch() {
+        let block = |unit: Option<u16>| {
+            let mut entries = vec![
+                (0x011A, rationals(&[(300, 1)])),
+                (0x011B, rationals(&[(600, 2)])),
+            ];
+            if let Some(unit) = unit {
+                entries.push((0x0128, short(unit)));
+            }
+            parse(&tiff(&[entries])).and_then(|e| e.resolution)
+        };
+        assert_eq!(
+            block(None),
+            Some((300.0, 300.0)),
+            "the inch when no unit is given"
+        );
+        assert_eq!(block(Some(2)), Some((300.0, 300.0)));
+        let (x, _) = block(Some(3)).unwrap();
+        assert!((x - 762.0).abs() < 1e-9, "per centimetre");
+        assert_eq!(block(Some(1)), None, "no absolute unit");
     }
 
     #[test]

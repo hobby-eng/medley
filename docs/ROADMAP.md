@@ -145,11 +145,12 @@ Next viewer round:
       clean metadata, tags, rating, album); adjustment steps can go through the photos one by one
       with Previous and Next, Apply to all selected, or skip a file; a preview of the results,
       progress, cancel, and nothing replaced.
-- [ ] Image information (key I) opens Properties, extended: JPEG quality and chroma subsampling,
-      baseline or progressive, DPI with Change, megapixels and aspect, print sizes, colour depth,
-      unique colours, size on disk and in memory, position in the list, load time, format by
-      content against the extension, embedded extras, frames and pages, main colours with a small
-      histogram, SHA-256, every date, Copy all as text.
+- [x] Image information (key I) opens Properties, extended with the aspect, the recorded
+      resolution and its print size, the largest good print at 300 DPI, the format against the
+      name (chroma subsampling, baseline or progressive and megapixels were there).
+- [ ] Image information, the rest: SHA-256 (off the selection's path), JPEG quality estimate, DPI Change, colour depth, unique
+      colours, size in memory, position in the list, load time, embedded extras, frames and
+      pages, main colours with a small histogram, Copy all as text.
 - [x] Help → Support…: the issue page and the version, build and system facts to copy, with no
       web page opened and nothing sent.
 - [ ] Help: a manual built from the command registry's texts (`cargo xtask features` writes
