@@ -236,6 +236,7 @@ export component StructureDialog inherits DialogFrame {
 // Version, licence, project link and the Slint attribution.
 export component AboutDialog inherits DialogFrame {
     in property <string> version;
+    in property <string> page;
     callback copy-link();
     callback close();
     VerticalLayout { padding: 24px; spacing: 12px;
@@ -255,7 +256,7 @@ export component AboutDialog inherits DialogFrame {
         }
         HorizontalLayout { spacing: 12px; height: Theme.control-height;
             Caption { text: "Project"; width: 64px; }
-            Text { text: "github.com/hobby-eng/medley"; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            Text { text: root.page; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
             Action { text: "Copy link"; clicked => { root.copy-link(); } }
         }
         Rule {}
@@ -507,6 +508,36 @@ export component FlattenDialog inherits DialogFrame {
                 else if root.choice == 1 { root.chosen(0, 0, 0); }
                 else { root.chosen(128, 128, 128); }
             }
+        }
+    }
+}
+
+// Help → Support…: how to report a problem. Medley opens no web page and sends nothing; the
+// link and the facts copy to paste where the person chooses.
+export component SupportDialog inherits DialogFrame {
+    in property <string> facts;
+    in property <string> page;
+    callback copy-link();
+    callback copy-facts();
+    callback close();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Support"; height: 28px; }
+        Text { text: "To report a problem or ask for a feature, open the project's issue page in your browser and describe what you did, what you expected and what happened. Paste the facts below with it."; color: Theme.text; wrap: word-wrap; }
+        HorizontalLayout { spacing: 12px; height: Theme.control-height;
+            Caption { text: "Issues"; width: 56px; }
+            Text { text: root.page; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            Action { text: "Copy link"; clicked => { root.copy-link(); } }
+        }
+        Caption { text: "Version and system"; height: 16px; font-size: 11px; }
+        Rectangle { background: Theme.panel2; border-radius: 6px;
+            VerticalLayout { padding-left: 10px; padding-right: 10px; padding-top: 8px; padding-bottom: 8px;
+                Text { text: root.facts; color: Theme.text; font-size: 12px; wrap: word-wrap; }
+            }
+        }
+        Text { text: "Read them before you paste them. Add a screenshot only if it shows nothing private."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        HorizontalLayout { spacing: 8px; alignment: end;
+            Action { text: "Copy facts"; clicked => { root.copy-facts(); } }
+            Action { text: "Close"; primary: true; width: 96px; clicked => { root.close(); } }
         }
     }
 }

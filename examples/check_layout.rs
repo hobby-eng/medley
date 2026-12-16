@@ -187,6 +187,12 @@ fn fill(ui: &Main) {
     ui.set_edit_steps(2);
     ui.set_edit_can_undo(true);
     ui.set_app_version("0.1.0".into());
+    ui.set_project_page(env!("CARGO_PKG_REPOSITORY").into());
+    ui.set_issue_page(concat!(env!("CARGO_PKG_REPOSITORY"), "/issues").into());
+    ui.set_support_facts(
+        "Medley 0.1.0 (with StegoCode)\nSystem: Ubuntu 26.04 LTS (linux x86_64)\nDesktop: GNOME, wayland"
+            .into(),
+    );
     // The editor asks for its first crop box: the whole photo.
     ui.on_crop_initial(|_, _, w, h| EditBox { x: 0, y: 0, w, h });
     fill_organizer(ui);
@@ -558,6 +564,10 @@ const SCREENS: &[Screen] = &[
     Screen {
         name: "dialog-shortcuts",
         setup: |ui| ui.invoke_run(Command::Shortcuts),
+    },
+    Screen {
+        name: "dialog-support",
+        setup: |ui| ui.invoke_run(Command::Support),
     },
     Screen {
         name: "dialog-about",

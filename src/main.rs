@@ -7,6 +7,7 @@ mod media;
 mod platform;
 mod recent;
 mod settings;
+mod support;
 mod workspaces;
 
 use std::error::Error;

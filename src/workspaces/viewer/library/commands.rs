@@ -42,6 +42,9 @@ fn send_change(ui: &Main, library: &Rc<RefCell<Library>>, change: session::Chang
 
 pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
+    ui.set_support_facts(crate::support::facts().into());
+    ui.set_issue_page(crate::support::ISSUES.into());
+    ui.set_project_page(env!("CARGO_PKG_REPOSITORY").into());
     wire_steps(ui, state);
     wire_output(ui, state);
     wire_geometry(ui);

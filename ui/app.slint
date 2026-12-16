@@ -13,7 +13,7 @@ import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } fro
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox, CleanRow } from "editor.slint";
-import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog } from "dialogs.slint";
+import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog } from "dialogs.slint";
 export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
@@ -134,6 +134,11 @@ export component Main inherits Window {
 
     // Viewer state that menus and keys change.
     in property <string> app-version;
+    // Help → Support…: the version, build and system to paste into a report, and the issue page.
+    in property <string> support-facts;
+    in property <string> issue-page;
+    // The project's address, which About shows.
+    in property <string> project-page;
     in property <[Cell]> browser-facts;
     in property <string> browser-path;
     in property <string> stegocode-keys: "Ctrl+F5";
@@ -420,6 +425,7 @@ export component Main inherits Window {
     public function show-trash() { trash-popup.show(); }
     public function show-shortcuts() { shortcuts-popup.show(); }
     public function show-about() { about-popup.show(); }
+    public function show-support() { support-popup.show(); }
     public function show-flatten() { flatten-popup.show(); }
     public function show-grid-size() { root.grid-choice = PhotoGrid.size; grid-popup.show(); }
     // The size the Custom grid dialog shows, from the grid's own each time it opens.
@@ -704,10 +710,20 @@ export component Main inherits Window {
     shortcuts-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 820px) / 2; y: Math.max(48px, (root.height - 560px) / 2); width: 820px;
         ShortcutsDialog { close => { shortcuts-popup.close(); shortcuts.focus(); } }
     }
+    support-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 480px) / 2; y: Math.max(48px, (root.height - 380px) / 2); width: 480px;
+        SupportDialog {
+            facts: root.support-facts;
+            page: root.issue-page;
+            copy-link => { root.copy-text(root.issue-page); }
+            copy-facts => { root.copy-text(root.support-facts); }
+            close => { support-popup.close(); shortcuts.focus(); }
+        }
+    }
     about-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 460px) / 2; y: Math.max(48px, (root.height - 540px) / 2); width: 460px;
         AboutDialog {
             version: root.app-version;
-            copy-link => { root.copy-text("https://github.com/hobby-eng/medley"); }
+            page: root.project-page;
+            copy-link => { root.copy-text(root.project-page); }
             close => { about-popup.close(); shortcuts.focus(); }
         }
     }

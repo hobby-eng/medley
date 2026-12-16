@@ -97,7 +97,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(FileAssociations, "File associations…", 133),
     // Help.
     planned!(Manual, "Manual", 77),
-    planned!(Support, "Support…", 77),
     planned!(ReportBug, "Report a bug…", 101),
     planned!(CheckUpdates, "Check for updates…", 101),
     // A photo's menu.
