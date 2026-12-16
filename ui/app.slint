@@ -235,6 +235,9 @@ export component Main inherits Window {
     callback edit-step(int, int, int, int, int);
     callback edit-tone(Tone);
     callback edit-apply-tone();
+    // The live straightening in degrees, clockwise when positive, and its step.
+    in-out property <float> edit-angle;
+    callback edit-apply-straighten();
     // The editor shows the photo before editing beside the result; saved with the preferences.
     in-out property <bool> edit-compare: true;
     // The Effects tool's previews, which Rust makes on `edit-looks`.
@@ -405,6 +408,7 @@ export component Main inherits Window {
         // setting already.
         root.curve-clear();
         root.reset-tone();
+        root.edit-angle = 0;
         root.levels = Tones.no-levels;
         root.replacing = { tolerance: 20 };
     }
@@ -635,6 +639,8 @@ export component Main inherits Window {
                 step(kind, a, b, c, d) => { root.edit-step(kind, a, b, c, d); }
                 tone(t) => { root.edit-tone(t); }
                 apply-tone => { root.edit-apply-tone(); root.reset-tone(); }
+                angle <=> root.edit-angle;
+                apply-straighten => { root.edit-apply-straighten(); root.edit-angle = 0; }
                 level-values <=> root.levels; histogram: root.edit-histogram;
                 curve-points: root.curve-points; curve-path: root.curve-path; curve-changed: root.curve-changed;
                 curves-shown <=> root.edit-curves-shown;

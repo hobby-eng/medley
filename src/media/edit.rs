@@ -103,6 +103,171 @@ pub fn flip(image: &DynamicImage, axis: Axis) -> DynamicImage {
     }
 }
 
+/// The largest straightening, in tenths of a degree either way.
+pub const MAX_STRAIGHTEN: i16 = 450;
+
+/// The size of a `width` × `height` photo turned by `tenths` of a degree and cut to the largest
+/// area of the same shape that lies wholly inside it, so no corner is left empty.
+pub fn straightened_size(width: u32, height: u32, tenths: i16) -> (u32, u32) {
+    let angle = f64::from(tenths.clamp(-MAX_STRAIGHTEN, MAX_STRAIGHTEN))
+        .abs()
+        .to_radians()
+        / 10.0;
+    let (sin, cos) = angle.sin_cos();
+    let (w, h) = (f64::from(width), f64::from(height));
+    // The area's corners, turned back, must stay inside the photo on both axes.
+    let scale = (w / (w * cos + h * sin))
+        .min(h / (w * sin + h * cos))
+        .min(1.0);
+    let side = |length: f64| (length * scale).floor().max(1.0) as u32;
+    (side(w), side(h))
+}
+
+/// Turns the photo by `tenths` of a degree, clockwise when positive, about its centre, and keeps
+/// the largest area of the same shape inside the turned photo (`straightened_size`). Pixels are
+/// read between their neighbours (bilinear); 16-bit photos stay 16-bit.
+pub fn straighten(image: &DynamicImage, tenths: i16) -> DynamicImage {
+    if tenths == 0 {
+        return image.clone();
+    }
+    let (width, height) = straightened_size(image.width(), image.height(), tenths);
+    let angle = f64::from(tenths.clamp(-MAX_STRAIGHTEN, MAX_STRAIGHTEN)).to_radians() / 10.0;
+    let turned = if is_float(image) {
+        DynamicImage::ImageRgba32F(turn_by(&image.to_rgba32f(), width, height, angle))
+    } else if is_deep(image) {
+        DynamicImage::ImageRgba16(turn_by(&image.to_rgba16(), width, height, angle))
+    } else {
+        DynamicImage::ImageRgba8(turn_by(&image.to_rgba8(), width, height, angle))
+    };
+    same_kind(turned, image)
+}
+
+/// Whether the photo holds floating-point values, which may pass 1.0.
+fn is_float(image: &DynamicImage) -> bool {
+    matches!(
+        image,
+        DynamicImage::ImageRgb32F(_) | DynamicImage::ImageRgba32F(_)
+    )
+}
+
+/// Whether the photo has more than eight bits a channel.
+fn is_deep(image: &DynamicImage) -> bool {
+    !matches!(
+        image,
+        DynamicImage::ImageLuma8(_)
+            | DynamicImage::ImageLumaA8(_)
+            | DynamicImage::ImageRgb8(_)
+            | DynamicImage::ImageRgba8(_)
+    )
+}
+
+/// `image` in the colour type of `like`, so a turn adds no channel the photo did not have.
+fn same_kind(image: DynamicImage, like: &DynamicImage) -> DynamicImage {
+    match like {
+        DynamicImage::ImageLuma8(_) => DynamicImage::ImageLuma8(image.to_luma8()),
+        DynamicImage::ImageLumaA8(_) => DynamicImage::ImageLumaA8(image.to_luma_alpha8()),
+        DynamicImage::ImageRgb8(_) => DynamicImage::ImageRgb8(image.to_rgb8()),
+        DynamicImage::ImageLuma16(_) => DynamicImage::ImageLuma16(image.to_luma16()),
+        DynamicImage::ImageLumaA16(_) => DynamicImage::ImageLumaA16(image.to_luma_alpha16()),
+        DynamicImage::ImageRgb16(_) => DynamicImage::ImageRgb16(image.to_rgb16()),
+        DynamicImage::ImageRgb32F(_) => DynamicImage::ImageRgb32F(image.to_rgb32f()),
+        _ => image,
+    }
+}
+
+/// A channel value that can be read between pixels.
+trait Sample: Copy {
+    fn value(self) -> f64;
+    fn from_value(value: f64) -> Self;
+}
+
+impl Sample for u8 {
+    fn value(self) -> f64 {
+        f64::from(self)
+    }
+    fn from_value(value: f64) -> Self {
+        value.round().clamp(0.0, 255.0) as u8
+    }
+}
+
+impl Sample for f32 {
+    fn value(self) -> f64 {
+        f64::from(self)
+    }
+    fn from_value(value: f64) -> Self {
+        value as f32
+    }
+}
+
+impl Sample for u16 {
+    fn value(self) -> f64 {
+        f64::from(self)
+    }
+    fn from_value(value: f64) -> Self {
+        value.round().clamp(0.0, 65535.0) as u16
+    }
+}
+
+/// The `width` × `height` middle of `source` turned by `angle` radians, clockwise when positive.
+fn turn_by<S: Sample>(
+    source: &image::ImageBuffer<image::Rgba<S>, Vec<S>>,
+    width: u32,
+    height: u32,
+    angle: f64,
+) -> image::ImageBuffer<image::Rgba<S>, Vec<S>>
+where
+    image::Rgba<S>: image::Pixel<Subpixel = S>,
+{
+    let (sin, cos) = angle.sin_cos();
+    let (sw, sh) = (source.width(), source.height());
+    let (cx, cy) = (f64::from(sw) / 2.0, f64::from(sh) / 2.0);
+    let (ox, oy) = (f64::from(width) / 2.0, f64::from(height) / 2.0);
+    let at = |x: i64, y: i64| {
+        let x = u32::try_from(x.clamp(0, i64::from(sw) - 1)).unwrap_or(0);
+        let y = u32::try_from(y.clamp(0, i64::from(sh) - 1)).unwrap_or(0);
+        source.get_pixel(x, y).0
+    };
+    image::ImageBuffer::from_fn(width, height, |x, y| {
+        let (u, v) = (f64::from(x) + 0.5 - ox, f64::from(y) + 0.5 - oy);
+        // Turned back by the angle, into the source's pixel grid.
+        let sx = cos * u + sin * v + cx - 0.5;
+        let sy = -sin * u + cos * v + cy - 0.5;
+        let (fx, fy) = (sx.floor(), sy.floor());
+        let (dx, dy) = (sx - fx, sy - fy);
+        let (x0, y0) = (fx as i64, fy as i64);
+        let corners = [
+            at(x0, y0),
+            at(x0 + 1, y0),
+            at(x0, y0 + 1),
+            at(x0 + 1, y0 + 1),
+        ];
+        let weights = [
+            (1.0 - dx) * (1.0 - dy),
+            dx * (1.0 - dy),
+            (1.0 - dx) * dy,
+            dx * dy,
+        ];
+        // Colour weighed by its transparency, so a hidden colour under a clear pixel never
+        // tints the edge beside it.
+        let alpha: f64 = corners
+            .iter()
+            .zip(weights)
+            .map(|(pixel, weight)| pixel[3].value() * weight)
+            .sum();
+        let mut out = [S::from_value(0.0); 4];
+        for (channel, slot) in out.iter_mut().take(3).enumerate() {
+            let sum: f64 = corners
+                .iter()
+                .zip(weights)
+                .map(|(pixel, weight)| pixel[channel].value() * pixel[3].value() * weight)
+                .sum();
+            *slot = S::from_value(if alpha > 0.0 { sum / alpha } else { 0.0 });
+        }
+        out[3] = S::from_value(alpha);
+        image::Rgba(out)
+    })
+}
+
 /// Keeps only the area.
 pub fn crop(image: &DynamicImage, area: Area) -> DynamicImage {
     let rect = area.pixels(image.width(), image.height());
@@ -921,6 +1086,81 @@ pub fn typed_box(
 mod tests {
     use super::*;
     use image::{GenericImageView, Rgb, RgbImage};
+
+    #[test]
+    fn straightening_turns_clockwise_and_leaves_no_empty_corner() {
+        assert_eq!(straightened_size(100, 100, 0), (100, 100));
+        assert_eq!(straightened_size(100, 100, 450), (70, 70));
+        assert_eq!(straightened_size(100, 100, -450), (70, 70));
+        let red = image::RgbImage::from_pixel(300, 200, image::Rgb([200, 10, 10]));
+        let turned = straighten(&DynamicImage::ImageRgb8(red), 100);
+        assert!(
+            matches!(turned, DynamicImage::ImageRgb8(_)),
+            "no channel added"
+        );
+        assert_eq!(
+            (turned.width(), turned.height()),
+            straightened_size(300, 200, 100)
+        );
+        assert!(
+            turned.to_rgb8().pixels().all(|p| p.0 == [200, 10, 10]),
+            "only the photo inside, no empty corner"
+        );
+        // A vertical band right of the middle leans right at the top after a clockwise turn.
+        let mut band = image::RgbImage::new(200, 200);
+        for y in 0..200 {
+            for x in 140..150 {
+                band.put_pixel(x, y, image::Rgb([255, 255, 255]));
+            }
+        }
+        let turned = straighten(&DynamicImage::ImageRgb8(band), 100).to_rgb8();
+        let middle_of = |y: u32| {
+            let lit: Vec<u32> = (0..turned.width())
+                .filter(|&x| turned.get_pixel(x, y).0[0] > 127)
+                .collect();
+            lit.iter().sum::<u32>() / u32::try_from(lit.len().max(1)).unwrap()
+        };
+        assert!(middle_of(5) > middle_of(turned.height() - 6));
+        let deep = DynamicImage::ImageRgb16(image::ImageBuffer::from_pixel(
+            40,
+            30,
+            image::Rgb([300, 40000, 7]),
+        ));
+        let turned = straighten(&deep, -30);
+        assert!(
+            matches!(turned, DynamicImage::ImageRgb16(_)),
+            "16 bits stay"
+        );
+        assert!(turned.to_rgb16().pixels().all(|p| p.0 == [300, 40000, 7]));
+        let bright = DynamicImage::ImageRgba32F(image::ImageBuffer::from_pixel(
+            40,
+            30,
+            image::Rgba([2.5, 0.5, 0.0, 0.75]),
+        ));
+        let turned = straighten(&bright, 70);
+        assert!(
+            matches!(turned, DynamicImage::ImageRgba32F(_)),
+            "floats and alpha stay"
+        );
+        assert!(
+            turned
+                .to_rgba32f()
+                .pixels()
+                .all(|p| (p.0[0] - 2.5).abs() < 1e-4 && (p.0[3] - 0.75).abs() < 1e-4)
+        );
+        // A clear half whose hidden colour is blue leaves no blue on the red half's edge.
+        let mut half = image::RgbaImage::from_pixel(60, 60, image::Rgba([0, 0, 255, 0]));
+        for y in 0..60 {
+            for x in 0..30 {
+                half.put_pixel(x, y, image::Rgba([255, 0, 0, 255]));
+            }
+        }
+        let turned = straighten(&DynamicImage::ImageRgba8(half), 120).to_rgba8();
+        assert!(
+            turned.pixels().filter(|p| p.0[3] > 0).all(|p| p.0[2] == 0),
+            "no fringe from a hidden colour"
+        );
+    }
 
     #[test]
     fn an_even_border_is_found_and_dust_does_not_stop_it() {

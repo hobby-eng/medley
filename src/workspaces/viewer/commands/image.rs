@@ -80,6 +80,18 @@ macro_rules! channel {
 }
 
 pub(super) const ENTRIES: &[Entry] = &[
+    tool!(
+        Straighten,
+        "Straighten…",
+        1,
+        &[],
+        Help::Text(
+            "Image, Scans, Straighten… opens the editor's Rotate tool, where the Straighten \
+             slider turns the photo up to 45° either way in tenths of a degree, previewed as \
+             you move it, and keeps the largest area of the same shape inside, so no corner is \
+             empty; Apply straighten makes it a step that Undo takes back."
+        )
+    ),
     Entry {
         enabled: with_photo,
         run: |ui, _| ui.invoke_auto_crop(),

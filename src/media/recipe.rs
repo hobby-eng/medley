@@ -45,6 +45,8 @@ pub enum Step {
     Resolution(u16),
     /// A tone curve for all colour channels or one.
     Curves(Curve),
+    /// A turn by tenths of a degree, clockwise when positive, cut to the largest area inside.
+    Straighten(i16),
 }
 
 impl Step {
@@ -57,6 +59,7 @@ impl Step {
                 (rect.w, rect.h)
             }
             Step::Resize(w, h) => (*w, *h),
+            Step::Straighten(tenths) => edit::straightened_size(width, height, *tenths),
             _ => (width, height),
         }
     }
@@ -109,6 +112,7 @@ impl Step {
             Step::Replace(settings) => replace::replace(image, *settings),
             Step::Resolution(_) => image.clone(),
             Step::Curves(curve) => curves::curves(image, *curve),
+            Step::Straighten(tenths) => edit::straighten(image, *tenths),
         })
     }
 }

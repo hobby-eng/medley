@@ -172,6 +172,9 @@ export component Editor inherits Rectangle {
     callback step(int, int, int, int, int);
     callback tone(Tone);
     callback apply-tone();
+    // Image → Straighten…: degrees, clockwise when positive, previewed live until applied.
+    in-out property <float> angle;
+    callback apply-straighten();
     callback undo();
     callback redo();
     callback reset();
@@ -210,7 +213,7 @@ export component Editor inherits Rectangle {
     }
     changed image-width => { root.whole-crop(); root.reset-resize(); }
     changed image-height => { root.whole-crop(); root.reset-resize(); }
-    changed tool => { root.before = false; if root.tool == 0 { root.whole-crop(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } root.histogram-wanted(root.tool == 7); if root.tool != 8 && root.replace-values.mark { root.replace-values.mark = false; root.replace-changed(); } }
+    changed tool => { root.before = false; if root.tool != 1 && root.angle != 0 { root.angle = 0; root.send-tone(); } if root.tool == 0 { root.whole-crop(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } root.histogram-wanted(root.tool == 7); if root.tool != 8 && root.replace-values.mark { root.replace-values.mark = false; root.replace-changed(); } }
     // The editor opens on its last tool: the previews and the histogram it needs follow.
     init => {
         root.whole-crop(); root.reset-resize();
@@ -384,6 +387,9 @@ export component Editor inherits Rectangle {
                             Action { text: "Rotate 180°"; clicked => { root.step(0, 2, 0, 0, 0); } }
                             Action { text: "Flip horizontal"; clicked => { root.step(1, 0, 0, 0, 0); } }
                             Action { text: "Flip vertical"; clicked => { root.step(1, 1, 0, 0, 0); } }
+                            Setting { label: "Straighten"; minimum: -45; maximum: 45; value <=> root.angle; shown: (root.angle > 0 ? "+" : "") + (Math.round(root.angle * 10) / 10).to-fixed(1) + "°"; changed => { root.send-tone(); } }
+                            Caption { text: "No corner is left empty."; }
+                            Action { text: "Apply straighten"; primary: true; available: root.selected >= 0 && Math.round(root.angle * 10) != 0; clicked => { root.apply-straighten(); } }
                         }
                         if root.tool == 2: VerticalLayout { spacing: 12px;
                             Seg { items: ["Pixels", "Percent"]; current <=> root.resize-unit; }

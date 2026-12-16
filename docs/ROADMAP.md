@@ -184,8 +184,10 @@ Later editor work:
       transparency, the clipboard, or the Join images canvas), fill it, or apply any tool only
       inside it.
 - [x] Auto-crop borders in the editor: an even border found and shown in the crop box for a check.
-- [ ] Auto-crop's tolerance slider, while scanning and in Batch; straighten a tilted page, correct
-      a page's perspective, and split several photos scanned at once into separate files.
+- [x] Straighten in the editor: a slider up to 45° either way in tenths, previewed live, cut to
+      the largest area inside.
+- [ ] Auto-crop's tolerance slider, while scanning and in Batch; find a page's tilt by itself,
+      correct a page's perspective, and split several photos scanned at once into separate files.
 - [ ] Canvas tools: Join images (two or more photos on one canvas, each moved, scaled, cropped and
       edited with every editor tool, saved as one new file), Draw (pen, line, arrow, shapes), Add
       text and Add watermark (also a Batch step), on `tiny-skia` and `resvg`.

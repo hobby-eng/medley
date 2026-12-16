@@ -324,6 +324,12 @@ Scans submenu
 
 Image, Scans, Auto-crop borders… finds an even border around the photo, white, black or grey as a scanner's lid or a frame leaves it, with dust and noise allowed, and puts the editor's crop box inside it for a check; Apply crop cuts it, and Undo takes it back.
 
+### Straighten…
+
+Scans submenu
+
+Image, Scans, Straighten… opens the editor's Rotate tool, where the Straighten slider turns the photo up to 45° either way in tenths of a degree, previewed as you move it, and keeps the largest area of the same shape inside, so no corner is empty; Apply straighten makes it a step that Undo takes back.
+
 ### Channels
 
 Image menu

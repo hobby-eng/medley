@@ -640,7 +640,10 @@ const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "edit-rotate",
-        setup: |ui| editor(ui, 1),
+        setup: |ui| {
+            editor(ui, 1);
+            ui.set_edit_angle(-2.5);
+        },
     },
     Screen {
         name: "edit-resize",

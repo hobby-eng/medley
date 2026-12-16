@@ -41,6 +41,8 @@ pub(super) enum Change {
     ApplyLevels,
     /// The live replacement becomes a step, after the live colour settings and levels.
     ApplyReplace,
+    /// The live straightening becomes a step.
+    ApplyStraighten,
     /// The colour of the edited photo at this pixel, for Replace colour.
     Pick(u32, u32),
     /// The area inside an even border of the edited photo, for Auto-crop borders.
@@ -58,10 +60,12 @@ pub(super) enum Change {
 }
 
 /// The settings the preview follows before they become steps, in the order it applies them:
-/// the colour sliders, the levels, the curve, then a colour replacement, which `mark` shows as a highlight of
-/// the pixels it would change instead.
+/// the straightening, the colour sliders, the levels, the curve, then a colour replacement,
+/// which `mark` shows as a highlight of the pixels it would change instead.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Live {
+    /// Tenths of a degree, clockwise when positive.
+    pub angle: i16,
     pub tone: Adjust,
     pub levels: Levels,
     pub curve: Curve,
@@ -210,6 +214,8 @@ pub(super) struct Session {
     copy: DynamicImage,
     shown: DynamicImage,
     recipe: Recipe,
+    /// The live straightening, in tenths of a degree.
+    angle: i16,
     tone: Adjust,
     levels: Levels,
     curve: Curve,
@@ -235,6 +241,7 @@ impl Session {
             copy,
             source,
             recipe: Recipe::default(),
+            angle: 0,
             tone: Adjust::default(),
             levels: Levels::default(),
             curve: Curve::default(),
@@ -285,6 +292,9 @@ impl Session {
                 if serial != latest_tone.load(Ordering::Relaxed) {
                     return Ok(());
                 }
+                self.angle = live
+                    .angle
+                    .clamp(-edit::MAX_STRAIGHTEN, edit::MAX_STRAIGHTEN);
                 self.tone = live.tone.clamped();
                 self.levels = live.levels.clamped();
                 self.curve = live.curve;
@@ -294,6 +304,13 @@ impl Session {
             Change::ApplyReplace => {
                 self.apply_live(true)?;
                 self.replay()?;
+            }
+            Change::ApplyStraighten => {
+                if self.angle != 0 {
+                    self.recipe.push(Step::Straighten(self.angle))?;
+                    self.angle = 0;
+                    self.replay()?;
+                }
             }
             Change::Pick(x, y) => return self.pick(x, y, events),
             Change::Borders => return self.borders(events),
@@ -386,6 +403,7 @@ impl Session {
 
     /// The live settings at rest.
     fn clear_live(&mut self) {
+        self.angle = 0;
         self.tone = Adjust::default();
         self.levels = Levels::default();
         self.curve = Curve::default();
@@ -451,7 +469,8 @@ impl Session {
     }
 
     fn show(&self, events: &std::sync::mpsc::Sender<Event>) -> Result<(), String> {
-        let image = edit::adjust(&self.shown, self.tone);
+        let straight = (self.angle != 0).then(|| edit::straighten(&self.shown, self.angle));
+        let image = edit::adjust(straight.as_ref().unwrap_or(&self.shown), self.tone);
         // The histogram Levels works on, while it is open: of the photo before the live levels.
         let counts = self
             .histogram
@@ -525,7 +544,11 @@ impl Session {
 
     /// The full photo with every step and the live colour settings.
     pub fn render(&self) -> Result<DynamicImage, String> {
-        let toned = edit::adjust(&self.recipe.render(&self.source)?, self.tone);
+        let mut full = self.recipe.render(&self.source)?;
+        if self.angle != 0 {
+            full = edit::straighten(&full, self.angle);
+        }
+        let toned = edit::adjust(&full, self.tone);
         let levelled = curves::curves(&edit::levels(&toned, self.levels), self.curve);
         Ok(match self.replace {
             Some(settings) => replace::replace(&levelled, settings),
@@ -545,6 +568,7 @@ impl Session {
         let suffix = if request.shrinks() {
             "small"
         } else if self.recipe.is_empty()
+            && self.angle == 0
             && self.tone.is_neutral()
             && self.levels.is_neutral()
             && self.curve.is_neutral()
@@ -653,6 +677,44 @@ mod tests {
             Rgb([(x % 256) as u8, (y * 2) as u8, 128])
         }));
         Session::new(4, "public.jpg".into(), Arc::new(Vec::new()), image)
+    }
+
+    #[test]
+    fn a_live_straightening_becomes_a_step_that_undo_takes_back() {
+        let mut edit = Session::new(
+            7,
+            "public.png".into(),
+            Arc::new(Vec::new()),
+            DynamicImage::ImageRgb8(RgbImage::from_pixel(400, 300, Rgb([10, 200, 10]))),
+        );
+        let (events, _received) = mpsc::channel();
+        let tone = AtomicU64::new(1);
+        let tilted = Live {
+            angle: 50,
+            ..Live::default()
+        };
+        edit.change(Change::Tone(1, tilted), &tone, &events)
+            .unwrap();
+        assert_eq!(edit.status().steps, 0, "live until applied");
+        let rendered = edit.render().unwrap();
+        assert_eq!(
+            (rendered.width(), rendered.height()),
+            edit::straightened_size(400, 300, 50),
+            "a save keeps what the preview shows"
+        );
+        edit.change(Change::ApplyStraighten, &tone, &events)
+            .unwrap();
+        let status = edit.status();
+        assert_eq!(status.steps, 1);
+        assert_eq!(
+            (status.width, status.height),
+            edit::straightened_size(400, 300, 50)
+        );
+        edit.change(Change::ApplyStraighten, &tone, &events)
+            .unwrap();
+        assert_eq!(edit.status().steps, 1, "nothing left to apply");
+        edit.change(Change::Undo, &tone, &events).unwrap();
+        assert_eq!((edit.status().width, edit.status().height), (400, 300));
     }
 
     #[test]

@@ -95,6 +95,7 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
     });
     ui.on_edit_apply_levels(on_change(ui, state, session::Change::ApplyLevels));
     ui.on_edit_apply_replace(on_change(ui, state, session::Change::ApplyReplace));
+    ui.on_edit_apply_straighten(on_change(ui, state, session::Change::ApplyStraighten));
     ui.on_edit_find_borders(on_change(ui, state, session::Change::Borders));
     let byte = |fraction: f32| (fraction * 255.0).round().clamp(0.0, 255.0) as u8;
     let (weak, library) = (ui.as_weak(), state.clone());
@@ -365,7 +366,10 @@ pub(super) fn live_to(ui: &Main, library: &Library) {
         _ => None,
     };
     let levels = levels_of(&ui.get_levels());
+    // Tenths of a degree; the window keeps degrees.
+    let angle = (ui.get_edit_angle() * 10.0).round().clamp(-450.0, 450.0) as i16;
     let live = session::Live {
+        angle,
         tone: adjust_of(&ui.get_tone()),
         levels,
         curve: Curve::new(levels.channel, &curve_points(ui)),
