@@ -4,7 +4,7 @@
 //! elements and thumbnails bounded. Only synthetic public photos are used.
 mod details;
 mod lists;
-use super::{Command, Main, MenuRows, Organizer, library};
+use super::{Command, Filters, Main, MenuRows, Organizer, library};
 use slint::{
     ComponentHandle, Model, PhysicalSize,
     platform::{
@@ -218,6 +218,21 @@ fn check_menus(ui: &Main) -> Outcome {
             .collect::<Vec<_>>(),
         [Command::ViewGrid],
         "the Grid view is ticked"
+    );
+    ui.invoke_run(Command::ShowAllBars);
+    assert!(
+        ui.global::<Filters>().get_visible(),
+        "Show all shows the filter bar too"
+    );
+    ui.set_details_visible(false);
+    ui.invoke_run(Command::ResetBars);
+    assert!(
+        ui.get_details_visible() && ui.get_folders_visible() && ui.get_menu_visible(),
+        "Reset to default shows the panels Medley starts with"
+    );
+    assert!(
+        !ui.global::<Filters>().get_visible(),
+        "and hides the filter bar"
     );
     let folders = ui.get_folders_visible();
     press(ui, &[Key::Shift], Key::F9);

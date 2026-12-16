@@ -1,13 +1,7 @@
 //! Edit: undo and redo of the editor, tags, the image on the clipboard, the selection and Find.
 use super::keys::{Key, ctrl, ctrl_shift, plain};
-use super::{
-    Command, Entry, Help, Menu, Place, Situation, Slot, System, in_viewer, viewer_photo, with_photo,
-};
+use super::{Command, Entry, Help, Situation, System, in_viewer, viewer_photo, with_photo};
 use slint::ComponentHandle;
-
-const EDIT: Slot = Slot::Menu(Menu::Edit);
-const PHOTO: Slot = Slot::Photo;
-const TAGS: Slot = Slot::Sub(Command::Tags);
 
 fn editing(s: &Situation) -> bool {
     !s.viewer()
@@ -18,7 +12,6 @@ fn some_photos(s: &Situation) -> bool {
 
 pub(super) const ENTRIES: &[Entry] = &[
     Entry {
-        places: &[Place::at(EDIT, 0, 0)],
         keys: &[ctrl(Key::Letter('z'))],
         enabled: |s| editing(s) && s.state.can_undo,
         run: |ui, _| ui.invoke_edit_undo(),
@@ -29,7 +22,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::Undo, "Undo")
     },
     Entry {
-        places: &[Place::at(EDIT, 0, 1)],
         keys: &[ctrl(Key::Letter('y')), ctrl_shift(Key::Letter('z'))],
         enabled: |s| editing(s) && s.state.can_redo,
         run: |ui, _| ui.invoke_edit_redo(),
@@ -37,19 +29,17 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::Redo, "Redo")
     },
     Entry {
-        places: &[Place::at(EDIT, 0, 2)],
         enabled: |s| editing(s) && s.state.pending,
         run: |ui, _| ui.invoke_reset_edits(),
         help: Help::With(Command::Undo),
         ..Entry::new(Command::ResetEdits, "Reset edits")
     },
     Entry {
-        places: &[Place::at(EDIT, 1, 0), Place::at(PHOTO, 1, 0)],
         keys: &[ctrl(Key::Letter('e'))],
         enabled: viewer_photo,
         run: |ui, _| ui.invoke_open_editor(ui.get_edit_tool()),
         help: Help::Text(
-            "Edit, Edit photo… opens the editor: crop, turns and flips, resize, colours, filters, \
+            "Image, Edit photo… opens the editor: crop, turns and flips, resize, colours, filters, \
              red eye and metadata cleaning, each step undoable. The original never changes; Save \
              a copy writes the result.",
         ),
@@ -57,15 +47,10 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         kind: super::Kind::Submenu,
-        places: &[Place::at(PHOTO, 2, 1)],
         help: Help::With(Command::EditTags),
         ..Entry::new(Command::Tags, "Tags")
     },
     Entry {
-        places: &[
-            Place::at(EDIT, 1, 1),
-            Place::at(TAGS, 0, 0).titled("Add tag…"),
-        ],
         keys: &[ctrl(Key::Letter('t'))],
         enabled: with_photo,
         run: |ui, _| ui.invoke_show_tags(),
@@ -77,14 +62,12 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::EditTags, "Edit tags…")
     },
     Entry {
-        places: &[Place::at(TAGS, 0, 1)],
         enabled: with_photo,
         run: |ui, _| ui.invoke_remove_tags(),
         help: Help::With(Command::EditTags),
         ..Entry::new(Command::RemoveTags, "Remove tags")
     },
     Entry {
-        places: &[Place::at(EDIT, 1, 2), Place::at(PHOTO, 2, 6)],
         keys: &[ctrl(Key::Letter('c'))],
         enabled: with_photo,
         run: |ui, _| ui.global::<System>().invoke_act(Command::CopyImage),
@@ -96,7 +79,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::CopyImage, "Copy image")
     },
     Entry {
-        places: &[Place::at(EDIT, 2, 0)],
         keys: &[ctrl(Key::Letter('a'))],
         enabled: some_photos,
         run: |ui, _| ui.invoke_select_all(),
@@ -107,7 +89,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::SelectAll, "Select all")
     },
     Entry {
-        places: &[Place::at(EDIT, 2, 1)],
         keys: &[plain(Key::Escape)],
         enabled: |s| s.viewer() && s.state.marked > 0,
         run: |ui, _| ui.invoke_select_none(),
@@ -115,7 +96,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::SelectNone, "Select none")
     },
     Entry {
-        places: &[Place::at(EDIT, 2, 2)],
         keys: &[ctrl_shift(Key::Letter('i'))],
         enabled: some_photos,
         run: |ui, _| ui.invoke_invert_selection(),
@@ -123,7 +103,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::InvertSelection, "Invert selection")
     },
     Entry {
-        places: &[Place::at(EDIT, 3, 0)],
         keys: &[ctrl(Key::Letter('f'))],
         enabled: in_viewer,
         run: |ui, _| ui.invoke_find(),

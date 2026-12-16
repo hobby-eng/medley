@@ -2,7 +2,7 @@
 // registry (src/workspaces/viewer/commands.rs) holds each one's title, places, keys, rules and
 // action; `Main.run` hands a command to it.
 export enum Command {
-    open-folder, open-photo, add-photos, save-copy, save-smaller, rename, copy-path, exit,
+    open-folder, open-photo, add-photos, save-copy, rename, copy-path, exit,
     undo, redo, reset-edits, edit-photo, edit-tags, find, settings,
     view-grid, view-list, view-table, view-preview, view-large,
     sort-name, sort-date, sort-size, sort-format, group-none, group-month, group-folder,
@@ -36,5 +36,20 @@ export enum Command {
     open-with, send-to, send-folder, set-background, copy-image,
     // Rows that open a submenu of their own.
     photos-as, sort-by, then-by, group-by, sort-albums-by, zoom, theme, detail-level, adjust,
-    rotate, tags,
+    rotate, tags, toolbars-panels, show-all-bars, reset-bars, scans, channels, batch-actions,
+    duplicate-tools,
+    // Planned commands: their rows show greyed out until they are built (src/workspaces/viewer/
+    // commands/planned.rs names each one's item in docs/DECISIONS.md).
+    recent, clear-recent, import-scanner, upload-to, upload-pinterest, upload-deviantart,
+    upload-flickr, print, edit-metadata, show-grid, grid-size, grid-8, grid-16, grid-32, grid-64,
+    grid-128, grid-custom, split-horizontal, split-vertical, compare, customize-toolbar,
+    browse-map, browse-people, browse-music, browse-books, rotate-auto, auto-crop, straighten,
+    perspective, split-scans, levels-curves, exposure, highlights-shadows, white-balance,
+    vibrance, effects, replace-colour, set-dpi, swap-colours, swap-rbg, swap-bgr, swap-brg,
+    swap-grb, swap-gbr, extract-channel, channel-red, channel-green, channel-blue, channel-alpha,
+    remove-alpha, selection, select-rectangle, select-ellipse, select-lasso, select-polygon,
+    cut-out, draw, add-text, add-watermark, image-info, batch, open-hex, pixel-info,
+    arrange-collections, join-images, panorama, recognize-text, translate, plugins,
+    file-associations, manual, support, report-bug, check-updates, find-face, batch-resize,
+    batch-rotate, batch-clean, batch-watermark, split-view, drawing,
 }

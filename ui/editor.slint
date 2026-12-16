@@ -97,7 +97,7 @@ export component Editor inherits Rectangle {
     callback undo();
     callback redo();
     callback reset();
-    callback save(bool);
+    callback save();
     callback clean-save();
     // What the clean tool lists and keeps.
     in property <[string]> clean-found;
@@ -332,8 +332,7 @@ export component Editor inherits Rectangle {
         Rectangle { height: Theme.control-height + 24px; background: Theme.panel2;
             HorizontalLayout { padding: 12px; spacing: 8px;
                 Caption { text: "Edits stay in Medley until you save a copy. The original file never changes."; horizontal-stretch: 1; }
-                Action { text: "Save a smaller copy…"; available: root.selected >= 0; clicked => { root.save(true); } }
-                Action { text: "Save a copy…"; primary: true; available: root.selected >= 0; clicked => { root.save(false); } }
+                Action { text: "Save a copy…"; primary: true; available: root.selected >= 0; clicked => { root.save(); } }
             }
         }
     }

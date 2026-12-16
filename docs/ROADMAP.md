@@ -19,7 +19,7 @@ small: everything heavy is a plugin ([section 9](#9-plugins)).
 - [x] Sorting by name, date, size and format; grouping by month or folder; details panel.
 - [x] Multiple selection (Ctrl+click, Shift+click, Ctrl+A) for the context menu and batch commands.
 - [x] Shared folder/selection state across views; panels that hide for narrow windows.
-- [x] Menu bar, context menu and keys from one command list; Open photo in a window of its own.
+- [x] Menu bar, context menu and keys from one command list; Open file in a window of its own.
 - [x] Folders of any size: only visible tiles built, thumbnails decoded on several threads and
       kept in the freedesktop thumbnail cache (switch in Settings); no 256 limit.
 - [ ] Reduced-scale JPEG decoding for thumbnails, once a decoder in use offers it (zune-jpeg
@@ -29,8 +29,9 @@ small: everything heavy is a plugin ([section 9](#9-plugins)).
       Clear list; a Settings switch to stop remembering; nothing from StegoCode is recorded.
 - [ ] View → Show grid over the photo in preview, full screen and the editor, with Grid size
       (8 to 128 image pixels or custom), a key to toggle it and keys or the wheel to resize it.
-- [ ] View → Toolbars and panels: every panel switch in one submenu with check marks, Show all
-      and Reset to default; Customize toolbar chooses and orders the toolbar's buttons.
+- [x] View → Toolbars and panels: every panel switch in one submenu with check marks, Show all
+      and Reset to default.
+- [ ] View → Toolbars and panels → Customize toolbar chooses and orders the toolbar's buttons.
 - [ ] Split view: the work area splits into two independent galleries, side by side or one above
       the other, each with its own folder, view and selection.
 - [ ] Compare two or more photos: side by side or stacked, zoom and pan linked, a before/after

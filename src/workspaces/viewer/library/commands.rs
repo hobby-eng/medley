@@ -107,7 +107,6 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
             side: ui.get_export_side(),
             percent: ui.get_export_percent(),
             keep_profile: ui.get_export_keep_profile(),
-            smaller: purpose == 1,
         };
         let library = library.borrow();
         if purpose == 2 {

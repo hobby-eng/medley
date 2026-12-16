@@ -1,0 +1,456 @@
+//! Every menu as it reads, top to bottom: each list of rows in groups, which rules separate.
+//! The usual order of viewers: what is used most comes first within its menu, related rows stay
+//! together, and rare or administrative rows (Properties, Exit, Settings, About) close the menu.
+//! A row may word its command or show its keys its own way in one list (`titled`, `keyed`).
+use super::{Command as C, Menu, Slot};
+
+/// One row of a list.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Row {
+    pub(super) command: C,
+    pub(super) title: Option<&'static str>,
+    pub(super) keys: Option<&'static str>,
+}
+
+const fn row(command: C) -> Row {
+    Row {
+        command,
+        title: None,
+        keys: None,
+    }
+}
+
+impl Row {
+    const fn titled(self, title: &'static str) -> Self {
+        Self {
+            title: Some(title),
+            ..self
+        }
+    }
+    const fn keyed(self, keys: &'static str) -> Self {
+        Self {
+            keys: Some(keys),
+            ..self
+        }
+    }
+}
+
+/// A list of rows in groups.
+pub(super) struct Layout {
+    pub(super) slot: Slot,
+    pub(super) groups: &'static [&'static [Row]],
+}
+
+const fn list(slot: Slot, groups: &'static [&'static [Row]]) -> Layout {
+    Layout { slot, groups }
+}
+
+/// Each list once.
+pub(super) const LAYOUT: &[Layout] = &[
+    list(
+        Slot::Menu(Menu::File),
+        &[
+            &[
+                row(C::OpenFolder),
+                row(C::OpenPhoto),
+                row(C::AddPhotos),
+                row(C::Recent),
+            ],
+            &[row(C::SaveCopy)],
+            &[row(C::Print)],
+            &[
+                row(C::SendTo),
+                row(C::UploadTo),
+                row(C::OpenWith),
+                row(C::ShowInFolder),
+            ],
+            &[row(C::MoveFiles)],
+            &[row(C::ImportScanner)],
+            &[row(C::Properties)],
+            &[row(C::Exit)],
+        ],
+    ),
+    list(
+        Slot::Menu(Menu::Edit),
+        &[
+            &[row(C::Undo), row(C::Redo), row(C::ResetEdits)],
+            &[row(C::CopyImage), row(C::CopyPath)],
+            &[
+                row(C::SelectAll),
+                row(C::SelectNone),
+                row(C::InvertSelection),
+            ],
+            &[row(C::Find)],
+            &[row(C::Rename), row(C::EditTags), row(C::EditMetadata)],
+        ],
+    ),
+    list(
+        Slot::Menu(Menu::View),
+        &[
+            &[row(C::PhotosAs), row(C::Zoom)],
+            &[row(C::SortBy), row(C::GroupBy), row(C::SortAlbumsBy)],
+            &[row(C::FullScreen), row(C::Slideshow)],
+            &[row(C::GridSize), row(C::SplitView)],
+            &[row(C::ToolbarsPanels), row(C::ClearFilters)],
+            &[row(C::Theme), row(C::DetailLevel)],
+        ],
+    ),
+    list(
+        Slot::Menu(Menu::Browse),
+        &[
+            &[
+                row(C::BrowsePhotos),
+                row(C::BrowseAlbums),
+                row(C::BrowseCollections),
+                row(C::BrowseTags),
+                row(C::BrowseDates),
+                row(C::BrowseMap),
+                row(C::BrowsePeople),
+            ],
+            &[row(C::BrowseMusic), row(C::BrowseBooks)],
+        ],
+    ),
+    list(
+        Slot::Menu(Menu::Image),
+        &[
+            &[row(C::EditPhoto)],
+            &[row(C::Rotate), row(C::Crop), row(C::Resize)],
+            &[row(C::Adjust), row(C::Effects), row(C::RedEye)],
+            &[row(C::Selection), row(C::Drawing)],
+            &[row(C::Scans), row(C::Channels), row(C::SetDpi)],
+            &[row(C::ImageInfo)],
+            &[row(C::SetBackground)],
+        ],
+    ),
+    list(
+        Slot::Menu(Menu::Tools),
+        &[
+            &[row(C::BatchActions)],
+            &[
+                row(C::DuplicateTools),
+                row(C::FindMissing),
+                row(C::ArrangeCollections),
+            ],
+            &[row(C::JoinImages), row(C::Panorama)],
+            &[row(C::RecognizeText), row(C::Translate)],
+            &[
+                row(C::Clean),
+                row(C::FileStructure),
+                row(C::OpenHex),
+                row(C::PixelInfo),
+            ],
+            &[row(C::Stegocode)],
+            &[row(C::Plugins), row(C::FileAssociations), row(C::Settings)],
+        ],
+    ),
+    list(
+        Slot::Menu(Menu::Help),
+        &[
+            &[row(C::Manual), row(C::Shortcuts)],
+            &[row(C::Support), row(C::ReportBug), row(C::CheckUpdates)],
+            &[row(C::About)],
+        ],
+    ),
+    // The menu of a right click on a photo: what is done to one photo most, first.
+    list(
+        Slot::Photo,
+        &[
+            &[
+                row(C::ViewPreview).titled("Open in preview").keyed("Enter"),
+                row(C::FullScreen),
+                row(C::OpenWith),
+                row(C::ShowInFolder),
+            ],
+            &[row(C::EditPhoto), row(C::Rotate)],
+            &[row(C::CopyImage), row(C::CopyPath)],
+            &[
+                row(C::ToggleStar),
+                row(C::AddToAlbum),
+                row(C::RemoveFromAlbum),
+                row(C::Tags),
+            ],
+            &[row(C::SendTo), row(C::Print), row(C::SetBackground)],
+            &[
+                row(C::Rename),
+                row(C::MoveFiles),
+                row(C::SaveCopy),
+                row(C::ConvertOne),
+            ],
+            &[row(C::JoinImages), row(C::FindFace)],
+            &[row(C::Clean), row(C::EditMetadata)],
+            &[row(C::ImageInfo), row(C::Properties)],
+        ],
+    ),
+    list(
+        Slot::Album,
+        &[
+            &[
+                row(C::OpenAlbum),
+                row(C::AlbumProperties),
+                row(C::PlaceAlbum),
+            ],
+            &[row(C::DeleteAlbum)],
+        ],
+    ),
+    list(
+        Slot::Collection,
+        &[&[row(C::RenameCollection), row(C::DeleteCollection)]],
+    ),
+    list(Slot::Title, &[&[row(C::ToggleMenu)]]),
+    // Submenus.
+    list(Slot::Sub(C::Recent), &[&[row(C::ClearRecent)]]),
+    list(
+        Slot::Sub(C::UploadTo),
+        &[&[
+            row(C::UploadPinterest),
+            row(C::UploadDeviantart),
+            row(C::UploadFlickr),
+        ]],
+    ),
+    list(
+        Slot::Sub(C::Tags),
+        &[&[row(C::EditTags).titled("Add tag…"), row(C::RemoveTags)]],
+    ),
+    list(
+        Slot::Sub(C::PhotosAs),
+        &[&[
+            row(C::ViewGrid),
+            row(C::ViewList),
+            row(C::ViewTable),
+            row(C::ViewPreview),
+            row(C::ViewLarge),
+        ]],
+    ),
+    list(
+        Slot::Sub(C::Zoom),
+        &[
+            &[row(C::ZoomFit), row(C::ZoomActual)],
+            &[row(C::ZoomIn), row(C::ZoomOut)],
+        ],
+    ),
+    list(
+        Slot::Sub(C::SortBy),
+        &[
+            &[
+                row(C::SortName),
+                row(C::SortDate),
+                row(C::SortModified),
+                row(C::SortSize),
+                row(C::SortFormat),
+                row(C::SortPath),
+            ],
+            &[
+                row(C::SortPixels),
+                row(C::SortOrientation),
+                row(C::SortAspect),
+            ],
+            &[row(C::SortAscending), row(C::SortDescending)],
+            &[row(C::ThenBy)],
+        ],
+    ),
+    list(
+        Slot::Sub(C::ThenBy),
+        &[
+            &[row(C::ThenNone)],
+            &[
+                row(C::ThenName),
+                row(C::ThenDate),
+                row(C::ThenModified),
+                row(C::ThenSize),
+                row(C::ThenFormat),
+                row(C::ThenPath),
+            ],
+            &[
+                row(C::ThenPixels),
+                row(C::ThenOrientation),
+                row(C::ThenAspect),
+            ],
+            &[row(C::ThenAscending), row(C::ThenDescending)],
+        ],
+    ),
+    list(
+        Slot::Sub(C::GroupBy),
+        &[
+            &[row(C::GroupNone)],
+            &[row(C::GroupYear), row(C::GroupMonth), row(C::GroupDay)],
+            &[row(C::GroupFolder)],
+        ],
+    ),
+    // The Group choice beside the search field: the groupings at their numbers.
+    list(
+        Slot::Choice(C::GroupBy),
+        &[&[
+            row(C::GroupNone).titled("None"),
+            row(C::GroupYear),
+            row(C::GroupMonth),
+            row(C::GroupDay),
+            row(C::GroupFolder),
+        ]],
+    ),
+    list(
+        Slot::Sub(C::SortAlbumsBy),
+        &[&[
+            row(C::AlbumSortName),
+            row(C::AlbumSortDate),
+            row(C::AlbumSortFolder),
+            row(C::AlbumSortCategory),
+        ]],
+    ),
+    list(
+        Slot::Sub(C::GridSize),
+        &[
+            &[row(C::ShowGrid)],
+            &[
+                row(C::Grid8),
+                row(C::Grid16),
+                row(C::Grid32),
+                row(C::Grid64),
+                row(C::Grid128),
+            ],
+            &[row(C::GridCustom)],
+        ],
+    ),
+    list(
+        Slot::Sub(C::SplitView),
+        &[
+            &[row(C::SplitHorizontal), row(C::SplitVertical)],
+            &[row(C::Compare)],
+        ],
+    ),
+    list(
+        Slot::Sub(C::Drawing),
+        &[&[row(C::Draw), row(C::AddText), row(C::AddWatermark)]],
+    ),
+    list(
+        Slot::Sub(C::DuplicateTools),
+        &[&[row(C::Duplicates), row(C::TrashCopies)]],
+    ),
+    list(
+        Slot::Sub(C::ToolbarsPanels),
+        &[
+            &[
+                row(C::ToggleFolders),
+                row(C::ToggleCollections),
+                row(C::ToggleDetails),
+                row(C::ToggleSearchBar),
+                row(C::ToggleToolbar),
+                row(C::ToggleFilmstrip),
+                row(C::ToggleStatusBar),
+                row(C::ToggleMenu),
+                row(C::FilterBar),
+            ],
+            &[row(C::ShowAllBars), row(C::ResetBars)],
+            &[row(C::CustomizeToolbar)],
+        ],
+    ),
+    list(
+        Slot::Sub(C::Theme),
+        &[&[
+            row(C::ThemeGraphite),
+            row(C::ThemeLight),
+            row(C::ThemeNight),
+        ]],
+    ),
+    list(
+        Slot::Sub(C::DetailLevel),
+        &[&[row(C::DepthSimple), row(C::DepthAdvanced)]],
+    ),
+    list(
+        Slot::Sub(C::Rotate),
+        &[
+            &[
+                row(C::RotateLeft),
+                row(C::RotateRight),
+                row(C::RotateHalf),
+                row(C::RotateAuto),
+            ],
+            &[row(C::FlipHorizontal), row(C::FlipVertical)],
+        ],
+    ),
+    list(
+        Slot::Sub(C::Adjust),
+        &[
+            &[
+                row(C::Colours),
+                row(C::Saturation),
+                row(C::Gamma),
+                row(C::Sharpen),
+                row(C::LevelsCurves),
+                row(C::Exposure),
+                row(C::HighlightsShadows),
+                row(C::WhiteBalance),
+                row(C::Vibrance),
+            ],
+            &[row(C::AutoLevel), row(C::ReplaceColour)],
+            &[
+                row(C::FilterMono),
+                row(C::FilterSepia),
+                row(C::FilterWarm),
+                row(C::FilterCool),
+                row(C::FilterNegative),
+            ],
+        ],
+    ),
+    list(
+        Slot::Sub(C::Selection),
+        &[
+            &[
+                row(C::SelectRectangle),
+                row(C::SelectEllipse),
+                row(C::SelectLasso),
+                row(C::SelectPolygon),
+            ],
+            &[row(C::CutOut)],
+        ],
+    ),
+    list(
+        Slot::Sub(C::BatchActions),
+        &[
+            &[
+                row(C::ConvertAll),
+                row(C::RenameAll),
+                row(C::BatchResize),
+                row(C::BatchRotate),
+                row(C::BatchClean),
+                row(C::BatchWatermark),
+            ],
+            &[row(C::Batch)],
+        ],
+    ),
+    list(
+        Slot::Sub(C::Scans),
+        &[&[
+            row(C::AutoCrop),
+            row(C::Straighten),
+            row(C::Perspective),
+            row(C::SplitScans),
+        ]],
+    ),
+    list(
+        Slot::Sub(C::Channels),
+        &[&[
+            row(C::SwapColours),
+            row(C::ExtractChannel),
+            row(C::RemoveAlpha),
+        ]],
+    ),
+    list(
+        Slot::Sub(C::SwapColours),
+        &[&[
+            row(C::SwapRbg),
+            row(C::SwapBgr),
+            row(C::SwapBrg),
+            row(C::SwapGrb),
+            row(C::SwapGbr),
+        ]],
+    ),
+    list(
+        Slot::Sub(C::ExtractChannel),
+        &[&[
+            row(C::ChannelRed),
+            row(C::ChannelGreen),
+            row(C::ChannelBlue),
+            row(C::ChannelAlpha),
+        ]],
+    ),
+];

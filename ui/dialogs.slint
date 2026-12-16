@@ -54,7 +54,7 @@ component Buttons inherits HorizontalLayout {
 // Output choices for a new file: the format, how a JPEG is compressed, the pixel size and the
 // colour profile. The same dialog converts every photo of the list into a chosen folder.
 export component SaveDialog inherits DialogFrame {
-    // 0 a copy, 1 a smaller copy, 2 a conversion of the selection or of the whole list.
+    // 0 a copy, 2 a conversion of the selection or of the whole list, 3 of one photo.
     in property <int> purpose;
     in property <string> name;
     in property <int> photos;
@@ -80,7 +80,7 @@ export component SaveDialog inherits DialogFrame {
     callback cancel();
     callback save();
     VerticalLayout { padding: 20px; spacing: 12px;
-        Heading { text: root.purpose == 2 ? "Convert photos" : root.purpose == 3 ? "Convert to another format" : root.purpose == 1 ? "Save a smaller copy" : "Save a copy"; height: 28px; }
+        Heading { text: root.purpose == 2 ? "Convert photos" : root.purpose == 3 ? "Convert to another format" : "Save a copy"; height: 28px; }
         Text {
             text: root.purpose == 2
                 ? (root.photos == 1 ? "1 photo" : root.photos + " photos") + (root.selection ? " selected" : " of the list") + (root.photos == 1 ? ", as it is on disk." : ", as they are on disk.")

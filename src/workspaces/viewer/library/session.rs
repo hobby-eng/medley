@@ -67,10 +67,14 @@ pub(super) struct SaveRequest {
     pub side: i32,
     pub percent: i32,
     pub keep_profile: bool,
-    pub smaller: bool,
 }
 
 impl SaveRequest {
+    /// A size limit, a percentage smaller or a new pixel size: the copy is a small one.
+    fn shrinks(&self) -> bool {
+        self.mode > 0 || self.resize > 0
+    }
+
     /// The output for a source file of `source` bytes; `bytes` give its colour profile.
     pub fn output(&self, source: u64, bytes: &[u8]) -> Result<export::Output, String> {
         let number =
@@ -273,7 +277,7 @@ impl Session {
     ) -> Result<(), String> {
         let output = request.output(self.bytes.len() as u64, &self.bytes)?;
         let extension = output.format.extension();
-        let suffix = if request.smaller {
+        let suffix = if request.shrinks() {
             "small"
         } else if self.recipe.is_empty() && self.tone.is_neutral() {
             "copy"

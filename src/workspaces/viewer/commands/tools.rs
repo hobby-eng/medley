@@ -2,10 +2,7 @@
 //! Settings.
 use super::image::TOOL_CLEAN;
 use super::keys::{Key, ctrl};
-use super::{Command, Entry, Help, Menu, Needs, Place, Situation, Slot, with_photo};
-
-const TOOLS: Slot = Slot::Menu(Menu::Tools);
-const PHOTO: Slot = Slot::Photo;
+use super::{Command, Entry, Help, Needs, Situation, with_photo};
 
 fn some_photos(s: &Situation) -> bool {
     s.viewer() && s.state.photos > 0
@@ -13,7 +10,6 @@ fn some_photos(s: &Situation) -> bool {
 
 pub(super) const ENTRIES: &[Entry] = &[
     Entry {
-        places: &[Place::at(TOOLS, 0, 0)],
         run: |ui, _| ui.invoke_open_stegocode(),
         help: Help::Text(
             "Tools, StegoCode… opens the StegoCode workspace, which hides text or files in JPEG \
@@ -23,7 +19,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::Stegocode, "StegoCode…")
     },
     Entry {
-        places: &[Place::at(TOOLS, 1, 0), Place::at(PHOTO, 3, 3)],
         needs: Needs::CHOOSER,
         enabled: with_photo,
         run: |ui, _| ui.invoke_open_editor(TOOL_CLEAN),
@@ -36,7 +31,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::Clean, "Clean metadata…")
     },
     Entry {
-        places: &[Place::at(TOOLS, 1, 1)],
         enabled: with_photo,
         run: |ui, _| ui.invoke_show_structure(),
         help: Help::Text(
@@ -46,40 +40,44 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::FileStructure, "File structure…")
     },
     Entry {
-        places: &[Place::at(TOOLS, 2, 0)],
         needs: Needs::CHOOSER,
         enabled: some_photos,
         run: |ui, _| ui.invoke_show_save(2),
         help: Help::Text(
-            "Tools, Convert photos… saves the selected photos, else every listed one, in another \
-             format into a folder you choose, with the same choices as Save a copy.",
+            "Tools, Batch actions, Convert… saves the selected photos, else every listed one, in \
+             another format into a folder you choose, with the same choices as Save a copy.",
         ),
-        ..Entry::new(Command::ConvertAll, "Convert photos…")
+        ..Entry::new(Command::ConvertAll, "Convert…")
     },
     Entry {
-        places: &[Place::at(TOOLS, 2, 1)],
         enabled: some_photos,
         run: |ui, _| ui.invoke_show_rename_all(),
         help: Help::Text(
-            "Tools, Rename photos… renames the selected photos, else every listed one, by a \
+            "Tools, Batch actions, Rename… renames the selected photos, else every listed one, by a \
              pattern with {name}, {n}, {date} and {folder}, after a preview of every new name; no \
              file is ever replaced.",
         ),
-        ..Entry::new(Command::RenameAll, "Rename photos…")
+        ..Entry::new(Command::RenameAll, "Rename…")
     },
     Entry {
-        places: &[Place::at(TOOLS, 2, 2)],
+        help: Help::Text(
+            "Tools, Batch actions applies one action to the selected photos, else to every listed \
+             one: converting them or renaming them by a pattern, each after a preview. For one \
+             photo, Rename… in Edit or the photo's menu renames it alone.",
+        ),
+        ..Entry::submenu(Command::BatchActions, "Batch actions")
+    },
+    Entry {
         enabled: |s| s.viewer() && s.state.photos > 1,
         run: |ui, _| ui.invoke_find_duplicates(),
         help: Help::Text(
-            "Tools, Find exact duplicates shows the listed photos whose files are identical, in \
-             sets. Move extra copies to trash… then keeps the copy with the shortest name of each \
-             set and moves the others to the system trash, after a confirmation.",
+            "Tools, Duplicates, Find exact duplicates shows the listed photos whose files are \
+             identical, in sets. Move extra copies to trash… then keeps the copy with the shortest \
+             name of each set and moves the others to the system trash, after a confirmation.",
         ),
         ..Entry::new(Command::Duplicates, "Find exact duplicates")
     },
     Entry {
-        places: &[Place::at(TOOLS, 2, 3)],
         needs: Needs {
             trash: true,
             ..Needs::NOTHING
@@ -90,7 +88,10 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::TrashCopies, "Move extra copies to trash…")
     },
     Entry {
-        places: &[Place::at(TOOLS, 3, 0)],
+        help: Help::With(Command::Duplicates),
+        ..Entry::submenu(Command::DuplicateTools, "Duplicates")
+    },
+    Entry {
         keys: &[ctrl(Key::Symbol(','))],
         run: |ui, _| ui.invoke_show_settings(),
         help: Help::Text(

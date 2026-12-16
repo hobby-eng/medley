@@ -186,7 +186,7 @@ export component Main inherits Window {
     pure callback crop-typed(EditBox, int, bool, int, int, bool) -> EditBox;
     pure callback crop-initial(int, bool, int, int) -> EditBox;
 
-    // Saving, converting and cleaning. Purpose: 0 a copy, 1 a smaller copy, 2 converting the list,
+    // Saving, converting and cleaning. Purpose: 0 a copy, 2 converting the list,
     // 3 converting one photo. Format: 0 JPEG, 1 PNG, 2 WebP, 3 TIFF, 4 GIF, 5 BMP.
     in-out property <int> save-purpose;
     in-out property <int> export-format;
@@ -290,10 +290,10 @@ export component Main inherits Window {
         if root.has-photo || (purpose == 2 && root.browser-rows.length > 0) {
             root.save-purpose = purpose;
             root.export-format = purpose == 0 ? root.source-format() : purpose == 3 ? (root.source-format() == 0 ? 1 : 0) : 0;
-            root.export-mode = purpose == 1 ? 2 : 0;
-            root.export-value = purpose == 1 ? 50 : 92;
+            root.export-mode = 0;
+            root.export-value = 92;
             root.export-megabytes = false;
-            root.export-resize = purpose == 1 ? 1 : 0;
+            root.export-resize = 0;
             save-popup.show();
         }
     }
@@ -381,6 +381,15 @@ export component Main inherits Window {
     public function show-properties() { info.show-properties(); }
     // A field of the bar may hold the keyboard; the window takes it back when the bar goes.
     public function toggle-filter-bar() { Filters.visible = !Filters.visible; if !Filters.visible { shortcuts.focus(); } }
+    // Shows every bar and panel; with `filter-bar` false, as Medley starts, the filter bar goes.
+    public function show-bars(filter-bar: bool) {
+        Panels.search = true; Panels.toolbar = true; Panels.filmstrip = true; Panels.status = true;
+        root.folders-visible = true; root.collections-visible = true; root.details-visible = true;
+        root.menu-visible = true;
+        Filters.visible = filter-bar;
+        shortcuts.focus();
+        root.preferences-changed();
+    }
     public function clear-filters() { Filters.clear(); root.query = ""; root.browser-filter(); }
     public function toggle-slideshow() { if root.slideshow { root.stop-slideshow(); } else { root.start-slideshow(); } }
     public function show-structure() { structure-popup.show(); }
@@ -525,7 +534,7 @@ export component Main inherits Window {
                 undo => { root.run(Command.undo); }
                 redo => { root.run(Command.redo); }
                 reset => { root.run(Command.reset-edits); }
-                save(smaller) => { root.show-save(smaller ? 1 : 0); }
+                save => { root.show-save(0); }
                 clean-save => { root.clean-metadata(); }
                 clean-found: root.clean-found; clean-profile: root.clean-profile; clean-orientation: root.clean-orientation; clean-supported: root.clean-supported;
                 keep-profile <=> root.keep-profile; keep-orientation <=> root.keep-orientation;

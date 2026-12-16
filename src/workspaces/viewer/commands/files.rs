@@ -1,20 +1,12 @@
 //! File: opening, saving, renaming and handing photos to the desktop, with their rows in a
 //! photo's menu.
 use super::keys::{Key, alt, ctrl, ctrl_shift, plain};
-use super::{
-    Command, Entry, Fill, Help, Kind, Menu, Needs, Place, Slot, System, in_viewer, viewer_photo,
-    with_photo,
-};
+use super::{Command, Entry, Fill, Help, Kind, Needs, System, in_viewer, viewer_photo, with_photo};
 use slint::ComponentHandle;
 
-const FILE: Slot = Slot::Menu(Menu::File);
-const PHOTO: Slot = Slot::Photo;
-
-// The purposes of `Main.show-save`: 0 a copy, 1 a smaller copy, 2 converting the list, 3
-// converting one photo.
+// The purposes of `Main.show-save`: 0 a copy, 2 converting the list, 3 converting one photo.
 pub(super) const ENTRIES: &[Entry] = &[
     Entry {
-        places: &[Place::at(FILE, 0, 0)],
         keys: &[ctrl(Key::Letter('o'))],
         needs: Needs::CHOOSER,
         enabled: in_viewer,
@@ -26,19 +18,17 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::OpenFolder, "Open folder…")
     },
     Entry {
-        places: &[Place::at(FILE, 0, 1)],
         keys: &[ctrl_shift(Key::Letter('o'))],
         needs: Needs::CHOOSER,
         enabled: in_viewer,
         run: |ui, _| ui.invoke_open_photo(),
         help: Help::Text(
-            "File, Open photo… shows one photo in a window of its own, which closes without \
+            "File, Open file… shows one file in a window of its own, which closes without \
              changing the folder or collection the main window shows.",
         ),
-        ..Entry::new(Command::OpenPhoto, "Open photo…")
+        ..Entry::new(Command::OpenPhoto, "Open file…")
     },
     Entry {
-        places: &[Place::at(FILE, 0, 2)],
         keys: &[ctrl_shift(Key::Letter('a'))],
         needs: Needs::CHOOSER,
         enabled: in_viewer,
@@ -47,7 +37,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::AddPhotos, "Add photos…")
     },
     Entry {
-        places: &[Place::at(FILE, 1, 0), Place::at(PHOTO, 3, 0)],
         keys: &[ctrl(Key::Letter('s'))],
         needs: Needs::CHOOSER,
         enabled: with_photo,
@@ -55,25 +44,14 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::Text(
             "File, Save a copy… writes the photo with its edits as a new file in JPEG, PNG, WebP, \
              TIFF, GIF or BMP, with the format's quality, a pixel size and the colour profile \
-             kept or not. The original is never changed, and no file is replaced.",
+             kept or not. To make it smaller, choose a size in KB or MB or a percentage smaller: \
+             JPEG finds the best quality under the limit; the lossless formats compress harder, \
+             then shrink the pixel size until the file fits. The original is never changed, and \
+             no file is replaced.",
         ),
         ..Entry::new(Command::SaveCopy, "Save a copy…")
     },
     Entry {
-        places: &[Place::at(FILE, 1, 1), Place::at(PHOTO, 3, 1)],
-        keys: &[ctrl_shift(Key::Letter('s'))],
-        needs: Needs::CHOOSER,
-        enabled: with_photo,
-        run: |ui, _| ui.invoke_show_save(1),
-        help: Help::Text(
-            "File, Save a smaller copy… saves a copy under a size in KB or MB or a percentage \
-             smaller: JPEG finds the best quality under the limit; the lossless formats compress \
-             harder, then shrink the pixel size until the file fits.",
-        ),
-        ..Entry::new(Command::SaveSmaller, "Save a smaller copy…")
-    },
-    Entry {
-        places: &[Place::at(PHOTO, 3, 2)],
         needs: Needs::CHOOSER,
         enabled: with_photo,
         run: |ui, s| ui.invoke_show_save(if s.state.marked > 0 { 2 } else { 3 }),
@@ -84,7 +62,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ConvertOne, "Convert…")
     },
     Entry {
-        places: &[Place::at(FILE, 2, 0), Place::at(PHOTO, 2, 0)],
         keys: &[plain(Key::F(2))],
         enabled: viewer_photo,
         run: |ui, s| {
@@ -96,22 +73,20 @@ pub(super) const ENTRIES: &[Entry] = &[
             }
         },
         help: Help::Text(
-            "File, Rename… gives the photo a new name; with several photos selected it renames \
+            "Edit, Rename… gives the photo a new name; with several photos selected it renames \
              them by a pattern. A name another file has is refused, never replaced.",
         ),
         ..Entry::new(Command::Rename, "Rename…")
     },
     Entry {
-        places: &[Place::at(FILE, 2, 1), Place::at(PHOTO, 2, 7)],
         keys: &[ctrl_shift(Key::Letter('c'))],
         enabled: with_photo,
         run: |ui, _| ui.invoke_copy_path(),
-        help: Help::Text("File, Copy file path puts the photo's full path on the clipboard."),
+        help: Help::Text("Edit, Copy file path puts the photo's full path on the clipboard."),
         ..Entry::new(Command::CopyPath, "Copy file path")
     },
     Entry {
         kind: Kind::Filled(Fill::OpenWith),
-        places: &[Place::at(FILE, 2, 2), Place::at(PHOTO, 0, 2)],
         needs: Needs {
             open_with: true,
             ..Needs::NOTHING
@@ -125,7 +100,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::OpenWith, "Open with")
     },
     Entry {
-        places: &[Place::at(FILE, 2, 3), Place::at(PHOTO, 0, 3)],
         needs: Needs {
             reveal: true,
             ..Needs::NOTHING
@@ -140,7 +114,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         kind: Kind::Filled(Fill::SendTo),
-        places: &[Place::at(FILE, 2, 4), Place::at(PHOTO, 0, 4)],
         needs: Needs {
             send: true,
             ..Needs::NOTHING
@@ -167,7 +140,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::SendFolder, "Another folder…")
     },
     Entry {
-        places: &[Place::at(FILE, 2, 6), Place::at(PHOTO, 4, 0)],
         keys: &[alt(Key::Enter)],
         enabled: |s| s.viewer() && s.photo() && !s.state.full,
         run: |ui, _| ui.invoke_show_properties(),
@@ -181,7 +153,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::Properties, "Properties…")
     },
     Entry {
-        places: &[Place::at(FILE, 3, 0)],
         keys: &[ctrl(Key::Letter('q'))],
         run: |ui, _| ui.invoke_request_exit(),
         help: Help::Text("File, Exit closes Medley; unsaved edits ask first."),

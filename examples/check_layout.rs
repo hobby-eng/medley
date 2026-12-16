@@ -505,10 +505,6 @@ const SCREENS: &[Screen] = &[
         setup: |ui| ui.invoke_run(Command::SaveCopy),
     },
     Screen {
-        name: "dialog-smaller",
-        setup: |ui| ui.invoke_run(Command::SaveSmaller),
-    },
-    Screen {
         name: "dialog-rename",
         setup: |ui| ui.invoke_run(Command::Rename),
     },

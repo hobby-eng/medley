@@ -32,7 +32,7 @@ fn declared() -> Vec<String> {
 
 fn titles(slot: Slot) -> Vec<&'static str> {
     rows_of(slot)
-        .map(|(e, place)| place.title.unwrap_or(e.title))
+        .map(|(e, row, _)| row.title.unwrap_or(e.title))
         .collect()
 }
 
@@ -44,7 +44,13 @@ fn every_declared_command_has_exactly_one_entry() {
     let unique: HashSet<&String> = named.iter().collect();
     assert_eq!(unique.len(), named.len(), "a command has two entries");
     let declared: HashSet<&String> = declared.iter().collect();
-    assert_eq!(unique, declared);
+    let missing: Vec<_> = declared.difference(&unique).collect();
+    let unknown: Vec<_> = unique.difference(&declared).collect();
+    assert!(missing.is_empty(), "declared without an entry: {missing:?}");
+    assert!(
+        unknown.is_empty(),
+        "entries for undeclared commands: {unknown:?}"
+    );
 }
 
 #[test]
@@ -68,41 +74,53 @@ fn every_built_command_has_a_text_for_the_manual() {
 }
 
 #[test]
-fn every_submenu_has_rows_and_every_row_of_one_has_its_submenu() {
-    for e in entries() {
-        for place in e.places {
-            if let Slot::Sub(parent) = place.slot {
-                assert_eq!(
-                    entry(parent).map(|p| p.kind),
-                    Some(Kind::Submenu),
-                    "{:?} sits in {parent:?}, which opens no submenu",
-                    e.command
-                );
-            }
-        }
-        if e.kind == Kind::Submenu {
-            assert!(
-                rows_of(Slot::Sub(e.command)).next().is_some(),
-                "{:?} is empty",
-                e.command
+fn every_submenu_has_rows_and_every_list_of_one_has_its_submenu() {
+    for list in layout::LAYOUT {
+        if let Slot::Sub(parent) = list.slot {
+            assert_eq!(
+                entry(parent).map(|p| p.kind),
+                Some(Kind::Submenu),
+                "{parent:?} has a list but opens no submenu"
             );
         }
+    }
+    for e in entries().filter(|e| e.kind == Kind::Submenu) {
+        assert!(
+            rows_of(Slot::Sub(e.command)).next().is_some(),
+            "{:?} is empty",
+            e.command
+        );
     }
 }
 
 #[test]
-fn no_two_rows_share_a_place_and_no_two_commands_share_a_key() {
-    let mut places = HashSet::new();
-    let mut chords = HashSet::new();
-    for e in entries() {
-        for place in e.places {
-            let at = format!("{:?} {} {}", place.slot, place.group, place.order);
+fn every_list_shows_once_with_known_commands_each_once_and_no_two_commands_share_a_key() {
+    let mut slots = Vec::new();
+    for list in layout::LAYOUT {
+        assert!(
+            !slots.contains(&list.slot),
+            "{:?} is laid out twice",
+            list.slot
+        );
+        slots.push(list.slot);
+        let mut seen = HashSet::new();
+        for row in list.groups.iter().flat_map(|rows| rows.iter()) {
             assert!(
-                places.insert(at.clone()),
-                "{:?} and another row share {at}",
-                e.command
+                entry(row.command).is_some(),
+                "{:?} has no entry",
+                row.command
+            );
+            let name = format!("{:?}", row.command);
+            assert!(
+                seen.insert(name),
+                "{:?} shows twice in {:?}",
+                row.command,
+                list.slot
             );
         }
+    }
+    let mut chords = HashSet::new();
+    for e in entries() {
         for chord in e.keys {
             assert!(
                 chords.insert(*chord),
@@ -120,16 +138,17 @@ fn the_file_menu_and_a_photos_menu_keep_their_rows_and_order() {
         titles(Slot::Menu(Menu::File)),
         [
             "Open folder…",
-            "Open photo…",
+            "Open file…",
             "Add photos…",
+            "Recent",
             "Save a copy…",
-            "Save a smaller copy…",
-            "Rename…",
-            "Copy file path",
+            "Print…",
+            "Send to",
+            "Upload to",
             "Open with",
             "Open containing folder",
-            "Send to",
             "Move files to folder…",
+            "Import from scanner…",
             "Properties…",
             "Exit",
         ]
@@ -141,22 +160,26 @@ fn the_file_menu_and_a_photos_menu_keep_their_rows_and_order() {
             "Full screen",
             "Open with",
             "Open containing folder",
-            "Send to",
-            "Set as desktop background",
             "Edit photo…",
-            "Rotate",
-            "Rename…",
-            "Tags",
+            "Rotate and flip",
+            "Copy image",
+            "Copy file path",
             "Add to favorites",
             "Add to album",
             "Remove from album",
+            "Tags",
+            "Send to",
+            "Print…",
+            "Set as desktop background",
+            "Rename…",
             "Move files to folder…",
-            "Copy image",
-            "Copy file path",
             "Save a copy…",
-            "Save a smaller copy…",
             "Convert…",
+            "Join images…",
+            "Find photos with this face",
             "Clean metadata…",
+            "Edit metadata…",
+            "Image information…",
             "Properties…",
         ]
     );
@@ -168,13 +191,14 @@ fn the_file_menu_and_a_photos_menu_keep_their_rows_and_order() {
 }
 
 #[test]
-fn a_row_shows_its_place_keys_else_its_first_chord() {
-    let preview = entry(Command::ViewPreview).map(|e| (e.places, e.keys));
-    let Some((places, keys)) = preview else {
-        panic!("Preview has no entry");
-    };
-    assert_eq!(places.iter().find_map(|p| p.keys), Some("Enter"));
-    assert_eq!(keys.first().map(Chord::text).as_deref(), Some("Ctrl+4"));
+fn a_row_shows_its_own_keys_else_its_first_chord() {
+    let in_menu = rows_of(Slot::Photo).find(|(e, _, _)| e.command == Command::ViewPreview);
+    assert_eq!(in_menu.and_then(|(_, row, _)| row.keys), Some("Enter"));
+    let keys = entry(Command::ViewPreview).map(|e| e.keys);
+    assert_eq!(
+        keys.and_then(|k| k.first()).map(Chord::text).as_deref(),
+        Some("Ctrl+4")
+    );
 }
 
 #[test]
@@ -208,5 +232,54 @@ fn the_sort_orders_and_groupings_keep_the_numbers_the_library_uses() {
 fn every_key_of_the_registry_belongs_to_a_menu_for_the_shortcuts_list() {
     for e in entries().filter(|e| !e.keys.is_empty()) {
         assert!(home(e).is_some(), "{:?} has keys but no menu", e.command);
+    }
+}
+
+#[test]
+fn every_planned_command_names_its_item_and_shows_somewhere() {
+    let planned: Vec<_> = entries().filter(|e| !e.ready()).collect();
+    assert!(
+        planned.len() > 50,
+        "the menu skeleton lists the planned commands"
+    );
+    for e in planned {
+        assert!(matches!(e.status, Status::Planned(item) if (1..=200).contains(&item)));
+        let shown = layout::LAYOUT.iter().any(|list| holds(list, e.command));
+        assert!(shown, "{:?} shows nowhere", e.command);
+    }
+}
+
+#[test]
+fn every_menu_of_the_menu_bar_fits_a_window_of_the_usual_height() {
+    // Rows of 28 px, rules of 9 px and 12 px of padding, below the title and the menu bar (96 px)
+    // of a window 800 px high, Medley's preferred height.
+    const ROOM: usize = 800 - 96;
+    for menu in [
+        Menu::File,
+        Menu::Edit,
+        Menu::View,
+        Menu::Browse,
+        Menu::Image,
+        Menu::Tools,
+    ] {
+        let rows: Vec<_> = rows_of(Slot::Menu(menu)).collect();
+        let groups: std::collections::BTreeSet<_> = rows.iter().map(|(_, _, g)| *g).collect();
+        let height = rows.len() * 28 + groups.len().saturating_sub(1) * 9 + 12;
+        assert!(height <= ROOM, "{menu:?} is {height} px tall");
+    }
+}
+
+#[test]
+fn every_built_command_has_a_row_unless_a_filled_menu_or_a_button_runs_it() {
+    // Another folder… closes Send to's filled rows; New album… closes Add to album's; New
+    // collection… is the Collections list's button.
+    let elsewhere = [
+        Command::SendFolder,
+        Command::NewAlbum,
+        Command::NewCollection,
+    ];
+    for e in entries().filter(|e| e.ready() && !elsewhere.contains(&e.command)) {
+        let listed = layout::LAYOUT.iter().any(|list| holds(list, e.command));
+        assert!(listed, "{:?} has no row", e.command);
     }
 }

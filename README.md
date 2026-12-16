@@ -65,7 +65,7 @@ permissions, owner, coding and colour profile; a click on a value copies it.
 The large photo fits the window or shows every pixel (**F**, **1**, **Ctrl+=**, **Ctrl+−**).
 Photos up to 40 megapixels show at full resolution, larger ones at 4K size. **F11** shows the photo
 full screen and **F5** starts a slideshow; **Space** pauses it and the arrow keys move through the
-photos. **Open photo…** shows a single photo in a window of its own and leaves the open folder as
+photos. **Open file…** shows a single photo in a window of its own and leaves the open folder as
 it is. **F1** lists every key; the menus show the keys of their commands.
 
 Medley reads JPEG, PNG, WebP, TIFF, GIF and BMP. A folder may hold any number of photos: only
@@ -93,9 +93,9 @@ photo takes it out of the selection. Converting, renaming, finding duplicates an
 selected photos; without a selection, tags act on the current photo and the others on every photo
 shown.
 
-**Tools → Find exact duplicates** compares the bytes of the listed photos and shows only the sets
-of identical files. **Move extra copies to trash…** keeps the copy with the shortest name in each
-set and moves the others to the desktop trash, from where they can be restored.
+**Tools → Duplicates → Find exact duplicates** compares the bytes of the listed photos and shows
+only the sets of identical files. **Move extra copies to trash…** keeps the copy with the shortest
+name in each set and moves the others to the desktop trash, from where they can be restored.
 
 ## Albums and favorites
 
@@ -136,17 +136,18 @@ edits are dropped.
 TIFF, GIF or BMP. JPEG copies take a quality, a largest file size in KB or MB, or a percentage
 smaller than the original; PNG copies take a compression level; WebP copies keep every pixel. The
 pixel size can stay, fit a longest side or scale by a percentage, and the colour profile can be
-kept. **Save a smaller copy…** starts with settings that make the file smaller.
+kept. Every format takes a largest file size or a percentage smaller, and a copy saved so is
+named `small`.
 
-**Tools → Convert photos…** applies the same choices to every photo of the list and writes the new
-files into a folder you choose. Copies never include camera data, the GPS position or other
-metadata, and an existing file is never replaced.
+**Tools → Batch actions → Convert…** applies the same choices to every photo of the list and
+writes the new files into a folder you choose. Copies never include camera data, the GPS position
+or other metadata, and an existing file is never replaced.
 
 ## Files
 
-**Rename…** (**F2**) renames one photo; **Tools → Rename photos…** renames the whole list from a
-pattern with `{name}`, `{n}`, `{date}`, `{year}`, `{month}`, `{day}`, `{time}` and `{folder}`,
-shows the new names first and refuses names that are taken. The editor's **Clean metadata** tool
+**Rename…** (**F2**) renames one photo; **Tools → Batch actions → Rename…** renames the whole list
+from a pattern with `{name}`, `{n}`, `{date}`, `{year}`, `{month}`, `{day}`, `{time}` and
+`{folder}`, shows the new names first and refuses names that are taken. The editor's **Clean metadata** tool
 saves a copy without EXIF, GPS, embedded thumbnails and other metadata while the image data stays
 byte for byte; it works for JPEG and PNG.
 

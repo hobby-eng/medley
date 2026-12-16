@@ -24,6 +24,10 @@ mod help;
 mod image;
 #[path = "commands/keys.rs"]
 mod keys;
+#[path = "commands/layout.rs"]
+mod layout;
+#[path = "commands/planned.rs"]
+mod planned;
 #[path = "commands/tools.rs"]
 mod tools;
 #[path = "commands/view.rs"]
@@ -31,9 +35,10 @@ mod view;
 
 use keys::Chord;
 pub(crate) use keys::latin;
+use layout::Row;
 
-/// Every group's entries; the order inside a menu comes from each entry's places.
-const GROUPS: [&[Entry]; 7] = [
+/// Every group's entries; `layout` orders the rows of the menus.
+const GROUPS: [&[Entry]; 8] = [
     files::ENTRIES,
     edit::ENTRIES,
     view::ENTRIES,
@@ -41,6 +46,7 @@ const GROUPS: [&[Entry]; 7] = [
     image::ENTRIES,
     tools::ENTRIES,
     help::ENTRIES,
+    planned::ENTRIES,
 ];
 
 /// The menus of the menu bar, in their order; `Alt` with the letter opens one.
@@ -75,47 +81,12 @@ enum Slot {
     Title,
 }
 
-/// Where one row of an entry shows: its list, its group there (a rule separates groups), its
-/// order inside the group, and a title or keys of its own when that list words it differently.
-#[derive(Clone, Copy, Debug)]
-struct Place {
-    slot: Slot,
-    group: u8,
-    order: u8,
-    title: Option<&'static str>,
-    keys: Option<&'static str>,
-}
-
-impl Place {
-    const fn at(slot: Slot, group: u8, order: u8) -> Self {
-        Self {
-            slot,
-            group,
-            order,
-            title: None,
-            keys: None,
-        }
-    }
-    const fn titled(self, title: &'static str) -> Self {
-        Self {
-            title: Some(title),
-            ..self
-        }
-    }
-    const fn keyed(self, keys: &'static str) -> Self {
-        Self {
-            keys: Some(keys),
-            ..self
-        }
-    }
-}
-
 /// What a row does when chosen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     /// Runs the command.
     Run,
-    /// Opens the submenu of the entries placed in `Slot::Sub` of this command.
+    /// Opens the submenu `layout` lists as `Slot::Sub` of this command.
     Submenu,
     /// Opens a submenu that the window's lists fill when it opens.
     Filled(Fill),
@@ -165,7 +136,6 @@ impl Needs {
 enum Status {
     Ready,
     /// Planned: its row shows greyed out; the number is its item in DECISIONS.
-    #[allow(dead_code, reason = "the menu skeleton adds the planned entries")]
     Planned(u16),
 }
 
@@ -177,7 +147,6 @@ enum Help {
     /// The text of another entry covers this one, such as Adjust for Saturation.
     With(Command),
     /// No text yet: allowed only for a planned command.
-    #[allow(dead_code, reason = "the menu skeleton adds the planned entries")]
     Missing,
 }
 
@@ -262,7 +231,6 @@ struct Entry {
     command: Command,
     title: &'static str,
     kind: Kind,
-    places: &'static [Place],
     keys: &'static [Chord],
     needs: Needs,
     enabled: Rule,
@@ -280,13 +248,12 @@ struct Entry {
 }
 
 impl Entry {
-    /// A built command with no places, keys or needs, that runs nothing: the start of each entry.
+    /// A built command with no keys or needs, that runs nothing: the start of each entry.
     const fn new(command: Command, title: &'static str) -> Self {
         Self {
             command,
             title,
             kind: Kind::Run,
-            places: &[],
             keys: &[],
             needs: Needs::NOTHING,
             enabled: always,
@@ -331,32 +298,28 @@ fn can(e: &Entry, s: &Situation) -> bool {
         return false;
     }
     match e.kind {
-        Kind::Submenu => rows_of(Slot::Sub(e.command)).any(|(child, _)| can(child, s)),
+        Kind::Submenu => rows_of(Slot::Sub(e.command)).any(|(child, _, _)| can(child, s)),
         Kind::Run | Kind::Filled(_) => (e.enabled)(s),
     }
 }
 
-/// The entries of a list with their places there, in menu order.
-fn rows_of(slot: Slot) -> impl Iterator<Item = (&'static Entry, &'static Place)> {
-    let mut rows: Vec<_> = entries()
-        .flat_map(|e| {
-            e.places
-                .iter()
-                .filter(move |p| p.slot == slot)
-                .map(move |p| (e, p))
-        })
-        .collect();
-    rows.sort_by_key(|(_, p)| (p.group, p.order));
-    rows.into_iter()
+/// The rows of a list as `layout` orders them, each with its entry and its group's number.
+fn rows_of(slot: Slot) -> impl Iterator<Item = (&'static Entry, &'static Row, usize)> {
+    layout::LAYOUT
+        .iter()
+        .filter(move |list| list.slot == slot)
+        .flat_map(|list| list.groups.iter().enumerate())
+        .flat_map(|(group, rows)| rows.iter().map(move |row| (row, group)))
+        .filter_map(|(row, group)| entry(row.command).map(|e| (e, row, group)))
 }
 
-/// The keys a row shows: its place's own, the entry's first chord, or for StegoCode the
+/// The keys a row shows: its own in the layout, the entry's first chord, or for StegoCode the
 /// sequence Settings recorded.
-fn keys_text(e: &Entry, place: &Place, s: &Situation) -> SharedString {
+fn keys_text(e: &Entry, row: &Row, s: &Situation) -> SharedString {
     if e.command == Command::Stegocode {
         return s.state.stegocode_keys.clone();
     }
-    match (place.keys, e.keys.first()) {
+    match (row.keys, e.keys.first()) {
         (Some(text), _) => text.into(),
         (None, Some(chord)) => chord.text().into(),
         (None, None) => SharedString::new(),
@@ -364,18 +327,18 @@ fn keys_text(e: &Entry, place: &Place, s: &Situation) -> SharedString {
 }
 
 /// The title a row shows now.
-fn title(e: &Entry, place: &Place, s: &Situation) -> SharedString {
+fn title(e: &Entry, row: &Row, s: &Situation) -> SharedString {
     if e.command == Command::ToggleStar && s.state.starred {
         return "Remove from favorites".into();
     }
-    place.title.unwrap_or(e.title).into()
+    row.title.unwrap_or(e.title).into()
 }
 
-fn item(e: &Entry, place: &Place, s: &Situation, rule: bool) -> MenuItem {
+fn item(e: &Entry, row: &Row, s: &Situation, rule: bool) -> MenuItem {
     MenuItem {
         command: e.command,
-        text: title(e, place, s),
-        keys: keys_text(e, place, s),
+        text: title(e, row, s),
+        keys: keys_text(e, row, s),
         enabled: can(e, s),
         checked: e.kind == Kind::Run && (e.checked)(s),
         rule,
@@ -390,10 +353,10 @@ fn item(e: &Entry, place: &Place, s: &Situation, rule: bool) -> MenuItem {
 fn rows(slot: Slot, s: &Situation) -> Vec<MenuItem> {
     let mut items = Vec::new();
     let mut group = None;
-    for (e, place) in rows_of(slot).filter(|(e, _)| shown(e, s)) {
-        let rule = group.is_some_and(|g| g != place.group);
-        group = Some(place.group);
-        items.push(item(e, place, s, rule));
+    for (e, row, number) in rows_of(slot).filter(|(e, _, _)| shown(e, s)) {
+        let rule = group.is_some_and(|g| g != number);
+        group = Some(number);
+        items.push(item(e, row, s, rule));
     }
     items
 }
@@ -535,8 +498,8 @@ fn album_rows(ui: &Main, collection: i32) -> Vec<MenuItem> {
     items
 }
 
-/// The rows of the submenu a row opens: a filled list, a collection's albums, or the entries
-/// placed in that submenu.
+/// The rows of the submenu a row opens: a filled list, a collection's albums, or the rows
+/// `layout` lists for that submenu.
 fn submenu(ui: &Main, row: &MenuItem) -> Vec<MenuItem> {
     let s = Situation::read(ui);
     match entry(row.command).map(|e| e.kind) {
@@ -749,17 +712,25 @@ fn key_rows() -> Vec<KeyRow> {
 /// The part of the list of shortcuts an entry belongs to: the menu of the menu bar that holds its
 /// row or its submenu's row, else a photo's menu.
 fn home(e: &Entry) -> Option<Slot> {
-    let menu = e.places.iter().find_map(|place| match place.slot {
+    let lists = || layout::LAYOUT.iter().filter(|list| holds(list, e.command));
+    let menu = lists().find_map(|list| match list.slot {
         Slot::Menu(menu) => Some(Slot::Menu(menu)),
         Slot::Sub(parent) => entry(parent).and_then(home),
         _ => None,
     });
     menu.or_else(|| {
-        e.places
-            .iter()
-            .any(|p| p.slot == Slot::Photo)
+        lists()
+            .any(|list| list.slot == Slot::Photo)
             .then_some(Slot::Photo)
     })
+}
+
+/// Whether a list has a row of this command.
+fn holds(list: &layout::Layout, command: Command) -> bool {
+    list.groups
+        .iter()
+        .flat_map(|rows| rows.iter())
+        .any(|row| row.command == command)
 }
 
 /// The lists the window shows outside the menus: the names and commands of the sort orders, the
@@ -769,7 +740,7 @@ fn fill_choices(ui: &Main) {
     choices.set_sorts(titles(&view::SORTS));
     choices.set_sort_commands(ModelRc::new(VecModel::from(view::SORTS.to_vec())));
     let groups: Vec<SharedString> = rows_of(Slot::Choice(Command::GroupBy))
-        .map(|(e, place)| place.title.unwrap_or(e.title).into())
+        .map(|(e, row, _)| row.title.unwrap_or(e.title).into())
         .collect();
     choices.set_groups(ModelRc::new(VecModel::from(groups)));
     choices.set_album_sorts(titles(&view::ALBUM_SORTS));

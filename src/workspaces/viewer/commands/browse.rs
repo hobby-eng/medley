@@ -1,17 +1,8 @@
 //! Browse and organizing: what the main area lists, favorites, albums and collections. The
 //! library's organizer carries these commands out (`Organizer.act`).
 use super::keys::{Key, alt, plain};
-use super::{
-    Command, Entry, Fill, Help, Kind, Main, Menu, Needs, Place, Slot, in_viewer, viewer_photo,
-};
+use super::{Command, Entry, Fill, Help, Kind, Main, Needs, in_viewer, viewer_photo};
 use slint::ComponentHandle;
-
-const BROWSE: Slot = Slot::Menu(Menu::Browse);
-const PHOTO: Slot = Slot::Photo;
-const ALBUM: Slot = Slot::Album;
-const COLLECTION: Slot = Slot::Collection;
-const TOOLS: Slot = Slot::Menu(Menu::Tools);
-const FILE: Slot = Slot::Menu(Menu::File);
 
 /// Hands a command to the library's organizer.
 fn organize(ui: &Main, command: Command) {
@@ -20,7 +11,6 @@ fn organize(ui: &Main, command: Command) {
 
 pub(super) const ENTRIES: &[Entry] = &[
     Entry {
-        places: &[Place::at(BROWSE, 0, 0)],
         keys: &[alt(Key::Symbol('1'))],
         enabled: in_viewer,
         checked: |s| s.viewer() && s.state.browse == 0,
@@ -34,7 +24,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::BrowsePhotos, "Photos")
     },
     Entry {
-        places: &[Place::at(BROWSE, 0, 1)],
         keys: &[alt(Key::Symbol('2'))],
         enabled: in_viewer,
         checked: |s| s.viewer() && s.state.browse == 1,
@@ -43,7 +32,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::BrowseAlbums, "Albums")
     },
     Entry {
-        places: &[Place::at(BROWSE, 0, 2)],
         keys: &[alt(Key::Symbol('3'))],
         enabled: in_viewer,
         checked: |s| s.viewer() && s.state.browse == 2,
@@ -52,7 +40,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::BrowseCollections, "Collections")
     },
     Entry {
-        places: &[Place::at(BROWSE, 0, 3)],
         keys: &[alt(Key::Symbol('4'))],
         enabled: in_viewer,
         checked: |s| s.viewer() && s.state.browse == 3,
@@ -61,7 +48,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::BrowseTags, "Tags")
     },
     Entry {
-        places: &[Place::at(BROWSE, 0, 4)],
         keys: &[alt(Key::Symbol('5'))],
         enabled: in_viewer,
         checked: |s| s.viewer() && s.state.browse == 4,
@@ -70,7 +56,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::BrowseDates, "Dates")
     },
     Entry {
-        places: &[Place::at(PHOTO, 2, 2)],
         keys: &[plain(Key::Letter('.'))],
         enabled: viewer_photo,
         run: |ui, _| organize(ui, Command::ToggleStar),
@@ -83,7 +68,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         kind: Kind::Filled(Fill::AddToAlbum),
-        places: &[Place::at(PHOTO, 2, 3)],
         enabled: viewer_photo,
         // Adds to the album `Organizer.choice-collection` and `choice-album` name.
         run: |ui, _| organize(ui, Command::AddToAlbum),
@@ -95,7 +79,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::AddToAlbum, "Add to album")
     },
     Entry {
-        places: &[Place::at(PHOTO, 2, 4)],
         enabled: |s| viewer_photo(s) && s.state.in_album,
         run: |ui, _| organize(ui, Command::RemoveFromAlbum),
         help: Help::Text(
@@ -105,7 +88,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::RemoveFromAlbum, "Remove from album")
     },
     Entry {
-        places: &[Place::at(FILE, 2, 5), Place::at(PHOTO, 2, 5)],
         needs: Needs::CHOOSER,
         enabled: viewer_photo,
         run: |ui, _| organize(ui, Command::MoveFiles),
@@ -117,7 +99,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::MoveFiles, "Move files to folder…")
     },
     Entry {
-        places: &[Place::at(TOOLS, 2, 4)],
         needs: Needs::CHOOSER,
         enabled: |s| s.viewer() && s.state.in_album && s.state.missing > 0,
         run: |ui, _| organize(ui, Command::FindMissing),
@@ -138,7 +119,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::NewAlbum, "New album…")
     },
     Entry {
-        places: &[Place::at(ALBUM, 0, 0)],
         enabled: in_viewer,
         run: |ui, _| organize(ui, Command::OpenAlbum),
         help: Help::Text(
@@ -148,7 +128,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::OpenAlbum, "Open album")
     },
     Entry {
-        places: &[Place::at(ALBUM, 0, 1)],
         enabled: in_viewer,
         run: |ui, _| organize(ui, Command::AlbumProperties),
         help: Help::With(Command::NewAlbum),
@@ -156,7 +135,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         kind: Kind::Filled(Fill::PlaceAlbum),
-        places: &[Place::at(ALBUM, 0, 2)],
         enabled: in_viewer,
         // Moves the album into the collection `Organizer.choice-collection` names.
         run: |ui, _| organize(ui, Command::PlaceAlbum),
@@ -168,7 +146,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::PlaceAlbum, "Collection")
     },
     Entry {
-        places: &[Place::at(ALBUM, 1, 0)],
         enabled: in_viewer,
         run: |ui, _| organize(ui, Command::DeleteAlbum),
         help: Help::Text(
@@ -184,14 +161,12 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::NewCollection, "New collection…")
     },
     Entry {
-        places: &[Place::at(COLLECTION, 0, 0)],
         enabled: in_viewer,
         run: |ui, _| organize(ui, Command::RenameCollection),
         help: Help::With(Command::NewAlbum),
         ..Entry::new(Command::RenameCollection, "Rename collection…")
     },
     Entry {
-        places: &[Place::at(COLLECTION, 0, 1)],
         enabled: in_viewer,
         run: |ui, _| organize(ui, Command::DeleteCollection),
         help: Help::With(Command::DeleteAlbum),

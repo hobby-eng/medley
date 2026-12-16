@@ -1,24 +1,8 @@
 //! View: how the photos show (view, sort, groups, zoom), full screen and the slideshow, the bars
 //! and panels, the filters, the theme and the detail level.
 use super::keys::{Key, ctrl, ctrl_shift, plain};
-use super::{
-    Command, Entry, Help, Main, Menu, Organizer, Place, Situation, Slot, Theme, in_viewer,
-    viewer_photo,
-};
+use super::{Command, Entry, Help, Main, Organizer, Situation, Theme, in_viewer, viewer_photo};
 use slint::ComponentHandle;
-
-const VIEW: Slot = Slot::Menu(Menu::View);
-const PHOTO: Slot = Slot::Photo;
-const PHOTOS_AS: Slot = Slot::Sub(Command::PhotosAs);
-const SORT: Slot = Slot::Sub(Command::SortBy);
-const THEN: Slot = Slot::Sub(Command::ThenBy);
-const GROUP: Slot = Slot::Sub(Command::GroupBy);
-const ALBUM_SORT: Slot = Slot::Sub(Command::SortAlbumsBy);
-const ZOOM: Slot = Slot::Sub(Command::Zoom);
-const THEME: Slot = Slot::Sub(Command::Theme);
-const DEPTH: Slot = Slot::Sub(Command::DetailLevel);
-/// The Group choice beside the search field, which lists the groupings at their numbers.
-pub(super) const GROUP_CHOICE: Slot = Slot::Choice(Command::GroupBy);
 
 /// The sort orders as `Main.browser-sort` numbers them, and the Sort button's label reads their
 /// titles from here. Deliberate copy of the numbers of `library::order::keys`: the layout check
@@ -111,9 +95,8 @@ fn albums_listed(s: &Situation) -> bool {
 
 /// One view of `Main.browser-view`.
 macro_rules! view {
-    ($command:ident, $title:literal, $digit:literal, $view:literal, $order:literal) => {
+    ($command:ident, $title:literal, $digit:literal, $view:literal) => {
         Entry {
-            places: &[Place::at(PHOTOS_AS, 0, $order)],
             keys: &[ctrl(Key::Symbol($digit))],
             enabled: in_viewer,
             checked: |s| s.viewer() && s.state.view == $view,
@@ -126,9 +109,8 @@ macro_rules! view {
 
 /// One order of Sort by, numbered by `SORTS`, and its row there.
 macro_rules! sort {
-    ($command:ident, $title:literal, $group:literal, $row:literal) => {
+    ($command:ident, $title:literal) => {
         Entry {
-            places: &[Place::at(SORT, $group, $row)],
             enabled: in_viewer,
             checked: |s| s.state.sort == number(&SORTS, Command::$command),
             run: |ui, _| set_sort(ui, number(&SORTS, Command::$command)),
@@ -140,9 +122,8 @@ macro_rules! sort {
 
 /// One order of Then by, numbered by `THENS`.
 macro_rules! then {
-    ($command:ident, $title:literal, $group:literal, $row:literal) => {
+    ($command:ident, $title:literal) => {
         Entry {
-            places: &[Place::at(THEN, $group, $row)],
             enabled: in_viewer,
             checked: |s| s.state.then == number(&THENS, Command::$command),
             run: |ui, _| set_then(ui, number(&THENS, Command::$command)),
@@ -152,19 +133,10 @@ macro_rules! then {
     };
 }
 
-/// One grouping of Group by, numbered by `GROUPS`; the Group choice beside the search field
-/// lists it at its number.
+/// One grouping of Group by, numbered by `GROUPS`.
 macro_rules! group {
-    ($command:ident, $title:literal, $group:literal, $row:literal) => {
-        group!($command, $title, $group, $row, $title)
-    };
-    ($command:ident, $title:literal, $group:literal, $row:literal, $choice:literal) => {
+    ($command:ident, $title:literal) => {
         Entry {
-            places: &[
-                Place::at(GROUP, $group, $row),
-                Place::at(GROUP_CHOICE, 0, number(&GROUPS, Command::$command) as u8)
-                    .titled($choice),
-            ],
             enabled: in_viewer,
             checked: |s| s.state.group == number(&GROUPS, Command::$command),
             run: |ui, _| set_group(ui, number(&GROUPS, Command::$command)),
@@ -178,11 +150,6 @@ macro_rules! group {
 macro_rules! album_sort {
     ($command:ident, $title:literal) => {
         Entry {
-            places: &[Place::at(
-                ALBUM_SORT,
-                0,
-                number(&ALBUM_SORTS, Command::$command) as u8,
-            )],
             enabled: albums_listed,
             checked: |s| s.state.album_sort == number(&ALBUM_SORTS, Command::$command),
             run: |ui, _| set_album_sort(ui, number(&ALBUM_SORTS, Command::$command)),
@@ -194,9 +161,8 @@ macro_rules! album_sort {
 
 /// One theme, as `Theme.v` numbers it.
 macro_rules! theme {
-    ($command:ident, $title:literal, $v:literal, $order:literal) => {
+    ($command:ident, $title:literal, $v:literal) => {
         Entry {
-            places: &[Place::at(THEME, 0, $order)],
             checked: |s| s.state.theme == $v,
             run: |ui, _| ui.global::<Theme>().set_v($v),
             help: Help::With(Command::Theme),
@@ -207,23 +173,16 @@ macro_rules! theme {
 
 pub(super) const ENTRIES: &[Entry] = &[
     Entry {
-        places: &[Place::at(VIEW, 0, 0)],
         help: Help::Text(
             "View, Photos as shows the photos as a grid of thumbnails, a list, a table, a large \
              preview with a filmstrip, or large tiles (Ctrl+1 to Ctrl+5).",
         ),
         ..Entry::submenu(Command::PhotosAs, "Photos as")
     },
-    view!(ViewGrid, "Grid", '1', 2, 0),
-    view!(ViewList, "List", '2', 0, 1),
-    view!(ViewTable, "Table", '3', 1, 2),
+    view!(ViewGrid, "Grid", '1', 2),
+    view!(ViewList, "List", '2', 0),
+    view!(ViewTable, "Table", '3', 1),
     Entry {
-        places: &[
-            Place::at(PHOTOS_AS, 0, 3),
-            Place::at(PHOTO, 0, 0)
-                .titled("Open in preview")
-                .keyed("Enter"),
-        ],
         keys: &[ctrl(Key::Symbol('4'))],
         enabled: in_viewer,
         checked: |s| s.viewer() && s.state.view == 3,
@@ -231,9 +190,8 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::With(Command::PhotosAs),
         ..Entry::new(Command::ViewPreview, "Preview")
     },
-    view!(ViewLarge, "Large", '5', 4, 4),
+    view!(ViewLarge, "Large", '5', 4),
     Entry {
-        places: &[Place::at(VIEW, 0, 1)],
         help: Help::Text(
             "View, Sort by orders the photos by one property, from the lowest value or from the \
              highest (Ascending, Descending); a click on the sorted column of the table turns the \
@@ -242,17 +200,16 @@ pub(super) const ENTRIES: &[Entry] = &[
         ),
         ..Entry::submenu(Command::SortBy, "Sort by")
     },
-    sort!(SortName, "Name", 0, 0),
-    sort!(SortDate, "Date taken", 0, 1),
-    sort!(SortModified, "Date modified", 0, 2),
-    sort!(SortSize, "File size", 0, 3),
-    sort!(SortFormat, "Format", 0, 4),
-    sort!(SortPath, "Path", 0, 5),
-    sort!(SortPixels, "Pixel size", 1, 0),
-    sort!(SortOrientation, "Orientation", 1, 1),
-    sort!(SortAspect, "Aspect ratio", 1, 2),
+    sort!(SortName, "Name"),
+    sort!(SortDate, "Date taken"),
+    sort!(SortModified, "Date modified"),
+    sort!(SortSize, "File size"),
+    sort!(SortFormat, "Format"),
+    sort!(SortPath, "Path"),
+    sort!(SortPixels, "Pixel size"),
+    sort!(SortOrientation, "Orientation"),
+    sort!(SortAspect, "Aspect ratio"),
     Entry {
-        places: &[Place::at(SORT, 2, 0)],
         enabled: in_viewer,
         checked: |s| !s.state.descending,
         run: |ui, _| {
@@ -263,7 +220,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::SortAscending, "Ascending")
     },
     Entry {
-        places: &[Place::at(SORT, 2, 1)],
         enabled: in_viewer,
         checked: |s| s.state.descending,
         run: |ui, _| {
@@ -274,29 +230,26 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::SortDescending, "Descending")
     },
     Entry {
-        places: &[Place::at(SORT, 3, 0)],
         help: Help::With(Command::SortBy),
         ..Entry::submenu(Command::ThenBy, "Then by")
     },
     Entry {
-        places: &[Place::at(THEN, 0, 0)],
         enabled: in_viewer,
         checked: |s| s.state.then == -1,
         run: |ui, _| set_then(ui, -1),
         help: Help::With(Command::SortBy),
         ..Entry::new(Command::ThenNone, "Nothing")
     },
-    then!(ThenName, "Name", 1, 0),
-    then!(ThenDate, "Date taken", 1, 1),
-    then!(ThenModified, "Date modified", 1, 2),
-    then!(ThenSize, "File size", 1, 3),
-    then!(ThenFormat, "Format", 1, 4),
-    then!(ThenPath, "Path", 1, 5),
-    then!(ThenPixels, "Pixel size", 2, 0),
-    then!(ThenOrientation, "Orientation", 2, 1),
-    then!(ThenAspect, "Aspect ratio", 2, 2),
+    then!(ThenName, "Name"),
+    then!(ThenDate, "Date taken"),
+    then!(ThenModified, "Date modified"),
+    then!(ThenSize, "File size"),
+    then!(ThenFormat, "Format"),
+    then!(ThenPath, "Path"),
+    then!(ThenPixels, "Pixel size"),
+    then!(ThenOrientation, "Orientation"),
+    then!(ThenAspect, "Aspect ratio"),
     Entry {
-        places: &[Place::at(THEN, 3, 0)],
         enabled: |s| s.viewer() && s.state.then >= 0,
         checked: |s| s.state.then >= 0 && !s.state.then_descending,
         run: |ui, _| {
@@ -307,7 +260,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ThenAscending, "Ascending")
     },
     Entry {
-        places: &[Place::at(THEN, 3, 1)],
         enabled: |s| s.viewer() && s.state.then >= 0,
         checked: |s| s.state.then >= 0 && s.state.then_descending,
         run: |ui, _| {
@@ -318,7 +270,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ThenDescending, "Descending")
     },
     Entry {
-        places: &[Place::at(VIEW, 0, 2)],
         help: Help::Text(
             "View, Group by puts the photos under headings: by the year, month or day they were \
              taken (else the day the file last changed), or by folder; photos without a date come \
@@ -326,13 +277,12 @@ pub(super) const ENTRIES: &[Entry] = &[
         ),
         ..Entry::submenu(Command::GroupBy, "Group by")
     },
-    group!(GroupNone, "No groups", 0, 0, "None"),
-    group!(GroupYear, "Year", 1, 0),
-    group!(GroupMonth, "Month", 1, 1),
-    group!(GroupDay, "Day", 1, 2),
-    group!(GroupFolder, "Folder", 2, 0),
+    group!(GroupNone, "No groups"),
+    group!(GroupYear, "Year"),
+    group!(GroupMonth, "Month"),
+    group!(GroupDay, "Day"),
+    group!(GroupFolder, "Folder"),
     Entry {
-        places: &[Place::at(VIEW, 0, 3)],
         help: Help::Text(
             "Albums sort by name, by the date they were made, by the folder that holds most of \
              their photos or by category, from the Albums list or View, Sort albums by.",
@@ -344,7 +294,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     album_sort!(AlbumSortFolder, "Folder"),
     album_sort!(AlbumSortCategory, "Category"),
     Entry {
-        places: &[Place::at(VIEW, 0, 4)],
         help: Help::Text(
             "View, Zoom fits the large photo to the window (F), shows it at its actual size (1), \
              or zooms in and out in steps (Ctrl+= and Ctrl+−).",
@@ -352,7 +301,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::submenu(Command::Zoom, "Zoom")
     },
     Entry {
-        places: &[Place::at(ZOOM, 0, 0)],
         keys: &[plain(Key::Letter('f')), ctrl(Key::Symbol('0'))],
         enabled: large_photo,
         checked: |s| s.state.zoom == 0.0,
@@ -361,7 +309,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ZoomFit, "Fit to window")
     },
     Entry {
-        places: &[Place::at(ZOOM, 0, 1)],
         keys: &[plain(Key::Symbol('1'))],
         enabled: zoomable,
         checked: |s| s.state.zoom == 1.0,
@@ -370,7 +317,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ZoomActual, "Actual size")
     },
     Entry {
-        places: &[Place::at(ZOOM, 1, 0)],
         keys: &[ctrl(Key::Symbol('=')), ctrl(Key::Symbol('+'))],
         enabled: zoomable,
         run: |ui, _| ui.invoke_zoom_step(true),
@@ -378,7 +324,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ZoomIn, "Zoom in")
     },
     Entry {
-        places: &[Place::at(ZOOM, 1, 1)],
         keys: &[ctrl(Key::Symbol('-'))],
         enabled: zoomable,
         run: |ui, _| ui.invoke_zoom_step(false),
@@ -386,7 +331,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ZoomOut, "Zoom out")
     },
     Entry {
-        places: &[Place::at(VIEW, 1, 0), Place::at(PHOTO, 0, 1)],
         keys: &[plain(Key::F(11))],
         enabled: viewer_photo,
         run: |ui, _| ui.invoke_toggle_photo_full(),
@@ -396,7 +340,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::FullScreen, "Full screen")
     },
     Entry {
-        places: &[Place::at(VIEW, 1, 1)],
         keys: &[plain(Key::F(5))],
         enabled: |s| s.viewer() && s.state.photos > 0,
         run: |ui, _| ui.invoke_toggle_slideshow(),
@@ -408,31 +351,48 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::Slideshow, "Slideshow")
     },
     Entry {
-        places: &[Place::at(VIEW, 2, 0)],
+        help: Help::Text(
+            "View, Toolbars and panels shows or hides each bar and panel with its key. Show all \
+             shows every one; Reset to default shows every one but the filter bar, as Medley \
+             starts.",
+        ),
+        ..Entry::submenu(Command::ToolbarsPanels, "Toolbars and panels")
+    },
+    Entry {
+        enabled: not_full,
+        run: |ui, _| ui.invoke_show_bars(true),
+        help: Help::With(Command::ToolbarsPanels),
+        ..Entry::new(Command::ShowAllBars, "Show all")
+    },
+    Entry {
+        enabled: not_full,
+        run: |ui, _| ui.invoke_show_bars(false),
+        help: Help::With(Command::ToolbarsPanels),
+        ..Entry::new(Command::ResetBars, "Reset to default")
+    },
+    Entry {
         keys: &[plain(Key::F(9))],
         enabled: panel,
         checked: |s| s.state.folders,
         run: |ui, _| ui.set_folders_visible(!ui.get_folders_visible()),
         help: Help::Text(
-            "View, Folders panel (F9), Details panel (Ctrl+I) and Menu bar (Ctrl+M) show or hide \
+            "View, Toolbars and panels: Folders panel (F9), Details panel (Ctrl+I) and Menu bar (Ctrl+M) show or hide \
              the folder tree on the left, the photo's details on the right and the menu bar.",
         ),
         ..Entry::new(Command::ToggleFolders, "Folders panel")
     },
     Entry {
-        places: &[Place::at(VIEW, 2, 1)],
         keys: &[plain(Key::F(8))],
         enabled: panel,
         checked: |s| s.state.collections,
         run: |ui, _| ui.set_collections_visible(!ui.get_collections_visible()),
         help: Help::Text(
-            "View, Collections panel (F8) shows or hides Favorites, the collections and the \
+            "View, Toolbars and panels: Collections panel (F8) shows or hides Favorites, the collections and the \
              albums on the left.",
         ),
         ..Entry::new(Command::ToggleCollections, "Collections panel")
     },
     Entry {
-        places: &[Place::at(VIEW, 2, 2)],
         keys: &[ctrl(Key::Letter('i'))],
         enabled: panel,
         checked: |s| s.state.details,
@@ -441,19 +401,17 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ToggleDetails, "Details panel")
     },
     Entry {
-        places: &[Place::at(VIEW, 2, 3)],
         enabled: not_full,
         checked: |s| s.search_bar,
         run: |ui, _| ui.invoke_toggle_bar(Command::ToggleSearchBar),
         help: Help::Text(
-            "View, Search bar, Toolbar, Filmstrip and Status bar show or hide the search field \
+            "View, Toolbars and panels: Search bar, Toolbar, Filmstrip and Status bar show or hide the search field \
              with its Sort and Group choices, the view buttons below the photos, the thumbnails \
              below the large photo and the status line at the bottom. Medley remembers them.",
         ),
         ..Entry::new(Command::ToggleSearchBar, "Search bar")
     },
     Entry {
-        places: &[Place::at(VIEW, 2, 4)],
         enabled: not_full,
         checked: |s| s.toolbar,
         run: |ui, _| ui.invoke_toggle_bar(Command::ToggleToolbar),
@@ -461,7 +419,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ToggleToolbar, "Toolbar")
     },
     Entry {
-        places: &[Place::at(VIEW, 2, 5)],
         enabled: not_full,
         checked: |s| s.filmstrip,
         run: |ui, _| ui.invoke_toggle_bar(Command::ToggleFilmstrip),
@@ -469,7 +426,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ToggleFilmstrip, "Filmstrip")
     },
     Entry {
-        places: &[Place::at(VIEW, 2, 6)],
         enabled: not_full,
         checked: |s| s.status_bar,
         run: |ui, _| ui.invoke_toggle_bar(Command::ToggleStatusBar),
@@ -477,7 +433,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ToggleStatusBar, "Status bar")
     },
     Entry {
-        places: &[Place::at(VIEW, 2, 7), Place::at(Slot::Title, 0, 0)],
         keys: &[ctrl(Key::Letter('m'))],
         checked: |s| s.state.menu,
         run: |ui, _| ui.set_menu_visible(!ui.get_menu_visible()),
@@ -485,13 +440,12 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ToggleMenu, "Menu bar")
     },
     Entry {
-        places: &[Place::at(VIEW, 3, 0)],
         keys: &[ctrl_shift(Key::Letter('f'))],
         enabled: panel,
         checked: |s| s.state.filter_bar,
         run: |ui, _| ui.invoke_toggle_filter_bar(),
         help: Help::Text(
-            "View, Filter bar (Ctrl+Shift+F) shows a bar below the search field. It narrows the \
+            "View, Toolbars and panels: Filter bar (Ctrl+Shift+F) shows a bar below the search field. It narrows the \
              photos to a tag, a format, a shape (landscape, portrait or square), a range of dates \
              and a range of file sizes in MiB, all at once and together with the search text. \
              Dates read 2024, 2024-05 or 2024-05-31 and count the date taken, else the date the \
@@ -500,7 +454,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::FilterBar, "Filter bar")
     },
     Entry {
-        places: &[Place::at(VIEW, 3, 1)],
         enabled: |s| s.viewer() && s.state.filtered,
         run: |ui, _| ui.invoke_clear_filters(),
         help: Help::Text(
@@ -510,7 +463,6 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ClearFilters, "Clear filters")
     },
     Entry {
-        places: &[Place::at(VIEW, 4, 0)],
         help: Help::Text(
             "View, Theme chooses the colours: Graphite, Light or Night. Detail level chooses \
              Simple, with the common controls, or Advanced, with every control. Medley remembers \
@@ -518,23 +470,20 @@ pub(super) const ENTRIES: &[Entry] = &[
         ),
         ..Entry::submenu(Command::Theme, "Theme")
     },
-    theme!(ThemeGraphite, "Graphite", 3, 0),
-    theme!(ThemeLight, "Light", 4, 1),
-    theme!(ThemeNight, "Night", 1, 2),
+    theme!(ThemeGraphite, "Graphite", 3),
+    theme!(ThemeLight, "Light", 4),
+    theme!(ThemeNight, "Night", 1),
     Entry {
-        places: &[Place::at(VIEW, 4, 1)],
         help: Help::With(Command::Theme),
         ..Entry::submenu(Command::DetailLevel, "Detail level")
     },
     Entry {
-        places: &[Place::at(DEPTH, 0, 0)],
         checked: |s| s.state.depth == 0,
         run: |ui, _| ui.set_depth(0),
         help: Help::With(Command::Theme),
         ..Entry::new(Command::DepthSimple, "Simple")
     },
     Entry {
-        places: &[Place::at(DEPTH, 0, 1)],
         checked: |s| s.state.depth == 1,
         run: |ui, _| ui.set_depth(1),
         help: Help::With(Command::Theme),
