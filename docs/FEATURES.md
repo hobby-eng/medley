@@ -366,6 +366,12 @@ Batch actions submenu
 
 Tools, Batch actions, Rename… renames the selected photos, else every listed one, by a pattern with {name}, {n}, {date} and {folder}, after a preview of every new name; no file is ever replaced.
 
+### Clean metadata… (Batch actions submenu)
+
+Batch actions submenu · Linux, with the file chooser
+
+Tools, Batch actions, Clean metadata… writes the selected photos, else every listed one, into a folder you choose without the groups of metadata you tick, as Clean metadata does for one photo: the image data byte for byte, JPEG and PNG only. The originals never change.
+
 ### Find exact duplicates
 
 Duplicates submenu
@@ -380,7 +386,7 @@ Tools menu · Linux, with the file chooser
 
 Find missing photos looks in a folder you choose, and in the folders below it, for the album's photos that were moved outside Medley, by their name and size.
 
-### Clean metadata…
+### Clean metadata… (Tools menu)
 
 Tools menu, a photo's menu · Linux, with the file chooser
 

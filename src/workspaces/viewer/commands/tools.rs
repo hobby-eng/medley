@@ -124,6 +124,18 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::BatchRotate, "Rotate…")
     },
     Entry {
+        needs: Needs::CHOOSER,
+        enabled: some_photos,
+        run: |ui, _| ui.invoke_show_batch_clean(),
+        help: Help::Text(
+            "Tools, Batch actions, Clean metadata… writes the selected photos, else every listed \
+             one, into a folder you choose without the groups of metadata you tick, as Clean \
+             metadata does for one photo: the image data byte for byte, JPEG and PNG only. The \
+             originals never change.",
+        ),
+        ..Entry::new(Command::BatchClean, "Clean metadata…")
+    },
+    Entry {
         keys: &[ctrl(Key::Letter('b'))],
         needs: Needs::CHOOSER,
         enabled: some_photos,

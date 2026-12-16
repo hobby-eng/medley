@@ -148,7 +148,8 @@ Next viewer round:
       the other for a wide photo; Before and after switches to the single view with Show original.
 - [ ] Zoom and pan in the editor, linked between before and after; hold to compare.
 - [x] Batch actions: Convert…, Resize…, Rotate… and Combine steps… (Ctrl+B) write the selection
-      or the list as new files into a folder, through a turn, a flip, a filter and auto level.
+      or the list as new files into a folder, through a turn, a flip, a filter and auto level;
+      Clean metadata… writes them without the groups ticked, the image data byte for byte.
 - [ ] A Batch window (Ctrl+B) over the selection or the list: steps chained in a chosen order and
       saved as named presets (rename, convert, resize or fit, canvas to a ratio, border, turn by
       any angle, flip, apply or only set the EXIF orientation, colours, effects, sharpen, set DPI,

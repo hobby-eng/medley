@@ -44,6 +44,8 @@ pub(super) enum Request {
     Trash(Vec<(PathBuf, PathBuf)>),
     /// Convert these photos into new files in a folder the user chooses.
     Convert(u64, Vec<PathBuf>, SaveRequest),
+    /// Writes cleaned copies of these photos into a folder the person chooses.
+    CleanAll(u64, Vec<PathBuf>, Choice),
     Select(u64, PathBuf),
     BackgroundSelect(u64, PathBuf),
     Edit(u64, Change),
@@ -277,6 +279,9 @@ impl Worker {
             }
             Request::Convert(g, paths, request) => {
                 convert::convert(g, &paths, request, &self.scan, &self.events)?;
+            }
+            Request::CleanAll(g, paths, choice) => {
+                convert::clean(g, &paths, choice, &self.scan, &self.events)?;
             }
             Request::Folder(g, path) => match folder_files(g, path, &self.events, &self.scan) {
                 Ok(paths) => self.announce(g, paths)?,

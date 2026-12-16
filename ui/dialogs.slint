@@ -4,6 +4,7 @@ import { Theme } from "common/theme.slint";
 import { Seg } from "common/widgets.slint";
 import { Action, Caption, Heading, Rule } from "common/browser.slint";
 import { Choices } from "common/menus.slint";
+import { CleanRow } from "editor.slint";
 import { PhotoGrid } from "common/grid.slint";
 
 // The frame every dialog shares.
@@ -589,5 +590,23 @@ export component DpiDialog inherits DialogFrame {
         }
         Text { text: "Copies you save record this resolution, which sets their print size; the pixels stay as they are. Undo takes it back."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         Buttons { confirm-text: "Set DPI"; cancel => { root.cancel(); } confirm => { root.chosen(root.dpi); } }
+    }
+}
+
+// Batch actions → Clean metadata…: the groups to take out of every photo, written as new files.
+export component BatchCleanDialog inherits DialogFrame {
+    in property <int> photos;
+    in-out property <[CleanRow]> rows;
+    in-out property <bool> keep-orientation: true;
+    callback cancel();
+    callback clean();
+    VerticalLayout { padding: 20px; spacing: 10px;
+        Heading { text: root.photos == 1 ? "Clean metadata of 1 photo" : "Clean metadata of " + root.photos + " photos"; height: 28px; }
+        Caption { text: "Remove"; height: 16px; font-size: 11px; }
+        for row in root.rows: CheckBox { text: row.label; checked <=> row.remove; }
+        CheckBox { text: "Keep the orientation"; checked <=> root.keep-orientation; }
+        Text { text: "XMP and captions can repeat the place, the dates and the author: keep them ticked to remove those everywhere."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Text { text: "Each photo is written as a new file into a folder you choose, its image data byte for byte. JPEG and PNG only; other photos are counted as not cleaned. The originals never change."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Buttons { confirm-text: "Choose folder and clean…"; cancel => { root.cancel(); } confirm => { root.clean(); } }
     }
 }

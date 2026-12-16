@@ -601,6 +601,28 @@ const SCREENS: &[Screen] = &[
         setup: |ui| ui.invoke_run(Command::Shortcuts),
     },
     Screen {
+        name: "dialog-batch-clean",
+        setup: |ui| {
+            let rows: Vec<CleanRow> = [
+                "Location (GPS)",
+                "Camera, lens and exposure",
+                "Dates",
+                "Colour profile (ICC)",
+            ]
+            .iter()
+            .enumerate()
+            .map(|(i, label)| CleanRow {
+                group: i as i32,
+                label: (*label).into(),
+                detail: "".into(),
+                remove: i < 3,
+            })
+            .collect();
+            ui.set_batch_clean_rows(ModelRc::new(VecModel::from(rows)));
+            ui.invoke_run(Command::BatchClean);
+        },
+    },
+    Screen {
         name: "dialog-manual",
         setup: |ui| ui.invoke_run(Command::Manual),
     },

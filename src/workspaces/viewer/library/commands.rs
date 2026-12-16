@@ -2,13 +2,13 @@
 //! the image worker. Crop geometry is computed here so that the window and the tests agree.
 use super::{Library, Main, Request, session};
 use crate::media::{
-    clean::{Choice, Group},
+    clean::{Choice, Group, Groups},
     curves::{self, Curve},
     edit::{self, Adjust, Levels, Rect},
     replace::{Replace, hex, parse},
 };
 use crate::workspaces::viewer::{
-    CurvePoint, EditBox, EffectLook, LevelSettings, ReplaceSettings, Tone,
+    CleanRow, CurvePoint, EditBox, EffectLook, LevelSettings, ReplaceSettings, Tone,
 };
 use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, rc::Rc, sync::atomic::Ordering};
@@ -238,6 +238,45 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
             ui.set_browser_status("Choose a name for the cleaned copy…".into());
             library.send(&ui, Request::Clean(library.selection_id(), choice));
         }
+    });
+    // Every group goes by default but the colour profile, which keeps colours true.
+    let rows: Vec<CleanRow> = Group::ALL
+        .iter()
+        .enumerate()
+        .map(|(index, group)| CleanRow {
+            group: i32::try_from(index).unwrap_or(0),
+            label: group.label().into(),
+            detail: "".into(),
+            remove: *group != Group::Profile,
+        })
+        .collect();
+    ui.set_batch_clean_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_batch_clean(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let remove = ui
+            .get_batch_clean_rows()
+            .iter()
+            .filter(|row| row.remove)
+            .filter_map(|row| usize::try_from(row.group).ok())
+            .filter_map(|index| Group::ALL.get(index).copied())
+            .collect();
+        let choice = Choice {
+            remove,
+            orientation: ui.get_batch_clean_orientation(),
+        };
+        if choice.remove == Groups::default() {
+            ui.set_browser_status("Tick at least one group to remove; nothing was written.".into());
+            return;
+        }
+        let library = library.borrow();
+        let paths = library
+            .batch_items()
+            .iter()
+            .map(|i| library.items[*i].path().to_path_buf())
+            .collect::<Vec<_>>();
+        ui.set_browser_status("Choose the folder for the cleaned photos…".into());
+        library.send(&ui, Request::CleanAll(library.scan_id(), paths, choice));
     });
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_clean_plain(move || {
