@@ -191,7 +191,7 @@ Later editor work:
 - [ ] Save a copy can keep the metadata (date taken, camera, lens; GPS on its own switch).
 - [ ] Slideshow settings: random order, repeat or stop at the end, file name shown or hidden.
 - [x] Open in hex editor, in Advanced, for an installed GHex, Okteta, Bless or wxHexEditor on
-      Linux.
+      Linux, on a read-only copy in the private runtime folder, so the photo itself never changes.
 - [ ] A read-only hex view in Advanced inside File structure (click a segment to see its bytes),
       and Open in hex editor for HxD on Windows and Hex Fiend on macOS.
 

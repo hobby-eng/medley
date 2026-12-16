@@ -42,6 +42,7 @@ struct Opened {
 }
 
 fn open(paths: Vec<PathBuf>) -> Result<Opened, slint::PlatformError> {
+    crate::files::handoff::clear_stale();
     let ui = Main::new()?;
     preferences::load(&ui);
     preferences::wire(&ui);
@@ -87,7 +88,9 @@ fn wire_exit(ui: &Main) {
 #[cfg(feature = "stegocode")]
 pub fn run(mut desktop: ::stegocode::Desktop) -> Result<(), slint::PlatformError> {
     let opened = open(desktop.take_paths())?;
-    super::stegocode::show(&opened.ui, desktop, opened.windows)
+    let shown = super::stegocode::show(&opened.ui, desktop, opened.windows);
+    crate::files::handoff::clear_own();
+    shown
 }
 
 /// Runs the viewer alone, on the paths of the command line.
@@ -95,7 +98,9 @@ pub fn run(mut desktop: ::stegocode::Desktop) -> Result<(), slint::PlatformError
 pub fn run(paths: Vec<PathBuf>) -> Result<(), slint::PlatformError> {
     let opened = open(paths)?;
     opened.ui.show()?;
-    slint::run_event_loop()
+    let ran = slint::run_event_loop();
+    crate::files::handoff::clear_own();
+    ran
 }
 
 fn names(items: impl Iterator<Item = String>) -> ModelRc<SharedString> {

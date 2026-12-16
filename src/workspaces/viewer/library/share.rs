@@ -75,11 +75,18 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     });
 }
 
-/// Opens the photo's file in the hex editor installed, or says that there is none.
+/// Opens a read-only copy of the photo's file in the hex editor installed, or says that there
+/// is none. The editor never gets the original, so a save there cannot change it.
 fn open_hex(ui: &Main, path: &std::path::Path) {
     let message = match platform::desktop::hex_editor() {
-        Some(app) => match platform::desktop::launch(&app, path) {
-            Ok(()) => format!("Started {} with {}.", app.name, crate::files::label(path)),
+        Some(app) => match crate::files::handoff::copy(path)
+            .and_then(|copy| platform::desktop::launch(&app, &copy))
+        {
+            Ok(()) => format!(
+                "Started {} with a read-only copy of {}; the photo itself is not changed.",
+                app.name,
+                crate::files::label(path)
+            ),
             Err(error) => error,
         },
         None => "No hex editor was found. GHex, Okteta, Bless or wxHexEditor can show the file's \
