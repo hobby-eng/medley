@@ -65,6 +65,12 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
         role::COPIES => {
             command.args(["--directory", "--title=Choose the folder for the copies"]);
         }
+        role::SCANS => {
+            command.args([
+                "--directory",
+                "--title=Choose the folder for the scanned pages",
+            ]);
+        }
         role::ARRANGE => {
             command.args([
                 "--directory",

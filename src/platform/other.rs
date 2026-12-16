@@ -113,3 +113,74 @@ pub mod fonts {
         Err(MISSING.into())
     }
 }
+
+pub mod scanner {
+    use super::MISSING;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::AtomicBool;
+
+    /// A scanner, as the Linux backend names one.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct Scanner {
+        pub id: String,
+        pub name: String,
+    }
+
+    /// How a page is scanned.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Mode {
+        Colour,
+        Grey,
+        Lineart,
+    }
+
+    /// What a scanner offers; nothing here.
+    #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    pub struct Options {
+        pub modes: Vec<String>,
+        pub sources: Vec<String>,
+    }
+
+    impl Options {
+        pub fn mode(&self, _mode: Mode) -> Option<&str> {
+            None
+        }
+
+        pub fn flatbed(&self) -> Option<&str> {
+            None
+        }
+
+        pub fn feeder(&self, _both_sides: bool) -> Option<&str> {
+            None
+        }
+    }
+
+    pub fn scanners() -> Result<Vec<Scanner>, String> {
+        Err(MISSING.into())
+    }
+
+    pub fn options(_id: &str) -> Result<Options, String> {
+        Err(MISSING.into())
+    }
+
+    pub fn scan(
+        _id: &str,
+        _resolution: u32,
+        _mode: Option<&str>,
+        _flatbed: Option<&str>,
+        _stop: &AtomicBool,
+    ) -> Result<Vec<u8>, String> {
+        Err(MISSING.into())
+    }
+
+    pub fn scan_feeder(
+        _id: &str,
+        _resolution: u32,
+        _mode: Option<&str>,
+        _source: &str,
+        _folder: &Path,
+        _stop: &AtomicBool,
+    ) -> Result<(Vec<PathBuf>, Option<String>), String> {
+        Err(MISSING.into())
+    }
+}

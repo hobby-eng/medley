@@ -31,7 +31,6 @@ macro_rules! planned_menu {
 
 pub(super) const ENTRIES: &[Entry] = &[
     // File.
-    planned!(ImportScanner, "Import from scanner…", 125),
     planned_menu!(UploadTo, "Upload to", 137),
     planned!(UploadPinterest, "Pinterest…", 137),
     planned!(UploadDeviantart, "DeviantArt…", 137),

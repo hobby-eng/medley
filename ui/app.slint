@@ -15,8 +15,8 @@ import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings, SelectSettings } from "editor.slint";
 import { Compare, ComparePhoto } from "compare.slint";
-import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings, JoinSettings }
+import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields } from "dialogs.slint";
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings, JoinSettings, ScanSettings }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -574,6 +574,21 @@ export component Main inherits Window {
     // Tools → Join images…: its settings, kept while Medley runs, and the join itself.
     in-out property <JoinSettings> join-settings: { gap: 12, colour: "#FFFFFF" };
     callback join-images();
+    // File → Import from scanner…: the scanners found, the one chosen, the settings, while it
+    // looks or scans, what it last said and the pages scanned.
+    in property <[string]> scan-names;
+    in-out property <int> scan-device;
+    in-out property <ScanSettings> scan-settings: { resolution: 1 };
+    in property <bool> scan-busy;
+    in property <bool> scan-running;
+    in property <string> scan-status;
+    in property <int> scan-pages;
+    callback scan-find();
+    callback scan-page();
+    callback scan-stop();
+    callback scan-done();
+    // Looking for scanners waits for a click: SANE's network parts may look on the network.
+    public function show-scan() { scan-popup.show(); }
     public function show-join() { if root.batch-photos >= 2 { join-popup.show(); } }
     // View → Toolbars and panels → Customize toolbar…: every button with whether the toolbar
     // shows it, in order; Rust changes them and saves.
@@ -870,6 +885,17 @@ export component Main inherits Window {
             toggle(row) => { root.toolbar-toggle(row); }
             reset => { root.toolbar-reset(); }
             close => { toolbar-popup.close(); root.refocus(); }
+        }
+    }
+    // Closes only through Done, as a scan may take a while.
+    scan-popup := PopupWindow { close-policy: no-auto-close; x: (root.width - 460px) / 2; y: Math.max(16px, (root.height - 520px) / 2); width: 460px;
+        ScanDialog {
+            scanners: root.scan-names; scanner <=> root.scan-device; busy: root.scan-busy; scanning: root.scan-running;
+            status: root.scan-status; pages: root.scan-pages; settings <=> root.scan-settings;
+            find => { root.scan-find(); }
+            scan => { root.scan-page(); }
+            stop => { root.scan-stop(); }
+            done => { scan-popup.close(); root.refocus(); root.scan-done(); }
         }
     }
     join-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 440px) / 2; y: Math.max(16px, (root.height - 560px) / 2); width: 440px;

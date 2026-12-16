@@ -242,9 +242,11 @@ moves without a preview and a confirmation.
       saved copies.
 - [ ] Face grouping and People: YuNet and SFace on `rten`, behind one adapter; models with
       non-commercial weights only as optional downloads under their own licences.
-- [ ] Import from a scanner, one page or a batch: the document feeder in one run (both sides where
-      possible) or flatbed pages with Scan next, files named by a pattern into a folder or album;
-      SANE on Linux, WIA on Windows, ImageCaptureCore on macOS.
+- [x] Import from a scanner on Linux through SANE: one page after another or the whole feeder,
+      both sides where it can; 150, 300 or 600 dpi, colour, grey or black and white, JPEG or PNG,
+      into a chosen folder as new files named by date and number.
+- [ ] Scanning on Windows (WIA) and macOS (ImageCaptureCore), a preview strip of the pages, a
+      name pattern and scanning into an album.
 
 Acceptance: synthetic folders cover each command; links survive renames made in Medley; no file
 moves without a preview and a confirmation.

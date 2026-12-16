@@ -7,6 +7,27 @@ use slint::ComponentHandle;
 // The purposes of `Main.show-save`: 0 a copy, 2 converting the list, 3 converting one photo.
 pub(super) const ENTRIES: &[Entry] = &[
     Entry {
+        needs: Needs {
+            scanner: true,
+            chooser: true,
+            ..Needs::NOTHING
+        },
+        enabled: in_viewer,
+        run: |ui, _| ui.invoke_show_scan(),
+        help: Help::Text(
+            "File, Import from scanner… scans pages through SANE, on Linux, where a scanner is \
+             set up. Look for scanners asks SANE, whose network parts may also look on the \
+             local network; then choose the scanner, 150, 300 or 600 dots per inch, colour, \
+             grey or black and white, and JPEG or PNG, and Scan. The first scan asks for the \
+             folder; each page becomes a new file there named scan- with the date in UTC and a \
+             number after those already there, and Scan next adds the next page. Every page \
+             in the feeder scans the whole stack at once, both sides of each page when Both \
+             sides is ticked and the feeder can. Stop ends a scan under way; Done opens the \
+             folder with the pages. The row shows only where SANE's scanimage is installed.",
+        ),
+        ..Entry::new(Command::ImportScanner, "Import from scanner…")
+    },
+    Entry {
         keys: &[ctrl(Key::Letter('o'))],
         needs: Needs::CHOOSER,
         enabled: in_viewer,

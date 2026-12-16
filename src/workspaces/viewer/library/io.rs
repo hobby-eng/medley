@@ -6,6 +6,7 @@ mod details;
 mod duplicates;
 mod inspect;
 pub(super) mod properties;
+pub(super) mod scan;
 mod share;
 pub(super) mod thumbnails;
 use super::session::{Change, SaveRequest, Session, Status};
@@ -90,6 +91,16 @@ pub(super) enum Request {
     /// Join these photos on one sheet, as a PNG or else a JPEG, written where the person
     /// chooses.
     Join(Vec<PathBuf>, crate::media::join::Sheet, bool),
+    /// Look for scanners.
+    FindScanners,
+    /// Scan with this scanner into this folder, asking for one when there is none, until done
+    /// or stopped.
+    Scan(
+        String,
+        scan::Settings,
+        Option<PathBuf>,
+        Arc<std::sync::atomic::AtomicBool>,
+    ),
     /// Stitch these photos, left to right, into a panorama written where the person chooses.
     Panorama(Vec<PathBuf>),
     /// Read these photos for comparison `g` and find where the second differs from the first;
@@ -154,6 +165,10 @@ pub(super) struct Inspection {
 pub(super) enum Event {
     /// A photo to show in a window of its own.
     Open(PathBuf),
+    /// The scanners found, or why none could be looked for.
+    Scanners(Result<Vec<crate::platform::scanner::Scanner>, String>),
+    /// What a scan left.
+    Scanned(Box<scan::Scanned>),
     /// The photos of comparison `g`, or why they could not be read.
     Compared(u64, Result<Box<compare::Compared>, String>),
     /// The fields of photo `g` for Edit metadata, or why they cannot be edited.
@@ -417,6 +432,10 @@ impl Worker {
                         let _ = send(&events, Event::Message(message));
                     })
                     .map_err(|e| e.to_string())?;
+            }
+            Request::FindScanners => scan::find(&self.events)?,
+            Request::Scan(id, settings, folder, stop) => {
+                scan::scan(&self.events, id, settings, folder, stop)?;
             }
             Request::Panorama(paths) => {
                 let events = self.events.clone();

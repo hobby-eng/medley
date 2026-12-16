@@ -12,6 +12,8 @@ pub mod desktop;
 pub mod fonts;
 #[path = "linux/print.rs"]
 pub mod print;
+#[path = "linux/scanner.rs"]
+pub mod scanner;
 #[path = "linux/share.rs"]
 pub mod share;
 #[path = "linux/trash.rs"]
@@ -30,5 +32,6 @@ pub fn features() -> super::Features {
         web: std::path::Path::new("/usr/bin/gio").exists(),
         // The portal answers on the session bus; a desktop without it says so on the click.
         print: std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some(),
+        scanner: scanner::available(),
     }
 }

@@ -1,7 +1,7 @@
 // Contents of the viewer's dialogs. The windows that hold them live in app.slint.
 import { SpinBox, CheckBox, AboutSlint, ScrollView, LineEdit } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
-import { Seg } from "common/widgets.slint";
+import { Seg, Picker } from "common/widgets.slint";
 import { Action, Caption, Heading, Rule } from "common/browser.slint";
 import { Choices } from "common/menus.slint";
 import { CleanRow } from "editor.slint";
@@ -646,6 +646,61 @@ export component JoinDialog inherits DialogFrame {
         Seg { items: ["PNG", "JPEG"]; current <=> root.settings.format; }
         Text { text: "Medley writes a new file where you choose; the photos stay as they are. A sheet over 32 megapixels is made smaller as a whole."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         Buttons { confirm-text: "Choose file and join…"; available: (root.settings.clear && root.settings.format == 0) || root.colour-valid(root.settings.colour); cancel => { root.cancel(); } confirm => { root.join(); } }
+    }
+}
+
+// File → Import from scanner…: the resolution (0 150, 1 300, 2 600 dots per inch), the mode
+// (0 colour, 1 grey, 2 black and white), the format (0 JPEG, 1 PNG), every page in the document
+// feeder, and both sides of each.
+export struct ScanSettings { resolution: int, mode: int, format: int, feeder: bool, both: bool }
+
+export component ScanDialog inherits DialogFrame {
+    // The scanners found, the one chosen, and while it looks or scans.
+    in property <[string]> scanners;
+    in-out property <int> scanner;
+    in property <bool> busy;
+    // A scan is under way, which Stop ends.
+    in property <bool> scanning;
+    in property <string> status;
+    // Pages scanned since the dialog opened.
+    in property <int> pages;
+    in-out property <ScanSettings> settings;
+    callback find();
+    callback scan();
+    callback stop();
+    callback done();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Import from scanner"; height: 28px; }
+        HorizontalLayout { spacing: 8px;
+            if root.scanners.length > 0: Picker { horizontal-stretch: 1; label: "Scanner"; options: root.scanners; current <=> root.scanner; }
+            if root.scanners.length == 0: Caption { horizontal-stretch: 1; text: root.busy ? "Looking for scanners…" : "No scanner found yet."; }
+            Action { text: root.scanners.length == 0 ? "Look for scanners" : "Look again"; available: !root.busy; clicked => { root.find(); } }
+        }
+        Caption { text: "Resolution, dots per inch"; height: 16px; font-size: 11px; }
+        Seg { items: ["150", "300", "600"]; current <=> root.settings.resolution; }
+        Caption { text: "Colour"; height: 16px; font-size: 11px; }
+        Seg { items: ["Colour", "Grey", "Black and white"]; current <=> root.settings.mode; }
+        Caption { text: "Format"; height: 16px; font-size: 11px; }
+        Seg { items: ["JPEG", "PNG"]; current <=> root.settings.format; }
+        HorizontalLayout { spacing: 16px;
+            CheckBox { text: "Every page in the feeder"; checked <=> root.settings.feeder; }
+            CheckBox { text: "Both sides"; enabled: root.settings.feeder; checked <=> root.settings.both; }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Text {
+            text: root.status != "" ? root.status
+                : root.scanners.length == 0 ? "Look for scanners asks SANE, whose network parts may also look for scanners on the local network."
+                : "Lay a page on the glass, or the pages in the feeder, and scan. The first scan asks for the folder; each page becomes a new file there.";
+            color: Theme.soft; wrap: word-wrap; font-size: 12px;
+        }
+        // While a scan runs, Stop ends it; Done waits for it.
+        Buttons {
+            cancel-text: root.scanning ? "Stop" : "Done";
+            confirm-text: root.scanning ? "Scanning…" : root.pages > 0 ? "Scan next" : "Scan…";
+            available: !root.busy && root.scanners.length > 0;
+            cancel => { if root.scanning { root.stop(); } else if !root.busy { root.done(); } }
+            confirm => { root.scan(); }
+        }
     }
 }
 

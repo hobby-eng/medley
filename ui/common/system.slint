@@ -11,6 +11,8 @@ export global System {
     in property <bool> background: true;
     // A hex editor is installed; off until Rust finds one.
     in property <bool> hex: false;
+    // Scanners can be asked for pages (SANE on Linux).
+    in property <bool> scanner: false;
     // A web page can be opened in the browser, only ever on a click.
     in property <bool> web: false;
     // The desktop's print dialog can be asked for.

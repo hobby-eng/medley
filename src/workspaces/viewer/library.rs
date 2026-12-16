@@ -75,6 +75,14 @@ struct Library {
     selected: Option<PathBuf>,
     /// The photo Edit metadata shows, which its Save writes a copy of.
     meta_photo: Option<PathBuf>,
+    /// The scanners Import from scanner found, the folder its pages go into, and how many it
+    /// scanned since it opened.
+    scanners: Vec<crate::platform::scanner::Scanner>,
+    scan_folder: Option<PathBuf>,
+    scan_pages: usize,
+    /// A scan is under way, and what stops it.
+    scanning: bool,
+    scan_stop: Arc<std::sync::atomic::AtomicBool>,
     /// The comparison View → Compare shows; older ones stop and are dropped, and leaving
     /// Compare moves it on.
     comparison: Arc<AtomicU64>,
@@ -324,6 +332,8 @@ impl Library {
                 self.resume_opening(ui, message);
             }
             Event::Open(path) => self.open_photo(path),
+            Event::Scanners(found) => self.show_scanners(ui, found),
+            Event::Scanned(scanned) => self.scanned(ui, *scanned),
             Event::Compared(g, result) if g == self.comparison.load(Ordering::Relaxed) => {
                 share::show_comparison(ui, result);
             }
@@ -595,6 +605,11 @@ pub(super) fn wire(
         selected: None,
         meta_photo: None,
         comparison: Arc::default(),
+        scanners: Vec::new(),
+        scan_folder: None,
+        scan_pages: 0,
+        scanning: false,
+        scan_stop: Arc::default(),
         chosen: false,
         shift_from: None,
         showing: true,

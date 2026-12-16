@@ -29,6 +29,8 @@ pub struct Features {
     pub web: bool,
     /// The desktop's print dialog can be asked for.
     pub print: bool,
+    /// Scanners can be asked for pages.
+    pub scanner: bool,
 }
 
 /// The features of this system.
@@ -83,6 +85,11 @@ pub mod desktop {
 /// The system's fonts, for text drawn on a photo.
 pub mod fonts {
     pub use super::system::fonts::sans;
+}
+
+/// Scanners: the ones found, what each offers, and pages from the glass or the feeder.
+pub mod scanner {
+    pub use super::system::scanner::{Mode, Scanner, options, scan, scan_feeder, scanners};
 }
 
 /// The desktop's print dialog, which prints a PDF Medley writes.

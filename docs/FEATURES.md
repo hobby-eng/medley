@@ -80,6 +80,12 @@ File menu, a photo's menu · Linux, with the file chooser
 
 Move files to folder moves the selected photos on the disk into a folder you choose, after a list of every move. A name taken in the folder is never replaced, and albums that list the photos follow them.
 
+### Import from scanner…
+
+File menu · Linux, with the file chooser
+
+File, Import from scanner… scans pages through SANE, on Linux, where a scanner is set up. Look for scanners asks SANE, whose network parts may also look on the local network; then choose the scanner, 150, 300 or 600 dots per inch, colour, grey or black and white, and JPEG or PNG, and Scan. The first scan asks for the folder; each page becomes a new file there named scan- with the date in UTC and a number after those already there, and Scan next adds the next page. Every page in the feeder scans the whole stack at once, both sides of each page when Both sides is ticked and the feeder can. Stop ends a scan under way; Done opens the folder with the pages. The row shows only where SANE's scanimage is installed.
+
 ### Properties…
 
 File menu, a photo's menu · keys `Alt+Enter`

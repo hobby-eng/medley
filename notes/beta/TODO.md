@@ -527,6 +527,11 @@ already done in Settings.
      pages scanned so far, cancel at any page. Linux through SANE (scanimage, already installed;
      batch mode built in), Windows through WIA, macOS through ImageCaptureCore, each behind the
      platform module; hidden where no scanner support is found.
+     In part (2026-12-16): Linux through `scanimage` (File → Import from scanner…, shown when it
+     is installed): pages from the glass with Scan next, or every page in the feeder, both sides
+     where the feeder can; 150/300/600 dpi, colour, grey or black and white, JPEG or PNG; files
+     `scan-<date>-<n>` into a chosen folder, never replacing one; Done opens the folder. Windows,
+     macOS, the preview strip, the name pattern and albums remain.
 125. next (round 2, asked). View > Show grid over the photo (preview, full screen, editor), and
      View > Grid size ▸ 8, 16, 32, 64, 128 px of the image or Custom…; a key toggles it and the
      size changes by keys and by the mouse wheel with a modifier while the grid is shown; lines

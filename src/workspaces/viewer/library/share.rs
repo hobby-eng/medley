@@ -3,9 +3,52 @@
 use super::{Command, ComparePhoto, Library, Main, Request, System};
 use crate::platform::{self, Target};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
-use std::{cell::RefCell, rc::Rc, sync::atomic::Ordering};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::{Arc, atomic::Ordering},
+};
 
 impl Library {
+    /// Keeps the scanners found and lists their names.
+    pub(super) fn show_scanners(
+        &mut self,
+        ui: &Main,
+        found: Result<Vec<platform::scanner::Scanner>, String>,
+    ) {
+        ui.set_scan_busy(false);
+        match found {
+            Ok(scanners) => {
+                let names: Vec<SharedString> =
+                    scanners.iter().map(|s| s.name.as_str().into()).collect();
+                ui.set_scan_status(match names.len() {
+                    0 => "No scanner was found. Is it switched on and connected? Look again \
+                          once it is."
+                        .into(),
+                    _ => "".into(),
+                });
+                ui.set_scan_device(0);
+                ui.set_scan_names(ModelRc::new(VecModel::from(names)));
+                self.scanners = scanners;
+            }
+            Err(error) => ui.set_scan_status(error.into()),
+        }
+    }
+
+    /// Takes what a scan left: the folder for the next pages, the count and what to say. The
+    /// folder shows the pages at Done.
+    pub(super) fn scanned(&mut self, ui: &Main, scanned: super::io::scan::Scanned) {
+        self.scanning = false;
+        ui.set_scan_busy(false);
+        ui.set_scan_running(false);
+        if scanned.folder.is_some() {
+            self.scan_folder = scanned.folder;
+        }
+        self.scan_pages += scanned.pages;
+        ui.set_scan_pages(i32::try_from(self.scan_pages).unwrap_or(i32::MAX));
+        ui.set_scan_status(scanned.message.into());
+    }
+
     /// Keeps the targets Send to found and lists their names.
     pub(super) fn show_targets(&mut self, ui: &Main, targets: Vec<Target>) {
         let names: Vec<SharedString> = targets
@@ -33,6 +76,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     system.set_hex(features.hex);
     system.set_web(features.web);
     system.set_print(features.print);
+    system.set_scanner(features.scanner);
     let (weak, library) = (ui.as_weak(), state.clone());
     system.on_targets_wanted(move || {
         if let Some(ui) = weak.upgrade() {
@@ -51,6 +95,82 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         if let Some(target) = target {
             ui.set_browser_status(format!("Handing the photos to {}…", target.name).into());
             library.send(&ui, Request::Send(target, library.targets()));
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_scan_find(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        ui.set_scan_busy(true);
+        ui.set_scan_status("Looking for scanners; this takes a few seconds…".into());
+        library.borrow().send(&ui, Request::FindScanners);
+    });
+    let library = state.clone();
+    ui.on_scan_stop(move || {
+        library
+            .borrow()
+            .scan_stop
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_scan_page(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut library = library.borrow_mut();
+        // A key may press Scan again while a scan runs.
+        if library.scanning {
+            return;
+        }
+        let Some(scanner) = usize::try_from(ui.get_scan_device())
+            .ok()
+            .and_then(|i| library.scanners.get(i))
+            .cloned()
+        else {
+            return;
+        };
+        let chosen = ui.get_scan_settings();
+        let settings = super::io::scan::Settings {
+            resolution: match chosen.resolution {
+                0 => 150,
+                2 => 600,
+                _ => 300,
+            },
+            mode: match chosen.mode {
+                1 => platform::scanner::Mode::Grey,
+                2 => platform::scanner::Mode::Lineart,
+                _ => platform::scanner::Mode::Colour,
+            },
+            jpeg: chosen.format == 0,
+            feeder: chosen.feeder,
+            both_sides: chosen.feeder && chosen.both,
+        };
+        let request = Request::Scan(
+            scanner.id.clone(),
+            settings,
+            library.scan_folder.clone(),
+            Arc::default(),
+        );
+        let Request::Scan(_, _, _, stop) = &request else {
+            return;
+        };
+        library.scan_stop = stop.clone();
+        library.scanning = true;
+        ui.set_scan_busy(true);
+        ui.set_scan_running(true);
+        library.send(&ui, request);
+    });
+    // Done shows the folder of the pages scanned, and the next import starts afresh.
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_scan_done(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut library = library.borrow_mut();
+        let folder = library.scan_folder.take();
+        let pages = std::mem::take(&mut library.scan_pages);
+        ui.set_scan_pages(0);
+        ui.set_scan_status("".into());
+        if pages > 0
+            && let Some(folder) = folder
+        {
+            let g = library.next_scan();
+            library.send(&ui, Request::Folder(g, folder));
         }
     });
     // Leaving Compare stops a comparison still reading its photos.
