@@ -342,6 +342,12 @@ Scans submenu
 
 Image, Scans, Straighten… opens the editor's Rotate tool, where the Straighten slider turns the photo up to 45° either way in tenths of a degree, previewed as you move it, and keeps the largest area of the same shape inside, so no corner is empty; Apply straighten makes it a step that Undo takes back.
 
+### Correct perspective…
+
+Scans submenu
+
+Image, Scans, Correct perspective… opens the editor's Perspective tool: drag each of the four corners onto a corner of a page or picture shot at a slant, and Apply perspective makes what is inside a straight rectangle, as long as its longer sides. Undo takes it back.
+
 ### Channels
 
 Image menu

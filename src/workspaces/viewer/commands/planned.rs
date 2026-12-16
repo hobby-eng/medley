@@ -51,7 +51,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     // Image.
     planned!(RotateAuto, "Auto by content", 23),
     planned_menu!(Scans, "Scans", 129),
-    planned!(Perspective, "Correct perspective…", 129),
     planned!(SplitScans, "Split scanned photos…", 129),
     planned_menu!(Selection, "Select", 128),
     planned!(SelectRectangle, "Rectangle", 128),

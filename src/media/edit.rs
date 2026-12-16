@@ -132,14 +132,36 @@ pub fn straighten(image: &DynamicImage, tenths: i16) -> DynamicImage {
     }
     let (width, height) = straightened_size(image.width(), image.height(), tenths);
     let angle = f64::from(tenths.clamp(-MAX_STRAIGHTEN, MAX_STRAIGHTEN)).to_radians() / 10.0;
-    let turned = if is_float(image) {
-        DynamicImage::ImageRgba32F(turn_by(&image.to_rgba32f(), width, height, angle))
+    let (sin, cos) = angle.sin_cos();
+    let (cx, cy) = (
+        f64::from(image.width()) / 2.0,
+        f64::from(image.height()) / 2.0,
+    );
+    let (ox, oy) = (f64::from(width) / 2.0, f64::from(height) / 2.0);
+    // Turned back by the angle, about both centres.
+    remap(image, width, height, |x, y| {
+        let (u, v) = (x - ox, y - oy);
+        (cos * u + sin * v + cx, -sin * u + cos * v + cy)
+    })
+}
+
+/// A new `width` × `height` image whose pixel at a point (its centre, in pixels) is read from
+/// `image` at the point `map` gives, between pixels (bilinear) with colour weighed by
+/// transparency; 16-bit and floating-point photos keep their depth and the colour type stays.
+pub(crate) fn remap(
+    image: &DynamicImage,
+    width: u32,
+    height: u32,
+    map: impl Fn(f64, f64) -> (f64, f64),
+) -> DynamicImage {
+    let read = if is_float(image) {
+        DynamicImage::ImageRgba32F(read_through(&image.to_rgba32f(), width, height, &map))
     } else if is_deep(image) {
-        DynamicImage::ImageRgba16(turn_by(&image.to_rgba16(), width, height, angle))
+        DynamicImage::ImageRgba16(read_through(&image.to_rgba16(), width, height, &map))
     } else {
-        DynamicImage::ImageRgba8(turn_by(&image.to_rgba8(), width, height, angle))
+        DynamicImage::ImageRgba8(read_through(&image.to_rgba8(), width, height, &map))
     };
-    same_kind(turned, image)
+    same_kind(read, image)
 }
 
 /// Whether the photo holds floating-point values, which may pass 1.0.
@@ -208,30 +230,26 @@ impl Sample for u16 {
     }
 }
 
-/// The `width` × `height` middle of `source` turned by `angle` radians, clockwise when positive.
-fn turn_by<S: Sample>(
+/// `remap` on one pixel type.
+fn read_through<S: Sample>(
     source: &image::ImageBuffer<image::Rgba<S>, Vec<S>>,
     width: u32,
     height: u32,
-    angle: f64,
+    map: &impl Fn(f64, f64) -> (f64, f64),
 ) -> image::ImageBuffer<image::Rgba<S>, Vec<S>>
 where
     image::Rgba<S>: image::Pixel<Subpixel = S>,
 {
-    let (sin, cos) = angle.sin_cos();
     let (sw, sh) = (source.width(), source.height());
-    let (cx, cy) = (f64::from(sw) / 2.0, f64::from(sh) / 2.0);
-    let (ox, oy) = (f64::from(width) / 2.0, f64::from(height) / 2.0);
     let at = |x: i64, y: i64| {
         let x = u32::try_from(x.clamp(0, i64::from(sw) - 1)).unwrap_or(0);
         let y = u32::try_from(y.clamp(0, i64::from(sh) - 1)).unwrap_or(0);
         source.get_pixel(x, y).0
     };
     image::ImageBuffer::from_fn(width, height, |x, y| {
-        let (u, v) = (f64::from(x) + 0.5 - ox, f64::from(y) + 0.5 - oy);
-        // Turned back by the angle, into the source's pixel grid.
-        let sx = cos * u + sin * v + cx - 0.5;
-        let sy = -sin * u + cos * v + cy - 0.5;
+        let (px, py) = map(f64::from(x) + 0.5, f64::from(y) + 0.5);
+        // Into the source's grid of pixel centres.
+        let (sx, sy) = (px - 0.5, py - 0.5);
         let (fx, fy) = (sx.floor(), sy.floor());
         let (dx, dy) = (sx - fx, sy - fy);
         let (x0, y0) = (fx as i64, fy as i64);

@@ -4,6 +4,7 @@
 use super::curves::{self, Curve};
 use super::edit::{self, Adjust, Area, Axis, Channel, Filter, Levels, Order, Turn};
 use super::effects::{self, Effect};
+use super::perspective::{self, Quad};
 use super::replace::{self, Replace};
 use image::{DynamicImage, imageops::FilterType};
 
@@ -47,6 +48,8 @@ pub enum Step {
     Curves(Curve),
     /// A turn by tenths of a degree, clockwise when positive, cut to the largest area inside.
     Straighten(i16),
+    /// The shape inside four corners stretched into a straight rectangle.
+    Perspective(Quad),
 }
 
 impl Step {
@@ -60,6 +63,7 @@ impl Step {
             }
             Step::Resize(w, h) => (*w, *h),
             Step::Straighten(tenths) => edit::straightened_size(width, height, *tenths),
+            Step::Perspective(quad) => quad.size(width, height),
             _ => (width, height),
         }
     }
@@ -113,6 +117,7 @@ impl Step {
             Step::Resolution(_) => image.clone(),
             Step::Curves(curve) => curves::curves(image, *curve),
             Step::Straighten(tenths) => edit::straighten(image, *tenths),
+            Step::Perspective(quad) => perspective::correct(image, *quad),
         })
     }
 }

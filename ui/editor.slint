@@ -10,6 +10,10 @@ import { Panels } from "common/panels.slint";
 
 // The colour tool's sliders: exposure in hundredths of a stop (−300 to 300), gamma in hundredths
 // (20 to 300, neutral at 100), sharpening 0 to 100, the rest −100 to 100 and neutral at 0.
+// Correct perspective: the corners top left (a), top right (b), bottom right (c) and bottom
+// left (d), in pixels of the edited photo.
+export struct Quad { ax: int, ay: int, bx: int, by: int, cx: int, cy: int, dx: int, dy: int }
+
 export struct Tone {
     exposure: float, brightness: float, contrast: float, highlights: float, shadows: float,
     temperature: float, tint: float, vibrance: float, saturation: float, gamma: float,
@@ -144,7 +148,7 @@ export component Editor inherits Rectangle {
     property <float> effect-strength: 100;
     // The Effects tool wants its previews of the photo as it is now.
     callback looks-wanted();
-    changed selected => { if root.tool == 6 { root.effect-choice = -1; root.looks-wanted(); } root.histogram-wanted(root.tool == 7); }
+    changed selected => { root.whole-quad(); if root.tool == 6 { root.effect-choice = -1; root.looks-wanted(); } root.histogram-wanted(root.tool == 7); }
     // Apply, Undo, Redo and Reset all change the photo the previews show.
     changed steps => { if root.tool == 6 { root.looks-wanted(); } }
     in-out property <bool> before;
@@ -175,6 +179,26 @@ export component Editor inherits Rectangle {
     // Image → Straighten…: degrees, clockwise when positive, previewed live until applied.
     in-out property <float> angle;
     callback apply-straighten();
+    // Correct perspective…: the corners being dragged, set to the photo's own on opening.
+    in-out property <Quad> quad;
+    callback apply-perspective(Quad);
+    // The corner nearest a point, 0 to 3, for a drag to move.
+    pure function far(x: int, y: int, px: int, py: int) -> int { return (x - px) * (x - px) + (y - py) * (y - py); }
+    pure function nearest-corner(px: int, py: int) -> int {
+        if far(root.quad.ax, root.quad.ay, px, py) <= far(root.quad.bx, root.quad.by, px, py) && far(root.quad.ax, root.quad.ay, px, py) <= far(root.quad.cx, root.quad.cy, px, py) && far(root.quad.ax, root.quad.ay, px, py) <= far(root.quad.dx, root.quad.dy, px, py) { return 0; }
+        if far(root.quad.bx, root.quad.by, px, py) <= far(root.quad.cx, root.quad.cy, px, py) && far(root.quad.bx, root.quad.by, px, py) <= far(root.quad.dx, root.quad.dy, px, py) { return 1; }
+        if far(root.quad.cx, root.quad.cy, px, py) <= far(root.quad.dx, root.quad.dy, px, py) { return 2; }
+        return 3;
+    }
+    function move-corner(corner: int, px: int, py: int) {
+        if corner == 0 { root.quad.ax = px; root.quad.ay = py; }
+        if corner == 1 { root.quad.bx = px; root.quad.by = py; }
+        if corner == 2 { root.quad.cx = px; root.quad.cy = py; }
+        if corner == 3 { root.quad.dx = px; root.quad.dy = py; }
+    }
+    function whole-quad() {
+        root.quad = { ax: 0, ay: 0, bx: root.image-width, by: 0, cx: root.image-width, cy: root.image-height, dx: 0, dy: root.image-height };
+    }
     callback undo();
     callback redo();
     callback reset();
@@ -211,12 +235,15 @@ export component Editor inherits Rectangle {
     function reset-resize() {
         root.resize-w = root.image-width; root.resize-h = root.image-height;
     }
-    changed image-width => { root.whole-crop(); root.reset-resize(); }
-    changed image-height => { root.whole-crop(); root.reset-resize(); }
-    changed tool => { root.before = false; if root.tool != 1 && root.angle != 0 { root.angle = 0; root.send-tone(); } if root.tool == 0 { root.whole-crop(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } root.histogram-wanted(root.tool == 7); if root.tool != 8 && root.replace-values.mark { root.replace-values.mark = false; root.replace-changed(); } }
+    changed image-width => { root.whole-crop(); root.reset-resize(); root.whole-quad(); }
+    changed image-height => { root.whole-crop(); root.reset-resize(); root.whole-quad(); }
+    changed tool => { root.before = false; if root.tool != 1 && root.angle != 0 { root.angle = 0; root.send-tone(); } if root.tool == 0 { root.whole-crop(); } if root.tool == 9 { root.whole-quad(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } root.histogram-wanted(root.tool == 7); if root.tool != 8 && root.replace-values.mark { root.replace-values.mark = false; root.replace-changed(); } }
     // The editor opens on its last tool: the previews and the histogram it needs follow.
     init => {
         root.whole-crop(); root.reset-resize();
+        // Corners set before the editor opened are kept when they lie inside the photo; leaving
+        // the editor clears them, so none come from another photo.
+        if (root.quad.bx == 0 && root.quad.cx == 0) || root.quad.bx > root.image-width || root.quad.cx > root.image-width || root.quad.cy > root.image-height || root.quad.dy > root.image-height { root.whole-quad(); }
         if root.tool == 6 { root.looks-wanted(); }
         root.histogram-wanted(root.tool == 7);
     }
@@ -230,12 +257,12 @@ export component Editor inherits Rectangle {
                     Heading { text: "Edit photo"; height: 24px; }
                     Caption { text: root.selected >= 0 ? root.rows[root.selected].name : "No photo selected"; height: 20px; }
                     Rule {}
-                    for label[i] in ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Red eye", "Clean metadata", "Effects", "Levels", "Replace colour"]: Rectangle {
+                    for label[i] in ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Red eye", "Clean metadata", "Effects", "Levels", "Replace colour", "Perspective"]: Rectangle {
                         height: 36px; border-radius: 5px;
                         background: root.tool == i ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
                         accessible-role: button; accessible-label: label;
                         Image { x: 8px; y: 8px; width: 20px; height: 20px; colorize: root.tool == i ? Theme.accent : Theme.soft;
-                            source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : i == 4 ? @image-url("assets/eye.svg") : i == 5 ? @image-url("assets/imgIconClean.svg") : i == 6 ? @image-url("assets/imgIconMagic.svg") : i == 7 ? @image-url("assets/imgIconLevels.svg") : @image-url("assets/imgIconReplace.svg");
+                            source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : i == 4 ? @image-url("assets/eye.svg") : i == 5 ? @image-url("assets/imgIconClean.svg") : i == 6 ? @image-url("assets/imgIconMagic.svg") : i == 7 ? @image-url("assets/imgIconLevels.svg") : i == 8 ? @image-url("assets/imgIconReplace.svg") : @image-url("assets/imgIconPerspective.svg");
                         }
                         Caption { x: 36px; width: parent.width - 40px; height: parent.height; text: label; color: root.tool == i ? Theme.accent : Theme.text; }
                         hover := TouchArea { mouse-cursor: pointer; clicked => { root.tool = i; } }
@@ -319,10 +346,27 @@ export component Editor inherits Rectangle {
                         width: root.eye.w * stage.k; height: root.eye.h * stage.k;
                         border-width: 2px; border-color: Theme.accent; border-radius: 3px;
                     }
+                    if root.tool == 9 && !root.before && root.selected >= 0: Rectangle {
+                        x: stage.ox; y: stage.oy; width: stage.shown-w; height: stage.shown-h;
+                        property <float> k: stage.k / 1px;
+                        Path {
+                            width: parent.width; height: parent.height;
+                            viewbox-width: parent.width / 1px; viewbox-height: parent.height / 1px;
+                            stroke: #ffffff; stroke-width: 2px;
+                            commands: "M " + (root.quad.ax * parent.k) + " " + (root.quad.ay * parent.k)
+                                + " L " + (root.quad.bx * parent.k) + " " + (root.quad.by * parent.k)
+                                + " L " + (root.quad.cx * parent.k) + " " + (root.quad.cy * parent.k)
+                                + " L " + (root.quad.dx * parent.k) + " " + (root.quad.dy * parent.k) + " Z";
+                        }
+                        for corner in [{ x: root.quad.ax, y: root.quad.ay }, { x: root.quad.bx, y: root.quad.by }, { x: root.quad.cx, y: root.quad.cy }, { x: root.quad.dx, y: root.quad.dy }]: Rectangle {
+                            x: corner.x * stage.k - 7px; y: corner.y * stage.k - 7px; width: 14px; height: 14px;
+                            border-radius: 7px; background: Theme.accent; border-width: 2px; border-color: #ffffff;
+                        }
+                    }
                     // Over the result only: a drag on the photo before editing changes nothing.
                     drag := TouchArea {
                         x: stage.area-x; y: stage.area-y; width: stage.area-w; height: stage.area-h;
-                        enabled: (root.tool == 0 || root.tool == 4 || root.tool == 8) && !root.before && root.selected >= 0;
+                        enabled: (root.tool == 0 || root.tool == 4 || root.tool == 8 || root.tool == 9) && !root.before && root.selected >= 0;
                         property <int> px: Math.max(0, Math.min(root.image-width, Math.round((self.x + self.mouse-x - stage.ox) / stage.k)));
                         property <int> py: Math.max(0, Math.min(root.image-height, Math.round((self.y + self.mouse-y - stage.oy) / stage.k)));
                         property <bool> over-box: self.px >= root.crop-x && self.px <= root.crop-x + root.crop-w && self.py >= root.crop-y && self.py <= root.crop-y + root.crop-h;
@@ -330,10 +374,12 @@ export component Editor inherits Rectangle {
                         property <int> start-y;
                         property <bool> moving;
                         property <EditBox> start-box;
+                        property <int> grab;
                         mouse-cursor: root.tool == 0 && self.over-box ? move : crosshair;
                         pointer-event(e) => {
                             if e.button != PointerEventButton.left { return; }
                             if e.kind == PointerEventKind.down && root.tool == 8 { root.pick(self.px, self.py); return; }
+                            if e.kind == PointerEventKind.down && root.tool == 9 { self.grab = root.nearest-corner(self.px, self.py); root.move-corner(self.grab, self.px, self.py); return; }
                             if e.kind == PointerEventKind.down {
                                 self.start-x = self.px; self.start-y = self.py;
                                 self.moving = root.tool == 0 && self.over-box;
@@ -347,7 +393,9 @@ export component Editor inherits Rectangle {
                         }
                         moved => {
                             if !self.pressed { return; }
-                            if root.tool == 4 {
+                            if root.tool == 9 {
+                                root.move-corner(self.grab, self.px, self.py);
+                            } else if root.tool == 4 {
                                 root.eye = { x: Math.min(self.start-x, self.px), y: Math.min(self.start-y, self.py), w: Math.abs(self.px - self.start-x), h: Math.abs(self.py - self.start-y) };
                             } else if self.moving {
                                 root.crop-x = Math.max(0, Math.min(root.image-width - self.start-box.w, self.start-box.x + self.px - self.start-x));
@@ -364,7 +412,7 @@ export component Editor inherits Rectangle {
             Rectangle { width: root.width < 1100px ? 244px : 272px; background: Theme.panel;
                 ScrollView { horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
                     VerticalLayout { padding: 20px; spacing: 12px; alignment: start;
-                        Heading { text: ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Remove red eye", "Clean metadata", "Effects", "Levels", "Replace colour"][root.tool]; height: 28px; }
+                        Heading { text: ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Remove red eye", "Clean metadata", "Effects", "Levels", "Replace colour", "Correct perspective"][root.tool]; height: 28px; }
                         if root.tool == 0: VerticalLayout { spacing: 12px;
                             Text { text: "Drag on the photo to choose the area. Drag inside the area to move it."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             Caption { text: "Aspect ratio"; height: 16px; font-size: 11px; }
@@ -390,6 +438,11 @@ export component Editor inherits Rectangle {
                             Setting { label: "Straighten"; minimum: -45; maximum: 45; value <=> root.angle; shown: (root.angle > 0 ? "+" : "") + (Math.round(root.angle * 10) / 10).to-fixed(1) + "°"; changed => { root.send-tone(); } }
                             Caption { text: "No corner is left empty."; }
                             Action { text: "Apply straighten"; primary: true; available: root.selected >= 0 && Math.round(root.angle * 10) != 0; clicked => { root.apply-straighten(); } }
+                        }
+                        if root.tool == 9: VerticalLayout { spacing: 10px;
+                            Text { text: "Drag each corner onto a corner of the page or picture. Apply makes what is inside a straight rectangle."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            Action { text: "Reset corners"; clicked => { root.whole-quad(); } }
+                            Action { text: "Apply perspective"; primary: true; available: root.selected >= 0 && (root.quad.ax != 0 || root.quad.ay != 0 || root.quad.bx != root.image-width || root.quad.by != 0 || root.quad.cx != root.image-width || root.quad.cy != root.image-height || root.quad.dx != 0 || root.quad.dy != root.image-height); clicked => { root.apply-perspective(root.quad); root.whole-quad(); } }
                         }
                         if root.tool == 2: VerticalLayout { spacing: 12px;
                             Seg { items: ["Pixels", "Percent"]; current <=> root.resize-unit; }

@@ -13,6 +13,7 @@ pub(super) const TOOL_CLEAN: i32 = 5;
 const TOOL_EFFECTS: i32 = 6;
 const TOOL_LEVELS: i32 = 7;
 const TOOL_REPLACE: i32 = 8;
+const TOOL_PERSPECTIVE: i32 = 9;
 
 /// A step of the editor done at once, as `Main.edit-step` numbers its kind and value: 0 a turn
 /// (1 right, 2 half, 3 left), 1 a flip (0 horizontal, 1 vertical), 5 auto level, 6 a filter,
@@ -80,6 +81,18 @@ macro_rules! channel {
 }
 
 pub(super) const ENTRIES: &[Entry] = &[
+    tool!(
+        Perspective,
+        "Correct perspective…",
+        TOOL_PERSPECTIVE,
+        &[],
+        Help::Text(
+            "Image, Scans, Correct perspective… opens the editor's Perspective tool: drag each of \
+             the four corners onto a corner of a page or picture shot at a slant, and Apply \
+             perspective makes what is inside a straight rectangle, as long as its longer \
+             sides. Undo takes it back."
+        )
+    ),
     tool!(
         Straighten,
         "Straighten…",

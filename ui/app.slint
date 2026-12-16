@@ -13,9 +13,9 @@ import { PixelInfo, PickedColour } from "common/pixels.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
-import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint } from "editor.slint";
+import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, Quad } from "editor.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -238,6 +238,9 @@ export component Main inherits Window {
     // The live straightening in degrees, clockwise when positive, and its step.
     in-out property <float> edit-angle;
     callback edit-apply-straighten();
+    // Image → Correct perspective…: the four corners in pixels of the edited photo.
+    callback edit-perspective(Quad);
+    in-out property <Quad> edit-quad;
     // The editor shows the photo before editing beside the result; saved with the preferences.
     in-out property <bool> edit-compare: true;
     // The Effects tool's previews, which Rust makes on `edit-looks`.
@@ -418,6 +421,7 @@ export component Main inherits Window {
             discard-popup.show();
         } else {
             root.workspace = 0;
+            root.edit-quad = { };
         }
     }
     function editor-select(index: int) {
@@ -454,7 +458,7 @@ export component Main inherits Window {
     function discard-confirmed() {
         root.edit-discard();
         root.reset-live();
-        if root.discard-action == 1 { root.workspace = 0; }
+        if root.discard-action == 1 { root.workspace = 0; root.edit-quad = { }; }
         if root.discard-action == 2 { root.browser-select(root.discard-index); }
         if root.discard-action == 3 { root.quit-viewer(); }
         if root.discard-action == 4 { root.enter-private(); }
@@ -648,6 +652,8 @@ export component Main inherits Window {
                 apply-tone => { root.edit-apply-tone(); root.reset-tone(); }
                 angle <=> root.edit-angle;
                 apply-straighten => { root.edit-apply-straighten(); root.edit-angle = 0; }
+                apply-perspective(q) => { root.edit-perspective(q); }
+                quad <=> root.edit-quad;
                 level-values <=> root.levels; histogram: root.edit-histogram;
                 curve-points: root.curve-points; curve-path: root.curve-path; curve-changed: root.curve-changed;
                 curves-shown <=> root.edit-curves-shown;

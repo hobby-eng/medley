@@ -96,6 +96,24 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
     ui.on_edit_apply_levels(on_change(ui, state, session::Change::ApplyLevels));
     ui.on_edit_apply_replace(on_change(ui, state, session::Change::ApplyReplace));
     ui.on_edit_apply_straighten(on_change(ui, state, session::Change::ApplyStraighten));
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_edit_perspective(move |quad| {
+        if let Some(ui) = weak.upgrade() {
+            let at = |x: i32, y: i32| {
+                (
+                    u32::try_from(x.max(0)).unwrap_or(0),
+                    u32::try_from(y.max(0)).unwrap_or(0),
+                )
+            };
+            let corners = [
+                at(quad.ax, quad.ay),
+                at(quad.bx, quad.by),
+                at(quad.cx, quad.cy),
+                at(quad.dx, quad.dy),
+            ];
+            send_change(&ui, &library, session::Change::Perspective(corners));
+        }
+    });
     ui.on_edit_find_borders(on_change(ui, state, session::Change::Borders));
     let byte = |fraction: f32| (fraction * 255.0).round().clamp(0.0, 255.0) as u8;
     let (weak, library) = (ui.as_weak(), state.clone());

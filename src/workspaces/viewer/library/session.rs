@@ -11,6 +11,7 @@ use crate::media::{
     curves::{self, Curve},
     edit::{self, Adjust, Area, Axis, Channel, Filter, Levels, Order, Rect, Turn},
     effects::{self, Effect},
+    perspective::Quad,
     recipe::{MAX_STEPS, Recipe, Step},
     replace::{self, Replace},
 };
@@ -43,6 +44,9 @@ pub(super) enum Change {
     ApplyReplace,
     /// The live straightening becomes a step.
     ApplyStraighten,
+    /// Four corners, top left, top right, bottom right and bottom left, in pixels of the edited
+    /// photo: the shape inside becomes a straight rectangle.
+    Perspective([(u32, u32); 4]),
     /// The colour of the edited photo at this pixel, for Replace colour.
     Pick(u32, u32),
     /// The area inside an even border of the edited photo, for Auto-crop borders.
@@ -303,6 +307,15 @@ impl Session {
             }
             Change::ApplyReplace => {
                 self.apply_live(true)?;
+                self.replay()?;
+            }
+            Change::Perspective(corners) => {
+                let (width, height) = self.recipe.size(self.full());
+                let quad = Quad::from_pixels(corners, width, height).ok_or(
+                    "Put the four corners round the page, each in its own corner, so no side \
+                     crosses another.",
+                )?;
+                self.recipe.push(Step::Perspective(quad))?;
                 self.replay()?;
             }
             Change::ApplyStraighten => {
@@ -677,6 +690,32 @@ mod tests {
             Rgb([(x % 256) as u8, (y * 2) as u8, 128])
         }));
         Session::new(4, "public.jpg".into(), Arc::new(Vec::new()), image)
+    }
+
+    #[test]
+    fn four_corners_straighten_a_page_and_crossed_ones_are_refused() {
+        let mut edit = Session::new(
+            8,
+            "public.png".into(),
+            Arc::new(Vec::new()),
+            DynamicImage::ImageRgb8(RgbImage::from_pixel(400, 300, Rgb([200, 200, 200]))),
+        );
+        let (events, _received) = mpsc::channel();
+        let tone = AtomicU64::new(0);
+        let crossed = [(10, 10), (390, 290), (390, 10), (10, 290)];
+        assert!(
+            edit.change(Change::Perspective(crossed), &tone, &events)
+                .is_err()
+        );
+        assert_eq!(edit.status().steps, 0);
+        let page = [(40, 20), (360, 40), (380, 280), (20, 260)];
+        edit.change(Change::Perspective(page), &tone, &events)
+            .unwrap();
+        let status = edit.status();
+        assert_eq!(status.steps, 1);
+        assert_eq!((status.width, status.height), (361, 241));
+        edit.change(Change::Undo, &tone, &events).unwrap();
+        assert_eq!((edit.status().width, edit.status().height), (400, 300));
     }
 
     #[test]
