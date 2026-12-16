@@ -7,7 +7,7 @@ mod lists;
 use super::{Library, Main, Organizer, Request, browse, order::Narrow};
 use crate::albums::{self, Id, Link, Shelf, Store};
 use crate::files;
-use crate::workspaces::stegocode::Command;
+use crate::workspaces::viewer::Command;
 use slint::{ComponentHandle, Model, SharedString};
 use std::{
     cell::RefCell,

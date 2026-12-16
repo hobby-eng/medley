@@ -16,7 +16,7 @@ static ALLOCATOR: secret_protection_core::ZeroingAllocator =
 
 fn main() -> Result<(), Box<dyn Error>> {
     if let Some(desktop) = stegocode::Desktop::start()? {
-        workspaces::stegocode::run(desktop)?;
+        workspaces::viewer::run(desktop)?;
     }
     Ok(())
 }

@@ -1,7 +1,8 @@
 //! Preferences of a viewer window: the theme, the detail level, the menu bar and the StegoCode
 //! key sequence. The main window reads them at start; every window writes them when they change.
-use super::{Main, Panels, Theme, shortcut};
+use super::{Main, Panels, Theme};
 use crate::settings::{Bars, Settings};
+use crate::workspaces::stegocode::shortcut;
 use slint::ComponentHandle;
 use std::{cell::RefCell, rc::Rc};
 

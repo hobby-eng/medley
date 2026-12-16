@@ -39,7 +39,7 @@ impl Worker {
                     if selection.load(Ordering::Relaxed) != job.generation {
                         continue;
                     }
-                    let text = crate::workspaces::stegocode::photos::details(&job.bytes)
+                    let text = crate::workspaces::viewer::photos::details(&job.bytes)
                         .into_iter()
                         .map(|(label, value)| format!("{label}: {value}"))
                         .collect::<Vec<_>>()

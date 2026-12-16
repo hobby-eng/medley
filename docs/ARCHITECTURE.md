@@ -32,9 +32,11 @@ A live operating system does not establish that execution leaves no traces.
 | `medley`                       | Application lifecycle, workspaces, UI, file selection, media services and packaging.                                       |
 | StegoCode workspace            | The stego screen and its jobs. The same code also runs the standalone [StegoCode](https://github.com/hobby-eng/stegocode). |
 
-The adapter in `src/workspaces/stegocode/host.rs` connects Medley to the StegoCode crate, which
-Cargo takes from GitHub at an exact commit. The viewer and editor still live under the
-historical module name in this checkout.
+The adapter in `src/workspaces/stegocode/` connects Medley to the StegoCode crate, which Cargo
+takes from GitHub at an exact commit: it holds the key sequence that opens StegoCode and keeps the
+viewer alive while the StegoCode window owns the desktop. The viewer and the editor live in
+`src/workspaces/viewer/`: the window, its preferences and windows of single photos in
+`viewer.rs`, the photo library and the editor's session in `viewer/library/`.
 
 Target source layout:
 

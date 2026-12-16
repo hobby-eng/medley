@@ -1,3 +1,4 @@
-//! Public viewer and editor. The host adapter opens the shared StegoCode library.
+//! The public viewer and editor, and the adapter that opens the shared StegoCode workspace.
 
 pub mod stegocode;
+pub mod viewer;

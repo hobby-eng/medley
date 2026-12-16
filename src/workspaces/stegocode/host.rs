@@ -1,5 +1,5 @@
 //! Keep the viewer alive while the shared StegoCode window owns the desktop.
-use super::{Main, Theme, windows::Windows};
+use crate::workspaces::viewer::{Main, Theme, Windows, hold_all_thumbnails};
 use ::stegocode::{Appearance, Desktop, Workspace};
 use slint::{ComponentHandle, PlatformError};
 use std::{cell::RefCell, rc::Rc};
@@ -38,7 +38,7 @@ fn enter(
     let session = Rc::downgrade(active);
     let extra = windows.clone();
     // No thumbnail work of any viewer window runs or touches the cache while StegoCode is open.
-    super::viewer::hold_all_thumbnails(true);
+    hold_all_thumbnails(true);
     windows.hide_all();
     let opened = desktop.open(ui.window(), appearance(ui), move |style| {
         let viewer = weak
@@ -46,7 +46,7 @@ fn enter(
             .ok_or_else(|| PlatformError::Other("The viewer closed.".into()))?;
         restore(&viewer, style)?;
         extra.show_all();
-        super::viewer::hold_all_thumbnails(false);
+        hold_all_thumbnails(false);
         if let Some(active) = session.upgrade() {
             active.borrow_mut().take();
         }
@@ -57,7 +57,7 @@ fn enter(
         Err(error) => {
             // Nothing opened: the viewer windows come back as they were.
             windows.show_all();
-            super::viewer::hold_all_thumbnails(false);
+            hold_all_thumbnails(false);
             return Err(error);
         }
     };
@@ -65,7 +65,11 @@ fn enter(
     Ok(())
 }
 
-pub(super) fn show(ui: &Main, mut desktop: Desktop, windows: Windows) -> Result<(), PlatformError> {
+pub(in crate::workspaces) fn show(
+    ui: &Main,
+    mut desktop: Desktop,
+    windows: Windows,
+) -> Result<(), PlatformError> {
     let weak = ui.as_weak();
     ui.on_quit_viewer(move || {
         if let Some(ui) = weak.upgrade()
@@ -102,7 +106,7 @@ pub(super) fn show(ui: &Main, mut desktop: Desktop, windows: Windows) -> Result<
 }
 
 #[cfg(test)]
-pub(super) fn check_return(ui: &Main) -> Result<(), PlatformError> {
+pub(in crate::workspaces) fn check_return(ui: &Main) -> Result<(), PlatformError> {
     let selected = ui.get_browser_selected();
     let preview = ui.get_browser_preview();
     let style = Appearance {

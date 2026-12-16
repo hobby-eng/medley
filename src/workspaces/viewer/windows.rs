@@ -1,6 +1,6 @@
 //! Photos opened on their own: each one gets a viewer window of its own beside the main one, so
 //! the open folder stays as it is. Closing such a window drops its viewer.
-use super::{Main, Theme, desktop, viewer};
+use super::{Main, Theme, desktop, library};
 use slint::{ComponentHandle, PlatformError, Timer};
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
@@ -22,7 +22,7 @@ struct List {
 
 /// The extra windows of this process.
 #[derive(Clone, Default)]
-pub(super) struct Windows(Rc<RefCell<List>>);
+pub(in crate::workspaces) struct Windows(Rc<RefCell<List>>);
 
 impl Windows {
     /// Records the main window; StegoCode always opens there, whichever window asks.
@@ -31,7 +31,7 @@ impl Windows {
     }
 
     /// An opener for the viewer of `parent`: new windows take its theme and detail level.
-    pub fn opener(&self, parent: &Main) -> viewer::Opener {
+    pub fn opener(&self, parent: &Main) -> library::Opener {
         let windows = Rc::downgrade(&self.0);
         let parent = parent.as_weak();
         Rc::new(move |path: PathBuf| {
@@ -56,7 +56,7 @@ impl Windows {
         ui.set_folders_visible(false);
         // Every window keeps its albums in the same files, read again before each change.
         let albums = crate::albums::Store::default_location().ok();
-        let viewer = viewer::wire(&ui, vec![path], self.opener(&ui), albums)
+        let viewer = library::wire(&ui, vec![path], self.opener(&ui), albums)
             .map_err(PlatformError::Other)?;
         let drops = desktop::wire(&ui);
         let id = {

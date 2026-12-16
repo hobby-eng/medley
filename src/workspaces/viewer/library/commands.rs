@@ -5,7 +5,7 @@ use crate::media::{
     clean::Keep,
     edit::{self, Adjust, Rect},
 };
-use crate::workspaces::stegocode::EditBox;
+use crate::workspaces::viewer::EditBox;
 use slint::ComponentHandle;
 use std::{cell::RefCell, rc::Rc, sync::atomic::Ordering};
 
@@ -191,7 +191,7 @@ fn wire_geometry(ui: &Main) {
 }
 
 /// The Latin letter on the same key of a Russian layout, so Ctrl+S works there too.
-pub(in crate::workspaces::stegocode) fn latin(text: &str) -> String {
+pub(in crate::workspaces) fn latin(text: &str) -> String {
     const PAIRS: [(char, char); 33] = [
         ('й', 'q'),
         ('ц', 'w'),

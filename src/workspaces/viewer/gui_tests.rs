@@ -4,7 +4,7 @@
 //! elements and thumbnails bounded. Only synthetic public photos are used.
 mod details;
 mod lists;
-use super::{Command, Main, Organizer, viewer};
+use super::{Command, Main, Organizer, library};
 use slint::{
     ComponentHandle, Model, PhysicalSize,
     platform::{
@@ -607,7 +607,7 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         ui.show()?;
         // Album lists go to a hidden folder of the test folder, never to the person's own.
         let store = base.join(".medley-albums");
-        let _viewer = viewer::wire(
+        let _viewer = library::wire(
             &ui,
             Vec::new(),
             Rc::new(move |path| seen.borrow_mut().push(path)),
@@ -707,7 +707,7 @@ fn a_folder_of_thousands_of_photos_keeps_elements_and_thumbnails_bounded() -> Ou
         ui.set_thumbnail_cache(false);
         ui.window().set_size(PhysicalSize::new(1280, 900));
         ui.show()?;
-        let _viewer = viewer::wire(&ui, Vec::new(), Rc::new(|_| {}), None)?;
+        let _viewer = library::wire(&ui, Vec::new(), Rc::new(|_| {}), None)?;
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
         wait(&ui, "the listing", |ui| {
             ui.get_browser_rows().row_count() == MANY

@@ -1,6 +1,6 @@
 //! Verify the file-drop adapter binds on the real compositor without switching to X11.
 #[cfg(target_os = "linux")]
-#[path = "../src/workspaces/stegocode/desktop/wayland.rs"]
+#[path = "../src/workspaces/viewer/desktop/wayland.rs"]
 mod wayland;
 #[cfg(target_os = "linux")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {

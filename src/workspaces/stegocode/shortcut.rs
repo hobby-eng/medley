@@ -103,7 +103,7 @@ pub fn pressed_key(text: &str) -> Option<String> {
             return Some(format!("F{n}"));
         }
     }
-    key_name(&super::viewer::latin(text))
+    key_name(&crate::workspaces::viewer::latin(text))
 }
 
 /// The label of one pressed step, such as `Ctrl+Shift+K`, or empty for a key that cannot be used.

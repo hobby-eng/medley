@@ -3,7 +3,7 @@
 use super::{Library, Main, Opening, Organizer, browse, count};
 use crate::albums::{self, Id, Order, Store};
 use crate::files;
-use crate::workspaces::stegocode::{AlbumPick, AlbumRow, CollectionRow, CountRow, ShelfRow};
+use crate::workspaces::viewer::{AlbumPick, AlbumRow, CollectionRow, CountRow, ShelfRow};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 fn names<'a>(items: impl Iterator<Item = &'a str>) -> ModelRc<SharedString> {

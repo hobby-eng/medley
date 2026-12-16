@@ -6,7 +6,7 @@ use std::path::Path;
 
 /// One line of Properties: a section heading, or a fact with its label.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate::workspaces::stegocode::viewer) struct Line {
+pub(in crate::workspaces::viewer::library) struct Line {
     pub heading: bool,
     pub label: String,
     pub value: String,

@@ -29,7 +29,7 @@ mod viewing;
 // The viewer's own layout of the gallery's lines, so that the screens show what Medley shows.
 // Moves and reveals of the viewer go unused here.
 #[allow(dead_code)]
-#[path = "../src/workspaces/stegocode/viewer/lines.rs"]
+#[path = "../src/workspaces/viewer/library/lines.rs"]
 mod lines;
 
 /// The gallery's layout and the view it last reported.

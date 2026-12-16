@@ -2,7 +2,7 @@
 //! photo keeps its name with the new extension, or gets a number when that name is taken.
 use super::{AtomicU64, Event, Ordering, decode_bytes, mpsc, send};
 use crate::files;
-use crate::workspaces::stegocode::viewer::{export, session::SaveRequest};
+use crate::workspaces::viewer::library::{export, session::SaveRequest};
 use std::path::{Path, PathBuf};
 
 /// Asks for a folder, then writes one new file per photo. Stops when another folder opens.

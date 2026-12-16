@@ -41,7 +41,7 @@ use std::{
 };
 /// Opens a photo in a new viewer window.
 pub(super) type Opener = Rc<dyn Fn(PathBuf)>;
-pub(super) use commands::latin;
+pub(in crate::workspaces) use commands::latin;
 struct Library {
     rows: Rc<VecModel<PhotoRow>>,
     preview_ready: bool,
@@ -483,7 +483,7 @@ fn show_inspection(ui: &Main, inspection: io::Inspection) {
     info::show(ui, inspection.properties);
 }
 /// Holds the thumbnail work of every viewer window while StegoCode is open, or releases it.
-pub(super) fn hold_all_thumbnails(held: bool) {
+pub(in crate::workspaces) fn hold_all_thumbnails(held: bool) {
     io::thumbnails::hold_all(held);
 }
 /// Connects a viewer window to its own image worker and thumbnail threads, and to the albums
