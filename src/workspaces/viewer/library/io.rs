@@ -90,6 +90,8 @@ pub(super) enum Request {
     /// Join these photos on one sheet, as a PNG or else a JPEG, written where the person
     /// chooses.
     Join(Vec<PathBuf>, crate::media::join::Sheet, bool),
+    /// Stitch these photos, left to right, into a panorama written where the person chooses.
+    Panorama(Vec<PathBuf>),
     /// Read these photos for comparison `g` and find where the second differs from the first;
     /// the counter moving past `g` stops it.
     Compare(u64, Vec<PathBuf>, Arc<AtomicU64>),
@@ -412,6 +414,19 @@ impl Worker {
                     .name("viewer-join".into())
                     .spawn(move || {
                         let message = convert::join(&paths, sheet, jpeg).unwrap_or_else(|e| e);
+                        let _ = send(&events, Event::Message(message));
+                    })
+                    .map_err(|e| e.to_string())?;
+            }
+            Request::Panorama(paths) => {
+                let events = self.events.clone();
+                std::thread::Builder::new()
+                    .name("viewer-panorama".into())
+                    .spawn(move || {
+                        let said = |text: String| {
+                            let _ = send(&events, Event::Message(text));
+                        };
+                        let message = convert::panorama(&paths, &said).unwrap_or_else(|e| e);
                         let _ = send(&events, Event::Message(message));
                     })
                     .map_err(|e| e.to_string())?;

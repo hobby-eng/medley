@@ -89,6 +89,25 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                 ui.set_browser_status(message.into());
                 return;
             }
+            Command::Panorama => {
+                let photos: Vec<_> = library
+                    .batch_items()
+                    .iter()
+                    .map(|i| library.items[*i].path().to_path_buf())
+                    .collect();
+                if !(2..=crate::media::panorama::MOST).contains(&photos.len()) {
+                    ui.set_browser_status(
+                        format!(
+                            "Select 2 to {} photos for a panorama.",
+                            crate::media::panorama::MOST
+                        )
+                        .into(),
+                    );
+                    return;
+                }
+                ui.set_browser_status(format!("Stitching {} photos…", photos.len()).into());
+                Request::Panorama(photos)
+            }
             Command::Compare => {
                 let photos = library.targets();
                 if !(2..=4).contains(&photos.len()) {

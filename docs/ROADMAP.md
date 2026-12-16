@@ -200,6 +200,10 @@ Later editor work:
 - [x] Draw in the editor: pen, line, arrow, box and ellipse, each stroke a step.
 - [x] Join images: two to 64 photos in a row, a column or a grid, with a gap and a background
       colour or a clear one, as one new PNG or JPEG; the watermark as a Batch step.
+- [x] Create panorama from photos taken along a row: each shift found by matching the overlaps,
+      seams faded, cut to the shared strip.
+- [ ] Panorama with turned and tilted shots (matching points, a cylinder or sphere), as a plugin,
+      and Open in Hugin.
 - [ ] Canvas tools: Join images as a free canvas (each photo moved, scaled, cropped and edited
       with every editor tool), filled shapes and an image watermark.
 - [ ] Save a copy can keep the metadata (date taken, camera, lens; GPS on its own switch).

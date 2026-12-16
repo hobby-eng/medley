@@ -283,6 +283,68 @@ pub(super) fn join(
     ))
 }
 
+/// Stitches the photos, in order from left to right, into one panorama and writes it as a new
+/// JPEG where the person chooses. Each photo is brought to the common height as it is read, so
+/// the full photos are never all in memory; `said` hears how the work goes.
+pub(super) fn panorama(paths: &[PathBuf], said: &dyn Fn(String)) -> Result<String, String> {
+    use crate::media::panorama;
+    if !(2..=panorama::MOST).contains(&paths.len()) {
+        return Err(format!("A panorama takes 2 to {} photos.", panorama::MOST));
+    }
+    let mut sizes = Vec::with_capacity(paths.len());
+    for path in paths {
+        let size = super::upright_size(&files::read_preview(path)?)
+            .ok_or_else(|| format!("{} could not be read.", files::label(path)))?;
+        sizes.push(size);
+    }
+    let height = panorama::common_height(&sizes);
+    let first = &paths[0];
+    let suggested = files::free_name(first, "panorama", "jpg");
+    let Some(target) = files::choose_new("jpg", &suggested)? else {
+        return Ok("Create panorama cancelled; nothing was written.".into());
+    };
+    let mut photos = Vec::with_capacity(paths.len());
+    for (n, (path, &size)) in paths.iter().zip(&sizes).enumerate() {
+        said(format!("Reading photo {} of {}…", n + 1, paths.len()));
+        let name = files::label(path);
+        let image = decode_bytes(&files::read_preview(path)?)
+            .map_err(|e| format!("{name} could not be read: {e}"))?;
+        if (image.width(), image.height()) != size {
+            return Err(format!("{name} changed meanwhile; nothing was written."));
+        }
+        photos.push(panorama::Photo::new(&image, height));
+    }
+    let (stitched, steps) = panorama::stitch(photos, said)?;
+    said("Saving the panorama…".into());
+    let rgb = image::DynamicImage::ImageRgba8(stitched).to_rgb8();
+    let (width, height) = rgb.dimensions();
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 92)
+        .encode_image(&rgb)
+        .map_err(|e| e.to_string())?;
+    files::publish_copy(&target, bytes.get_ref(), first)?;
+    // A seam where the photos matched poorly may show.
+    let poor: Vec<String> = steps
+        .iter()
+        .enumerate()
+        .filter(|(_, step)| step.difference > panorama::GOOD)
+        .map(|(i, _)| format!("{} and {}", i + 1, i + 2))
+        .collect();
+    let made = format!(
+        "Saved the panorama of {} photos as {}, {width} × {height} px.",
+        paths.len(),
+        files::label(&target)
+    );
+    Ok(if poor.is_empty() {
+        made
+    } else {
+        format!(
+            "{made} Photos {} matched poorly; turned or tilted shots may not line up there.",
+            poor.join(", ")
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

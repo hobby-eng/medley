@@ -14,6 +14,7 @@ pub mod effects;
 pub mod exif;
 pub mod header;
 pub mod join;
+pub mod panorama;
 pub mod pdf;
 pub mod perspective;
 pub mod recipe;

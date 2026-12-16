@@ -149,6 +149,31 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         needs: Needs::CHOOSER,
+        enabled: |s| {
+            let photos = if s.state.marked > 0 {
+                s.state.marked
+            } else {
+                s.state.photos
+            };
+            s.viewer() && (2..=24).contains(&photos)
+        },
+        run: |ui, _| ui.global::<System>().invoke_act(Command::Panorama),
+        help: Help::Text(
+            "Tools, Create panorama… joins 2 to 24 photos taken one after another along a row, \
+             the selected ones, else every listed one, in the order they show from left to \
+             right, into one wide JPEG written where you choose. Each photo should overlap the \
+             next by a sixth or more, better a third. Medley finds how far each photo lies right \
+             of and above or below the one before, even when one shot is a little brighter, \
+             places each seam in the middle of the overlap and fades it over a narrow band, and \
+             keeps the strip all photos share, made smaller where needed to stay within 32 \
+             megapixels. It only shifts the photos: shots turned or tilted between them, or \
+             taken close up with a wide lens, may not line up, and the message names the pairs \
+             that matched poorly.",
+        ),
+        ..Entry::new(Command::Panorama, "Create panorama…")
+    },
+    Entry {
+        needs: Needs::CHOOSER,
         enabled: some_photos,
         run: |ui, _| ui.invoke_show_batch(3),
         help: Help::Text(

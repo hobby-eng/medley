@@ -488,6 +488,12 @@ Tools menu, a photo's menu · Linux, with the file chooser
 
 Tools or a photo's menu, Join images… lays two to 64 photos, the selected ones, else every listed one, in the order they show, on one new image: in a row, each brought to the lowest photo's height; in a column, to the narrowest photo's width; or in a grid of cells the size of the smallest photo. A gap of up to 400 pixels goes round and between them, on a colour you type or, for PNG, clear. No photo is enlarged, and a sheet over 32 megapixels is made smaller as a whole. The new file is written where you choose; the photos stay as they are.
 
+### Create panorama…
+
+Tools menu · Linux, with the file chooser
+
+Tools, Create panorama… joins 2 to 24 photos taken one after another along a row, the selected ones, else every listed one, in the order they show from left to right, into one wide JPEG written where you choose. Each photo should overlap the next by a sixth or more, better a third. Medley finds how far each photo lies right of and above or below the one before, even when one shot is a little brighter, places each seam in the middle of the overlap and fades it over a narrow band, and keeps the strip all photos share, made smaller where needed to stay within 32 megapixels. It only shifts the photos: shots turned or tilted between them, or taken close up with a wide lens, may not line up, and the message names the pairs that matched poorly.
+
 ### Clean metadata… (Tools menu)
 
 Tools menu, a photo's menu · Linux, with the file chooser

@@ -537,6 +537,9 @@ already done in Settings.
      blending, crop to a rectangle, save; manual fix by dragging points. Pure Rust so it works on
      three systems; heavy enough to ship as a plugin; memory grows with the result (tens of
      megapixels need tiles). Plus "Open in Hugin" when Hugin (GPL) is installed, for experts.
+     In part (2026-12-16), built in: Tools → Create panorama… stitches 2 to 24 photos taken
+     along a row by finding each shift on the overlaps, fading the seams and keeping the shared
+     strip, as a new JPEG; turned or tilted shots need the plugin, which remains.
 127. decided (owner, 2026-12-13: all of it; extends 111; not assigned). Selection in the editor: rectangle, ellipse
      (Shift for a circle), freehand lasso, polygon; later a click on an object through the photo
      AI plugin. Named by the owner: expand the selection, crop to it, cut it out. Approved with
