@@ -170,8 +170,9 @@ Next viewer round:
       layout; `cargo xtask features` writes it, and `--check` and the plain test run fail when it
       is stale.
 - [x] Help → Manual (F1): the same manual in a window; Keyboard shortcuts moved to Ctrl+F1.
-- [ ] Help: Report a bug (the issue page with the version and system filled in, no personal
-      data) and Check for updates (on a click only).
+- [x] Help: Report a bug, the new-issue page in the browser with the version and system filled
+      in, no personal data, on a click only.
+- [ ] Help: Check for updates (on a click only).
 
 Later editor work:
 

@@ -446,7 +446,13 @@ Help, Keyboard shortcuts (Ctrl+F1) lists the keys of Medley's commands.
 
 Help menu
 
-Help, Support… tells how to report a problem: it shows the project's issue page and the facts a report needs (Medley's version, the system's name and the desktop), each with a button that copies it. Medley opens no web page and sends nothing.
+Help, Support… tells how to report a problem: it shows the project's issue page and the facts a report needs (Medley's version, the system's name and the desktop), each with a button that copies it. Medley sends nothing.
+
+### Report a bug…
+
+Help menu
+
+Help, Report a bug… opens the project's new-issue page in the browser, only on this click, with a short outline and the facts of Support… filled in: Medley's version, the system's name and the desktop, no path or name of yours. Nothing is sent until you submit the issue there.
 
 ### About Medley
 

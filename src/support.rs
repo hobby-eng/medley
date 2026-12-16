@@ -6,6 +6,26 @@ use std::path::Path;
 /// The project's issue page, where problems are reported.
 pub const ISSUES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues");
 
+/// The address of a new issue whose text holds a short outline and the facts, and nothing else:
+/// no path, user or host name.
+pub fn new_issue() -> String {
+    issue_address(&facts())
+}
+
+fn issue_address(facts: &str) -> String {
+    let body =
+        format!("**What happened**\n\n\n**What you expected**\n\n\n**Steps**\n\n\n---\n{facts}\n");
+    let mut address = format!("{ISSUES}/new?body=");
+    for byte in body.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            address.push(char::from(byte));
+        } else {
+            address.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    address
+}
+
 /// The version, the build and the system, one fact a line.
 pub fn facts() -> String {
     compose(&system_name(), desktop().as_deref())
@@ -76,6 +96,20 @@ fn desktop() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_new_issue_holds_the_facts_encoded_and_nothing_to_split_it() {
+        let address = issue_address("Medley 1.0\nSystem: A & B #1");
+        assert!(address.starts_with(&format!("{ISSUES}/new?body=")));
+        let query = &address[ISSUES.len() + "/new?body=".len()..];
+        assert!(
+            query
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-._~%".contains(&b)),
+            "{query}"
+        );
+        assert!(query.contains("Medley%201.0%0ASystem%3A%20A%20%26%20B%20%231"));
+    }
 
     #[test]
     fn the_facts_name_the_version_the_system_and_the_desktop() {

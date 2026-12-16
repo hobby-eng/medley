@@ -1,6 +1,7 @@
 //! Help: the manual, the keyboard shortcuts, Support and About.
 use super::keys::{Key, ctrl, plain};
-use super::{Command, Entry, Help};
+use super::{Command, Entry, Help, Needs, System};
+use slint::ComponentHandle;
 
 pub(super) const ENTRIES: &[Entry] = &[
     Entry {
@@ -23,9 +24,23 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::Text(
             "Help, Support… tells how to report a problem: it shows the project's issue page and \
              the facts a report needs (Medley's version, the system's name and the desktop), \
-             each with a button that copies it. Medley opens no web page and sends nothing.",
+             each with a button that copies it. Medley sends nothing.",
         ),
         ..Entry::new(Command::Support, "Support…")
+    },
+    Entry {
+        needs: Needs {
+            web: true,
+            ..Needs::NOTHING
+        },
+        run: |ui, _| ui.global::<System>().invoke_act(Command::ReportBug),
+        help: Help::Text(
+            "Help, Report a bug… opens the project's new-issue page in the browser, only on this \
+             click, with a short outline and the facts of Support… filled in: Medley's version, \
+             the system's name and the desktop, no path or name of yours. Nothing is sent until \
+             you submit the issue there.",
+        ),
+        ..Entry::new(Command::ReportBug, "Report a bug…")
     },
     Entry {
         run: |ui, _| ui.invoke_show_about(),

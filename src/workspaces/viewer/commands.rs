@@ -120,6 +120,7 @@ struct Needs {
     send: bool,
     background: bool,
     hex: bool,
+    web: bool,
 }
 
 impl Needs {
@@ -131,6 +132,7 @@ impl Needs {
         send: false,
         background: false,
         hex: false,
+        web: false,
     };
     const CHOOSER: Self = Self {
         chooser: true,
@@ -194,6 +196,7 @@ impl Situation {
                 send: system.get_send(),
                 background: system.get_background(),
                 hex: system.get_hex(),
+                web: system.get_web(),
             },
             recent: ui.invoke_has_recent(),
             grid: ui.global::<PhotoGrid>().get_shown(),
@@ -226,6 +229,7 @@ impl Situation {
             && (!needs.send || s.send)
             && (!needs.background || s.background)
             && (!needs.hex || s.hex)
+            && (!needs.web || s.web)
     }
 }
 

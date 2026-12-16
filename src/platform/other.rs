@@ -54,6 +54,10 @@ pub mod desktop {
     pub fn show_in_folder(_photo: &Path) -> Result<(), String> {
         Err(MISSING.into())
     }
+
+    pub fn open_web(_address: &str) -> Result<(), String> {
+        Err(MISSING.into())
+    }
 }
 
 pub mod trash {

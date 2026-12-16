@@ -547,8 +547,9 @@ export component FlattenDialog inherits DialogFrame {
     }
 }
 
-// Help → Support…: how to report a problem. Medley opens no web page and sends nothing; the
-// link and the facts copy to paste where the person chooses.
+// Help → Support…: how to report a problem. This dialog opens no web page and Medley sends
+// nothing; the link and the facts copy to paste where the person chooses (Report a bug… opens
+// the page in the browser).
 export component SupportDialog inherits DialogFrame {
     in property <string> facts;
     in property <string> page;

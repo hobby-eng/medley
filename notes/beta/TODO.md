@@ -240,8 +240,8 @@ already done in Settings.
     in the details panel, where each value copies on click and the list saves as a text file.
 77. next (beta round, asked). Help menu: Manual (F1; an offline manual window built into Medley
     from docs/MANUAL.md), Keyboard shortcuts (Ctrl+F1), Support (how to report a problem: the
-    project's issue page as a copyable link and the version and system facts to paste; Medley
-    itself opens no web page), About Medley.
+    project's issue page as a copyable link and the version and system facts to paste; Support…
+    itself opens no web page, Report a bug… opens it in the browser), About Medley.
 78. next (beta round 2, asked). Context menu → Properties… (Alt+Enter): a window with every fact of the file in one place: name, folder, size, dates (taken, modified, created), dimensions, format and coding, permissions and owner, camera data, GPS, and the structure; values copy on click.
 79. next (metadata round after round 2; XMP approved, IPTC dropped as outdated). Edit metadata: one window with two tabs, EXIF and XMP; author, copyright, caption, keywords,
     date and place written to EXIF and XMP consistently (Metadata Working Group

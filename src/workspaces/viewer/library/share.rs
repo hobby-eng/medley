@@ -31,6 +31,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     system.set_send(features.send);
     system.set_background(features.background);
     system.set_hex(features.hex);
+    system.set_web(features.web);
     let (weak, library) = (ui.as_weak(), state.clone());
     system.on_targets_wanted(move || {
         if let Some(ui) = weak.upgrade() {
@@ -62,6 +63,18 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                 Some(photo) => Request::Background(photo),
                 None => return,
             },
+            Command::ReportBug => {
+                let message = match platform::desktop::open_web(&crate::support::new_issue()) {
+                    Ok(()) => {
+                        "The browser opens the project's new-issue page with the version and \
+                               the system filled in; nothing is sent until you submit it there."
+                            .to_owned()
+                    }
+                    Err(error) => error,
+                };
+                ui.set_browser_status(message.into());
+                return;
+            }
             Command::OpenHex => {
                 match library.selected.as_ref() {
                     Some(path) => open_hex(&ui, path),

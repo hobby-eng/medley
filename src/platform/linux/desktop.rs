@@ -158,6 +158,22 @@ pub fn launch(app: &App, photo: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Opens an `https://` page in the browser the desktop chooses; only ever on a click, and only
+/// for Medley's own pages. Medley itself sends nothing; the browser loads the page.
+pub fn open_web(address: &str) -> Result<(), String> {
+    if !address.starts_with("https://") || address.chars().any(|c| c.is_whitespace()) {
+        return Err("Only an https:// address opens in the browser.".into());
+    }
+    let mut child = detached("/usr/bin/gio")
+        .arg("open")
+        .arg(address)
+        .spawn()
+        .map_err(|e| format!("Could not open the browser: {e}"))?;
+    // `gio open` ends once the browser has the page; collect it so no zombie stays.
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
 /// A `file://` URI with every byte outside the unreserved set percent-encoded.
 pub(super) fn file_uri(path: &Path) -> String {
     use std::os::unix::ffi::OsStrExt;

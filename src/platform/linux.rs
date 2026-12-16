@@ -23,5 +23,6 @@ pub fn features() -> super::Features {
         send: true,
         background: background::available(),
         hex: desktop::hex_editor().is_some(),
+        web: std::path::Path::new("/usr/bin/gio").exists(),
     }
 }
