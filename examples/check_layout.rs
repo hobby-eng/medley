@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings, JoinSettings } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings, JoinSettings }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -609,6 +609,10 @@ const SCREENS: &[Screen] = &[
     Screen {
         name: "dialog-convert",
         setup: |ui| ui.invoke_run(Command::ConvertAll),
+    },
+    Screen {
+        name: "dialog-join",
+        setup: |ui| ui.invoke_run(Command::JoinImages),
     },
     Screen {
         name: "dialog-batch-watermark",

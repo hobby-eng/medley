@@ -482,6 +482,12 @@ Tools menu · Linux, with the file chooser
 
 Tools, Arrange files by collections… moves the photos albums list into folders that follow them under a folder you choose, a folder for each collection with one for each of its albums, and Albums without a collection for the rest; Favorites are left where they are. A list of every move comes first. A photo in several albums goes with the first and the others follow it; a name taken there is never replaced.
 
+### Join images…
+
+Tools menu, a photo's menu · Linux, with the file chooser
+
+Tools or a photo's menu, Join images… lays two to 64 photos, the selected ones, else every listed one, in the order they show, on one new image: in a row, each brought to the lowest photo's height; in a column, to the narrowest photo's width; or in a grid of cells the size of the smallest photo. A gap of up to 400 pixels goes round and between them, on a colour you type or, for PNG, clear. No photo is enlarged, and a sheet over 32 megapixels is made smaller as a whole. The new file is written where you choose; the photos stay as they are.
+
 ### Clean metadata… (Tools menu)
 
 Tools menu, a photo's menu · Linux, with the file chooser

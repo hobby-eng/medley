@@ -122,6 +122,42 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_join_images(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let settings = ui.get_join_settings();
+        let jpeg = settings.format == 1;
+        let background = if settings.clear && !jpeg {
+            [0, 0, 0, 0]
+        } else {
+            match parse(&settings.colour) {
+                Some([r, g, b]) => [r, g, b, 255],
+                None => {
+                    ui.set_browser_status("Type the background as #RRGGBB.".into());
+                    return;
+                }
+            }
+        };
+        let sheet = crate::media::join::Sheet {
+            layout: crate::media::join::Layout::from_index(settings.layout),
+            gap: u32::try_from(settings.gap.clamp(0, 400)).unwrap_or(0),
+            background,
+        };
+        let library = library.borrow();
+        let paths: Vec<_> = library
+            .batch_items()
+            .iter()
+            .map(|i| library.items[*i].path().to_path_buf())
+            .collect();
+        if !(2..=crate::media::join::MOST).contains(&paths.len()) {
+            ui.set_browser_status(
+                format!("Select 2 to {} photos to join.", crate::media::join::MOST).into(),
+            );
+            return;
+        }
+        ui.set_browser_status(format!("Joining {} photos…", paths.len()).into());
+        library.send(&ui, Request::Join(paths, sheet, jpeg));
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_edit_select(move |action| {
         let Some(ui) = weak.upgrade() else { return };
         let settings = ui.get_select_settings();

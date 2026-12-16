@@ -49,7 +49,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     // Image.
     planned!(RotateAuto, "Auto by content", 23),
     // Tools.
-    planned!(JoinImages, "Join images…", 110),
     planned!(Panorama, "Create panorama…", 127),
     planned!(RecognizeText, "Recognize text…", 134),
     planned!(Translate, "Translate…", 144),

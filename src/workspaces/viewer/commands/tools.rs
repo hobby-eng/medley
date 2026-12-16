@@ -127,6 +127,28 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         needs: Needs::CHOOSER,
+        enabled: |s| {
+            let photos = if s.state.marked > 0 {
+                s.state.marked
+            } else {
+                s.state.photos
+            };
+            s.viewer() && (2..=64).contains(&photos)
+        },
+        run: |ui, _| ui.invoke_show_join(),
+        help: Help::Text(
+            "Tools or a photo's menu, Join images… lays two to 64 photos, the selected ones, \
+             else every listed one, in the order they show, on one new image: in a row, each \
+             brought to the lowest photo's height; in a column, to the narrowest photo's width; \
+             or in a grid of cells the size of the smallest photo. A gap of up to 400 pixels \
+             goes round and between them, on a colour you type or, for PNG, clear. No photo is \
+             enlarged, and a sheet over 32 megapixels is made smaller as a whole. The new file \
+             is written where you choose; the photos stay as they are.",
+        ),
+        ..Entry::new(Command::JoinImages, "Join images…")
+    },
+    Entry {
+        needs: Needs::CHOOSER,
         enabled: some_photos,
         run: |ui, _| ui.invoke_show_batch(3),
         help: Help::Text(

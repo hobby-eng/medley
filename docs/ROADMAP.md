@@ -198,9 +198,10 @@ Later editor work:
 - [x] Add text and Add watermark in the editor: one line in the system's bold sans font, sized,
       coloured, placed and shadowed, shown live (`ab_glyph`).
 - [x] Draw in the editor: pen, line, arrow, box and ellipse, each stroke a step.
-- [ ] Canvas tools: Join images (two or more photos on one canvas, each moved, scaled, cropped and
-      edited with every editor tool, saved as one new file), filled shapes, the watermark as a
-      Batch step and an image watermark.
+- [x] Join images: two to 64 photos in a row, a column or a grid, with a gap and a background
+      colour or a clear one, as one new PNG or JPEG; the watermark as a Batch step.
+- [ ] Canvas tools: Join images as a free canvas (each photo moved, scaled, cropped and edited
+      with every editor tool), filled shapes and an image watermark.
 - [ ] Save a copy can keep the metadata (date taken, camera, lens; GPS on its own switch).
 - [ ] Slideshow settings: random order, repeat or stop at the end, file name shown or hidden.
 - [x] Open in hex editor, in Advanced, for an installed GHex, Okteta, Bless or wxHexEditor on

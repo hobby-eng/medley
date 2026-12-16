@@ -15,8 +15,8 @@ import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings, SelectSettings } from "editor.slint";
 import { Compare, ComparePhoto } from "compare.slint";
-import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings }
+import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields } from "dialogs.slint";
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings, JoinSettings }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -571,6 +571,10 @@ export component Main inherits Window {
     public function show-support() { support-popup.show(); }
     public function show-flatten() { flatten-popup.show(); }
     public function show-dpi() { dpi-popup.show(); }
+    // Tools → Join images…: its settings, kept while Medley runs, and the join itself.
+    in-out property <JoinSettings> join-settings: { gap: 12, colour: "#FFFFFF" };
+    callback join-images();
+    public function show-join() { if root.batch-photos >= 2 { join-popup.show(); } }
     // View → Toolbars and panels → Customize toolbar…: every button with whether the toolbar
     // shows it, in order; Rust changes them and saves.
     in property <[ToolbarRow]> toolbar-rows;
@@ -866,6 +870,16 @@ export component Main inherits Window {
             toggle(row) => { root.toolbar-toggle(row); }
             reset => { root.toolbar-reset(); }
             close => { toolbar-popup.close(); root.refocus(); }
+        }
+    }
+    join-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 440px) / 2; y: Math.max(16px, (root.height - 560px) / 2); width: 440px;
+        JoinDialog {
+            photos: root.batch-photos;
+            settings <=> root.join-settings;
+            colour-of(text) => { return root.colour-of(text); }
+            colour-valid(text) => { return root.colour-valid(text); }
+            cancel => { join-popup.close(); root.refocus(); }
+            join => { join-popup.close(); root.refocus(); root.join-images(); }
         }
     }
     dpi-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 360px) / 2; y: Math.max(48px, (root.height - 220px) / 2); width: 360px;

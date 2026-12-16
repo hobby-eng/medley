@@ -87,6 +87,9 @@ pub(super) enum Request {
     Print(u64),
     /// Open this photo in the hex editor installed.
     OpenHex(PathBuf),
+    /// Join these photos on one sheet, as a PNG or else a JPEG, written where the person
+    /// chooses.
+    Join(Vec<PathBuf>, crate::media::join::Sheet, bool),
     /// Read these photos for comparison `g` and find where the second differs from the first;
     /// the counter moving past `g` stops it.
     Compare(u64, Vec<PathBuf>, Arc<AtomicU64>),
@@ -403,6 +406,16 @@ impl Worker {
                 convert::split_scan(&events, session.path(), &session.render()?)?;
             }
             Request::OpenHex(photo) => share::open_hex(&self.events, photo)?,
+            Request::Join(paths, sheet, jpeg) => {
+                let events = self.events.clone();
+                std::thread::Builder::new()
+                    .name("viewer-join".into())
+                    .spawn(move || {
+                        let message = convert::join(&paths, sheet, jpeg).unwrap_or_else(|e| e);
+                        let _ = send(&events, Event::Message(message));
+                    })
+                    .map_err(|e| e.to_string())?;
+            }
             Request::Compare(g, paths, current) => compare::start(&self.events, g, paths, current),
             Request::Print(g) => {
                 let events = self.events.clone();
@@ -625,6 +638,23 @@ fn decode_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
         image.apply_orientation(orientation);
     }
     Ok(image)
+}
+/// The size a photo shows at, upright, from its header and its EXIF orientation, without
+/// decoding its pixels; it agrees with `decode_bytes`.
+fn upright_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let reader = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let (width, height) = reader.into_dimensions().ok()?;
+    let turned = crate::media::container::exif_block(bytes)
+        .and_then(crate::media::exif::parse)
+        .and_then(|exif| exif.orientation)
+        .is_some_and(|value| (5..=8).contains(&value));
+    Some(if turned {
+        (height, width)
+    } else {
+        (width, height)
+    })
 }
 pub(super) fn pixels(
     image: &DynamicImage,

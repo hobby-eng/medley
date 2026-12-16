@@ -225,6 +225,64 @@ fn convert_one(path: &Path, folder: &Path, request: &SaveRequest) -> Result<(), 
     files::publish_copy(&target, &encoded, path)
 }
 
+/// Joins the photos on one sheet and writes it as a new file where the person chooses, PNG or
+/// JPEG. The file is chosen first; the sizes come from the headers, and each photo is then
+/// decoded and laid on the sheet in turn, so only one photo and the sheet are in memory.
+pub(super) fn join(
+    paths: &[PathBuf],
+    sheet: crate::media::join::Sheet,
+    jpeg: bool,
+) -> Result<String, String> {
+    use crate::media::join;
+    if !(2..=join::MOST).contains(&paths.len()) {
+        return Err(format!("Join images takes 2 to {} photos.", join::MOST));
+    }
+    let mut sizes = Vec::with_capacity(paths.len());
+    for path in paths {
+        let size = super::upright_size(&files::read_preview(path)?)
+            .ok_or_else(|| format!("{} could not be read.", files::label(path)))?;
+        sizes.push(size);
+    }
+    let plan = join::plan(&sizes, sheet).ok_or("These photos cannot be joined.")?;
+    let first = &paths[0];
+    let extension = if jpeg { "jpg" } else { "png" };
+    let suggested = files::free_name(first, "joined", extension);
+    let Some(target) = files::choose_new(extension, &suggested)? else {
+        return Ok("Join images cancelled; nothing was written.".into());
+    };
+    let mut canvas = join::canvas(&plan, sheet);
+    for ((path, &place), &size) in paths.iter().zip(&plan.places).zip(&sizes) {
+        let name = files::label(path);
+        let image = decode_bytes(&files::read_preview(path)?)
+            .map_err(|e| format!("{name} could not be read: {e}"))?;
+        if (image.width(), image.height()) != size {
+            return Err(format!(
+                "{name} changed while joining; nothing was written."
+            ));
+        }
+        join::lay(&mut canvas, &image, place);
+    }
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    if jpeg {
+        let rgb = image::DynamicImage::ImageRgba8(canvas).to_rgb8();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 92)
+            .encode_image(&rgb)
+            .map_err(|e| e.to_string())?;
+    } else {
+        canvas
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?;
+    }
+    files::publish_copy(&target, bytes.get_ref(), first)?;
+    Ok(format!(
+        "Joined {} photos into {}, {} × {} px.",
+        paths.len(),
+        files::label(&target),
+        plan.size.0,
+        plan.size.1
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

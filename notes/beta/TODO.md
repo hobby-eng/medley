@@ -384,6 +384,9 @@ already done in Settings.
      area; the pieces are arranged in any position and order next to each other (overlap allowed,
      bring forward or back). The result is saved as one new file in the save formats (originals
      untouched), with the canvas size and background colour chosen or fitted to the pieces.
+     In part (2026-12-16): Tools → Join images… (also a photo's menu) lays 2 to 64 photos in a
+     row, a column or a grid, with a gap and a background colour or a clear one, as one new PNG
+     or JPEG; the free canvas with moving, scaling, cropping and editing pieces remains.
 111. asked (owner, not yet assigned, goes with 110). Cut out: select a part of a photo by
      rectangle, ellipse, freehand lasso or polygon (later a click on an object through the photo
      AI plugin: SAM 2.1 or background removal) and keep only that part: save it as a new file with
