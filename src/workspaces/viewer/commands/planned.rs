@@ -51,7 +51,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(RecognizeText, "Recognize text…", 134),
     planned!(Translate, "Translate…", 144),
     planned!(Plugins, "Plugins…", 108),
-    planned!(FileAssociations, "File associations…", 133),
     // Help.
     planned!(CheckUpdates, "Check for updates…", 101),
     // A photo's menu.

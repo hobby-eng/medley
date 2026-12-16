@@ -2,6 +2,8 @@
 //! `gdbus` for programs, the file manager and the trash, the programs Send to finds, and the
 //! GNOME and KDE Plasma background.
 // Loaded through a path attribute, this file finds its parts by path too.
+#[path = "linux/associations.rs"]
+pub mod associations;
 #[path = "linux/background.rs"]
 pub mod background;
 #[path = "linux/chooser.rs"]
@@ -33,5 +35,6 @@ pub fn features() -> super::Features {
         // The portal answers on the session bus; a desktop without it says so on the click.
         print: std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some(),
         scanner: scanner::available(),
+        associations: associations::available(),
     }
 }

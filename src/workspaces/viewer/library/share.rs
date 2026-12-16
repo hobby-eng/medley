@@ -1,8 +1,8 @@
 //! The window's part of handing photos to the desktop: which system features show, the targets of
 //! Send to, and the commands that send, copy or set the background.
-use super::{Command, ComparePhoto, Library, Main, Request, System};
+use super::{AssociationRow, Command, ComparePhoto, Library, Main, Request, System};
 use crate::platform::{self, Target};
-use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::{
     cell::RefCell,
     rc::Rc,
@@ -10,6 +10,32 @@ use std::{
 };
 
 impl Library {
+    /// Lists each photo type with its program, the ones Medley does not open ticked.
+    pub(super) fn show_associations(
+        &mut self,
+        ui: &Main,
+        rows: Vec<(String, String, String, bool)>,
+        earlier: bool,
+        said: Option<String>,
+    ) {
+        ui.set_association_busy(false);
+        self.association_types = rows.iter().map(|row| row.0.clone()).collect();
+        let rows: Vec<AssociationRow> = rows
+            .into_iter()
+            .map(|(_, name, program, medley)| AssociationRow {
+                name: name.into(),
+                program: program.into(),
+                medley,
+                ticked: !medley,
+            })
+            .collect();
+        ui.set_association_rows(ModelRc::new(VecModel::from(rows)));
+        ui.set_association_earlier(earlier);
+        if let Some(said) = said {
+            ui.set_association_status(said.into());
+        }
+    }
+
     /// Keeps the scanners found and lists their names.
     pub(super) fn show_scanners(
         &mut self,
@@ -77,6 +103,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     system.set_web(features.web);
     system.set_print(features.print);
     system.set_scanner(features.scanner);
+    system.set_associations(features.associations);
     let (weak, library) = (ui.as_weak(), state.clone());
     system.on_targets_wanted(move || {
         if let Some(ui) = weak.upgrade() {
@@ -96,6 +123,47 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             ui.set_browser_status(format!("Handing the photos to {}…", target.name).into());
             library.send(&ui, Request::Send(target, library.targets()));
         }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_associations_read(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        // A change under way reads the types again when it ends.
+        if ui.get_association_busy() {
+            return;
+        }
+        ui.set_association_busy(true);
+        library.borrow().send(&ui, Request::ReadAssociations);
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_associations_apply(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let library = library.borrow();
+        let rows = ui.get_association_rows();
+        let types: Vec<String> = library
+            .association_types
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| {
+                rows.row_data(*i)
+                    .is_some_and(|row| row.ticked && !row.medley)
+            })
+            .map(|(_, mime)| mime.clone())
+            .collect();
+        // With nothing ticked, Medley's entry is written again for this copy.
+        if ui.get_association_busy() {
+            return;
+        }
+        ui.set_association_busy(true);
+        library.send(&ui, Request::SetAssociations(Some(types)));
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_associations_restore(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        if ui.get_association_busy() {
+            return;
+        }
+        ui.set_association_busy(true);
+        library.borrow().send(&ui, Request::SetAssociations(None));
     });
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_scan_find(move || {

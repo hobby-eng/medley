@@ -23,8 +23,8 @@ mod session;
 mod share;
 mod tree;
 use super::{
-    Cell, Command, ComparePhoto, Filters, FolderRow, Info, LineMetrics, Main, Organizer,
-    PhotoGroup, PhotoLine, PhotoRow, PropertyRow, System,
+    AssociationRow, Cell, Command, ComparePhoto, Filters, FolderRow, Info, LineMetrics, Main,
+    Organizer, PhotoGroup, PhotoLine, PhotoRow, PropertyRow, System,
 };
 use crate::files;
 use catalogue::Catalogue;
@@ -75,6 +75,8 @@ struct Library {
     selected: Option<PathBuf>,
     /// The photo Edit metadata shows, which its Save writes a copy of.
     meta_photo: Option<PathBuf>,
+    /// The photo types File associations lists, in its order.
+    association_types: Vec<String>,
     /// The scanners Import from scanner found, the folder its pages go into, and how many it
     /// scanned since it opened.
     scanners: Vec<crate::platform::scanner::Scanner>,
@@ -332,6 +334,9 @@ impl Library {
                 self.resume_opening(ui, message);
             }
             Event::Open(path) => self.open_photo(path),
+            Event::Associations(rows, earlier, said) => {
+                self.show_associations(ui, rows, earlier, said);
+            }
             Event::Scanners(found) => self.show_scanners(ui, found),
             Event::Scanned(scanned) => self.scanned(ui, *scanned),
             Event::Compared(g, result) if g == self.comparison.load(Ordering::Relaxed) => {
@@ -605,6 +610,7 @@ pub(super) fn wire(
         selected: None,
         meta_photo: None,
         comparison: Arc::default(),
+        association_types: Vec::new(),
         scanners: Vec::new(),
         scan_folder: None,
         scan_pages: 0,

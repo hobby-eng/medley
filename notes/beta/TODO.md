@@ -597,6 +597,11 @@ already done in Settings.
      itself). macOS: CFBundleDocumentTypes in Info.plist and NSWorkspace's setDefaultApplication,
      which asks the person to confirm. Each behind the platform module; also offered once after
      installation, never changed without the person's choice.
+     In part (2026-12-16): Tools → File associations… on Linux for JPEG, PNG, WebP, TIFF, GIF and
+     BMP: shows each type's program, makes Medley the default for the ticked ones (its own entry
+     `medley.desktop` in the account's applications folder, `gio mime`), keeps the replaced
+     programs in Medley's data and puts them back on request. Windows, macOS, more groups and
+     the offer after installation remain.
 133. decided (owner: must have), research running. OCR: recognise text in photos and scans,
      offline, as a plugin; first the interface languages (English, German, Chinese, Russian,
      French, Italian, Spanish); sizes of the models and Rust crates asked. Findings: OCR-RESEARCH.md.

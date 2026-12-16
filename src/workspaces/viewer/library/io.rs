@@ -91,6 +91,10 @@ pub(super) enum Request {
     /// Join these photos on one sheet, as a PNG or else a JPEG, written where the person
     /// chooses.
     Join(Vec<PathBuf>, crate::media::join::Sheet, bool),
+    /// Read which program opens each photo type.
+    ReadAssociations,
+    /// Make Medley the program for these types, or put back the earlier programs with none.
+    SetAssociations(Option<Vec<String>>),
     /// Look for scanners.
     FindScanners,
     /// Scan with this scanner into this folder, asking for one when there is none, until done
@@ -165,6 +169,9 @@ pub(super) struct Inspection {
 pub(super) enum Event {
     /// A photo to show in a window of its own.
     Open(PathBuf),
+    /// Each photo type: its type, name, the program that opens it and whether that is Medley;
+    /// whether Medley kept earlier programs; and what to say.
+    Associations(Vec<(String, String, String, bool)>, bool, Option<String>),
     /// The scanners found, or why none could be looked for.
     Scanners(Result<Vec<crate::platform::scanner::Scanner>, String>),
     /// What a scan left.
@@ -433,6 +440,8 @@ impl Worker {
                     })
                     .map_err(|e| e.to_string())?;
             }
+            Request::ReadAssociations => associations(&self.events, None)?,
+            Request::SetAssociations(types) => associations(&self.events, Some(types))?,
             Request::FindScanners => scan::find(&self.events)?,
             Request::Scan(id, settings, folder, stop) => {
                 scan::scan(&self.events, id, settings, folder, stop)?;
@@ -673,6 +682,82 @@ fn decode_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
     }
     Ok(image)
 }
+/// Sets the programs when asked, then reads which program opens each photo type, on a thread,
+/// as `gio` takes a moment per type.
+fn associations(
+    events: &mpsc::Sender<Event>,
+    set: Option<Option<Vec<String>>>,
+) -> Result<(), String> {
+    use crate::platform::associations as files_of;
+    let events_for_error = events.clone();
+    let events = events.clone();
+    std::thread::Builder::new()
+        .name("viewer-associations".into())
+        .spawn(move || {
+            let said = set.map(|types| {
+                let result = match &types {
+                    Some(types) => {
+                        let types: Vec<&str> = types.iter().map(String::as_str).collect();
+                        files_of::make_default(&types).map(|n| match n {
+                            0 if types.is_empty() => {
+                                "Medley's entry now starts this copy of Medley.".to_owned()
+                            }
+                            0 => "No type changed: the desktop's own settings may name another \
+                                  program."
+                                .to_owned(),
+                            1 => "Medley now opens 1 type.".to_owned(),
+                            n => format!("Medley now opens {n} types."),
+                        })
+                    }
+                    None => files_of::put_back().map(|(n, gone)| {
+                        let put = match n {
+                            0 => "Nothing was put back.".to_owned(),
+                            1 => "Put back the earlier program for 1 type.".to_owned(),
+                            n => format!("Put back the earlier programs for {n} types."),
+                        };
+                        match gone {
+                            0 => put,
+                            1 => format!("{put} 1 earlier program is no longer installed."),
+                            n => format!("{put} {n} earlier programs are no longer installed."),
+                        }
+                    }),
+                };
+                result.unwrap_or_else(|error| error)
+            });
+            let rows = files_of::TYPES
+                .iter()
+                .map(|&(mime, name)| {
+                    let id = files_of::default_for(mime);
+                    let medley = id.as_deref() == Some(files_of::ENTRY);
+                    let program = id.as_deref().map(files_of::name_of).unwrap_or_default();
+                    (mime.to_owned(), name.to_owned(), program, medley)
+                })
+                .collect();
+            let earlier = !files_of::earlier().is_empty();
+            // An entry left by another copy of Medley starts that copy.
+            let said = said.or_else(|| {
+                files_of::entry_program()
+                    .filter(|_| !files_of::entry_current())
+                    .map(|other| {
+                        format!(
+                            "Medley's entry starts {other}; Make Medley the default makes it \
+                             start this copy."
+                        )
+                    })
+            });
+            let _ = send(&events, Event::Associations(rows, earlier, said));
+        })
+        .map(|_| ())
+        .or_else(|e| {
+            // The dialog waits for an answer; it gets one.
+            let said = format!("Medley could not read the file associations: {e}");
+            send(
+                &events_for_error,
+                Event::Associations(Vec::new(), false, Some(said)),
+            )
+        })
+}
+
 /// The size a photo shows at, upright, from its header and its EXIF orientation, without
 /// decoding its pixels; it agrees with `decode_bytes`.
 fn upright_size(bytes: &[u8]) -> Option<(u32, u32)> {

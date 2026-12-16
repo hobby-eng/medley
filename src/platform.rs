@@ -31,6 +31,8 @@ pub struct Features {
     pub print: bool,
     /// Scanners can be asked for pages.
     pub scanner: bool,
+    /// The program that opens each photo type can be read and set.
+    pub associations: bool,
 }
 
 /// The features of this system.
@@ -85,6 +87,14 @@ pub mod desktop {
 /// The system's fonts, for text drawn on a photo.
 pub mod fonts {
     pub use super::system::fonts::sans;
+}
+
+/// File associations: the program that opens each photo type, and Medley as that program.
+pub mod associations {
+    pub use super::system::associations::{
+        ENTRY, TYPES, default_for, earlier, entry_current, entry_program, make_default, name_of,
+        put_back,
+    };
 }
 
 /// Scanners: the ones found, what each offers, and pages from the glass or the feeder.

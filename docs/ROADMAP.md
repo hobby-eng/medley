@@ -358,10 +358,12 @@ Each system gets an installer and a portable build.
       settings, and a portable zip.
 - [ ] macOS: a signed `.app` bundle with `CFBundleDocumentTypes`, delivered in a `.dmg`; the same
       bundle works from any folder.
-- [ ] Settings → File associations: make Medley the default for chosen groups of formats, showing
-      the current default and a way back; `xdg-mime` on Linux, the default-apps settings page on
-      Windows (no program may set defaults itself), NSWorkspace with the person's confirmation on
-      macOS. Offered once after installation, never changed without a choice.
+- [x] Tools → File associations on Linux: the program for each photo type shown, Medley made the
+      default for the ticked ones through its own desktop entry and `gio mime`, the replaced
+      programs kept and put back on request.
+- [ ] File associations on Windows (the default-apps settings page; no program may set defaults
+      itself) and macOS (NSWorkspace with the person's confirmation), more format groups as they
+      come, and the offer once after installation.
 - [ ] Native IPC, input, protection, cleanup, signing and packaging tests on Windows and macOS.
 - [ ] Personal copies, if they still apply after the split: signature verification before
       repacking, manifest-checked identity changes, retained licenses and provenance.

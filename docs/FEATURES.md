@@ -530,6 +530,12 @@ Tools menu
 
 Tools, StegoCode… opens the StegoCode workspace, which hides text or files in JPEG photos and recovers them. Its key sequence is Ctrl+F5 unless Settings records another one. Closing it returns to the photos as they were.
 
+### File associations…
+
+Tools menu
+
+Tools, File associations… shows which program opens JPEG, PNG, WebP, TIFF, GIF and BMP photos for this account, on Linux. Tick the types Medley should open and Make Medley the default: Medley writes its own entry among the account's programs, hidden from the menus and starting this copy of Medley, sets itself through the desktop, and keeps the programs it replaces. With nothing ticked it only writes its entry again, for a copy of Medley that moved. Put back earlier programs restores them for the types Medley still opens; a type that had no program before stays Medley's, and the entry stays for Open with. Nothing changes until you click, and only for this account.
+
 ### Settings…
 
 Tools menu · keys `Ctrl+,`

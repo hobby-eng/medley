@@ -184,3 +184,38 @@ pub mod scanner {
         Err(MISSING.into())
     }
 }
+
+pub mod associations {
+    use super::MISSING;
+
+    pub const ENTRY: &str = "medley.desktop";
+    pub const TYPES: [(&str, &str); 0] = [];
+
+    pub fn default_for(_mime: &str) -> Option<String> {
+        None
+    }
+
+    pub fn name_of(id: &str) -> String {
+        id.to_owned()
+    }
+
+    pub fn earlier() -> Vec<(String, String)> {
+        Vec::new()
+    }
+
+    pub fn make_default(_types: &[&str]) -> Result<usize, String> {
+        Err(MISSING.into())
+    }
+
+    pub fn put_back() -> Result<(usize, usize), String> {
+        Err(MISSING.into())
+    }
+
+    pub fn entry_current() -> bool {
+        false
+    }
+
+    pub fn entry_program() -> Option<String> {
+        None
+    }
+}

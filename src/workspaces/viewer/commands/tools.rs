@@ -173,6 +173,25 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::Panorama, "Create panorama…")
     },
     Entry {
+        needs: Needs {
+            associations: true,
+            ..Needs::NOTHING
+        },
+        run: |ui, _| ui.invoke_show_associations(),
+        help: Help::Text(
+            "Tools, File associations… shows which program opens JPEG, PNG, WebP, TIFF, GIF and \
+             BMP photos for this account, on Linux. Tick the types Medley should open and Make \
+             Medley the default: Medley writes its own entry among the account's programs, \
+             hidden from the menus and starting this copy of Medley, sets itself through the \
+             desktop, and keeps the programs it replaces. With nothing ticked it only writes \
+             its entry again, for a copy of Medley that moved. Put back earlier programs \
+             restores them for the types Medley still opens; a type that had no program before \
+             stays Medley's, and the entry stays for Open with. Nothing changes until you \
+             click, and only for this account.",
+        ),
+        ..Entry::new(Command::FileAssociations, "File associations…")
+    },
+    Entry {
         needs: Needs::CHOOSER,
         enabled: some_photos,
         run: |ui, _| ui.invoke_show_batch(3),

@@ -649,6 +649,36 @@ export component JoinDialog inherits DialogFrame {
     }
 }
 
+// Tools → File associations…: one photo type, the program that opens it now, whether that is
+// Medley, and whether it is ticked to become Medley's.
+export struct AssociationRow { name: string, program: string, medley: bool, ticked: bool }
+
+export component AssociationsDialog inherits DialogFrame {
+    in-out property <[AssociationRow]> rows;
+    // Programs Medley took the types from, which Put back restores.
+    in property <bool> earlier;
+    in property <bool> busy;
+    in property <string> status;
+    callback apply();
+    callback restore();
+    callback close();
+    VerticalLayout { padding: 20px; spacing: 10px;
+        Heading { text: "File associations"; height: 28px; }
+        Caption { text: "Which program opens each type of photo for this account."; height: 20px; }
+        for row[i] in root.rows: HorizontalLayout { spacing: 12px; height: 30px;
+            CheckBox { width: 120px; text: row.name; enabled: !row.medley && !root.busy; checked: row.ticked || row.medley; toggled => { root.rows[i].ticked = self.checked; } }
+            Caption { horizontal-stretch: 1; text: row.medley ? "Medley" : row.program == "" ? "No program" : row.program; color: row.medley ? Theme.accent : Theme.soft; }
+        }
+        if root.rows.length == 0: Caption { text: root.busy ? "Reading the programs…" : "No photo types to show."; height: 24px; }
+        Text { text: root.status != "" ? root.status : "Tick the types Medley should open. Medley adds its own entry for this account and keeps the programs it replaces, so Put back can restore them."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        HorizontalLayout { spacing: 8px; alignment: end; height: Theme.control-height;
+            Action { text: "Put back earlier programs"; available: root.earlier && !root.busy; clicked => { root.restore(); } }
+            Action { text: "Close"; clicked => { root.close(); } }
+            Action { text: "Make Medley the default"; primary: true; available: !root.busy; clicked => { root.apply(); } }
+        }
+    }
+}
+
 // File → Import from scanner…: the resolution (0 150, 1 300, 2 600 dots per inch), the mode
 // (0 colour, 1 grey, 2 black and white), the format (0 JPEG, 1 PNG), every page in the document
 // feeder, and both sides of each.

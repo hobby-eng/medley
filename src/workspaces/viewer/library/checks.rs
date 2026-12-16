@@ -39,6 +39,7 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         selected: None,
         meta_photo: None,
         comparison: std::sync::Arc::default(),
+        association_types: Vec::new(),
         scanners: Vec::new(),
         scan_folder: None,
         scan_pages: 0,

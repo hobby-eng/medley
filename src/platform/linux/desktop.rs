@@ -113,7 +113,7 @@ fn application_folders() -> Vec<PathBuf> {
 }
 
 /// Reads the name of a desktop entry; hidden entries give `None`.
-fn find(id: &str) -> Option<App> {
+pub(super) fn find(id: &str) -> Option<App> {
     let file = application_folders()
         .into_iter()
         .map(|f| f.join(id))
