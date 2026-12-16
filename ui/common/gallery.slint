@@ -4,6 +4,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Caption } from "browser.slint";
+import { GridLines } from "grid.slint";
 
 // One listed photo. `date` is when it was taken, else when the file last changed. `thumb` is
 // empty while the photo is far from the view. `marked` photos make the selection; a `favorite`
@@ -157,6 +158,8 @@ export component Gallery inherits FocusScope {
     // 0 fits the photo into the window; otherwise screen pixels per photo pixel.
     in property <float> zoom;
     in property <image> preview;
+    // The photo's own width in pixels, which the grid counts in; 0 before it is known.
+    in property <int> photo-width;
     // Keys choose a photo with `select`; clicks with `choose`, which also gets Ctrl and Shift.
     callback select(int);
     callback choose(int, bool, bool);
@@ -216,7 +219,18 @@ export component Gallery inherits FocusScope {
         }
         if root.view == 3 && root.rows.length > 0: Rectangle {
             if root.zoom == 0: Image { x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; source: root.preview; image-fit: contain; }
-            if root.zoom > 0: ScrollView {
+            // The fitted photo's place, as `contain` puts it, for the grid.
+            if root.zoom == 0: Rectangle {
+                property <float> pw: Math.max(1, root.preview.width);
+                property <float> ph: Math.max(1, root.preview.height);
+                property <length> k: Math.min((parent.width - 24px) / self.pw, (parent.height - 24px) / self.ph);
+                width: self.pw * self.k;
+                height: self.ph * self.k;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                GridLines { width: parent.width; height: parent.height; photo-width: root.photo-width; }
+            }
+            if root.zoom > 0: zoomed := ScrollView {
                 horizontal-scrollbar-policy: as-needed;
                 vertical-scrollbar-policy: as-needed;
                 property <length> shown-w: root.preview.width * root.zoom * 1px;
@@ -230,6 +244,15 @@ export component Gallery inherits FocusScope {
                     height: parent.shown-h;
                     source: root.preview;
                     image-fit: fill;
+                    GridLines {
+                        width: parent.width;
+                        height: parent.height;
+                        photo-width: root.photo-width;
+                        view-x: -zoomed.content-x - parent.x;
+                        view-y: -zoomed.content-y - parent.y;
+                        view-w: zoomed.visible-width;
+                        view-h: zoomed.visible-height;
+                    }
                 }
             }
         }

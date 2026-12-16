@@ -4,7 +4,7 @@
 //! elements and thumbnails bounded. Only synthetic public photos are used.
 mod details;
 mod lists;
-use super::{Command, Filters, Main, MenuRows, Organizer, library};
+use super::{Command, Filters, Main, MenuRows, Organizer, PhotoGrid, library};
 use slint::{
     ComponentHandle, Model, PhysicalSize,
     platform::{
@@ -644,6 +644,49 @@ fn check_collections(ui: &Main) -> Outcome {
     Ok(())
 }
 
+/// Ctrl+' shows the grid, the Grid menu ticks its size, and Ctrl+[ and Ctrl+] halve and double
+/// it within its range; the Russian layout's keys work alike.
+fn check_grid(ui: &Main) -> Outcome {
+    let grid = ui.global::<PhotoGrid>();
+    assert!(!grid.get_shown(), "the grid starts hidden");
+    press(ui, &[Key::Control], "'");
+    assert!(grid.get_shown(), "Ctrl+' shows the grid");
+    ui.invoke_run(Command::Grid16);
+    assert_eq!(grid.get_size(), 16);
+    press(ui, &[Key::Control], "[");
+    assert_eq!(grid.get_size(), 8, "Ctrl+[ halves the grid");
+    press(ui, &[Key::Control], "ъ");
+    assert_eq!(grid.get_size(), 16, "Ctrl+] doubles it, in either layout");
+    let menus = ui.global::<MenuRows>();
+    menus.invoke_open_menu(3);
+    let grid_row = global_rows(menus.get_top())
+        .into_iter()
+        .find(|r| r.command == Command::GridSize)
+        .ok_or("View has no Grid")?;
+    menus.invoke_open_sub(grid_row);
+    let ticked: Vec<_> = global_rows(menus.get_sub())
+        .into_iter()
+        .filter(|r| r.checked)
+        .map(|r| r.command)
+        .collect();
+    assert_eq!(ticked, [Command::ShowGrid, Command::Grid16]);
+    grid.set_size(2);
+    ui.invoke_run(Command::GridSmaller);
+    assert_eq!(grid.get_size(), 2, "never below two pixels");
+    grid.set_size(1024);
+    ui.invoke_run(Command::GridLarger);
+    assert_eq!(grid.get_size(), 1024, "never above 1024 pixels");
+    assert_eq!(
+        (grid.get_smallest(), grid.get_largest()),
+        crate::settings::GRID_RANGE,
+        "the window and the settings file keep the same range"
+    );
+    press(ui, &[Key::Control], "э");
+    assert!(!grid.get_shown(), "Ctrl+' hides it again");
+    grid.set_size(32);
+    Ok(())
+}
+
 /// File → Recent lists the opened folder, and Clear list empties it.
 fn check_recent(ui: &Main, base: &Path) -> Outcome {
     let menus = ui.global::<MenuRows>();
@@ -718,6 +761,7 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         )?;
         check_listing_and_grouping(&ui, &base)?;
         check_recent(&ui, &base)?;
+        check_grid(&ui)?;
         lists::check_sorting(&ui)?;
         lists::check_filters(&ui)?;
         details::check_bars(&ui)?;

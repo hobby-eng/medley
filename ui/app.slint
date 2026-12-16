@@ -8,12 +8,13 @@ import { Filters } from "filters.slint";
 import { Panels } from "common/panels.slint";
 import { Info, InfoWindows, PropertyRow } from "info.slint";
 import { System } from "common/system.slint";
+import { PhotoGrid } from "common/grid.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox, CleanRow } from "editor.slint";
-import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow }
+import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog } from "dialogs.slint";
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -65,6 +66,8 @@ export component Main inherits Window {
     in property <[string]> tags;
     in property <int> browser-selected: -1;
     in property <image> browser-preview;
+    // The selected photo's own width in pixels, which the viewer's grid counts in; 0 until known.
+    in property <int> photo-width;
     in property <image> edit-preview;
     in property <string> browser-location: "Photos";
     in property <string> browser-structure;
@@ -414,6 +417,9 @@ export component Main inherits Window {
     public function show-trash() { trash-popup.show(); }
     public function show-shortcuts() { shortcuts-popup.show(); }
     public function show-about() { about-popup.show(); }
+    public function show-grid-size() { root.grid-choice = PhotoGrid.size; grid-popup.show(); }
+    // The size the Custom grid dialog shows, from the grid's own each time it opens.
+    property <int> grid-choice;
     public function show-settings() { root.settings-keys = root.stegocode-keys; root.settings-problem = ""; settings-popup.show(); }
     // Moving through the photos, leaving full screen or the slideshow, and opening a menu by its
     // letter. The commands' own keys come from Rust's registry (`command-key`); StegoCode keeps
@@ -511,7 +517,7 @@ export component Main inherits Window {
                 lines-wanted(metrics, top, visible) => { root.browser-lines-wanted(metrics, top, visible); }
                 go-lines(lines, pages) => { root.browser-go-lines(lines, pages); }
                 strip-shown(first, count) => { root.browser-strip-shown(first, count); }
-                selected: root.browser-selected; preview: root.browser-preview;
+                selected: root.browser-selected; preview: root.browser-preview; photo-width: root.photo-width;
                 query <=> root.query; search-request: root.search-request;
                 filter-label: root.browser-filter-label; clear-filter => { root.clear-filter(); }
                 path: root.browser-path; location: root.browser-location; structure: root.browser-structure; selected-tags: root.browser-tags;
@@ -623,6 +629,19 @@ export component Main inherits Window {
             preview => { root.rename-preview(); }
             cancel => { rename-all-popup.close(); shortcuts.focus(); }
             rename => { rename-all-popup.close(); shortcuts.focus(); root.rename-all(); }
+        }
+    }
+    grid-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 360px) / 2; y: Math.max(48px, (root.height - 220px) / 2); width: 360px;
+        GridDialog {
+            size <=> root.grid-choice;
+            cancel => { grid-popup.close(); shortcuts.focus(); }
+            chosen(size) => {
+                grid-popup.close();
+                shortcuts.focus();
+                PhotoGrid.size = Math.max(PhotoGrid.smallest, Math.min(PhotoGrid.largest, size));
+                PhotoGrid.shown = true;
+                root.preferences-changed();
+            }
         }
     }
     settings-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(48px, (root.height - 600px) / 2); width: 520px;

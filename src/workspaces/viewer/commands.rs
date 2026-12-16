@@ -7,7 +7,8 @@
 //! action calls the window's public functions and callbacks, so this module needs nothing of the
 //! photo library and the layout check of `examples/check_layout.rs` builds the same menus.
 use super::{
-    Choices, Command, KeyRow, Main, MenuItem, MenuRows, MenuState, Organizer, Panels, System, Theme,
+    Choices, Command, KeyRow, Main, MenuItem, MenuRows, MenuState, Organizer, Panels, PhotoGrid,
+    System, Theme,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -162,6 +163,11 @@ struct Situation {
     system: Needs,
     /// File → Recent has something to show.
     recent: bool,
+    /// The grid over the photo shows, and its size in photo pixels.
+    grid: bool,
+    grid_size: i32,
+    /// The smallest and largest grid size.
+    grid_range: (i32, i32),
 }
 
 impl Situation {
@@ -183,6 +189,12 @@ impl Situation {
                 background: system.get_background(),
             },
             recent: ui.invoke_has_recent(),
+            grid: ui.global::<PhotoGrid>().get_shown(),
+            grid_size: ui.global::<PhotoGrid>().get_size(),
+            grid_range: (
+                ui.global::<PhotoGrid>().get_smallest(),
+                ui.global::<PhotoGrid>().get_largest(),
+            ),
         }
     }
     /// The viewer, not the editor, is open.

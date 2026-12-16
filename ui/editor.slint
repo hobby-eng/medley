@@ -2,6 +2,7 @@
 // right. Every change is an edit step; the original file is never written.
 import { SpinBox, Slider, ScrollView, CheckBox } from "std-widgets.slint";
 import { Seg } from "common/widgets.slint";
+import { GridLines } from "common/grid.slint";
 import { Theme } from "common/theme.slint";
 import { Action, Caption, Heading, Rule } from "common/browser.slint";
 import { Filmstrip, PhotoRow } from "common/gallery.slint";
@@ -185,7 +186,9 @@ export component Editor inherits Rectangle {
                     property <length> oy: (self.height - self.shown-h) / 2;
                     if root.selected < 0: Text { text: "Select a photo to edit"; color: Theme.muted; horizontal-alignment: center; vertical-alignment: center; }
                     if (root.before || root.tool == 5) && root.selected >= 0: Image { x: 20px; y: 20px; width: parent.width - 40px; height: parent.height - 40px; source: root.original; image-fit: contain; }
-                    if !root.before && root.tool != 5 && root.selected >= 0: Image { x: stage.ox; y: stage.oy; width: stage.shown-w; height: stage.shown-h; source: root.preview; image-fit: fill; }
+                    if !root.before && root.tool != 5 && root.selected >= 0: Image { x: stage.ox; y: stage.oy; width: stage.shown-w; height: stage.shown-h; source: root.preview; image-fit: fill;
+                        GridLines { width: parent.width; height: parent.height; photo-width: root.image-width; }
+                    }
                     if root.tool == 0 && !root.before && root.selected >= 0: Rectangle {
                         x: stage.ox; y: stage.oy; width: stage.shown-w; height: stage.shown-h;
                         property <length> bx: root.crop-x * stage.k;

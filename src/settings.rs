@@ -23,6 +23,9 @@ pub struct Settings {
     pub bars: Bars,
     /// File → Recent keeps the folders and photos opened; off empties it.
     pub remember_recent: bool,
+    /// View → Grid: shown or not, and its spacing in photo pixels, 2 to 1024.
+    pub grid: bool,
+    pub grid_size: i32,
 }
 
 /// The bars of the viewer that View shows or hides; all show on a first run.
@@ -47,6 +50,10 @@ impl Default for Bars {
     }
 }
 
+/// The smallest and largest grid, in photo pixels; `PhotoGrid` in ui/common/grid.slint keeps
+/// the same pair.
+pub const GRID_RANGE: (i32, i32) = (2, 1024);
+
 /// The settings keys of the bars, in the order of `Bars`.
 const BAR_KEYS: [&str; 4] = ["search-bar", "toolbar", "filmstrip", "status-bar"];
 
@@ -62,6 +69,8 @@ impl Settings {
             thumbnail_cache: false,
             bars: Bars::default(),
             remember_recent: true,
+            grid: false,
+            grid_size: 32,
         }
     }
 
@@ -95,6 +104,14 @@ impl Settings {
                 "stegocode-keys" if !value.is_empty() => settings.stegocode_keys = value.to_owned(),
                 "thumbnail-cache" => settings.thumbnail_cache = value == "shared",
                 "recent" => settings.remember_recent = value != "off",
+                "grid" => settings.grid = value == "shown",
+                "grid-size" => {
+                    if let Ok(size) = value.parse::<i32>()
+                        && (GRID_RANGE.0..=GRID_RANGE.1).contains(&size)
+                    {
+                        settings.grid_size = size;
+                    }
+                }
                 key if BAR_KEYS.contains(&key) => {
                     let shown = value != "hidden";
                     let bars = &mut settings.bars;
@@ -125,7 +142,7 @@ impl Settings {
             .map(|(key, on)| format!("{key} = {}\n", shown(on)))
             .collect();
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\nstegocode-keys = {}\nthumbnail-cache = {}\nrecent = {}\n{bars}",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\nstegocode-keys = {}\nthumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\n{bars}",
             self.theme,
             if self.depth == 1 {
                 "advanced"
@@ -140,7 +157,9 @@ impl Settings {
             } else {
                 "off"
             },
-            if self.remember_recent { "on" } else { "off" }
+            if self.remember_recent { "on" } else { "off" },
+            shown(self.grid),
+            self.grid_size
         )
     }
 
@@ -200,6 +219,8 @@ mod tests {
         settings.stegocode_keys = "Ctrl+F5, P".into();
         settings.thumbnail_cache = true;
         settings.remember_recent = false;
+        settings.grid = true;
+        settings.grid_size = 48;
         let text = settings.text();
         assert!(text.contains("thumbnail-cache = shared"));
         assert!(text.contains("recent = off"));
@@ -213,7 +234,7 @@ mod tests {
         );
         assert_eq!(Settings::parse(&text, Settings::new("Ctrl+F5")), settings);
         let odd = Settings::parse(
-            "theme = 9\nnonsense\nfuture = 1\n",
+            "theme = 9\nnonsense\nfuture = 1\ngrid-size = 4096\ngrid-size = 1\ngrid-size = 0\n",
             Settings::new("Ctrl+F5"),
         );
         assert_eq!(odd, Settings::new("Ctrl+F5"));

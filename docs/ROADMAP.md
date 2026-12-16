@@ -27,8 +27,9 @@ small: everything heavy is a plugin ([section 9](#9-plugins)).
 - [x] Public View/Edit navigation; private StegoCode workspace within the same shell.
 - [x] File → Recent: the last ten folders and photos, a missing one marked with Remove from
       list, Clear list; a Settings switch to stop remembering; nothing from StegoCode is recorded.
-- [ ] View → Show grid over the photo in preview, full screen and the editor, with Grid size
-      (8 to 128 image pixels or custom), a key to toggle it and keys or the wheel to resize it.
+- [x] View → Show grid over the photo in preview, full screen and the editor, with Grid size
+      (8 to 128 image pixels or custom), a key to toggle it and keys to resize it.
+- [ ] The grid resized by the mouse wheel with a modifier.
 - [x] View → Toolbars and panels: every panel switch in one submenu with check marks, Show all
       and Reset to default.
 - [ ] View → Toolbars and panels → Customize toolbar chooses and orders the toolbar's buttons.

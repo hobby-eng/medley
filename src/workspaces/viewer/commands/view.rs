@@ -1,7 +1,9 @@
 //! View: how the photos show (view, sort, groups, zoom), full screen and the slideshow, the bars
 //! and panels, the filters, the theme and the detail level.
 use super::keys::{Key, ctrl, ctrl_shift, plain};
-use super::{Command, Entry, Help, Main, Organizer, Situation, Theme, in_viewer, viewer_photo};
+use super::{
+    Command, Entry, Help, Main, Organizer, PhotoGrid, Situation, Theme, in_viewer, viewer_photo,
+};
 use slint::ComponentHandle;
 
 /// The sort orders as `Main.browser-sort` numbers them, and the Sort button's label reads their
@@ -171,7 +173,79 @@ macro_rules! theme {
     };
 }
 
+/// The grid sizes of the Grid menu, in photo pixels; Smaller and Larger halve and double.
+pub(super) const GRID_SIZES: [i32; 5] = [8, 16, 32, 64, 128];
+
+/// Shows the grid at `size` photo pixels, kept within its smallest and largest, and saves the
+/// choice.
+fn show_grid(ui: &Main, size: i32) {
+    let grid = ui.global::<PhotoGrid>();
+    grid.set_size(size.clamp(grid.get_smallest(), grid.get_largest()));
+    grid.set_shown(true);
+    ui.invoke_preferences_changed();
+}
+
+// The grid's keys are letters, not symbols: on a Russian layout the same keys type э, х and ъ,
+// which `latin` turns back into ', [ and ].
+
+/// One size of the Grid menu, ticked while the grid has it.
+macro_rules! grid {
+    ($command:ident, $title:literal, $size:literal) => {
+        Entry {
+            checked: |s| s.grid_size == $size,
+            run: |ui, _| show_grid(ui, $size),
+            help: Help::With(Command::GridSize),
+            ..Entry::new(Command::$command, $title)
+        }
+    };
+}
+
 pub(super) const ENTRIES: &[Entry] = &[
+    Entry {
+        help: Help::Text(
+            "View, Grid shows lines over the photo every so many of its own pixels, in the \
+             preview, full screen and the editor, as a guide for straight lines and even spacing. \
+             Show grid (Ctrl+') turns it on and off; 8 to 128 px or Custom… set the spacing, and \
+             Smaller grid (Ctrl+[) and Larger grid (Ctrl+]) halve and double it. Each line is \
+             dark and light side by side, so it shows on any photo. The grid is remembered.",
+        ),
+        ..Entry::submenu(Command::GridSize, "Grid")
+    },
+    Entry {
+        keys: &[ctrl(Key::Letter('\''))],
+        checked: |s| s.grid,
+        run: |ui, s| {
+            ui.global::<PhotoGrid>().set_shown(!s.grid);
+            ui.invoke_preferences_changed();
+        },
+        help: Help::With(Command::GridSize),
+        ..Entry::new(Command::ShowGrid, "Show grid")
+    },
+    grid!(Grid8, "8 px", 8),
+    grid!(Grid16, "16 px", 16),
+    grid!(Grid32, "32 px", 32),
+    grid!(Grid64, "64 px", 64),
+    grid!(Grid128, "128 px", 128),
+    Entry {
+        checked: |s| !GRID_SIZES.contains(&s.grid_size),
+        run: |ui, _| ui.invoke_show_grid_size(),
+        help: Help::With(Command::GridSize),
+        ..Entry::new(Command::GridCustom, "Custom…")
+    },
+    Entry {
+        keys: &[ctrl(Key::Letter('['))],
+        enabled: |s| s.grid && s.grid_size > s.grid_range.0,
+        run: |ui, s| show_grid(ui, s.grid_size / 2),
+        help: Help::With(Command::GridSize),
+        ..Entry::new(Command::GridSmaller, "Smaller grid")
+    },
+    Entry {
+        keys: &[ctrl(Key::Letter(']'))],
+        enabled: |s| s.grid && s.grid_size < s.grid_range.1,
+        run: |ui, s| show_grid(ui, s.grid_size * 2),
+        help: Help::With(Command::GridSize),
+        ..Entry::new(Command::GridLarger, "Larger grid")
+    },
     Entry {
         help: Help::Text(
             "View, Photos as shows the photos as a grid of thumbnails, a list, a table, a large \

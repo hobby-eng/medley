@@ -107,7 +107,7 @@ pub(super) enum Event {
     Thumbnail(Box<thumbnails::Thumb>),
     /// Result number, photo and reason when its thumbnail could not be made.
     Unreadable(u64, PathBuf, String),
-    Native(u64, bool),
+    Native(u64, bool, u32),
     Folder(u64, PathBuf),
     Preview(u64, SharedPixelBuffer<Rgba8Pixel>, bool),
     Details(u64, String),
@@ -435,7 +435,7 @@ impl Worker {
         }
         // Rendering does not wait for the much more expensive JPEG structure parser.
         send(&self.events, Event::Preview(g, shown, true))?;
-        send(&self.events, Event::Native(g, native))?;
+        send(&self.events, Event::Native(g, native, image.width()))?;
         let pixels = (image.width(), image.height());
         let session = Session::new(g, path.clone(), bytes.clone(), image);
         send(&self.events, Event::Edited(g, session.status()))?;
@@ -659,7 +659,7 @@ mod tests {
         std::fs::remove_dir_all(directory).map_err(|e| e.to_string())?;
         result?;
         assert!(matches!(receive.try_recv(), Ok(Event::Preview(1, _, true))));
-        assert!(matches!(receive.try_recv(), Ok(Event::Native(1, true))));
+        assert!(matches!(receive.try_recv(), Ok(Event::Native(1, true, _))));
         assert!(matches!(receive.try_recv(), Ok(Event::Edited(1, s)) if s.width == 24));
         assert!(matches!(receive.try_recv(), Ok(Event::Inspected(1, _))));
         assert!(

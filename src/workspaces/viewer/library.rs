@@ -142,6 +142,8 @@ impl Library {
             .map(|item| self.items[item].row.thumb.clone())
             .unwrap_or_default();
         ui.set_browser_preview(thumbnail);
+        // The grid waits for the photo's own width: the thumbnail's would space it wrongly.
+        ui.set_photo_width(0);
         ui.set_edit_preview(Image::default());
         ui.set_edit_before(false);
         forget_selection(ui);
@@ -316,8 +318,9 @@ impl Library {
             Event::Facts(g, facts) if g == self.scan_id() => self.take_facts(ui, facts),
             Event::Thumbnail(thumb) => self.take_thumbnail(ui, *thumb),
             Event::Unreadable(number, path, error) => self.unreadable(ui, number, &path, error),
-            Event::Native(g, native) if g == selection => {
+            Event::Native(g, native, width) if g == selection => {
                 ui.set_browser_native_preview(native);
+                ui.set_photo_width(i32::try_from(width).unwrap_or(i32::MAX));
             }
             Event::Details(g, structure) if g == selection => {
                 if let Some(path) = self.selected.clone()

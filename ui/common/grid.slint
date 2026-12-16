@@ -1,0 +1,47 @@
+// View → Show grid: lines over the photo every so many of its pixels, in the preview, full
+// screen and the editor.
+
+// Whether the grid shows and its size in photo pixels; one window's, saved with the preferences.
+export global PhotoGrid {
+    in-out property <bool> shown: false;
+    in-out property <int> size: 32;
+    // The smallest and largest size; settings.rs keeps the same pair, a test holds them equal.
+    out property <int> smallest: 2;
+    out property <int> largest: 1024;
+}
+
+// The grid over an area that shows a whole photo `photo-width` pixels wide. Each line is a dark
+// and a light line side by side, so it shows on light and dark photos alike. Lines closer than
+// four screen pixels are not drawn: they would hide the photo. Only the lines inside the part
+// that shows (`view-*`, in the area's own coordinates) are made, so a zoomed photo costs no
+// more than a fitted one.
+export component GridLines {
+    in property <int> photo-width;
+    in property <length> view-x: 0px;
+    in property <length> view-y: 0px;
+    in property <length> view-w: root.width;
+    in property <length> view-h: root.height;
+    property <length> step: root.width * PhotoGrid.size / Math.max(1, root.photo-width);
+    property <bool> drawn: PhotoGrid.shown && root.photo-width > 0 && root.step >= 4px;
+    // Lines k = 1, 2, … stand at k × step; those from first-x + 1 to last-x show.
+    property <int> first-x: Math.max(0, Math.floor((root.view-x - 2px) / root.step));
+    property <int> last-x: Math.min(Math.floor((root.width - 1px) / root.step), Math.floor((root.view-x + root.view-w) / root.step));
+    property <int> first-y: Math.max(0, Math.floor((root.view-y - 2px) / root.step));
+    property <int> last-y: Math.min(Math.floor((root.height - 1px) / root.step), Math.floor((root.view-y + root.view-h) / root.step));
+    property <int> across: root.drawn ? Math.max(0, root.last-x - root.first-x) : 0;
+    property <int> down: root.drawn ? Math.max(0, root.last-y - root.first-y) : 0;
+    for i in root.across: Rectangle {
+        x: (root.first-x + i + 1) * root.step - 1px;
+        width: 2px;
+        height: root.height;
+        Rectangle { x: 0px; width: 1px; background: #00000080; }
+        Rectangle { x: 1px; width: 1px; background: #ffffff80; }
+    }
+    for i in root.down: Rectangle {
+        y: (root.first-y + i + 1) * root.step - 1px;
+        height: 2px;
+        width: root.width;
+        Rectangle { y: 0px; height: 1px; background: #00000080; }
+        Rectangle { y: 1px; height: 1px; background: #ffffff80; }
+    }
+}

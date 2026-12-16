@@ -40,14 +40,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     // Edit.
     planned!(EditMetadata, "Edit metadata…", 79),
     // View.
-    planned!(ShowGrid, "Show grid", 126),
-    planned_menu!(GridSize, "Grid", 126),
-    planned!(Grid8, "8 px", 126),
-    planned!(Grid16, "16 px", 126),
-    planned!(Grid32, "32 px", 126),
-    planned!(Grid64, "64 px", 126),
-    planned!(Grid128, "128 px", 126),
-    planned!(GridCustom, "Custom…", 126),
     planned_menu!(SplitView, "Split view", 75),
     planned!(SplitHorizontal, "Horizontally", 75),
     planned!(SplitVertical, "Vertically", 75),

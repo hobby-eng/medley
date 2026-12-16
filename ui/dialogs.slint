@@ -4,6 +4,7 @@ import { Theme } from "common/theme.slint";
 import { Seg } from "common/widgets.slint";
 import { Action, Caption, Heading, Rule } from "common/browser.slint";
 import { Choices } from "common/menus.slint";
+import { PhotoGrid } from "common/grid.slint";
 
 // The frame every dialog shares.
 export component DialogFrame inherits Rectangle {
@@ -470,5 +471,20 @@ export component SettingsDialog inherits DialogFrame {
         if root.problem != "": Text { text: root.problem; color: Theme.bad; wrap: word-wrap; font-size: 12px; }
         Text { text: "Settings are kept in ~/.config/medley/settings.txt."; color: Theme.muted; wrap: word-wrap; font-size: 11px; }
         HorizontalLayout { alignment: end; Action { text: "Close"; width: 96px; clicked => { root.close(); } } }
+    }
+}
+
+// View → Grid → Custom…: the grid's spacing in photo pixels.
+export component GridDialog inherits DialogFrame {
+    in-out property <int> size;
+    callback chosen(int);
+    callback cancel();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Grid size"; height: 28px; }
+        HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "Pixels of the photo between lines"; horizontal-stretch: 1; }
+            SpinBox { width: 128px; minimum: PhotoGrid.smallest; maximum: PhotoGrid.largest; value <=> root.size; }
+        }
+        Buttons { confirm-text: "Show grid"; cancel => { root.cancel(); } confirm => { root.chosen(root.size); } }
     }
 }

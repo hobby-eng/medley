@@ -306,8 +306,9 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::Grid32),
                 row(C::Grid64),
                 row(C::Grid128),
+                row(C::GridCustom),
             ],
-            &[row(C::GridCustom)],
+            &[row(C::GridSmaller), row(C::GridLarger)],
         ],
     ),
     list(

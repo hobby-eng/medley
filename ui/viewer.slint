@@ -207,6 +207,8 @@ export component Viewer inherits Rectangle {
     in property <[Cell]> facts;
     in property <int> selected: -1;
     in property <image> preview;
+    // The photo's own width in pixels, for the grid over it.
+    in property <int> photo-width;
     in property <string> path;
     in property <string> location;
     in property <string> filter-label;
@@ -357,6 +359,7 @@ export component Viewer inherits Rectangle {
                         go-lines(lines, pages) => { root.go-lines(lines, pages); }
                         selected: root.selected;
                         preview: root.preview;
+                        photo-width: root.photo-width;
                         sort: root.sort;
                         descending: root.state.descending;
                         view: root.bare ? 3 : root.view;

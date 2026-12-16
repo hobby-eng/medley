@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -454,6 +454,25 @@ const SCREENS: &[Screen] = &[
     Screen {
         name: "preview",
         setup: |ui| ui.set_browser_view(3),
+    },
+    Screen {
+        name: "preview-grid",
+        setup: |ui| {
+            ui.set_browser_view(3);
+            ui.global::<PhotoGrid>().set_shown(true);
+            ui.global::<PhotoGrid>().set_size(256);
+            ui.set_photo_width(4032);
+        },
+    },
+    Screen {
+        name: "preview-grid-zoomed",
+        setup: |ui| {
+            ui.set_browser_view(3);
+            ui.set_photo_zoom(2.0);
+            ui.global::<PhotoGrid>().set_shown(true);
+            ui.global::<PhotoGrid>().set_size(256);
+            ui.set_photo_width(4032);
+        },
     },
     Screen {
         name: "large",

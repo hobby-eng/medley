@@ -1,7 +1,7 @@
 //! Preferences of a viewer window: the theme, the detail level, the menu bar and the StegoCode
 //! key sequence. The main window reads them at start; every window writes them when they change.
 //! A build without StegoCode keeps the saved sequence as it found it and offers no keys for it.
-use super::{Main, Panels, Theme};
+use super::{Main, Panels, PhotoGrid, Theme};
 use crate::settings::{Bars, Settings};
 #[cfg(feature = "stegocode")]
 use crate::workspaces::stegocode::shortcut;
@@ -41,6 +41,9 @@ pub(super) fn load(ui: &Main) {
         ui.set_browser_status(error.into());
     }
     ui.set_remember_recent(settings.remember_recent);
+    let grid = ui.global::<PhotoGrid>();
+    grid.set_shown(settings.grid);
+    grid.set_size(settings.grid_size);
     let panels = ui.global::<Panels>();
     panels.set_search(settings.bars.search);
     panels.set_toolbar(settings.bars.toolbar);
@@ -66,9 +69,12 @@ fn load_keys(ui: &Main, saved: &str) {
     ui.set_stegocode_keys(keys.into());
 }
 
-/// Gives a new window the bars of the window it opens from, so that saving its preferences keeps
-/// them.
+/// Gives a new window the bars and the grid of the window it opens from, so that saving its
+/// preferences keeps them.
 pub(super) fn copy_bars(from: &Main, to: &Main) {
+    let (grid, new_grid) = (from.global::<PhotoGrid>(), to.global::<PhotoGrid>());
+    new_grid.set_shown(grid.get_shown());
+    new_grid.set_size(grid.get_size());
     let (from, to) = (from.global::<Panels>(), to.global::<Panels>());
     to.set_search(from.get_search());
     to.set_toolbar(from.get_toolbar());
@@ -85,6 +91,8 @@ fn current(ui: &Main) -> Settings {
         stegocode_keys: shared_keys(),
         thumbnail_cache: crate::files::thumbnails::switched_on(),
         remember_recent: super::recent::remembered(),
+        grid: ui.global::<PhotoGrid>().get_shown(),
+        grid_size: ui.global::<PhotoGrid>().get_size(),
         bars: Bars {
             search: ui.global::<Panels>().get_search(),
             toolbar: ui.global::<Panels>().get_toolbar(),
