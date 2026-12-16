@@ -281,14 +281,22 @@ pub fn free_name_in(folder: &Path, stem: &str, extension: &str) -> PathBuf {
 }
 
 /// Writes `bytes` as a new file at `path`. The source and any name already taken are refused;
-/// nothing is ever replaced.
+/// nothing is ever replaced. Who else may read and write it follows the source, as far as the
+/// umask allows; the owner always may, and nobody else when the source cannot be read.
 pub fn publish_copy(path: &Path, bytes: &[u8], source: &Path) -> Result<(), String> {
     let same = path == source
         || matches!((path.canonicalize(), source.canonicalize()), (Ok(a), Ok(b)) if a == b);
     if same {
         return Err("Medley never overwrites the original. Choose another name.".into());
     }
-    match new_file(path, |file| file.write_all(bytes)) {
+    #[cfg(unix)]
+    let mode = {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(source).map_or(0, |info| info.permissions().mode())
+    };
+    #[cfg(not(unix))]
+    let mode = 0;
+    match fresh::new_file_granting(path, mode, |file| file.write_all(bytes)) {
         Ok(()) => Ok(()),
         Err(NewFileError::Taken(_)) => Err(
             "A file with that name already exists. Nothing was saved; choose another name.".into(),
@@ -498,6 +506,32 @@ mod tests {
                 base.join("photo-edited-2.jpg")
             );
             assert_eq!(std::fs::read(&source)?, b"public original");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+                let mode = |p: &Path| std::fs::metadata(p).map(|m| m.permissions().mode() & 0o777);
+                // What the umask lets a new file keep of 0666.
+                let probe = base.join("probe");
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .mode(0o666)
+                    .open(&probe)?;
+                let allowed = mode(&probe)?;
+                for (original, copy) in [
+                    (0o644, 0o644),
+                    (0o600, 0o600),
+                    (0o755, 0o644),
+                    (0o400, 0o600),
+                ] {
+                    let photo = base.join(format!("mode-{original:o}.jpg"));
+                    std::fs::write(&photo, b"photo")?;
+                    std::fs::set_permissions(&photo, std::fs::Permissions::from_mode(original))?;
+                    let saved = base.join(format!("mode-{original:o}-copy.jpg"));
+                    publish_copy(&saved, b"edited", &photo)?;
+                    assert_eq!(mode(&saved)?, copy & allowed, "a copy of {original:o}");
+                }
+            }
             assert_eq!(
                 with_extension(&same_type("jpg"), Path::new("/a/out"))?,
                 Path::new("/a/out.jpg")

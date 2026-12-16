@@ -1,8 +1,9 @@
 //! New files that never replace anything: a save appears whole at a free name or not at all, and
 //! a rename refuses a taken name in the same call where the system can. Medley's own, used in
 //! every build, so a build without StegoCode needs no Secret Protection Core; its behaviour follows
-//! that library's `publish_new_file` and `rename_new` (the copy written as a file of the user
-//! alone, mode 0600 on Unix), without its staging folder held open through the save.
+//! that library's `publish_new_file` and `rename_new`, without its staging folder held open
+//! through the save. A file is the user's alone (mode 0600 on Unix) unless the caller grants
+//! more with `new_file_granting`, as a copy of a photo does.
 //!
 //! Grants (CORE-55): the file is staged in the target folder under a hidden random name, so
 //! whoever may write in that folder can see the name and, where the folder lets them (no sticky
@@ -68,12 +69,27 @@ pub fn new_file(
     path: &Path,
     write: impl FnOnce(&mut File) -> io::Result<()>,
 ) -> Result<(), NewFileError> {
-    new_file_with(path, write, rename_new)
+    new_file_with(path, PRIVATE, write, rename_new)
 }
 
-/// `new_file` with the rename step given, so tests can take the other paths.
+/// `new_file` for a file others may read: the group's and others' read and write bits of `mode`
+/// (as a photo's own mode gives them, execution never), the owner reading and writing; the
+/// umask narrows them as for any new file. The staged file has the same mode from the start.
+pub fn new_file_granting(
+    path: &Path,
+    mode: u32,
+    write: impl FnOnce(&mut File) -> io::Result<()>,
+) -> Result<(), NewFileError> {
+    new_file_with(path, (mode & 0o066) | PRIVATE, write, rename_new)
+}
+
+/// The owner reads and writes, nobody else.
+const PRIVATE: u32 = 0o600;
+
+/// `new_file` with the mode and the rename step given, so tests can take the other paths.
 fn new_file_with(
     path: &Path,
+    mode: u32,
     write: impl FnOnce(&mut File) -> io::Result<()>,
     rename: fn(&Path, &Path) -> io::Result<()>,
 ) -> Result<(), NewFileError> {
@@ -86,7 +102,7 @@ fn new_file_with(
     if std::fs::symlink_metadata(path).is_ok() {
         return Err(NewFileError::Taken(path.to_owned()));
     }
-    let mut staged = Staged::create(folder_of(path).join(staging_name()?))?;
+    let mut staged = Staged::create(folder_of(path).join(staging_name()?), mode)?;
     write(&mut staged.file)
         .and_then(|()| staged.file.sync_all())
         .map_err(NewFileError::Io)?;
@@ -126,8 +142,8 @@ struct Staged {
 }
 
 impl Staged {
-    fn create(path: PathBuf) -> Result<Self, NewFileError> {
-        let file = private_file(&path).map_err(NewFileError::Io)?;
+    fn create(path: PathBuf, mode: u32) -> Result<Self, NewFileError> {
+        let file = fresh_file(&path, mode).map_err(NewFileError::Io)?;
         Ok(Self {
             path,
             file,
@@ -212,16 +228,18 @@ fn give_name(
     }
 }
 
-/// A new file of this user alone: mode 0600 on Unix; `AlreadyExists` where something is there,
-/// a link included.
-fn private_file(path: &Path) -> io::Result<File> {
+/// A new file of `mode` less the umask on Unix (elsewhere the system's defaults);
+/// `AlreadyExists` where something is there, a link included.
+fn fresh_file(path: &Path, mode: u32) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
+        options.mode(mode);
     }
+    #[cfg(not(unix))]
+    let _ = mode;
     options.open(path)
 }
 
@@ -437,7 +455,7 @@ mod tests {
         let base = folder();
         let path = base.join("linked.jpg");
         let unsupported = |_: &Path, _: &Path| Err(io::ErrorKind::Unsupported.into());
-        new_file_with(&path, |file| file.write_all(b"photo"), unsupported).unwrap();
+        new_file_with(&path, PRIVATE, |file| file.write_all(b"photo"), unsupported).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"photo");
         assert_eq!(names(&base), ["linked.jpg"], "the staged name went");
         std::fs::remove_dir_all(&base).unwrap();
@@ -453,7 +471,7 @@ mod tests {
             std::fs::write(staged, b"someone else's")?;
             rename_new(staged, to)
         };
-        let saved = new_file_with(&path, |file| file.write_all(b"photo"), swap);
+        let saved = new_file_with(&path, PRIVATE, |file| file.write_all(b"photo"), swap);
         assert!(matches!(saved, Err(NewFileError::Swapped(_))));
         std::fs::remove_dir_all(&base).unwrap();
     }

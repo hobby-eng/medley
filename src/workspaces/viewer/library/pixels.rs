@@ -166,7 +166,8 @@ pub(super) fn save_colours(
         return Ok(());
     };
     let text = colours_text(colours);
-    let message = match crate::files::fresh::new_file(&path, |file| {
+    // An ordinary text file: readable by others as far as the umask allows.
+    let message = match crate::files::fresh::new_file_granting(&path, 0o666, |file| {
         std::io::Write::write_all(file, text.as_bytes())
     }) {
         Ok(()) => format!(

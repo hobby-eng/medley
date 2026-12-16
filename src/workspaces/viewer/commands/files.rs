@@ -64,7 +64,7 @@ pub(super) const ENTRIES: &[Entry] = &[
              kept or not. To make it smaller, choose a size in KB or MB or a percentage smaller: \
              JPEG finds the best quality under the limit; the lossless formats compress harder, \
              then shrink the pixel size until the file fits. The original is never changed, and \
-             no file is replaced.",
+             no file is replaced; the copy may be read by whoever may read the original.",
         ),
         ..Entry::new(Command::SaveCopy, "Save a copy…")
     },

@@ -46,7 +46,7 @@ Also shown as: Clear list.
 
 File menu, a photo's menu · keys `Ctrl+S` · Linux, with the file chooser
 
-File, Save a copy… writes the photo with its edits as a new file in JPEG, PNG, WebP, TIFF, GIF or BMP, with the format's quality, a pixel size and the colour profile kept or not. To make it smaller, choose a size in KB or MB or a percentage smaller: JPEG finds the best quality under the limit; the lossless formats compress harder, then shrink the pixel size until the file fits. The original is never changed, and no file is replaced.
+File, Save a copy… writes the photo with its edits as a new file in JPEG, PNG, WebP, TIFF, GIF or BMP, with the format's quality, a pixel size and the colour profile kept or not. To make it smaller, choose a size in KB or MB or a percentage smaller: JPEG finds the best quality under the limit; the lossless formats compress harder, then shrink the pixel size until the file fits. The original is never changed, and no file is replaced; the copy may be read by whoever may read the original.
 
 ### Send to
 
