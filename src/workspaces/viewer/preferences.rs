@@ -50,6 +50,10 @@ pub(super) fn load(ui: &Main) {
     panels.set_toolbar(settings.bars.toolbar);
     panels.set_filmstrip(settings.bars.filmstrip);
     panels.set_status(settings.bars.status);
+    super::toolbar::show(
+        ui,
+        &super::toolbar::Layout::parse(&settings.toolbar_buttons),
+    );
     load_keys(ui, &settings.stegocode_keys);
 }
 
@@ -73,6 +77,7 @@ fn load_keys(ui: &Main, saved: &str) {
 /// Gives a new window the bars and the grid of the window it opens from, so that saving its
 /// preferences keeps them.
 pub(super) fn copy_bars(from: &Main, to: &Main) {
+    super::toolbar::show(to, &super::toolbar::current(from));
     to.set_edit_compare(from.get_edit_compare());
     let (grid, new_grid) = (from.global::<PhotoGrid>(), to.global::<PhotoGrid>());
     new_grid.set_shown(grid.get_shown());
@@ -96,6 +101,7 @@ fn current(ui: &Main) -> Settings {
         grid: ui.global::<PhotoGrid>().get_shown(),
         grid_size: ui.global::<PhotoGrid>().get_size(),
         compare: ui.get_edit_compare(),
+        toolbar_buttons: super::toolbar::current(ui).text(),
         bars: Bars {
             search: ui.global::<Panels>().get_search(),
             toolbar: ui.global::<Panels>().get_toolbar(),
@@ -107,6 +113,7 @@ fn current(ui: &Main) -> Settings {
 
 /// Connects key recognition, the settings dialog and saving to a window.
 pub(super) fn wire(ui: &Main) {
+    super::toolbar::wire(ui);
     #[cfg(feature = "stegocode")]
     wire_keys(ui);
     wire_recent(ui);

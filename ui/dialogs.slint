@@ -595,6 +595,37 @@ export component DpiDialog inherits DialogFrame {
 }
 
 // Batch actions → Clean metadata…: the groups to take out of every photo, written as new files.
+// A button the toolbar can show, by its number in src/workspaces/viewer/toolbar.rs.
+export struct ToolbarRow { id: int, title: string, shown: bool }
+
+// View → Toolbars and panels → Customize toolbar…: tick the buttons the toolbar shows and move
+// them up or down; the toolbar follows at once.
+export component ToolbarDialog inherits DialogFrame {
+    in property <[ToolbarRow]> rows;
+    callback move(int, bool);
+    callback toggle(int);
+    callback reset();
+    callback close();
+    VerticalLayout { padding: 20px; spacing: 8px;
+        Heading { text: "Customize toolbar"; height: 28px; }
+        Text { text: "Ticked buttons show, top first, left to right; Space pushes the ones after it to the right."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        ScrollView { height: Math.min(420px, root.rows.length * 34px + 4px);
+            VerticalLayout { spacing: 2px; padding-right: 14px;
+                for row[i] in root.rows: HorizontalLayout { height: 32px; spacing: 6px;
+                    CheckBox { text: row.title; checked: row.shown; toggled => { root.toggle(i); } horizontal-stretch: 1; }
+                    Action { text: "↑"; width: 32px; available: i > 0; accessible-role: button; accessible-label: "Move " + row.title + " up"; clicked => { root.move(i, true); } }
+                    Action { text: "↓"; width: 32px; available: i < root.rows.length - 1; accessible-role: button; accessible-label: "Move " + row.title + " down"; clicked => { root.move(i, false); } }
+                }
+            }
+        }
+        HorizontalLayout { spacing: 8px;
+            Action { text: "Reset to default"; clicked => { root.reset(); } }
+            Rectangle { horizontal-stretch: 1; }
+            Action { text: "Close"; primary: true; clicked => { root.close(); } }
+        }
+    }
+}
+
 export component BatchCleanDialog inherits DialogFrame {
     in property <int> photos;
     in-out property <[CleanRow]> rows;

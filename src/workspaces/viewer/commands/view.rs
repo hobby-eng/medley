@@ -445,6 +445,17 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ResetBars, "Reset to default")
     },
     Entry {
+        run: |ui, _| ui.invoke_show_customize_toolbar(),
+        help: Help::Text(
+            "View, Toolbars and panels, Customize toolbar… chooses the toolbar's buttons and \
+             their order: the views, a space that pushes what follows to the right, the zoom \
+             buttons, Slideshow, and on request Rotate left and right, Edit, Copy image, Print… \
+             and Properties. The toolbar follows at once and keeps the choice; Reset to default \
+             brings back the first one.",
+        ),
+        ..Entry::new(Command::CustomizeToolbar, "Customize toolbar…")
+    },
+    Entry {
         keys: &[plain(Key::F(9))],
         enabled: panel,
         checked: |s| s.state.folders,

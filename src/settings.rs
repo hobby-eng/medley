@@ -28,6 +28,9 @@ pub struct Settings {
     pub grid_size: i32,
     /// The editor shows the photo before editing beside the result.
     pub compare: bool,
+    /// The toolbar's buttons in their order, as names (`grid list … slideshow`); empty for the
+    /// default, `none` for no button. The viewer checks the names.
+    pub toolbar_buttons: String,
 }
 
 /// The bars of the viewer that View shows or hides; all show on a first run.
@@ -74,6 +77,7 @@ impl Settings {
             grid: false,
             grid_size: 32,
             compare: true,
+            toolbar_buttons: String::new(),
         }
     }
 
@@ -111,6 +115,15 @@ impl Settings {
                 "recent" => settings.remember_recent = value != "off",
                 "grid" => settings.grid = value == "shown",
                 "editor-view" => settings.compare = value != "single",
+                // Names of letters, digits and dashes only, so no line can be split by it.
+                "toolbar-buttons"
+                    if value.len() <= 400
+                        && value.chars().all(|c| {
+                            c.is_ascii_lowercase() || c.is_ascii_digit() || " -".contains(c)
+                        }) =>
+                {
+                    settings.toolbar_buttons = value.to_owned();
+                }
                 "grid-size" => {
                     if let Ok(size) = value.parse::<i32>()
                         && (GRID_RANGE.0..=GRID_RANGE.1).contains(&size)
@@ -154,8 +167,13 @@ impl Settings {
         } else {
             format!("stegocode-keys = {}\n", self.stegocode_keys)
         };
+        let buttons = if self.toolbar_buttons.is_empty() {
+            String::new()
+        } else {
+            format!("toolbar-buttons = {}\n", self.toolbar_buttons)
+        };
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\n{keys}thumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{bars}",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\n{keys}thumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}",
             self.theme,
             if self.depth == 1 {
                 "advanced"
@@ -224,7 +242,20 @@ mod tests {
         settings.grid = true;
         settings.grid_size = 48;
         settings.compare = false;
+        settings.toolbar_buttons = "list grid space slideshow".into();
         let text = settings.text();
+        assert!(text.contains("toolbar-buttons = list grid space slideshow\n"));
+        let read = Settings::parse(&text, Settings::new(""));
+        assert_eq!(read.toolbar_buttons, "list grid space slideshow");
+        let planted = Settings::parse("toolbar-buttons = grid\rtheme = 1", Settings::new(""));
+        assert_eq!(
+            planted.toolbar_buttons, "",
+            "only names of letters, digits and dashes"
+        );
+        assert!(
+            !Settings::new("").text().contains("toolbar-buttons"),
+            "default, no line"
+        );
         assert!(text.contains("thumbnail-cache = shared"));
         assert!(text.contains("recent = off"));
         assert!(text.contains("editor-view = single"));

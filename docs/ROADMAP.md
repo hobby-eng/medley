@@ -32,7 +32,7 @@ small: everything heavy is a plugin ([section 9](#9-plugins)).
 - [ ] The grid resized by the mouse wheel with a modifier.
 - [x] View → Toolbars and panels: every panel switch in one submenu with check marks, Show all
       and Reset to default.
-- [ ] View → Toolbars and panels → Customize toolbar chooses and orders the toolbar's buttons.
+- [x] View → Toolbars and panels → Customize toolbar chooses and orders the toolbar's buttons.
 - [ ] Split view: the work area splits into two independent galleries, side by side or one above
       the other, each with its own folder, view and selection.
 - [ ] Compare two or more photos: side by side or stacked, zoom and pan linked, a before/after

@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -620,6 +620,48 @@ const SCREENS: &[Screen] = &[
             .collect();
             ui.set_batch_clean_rows(ModelRc::new(VecModel::from(rows)));
             ui.invoke_run(Command::BatchClean);
+        },
+    },
+    Screen {
+        name: "dialog-toolbar",
+        setup: |ui| {
+            let titles = [
+                "Grid",
+                "List",
+                "Table",
+                "Preview",
+                "Large",
+                "Space",
+                "Fit",
+                "100%",
+                "Zoom out",
+                "Zoom in",
+                "Full screen",
+                "Slideshow",
+                "Rotate left",
+                "Rotate right",
+                "Edit",
+                "Copy image",
+                "Print…",
+                "Properties",
+            ];
+            // The default and Edit, then the hidden ones.
+            let order: [usize; 18] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 12, 13, 15, 16, 17];
+            let rows: Vec<ToolbarRow> = order
+                .iter()
+                .enumerate()
+                .map(|(row, &i)| ToolbarRow {
+                    id: i as i32,
+                    title: titles[i].into(),
+                    shown: row < 13,
+                })
+                .collect();
+            ui.set_toolbar_rows(ModelRc::new(VecModel::from(rows)));
+            ui.global::<Panels>()
+                .set_buttons(ModelRc::new(VecModel::from(
+                    order[..13].iter().map(|&i| i as i32).collect::<Vec<i32>>(),
+                )));
+            ui.invoke_run(Command::CustomizeToolbar);
         },
     },
     Screen {

@@ -240,6 +240,12 @@ Toolbars and panels submenu · keys `Ctrl+Shift+F`
 
 View, Toolbars and panels: Filter bar (Ctrl+Shift+F) shows a bar below the search field. It narrows the photos to a tag, a format, a shape (landscape, portrait or square), a range of dates and a range of file sizes in MiB, all at once and together with the search text. Dates read 2024, 2024-05 or 2024-05-31 and count the date taken, else the date the file last changed.
 
+### Customize toolbar…
+
+Toolbars and panels submenu
+
+View, Toolbars and panels, Customize toolbar… chooses the toolbar's buttons and their order: the views, a space that pushes what follows to the right, the zoom buttons, Slideshow, and on request Rotate left and right, Edit, Copy image, Print… and Properties. The toolbar follows at once and keeps the choice; Reset to default brings back the first one.
+
 ### Clear filters
 
 View menu

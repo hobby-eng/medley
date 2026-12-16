@@ -43,7 +43,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(SplitHorizontal, "Horizontally", 75),
     planned!(SplitVertical, "Vertically", 75),
     planned!(Compare, "Compare", 116),
-    planned!(CustomizeToolbar, "Customize toolbar…", 142),
     // Browse.
     planned!(BrowseMap, "Map", 15, &[alt(Key::Symbol('6'))]),
     planned!(BrowsePeople, "People", 31, &[alt(Key::Symbol('7'))]),
