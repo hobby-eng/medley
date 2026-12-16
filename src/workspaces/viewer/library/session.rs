@@ -8,7 +8,7 @@ use crate::files;
 use crate::media::{
     clean::{self, Choice},
     container,
-    edit::{self, Adjust, Area, Axis, Channel, Filter, Order, Rect, Turn},
+    edit::{self, Adjust, Area, Axis, Channel, Filter, Levels, Order, Rect, Turn},
     effects::{self, Effect},
     recipe::{Recipe, Step},
 };
@@ -31,10 +31,14 @@ const LOOK: (u32, u32) = (120, 90);
 pub(super) enum Change {
     /// A step kind with its four numbers, as in the window's `edit-step` callback.
     Step(i32, [i32; 4]),
-    /// Live colour settings with their sequence number; older numbers are skipped.
-    Tone(u64, Adjust),
+    /// Live colour settings and levels with their sequence number; older numbers are skipped.
+    Tone(u64, Adjust, Levels),
     /// The live colour settings become a step.
     ApplyTone,
+    /// The live levels become a step, after the live colour settings, as the preview shows them.
+    ApplyLevels,
+    /// The Levels tool opened or closed: whether a histogram follows each preview.
+    Histogram(bool),
     Undo,
     Redo,
     /// Every step is taken back; redo puts them back.
@@ -127,6 +131,9 @@ pub(super) struct Session {
     shown: DynamicImage,
     recipe: Recipe,
     tone: Adjust,
+    levels: Levels,
+    /// The Levels tool is open, so each preview sends its histogram.
+    histogram: bool,
 }
 
 impl Session {
@@ -146,6 +153,8 @@ impl Session {
             source,
             recipe: Recipe::default(),
             tone: Adjust::default(),
+            levels: Levels::default(),
+            histogram: false,
         }
     }
 
@@ -186,11 +195,32 @@ impl Session {
                 self.recipe.push(step)?;
                 self.replay()?;
             }
-            Change::Tone(serial, tone) => {
+            Change::Tone(serial, tone, levels) => {
                 if serial != latest_tone.load(Ordering::Relaxed) {
                     return Ok(());
                 }
                 self.tone = tone.clamped();
+                self.levels = levels.clamped();
+            }
+            Change::ApplyLevels => {
+                // The colour settings come first, as in the preview, so nothing jumps.
+                let tone = std::mem::take(&mut self.tone);
+                if !tone.is_neutral() {
+                    self.recipe.push(Step::Adjust(tone))?;
+                }
+                let levels = std::mem::take(&mut self.levels);
+                if !levels.is_neutral() {
+                    self.recipe.push(Step::Levels(levels))?;
+                }
+                self.replay()?;
+            }
+            // Only opening the tool needs a new preview, for its first histogram.
+            Change::Histogram(wanted) => {
+                let opened = wanted && !self.histogram;
+                self.histogram = wanted;
+                if !opened {
+                    return Ok(());
+                }
             }
             Change::ApplyTone => {
                 let tone = std::mem::take(&mut self.tone);
@@ -208,11 +238,13 @@ impl Session {
             Change::Reset => {
                 self.recipe.reset();
                 self.tone = Adjust::default();
+                self.levels = Levels::default();
                 self.replay()?;
             }
             Change::Discard => {
                 self.recipe.clear();
                 self.tone = Adjust::default();
+                self.levels = Levels::default();
                 self.replay()?;
             }
         }
@@ -239,11 +271,23 @@ impl Session {
 
     fn show(&self, events: &std::sync::mpsc::Sender<Event>) -> Result<(), String> {
         let image = edit::adjust(&self.shown, self.tone);
+        // The histogram Levels works on, while it is open: of the photo before the live levels.
+        let counts = self
+            .histogram
+            .then(|| edit::histogram(&image, self.levels.channel));
+        let image = edit::levels(&image, self.levels);
         send(
             events,
             Event::Preview(self.generation, pixels(&image, PREVIEW.0, PREVIEW.1), false),
         )?;
-        send(events, Event::Edited(self.generation, self.status()))
+        send(events, Event::Edited(self.generation, self.status()))?;
+        match counts {
+            Some(counts) => send(
+                events,
+                Event::Histogram(self.generation, self.levels.channel, Box::new(counts)),
+            ),
+            None => Ok(()),
+        }
     }
 
     /// The step the window's numbers stand for, with areas in pixels of the edited photo.
@@ -294,7 +338,8 @@ impl Session {
 
     /// The full photo with every step and the live colour settings.
     pub fn render(&self) -> Result<DynamicImage, String> {
-        Ok(edit::adjust(&self.recipe.render(&self.source)?, self.tone))
+        let toned = edit::adjust(&self.recipe.render(&self.source)?, self.tone);
+        Ok(edit::levels(&toned, self.levels))
     }
 
     /// Asks for a new file name and writes the edited photo there in the chosen format.
@@ -308,7 +353,7 @@ impl Session {
         let extension = output.format.extension();
         let suffix = if request.shrinks() {
             "small"
-        } else if self.recipe.is_empty() && self.tone.is_neutral() {
+        } else if self.recipe.is_empty() && self.tone.is_neutral() && self.levels.is_neutral() {
             "copy"
         } else {
             "edited"
@@ -405,6 +450,72 @@ mod tests {
             Rgb([(x % 256) as u8, (y * 2) as u8, 128])
         }));
         Session::new(4, "public.jpg".into(), Arc::new(Vec::new()), image)
+    }
+
+    #[test]
+    fn live_levels_show_with_a_histogram_and_apply_as_a_step() {
+        let mut edit = session();
+        let (events, received) = mpsc::channel();
+        let tone = AtomicU64::new(1);
+        edit.change(Change::Histogram(true), &tone, &events)
+            .unwrap();
+        let dark = Levels {
+            out_white: 100,
+            ..Levels::default()
+        };
+        edit.change(Change::Tone(1, Adjust::default(), dark), &tone, &events)
+            .unwrap();
+        let histogram = received
+            .try_iter()
+            .find_map(|event| match event {
+                Event::Histogram(4, 0, counts) => Some(counts),
+                _ => None,
+            })
+            .expect("the histogram comes with the preview");
+        assert!(histogram.iter().sum::<u32>() > 0);
+        assert!(
+            edit.render()
+                .unwrap()
+                .to_rgb8()
+                .pixels()
+                .all(|p| p.0.iter().all(|&c| c <= 100))
+        );
+        assert_eq!(edit.status().steps, 0, "live levels are no step yet");
+        edit.change(Change::ApplyLevels, &tone, &events).unwrap();
+        assert_eq!(edit.status().steps, 1);
+        assert_eq!(edit.levels, Levels::default());
+        edit.change(Change::ApplyLevels, &tone, &events).unwrap();
+        assert_eq!(edit.status().steps, 1, "neutral levels add no step");
+        // Live colours and levels together become two steps in the preview's order.
+        let bright = Adjust {
+            exposure: 100,
+            ..Adjust::default()
+        };
+        let cut = Levels {
+            black: 120,
+            ..Levels::default()
+        };
+        tone.store(2, Ordering::Relaxed);
+        edit.change(Change::Tone(2, bright, cut), &tone, &events)
+            .unwrap();
+        let shown = edit.render().unwrap();
+        edit.change(Change::ApplyLevels, &tone, &events).unwrap();
+        assert_eq!(edit.status().steps, 3);
+        assert_eq!(
+            edit.render().unwrap(),
+            shown,
+            "applying changes nothing on screen"
+        );
+        edit.change(Change::Histogram(false), &tone, &events)
+            .unwrap();
+        let _ = received.try_iter().count();
+        edit.change(Change::Undo, &tone, &events).unwrap();
+        assert!(
+            !received
+                .try_iter()
+                .any(|event| matches!(event, Event::Histogram(..))),
+            "no histogram while Levels is closed"
+        );
     }
 
     #[test]
@@ -529,10 +640,10 @@ mod tests {
             brightness: 100,
             ..Adjust::default()
         };
-        edit.change(Change::Tone(1, bright), &tone, &events)
+        edit.change(Change::Tone(1, bright, Levels::default()), &tone, &events)
             .unwrap();
         assert!(received.try_recv().is_err(), "an older setting is skipped");
-        edit.change(Change::Tone(2, bright), &tone, &events)
+        edit.change(Change::Tone(2, bright, Levels::default()), &tone, &events)
             .unwrap();
         assert_eq!(edit.render().unwrap().get_pixel(0, 0)[2], 255);
         edit.change(Change::ApplyTone, &tone, &events).unwrap();

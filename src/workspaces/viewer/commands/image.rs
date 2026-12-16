@@ -11,6 +11,7 @@ const TOOL_COLOURS: i32 = 3;
 const TOOL_RED_EYE: i32 = 4;
 pub(super) const TOOL_CLEAN: i32 = 5;
 const TOOL_EFFECTS: i32 = 6;
+const TOOL_LEVELS: i32 = 7;
 
 /// A step of the editor done at once, as `Main.edit-step` numbers its kind and value: 0 a turn
 /// (1 right, 2 half, 3 left), 1 a flip (0 horizontal, 1 vertical), 5 auto level, 6 a filter,
@@ -77,6 +78,20 @@ macro_rules! channel {
 }
 
 pub(super) const ENTRIES: &[Entry] = &[
+    tool!(
+        LevelsCurves,
+        "Levels…",
+        TOOL_LEVELS,
+        &[],
+        Help::Text(
+            "Image, Adjust, Levels… opens the editor's levels over the histogram of the \
+             photo: Input black and Input white set the values that become black and white, \
+             Middle tones brightens or darkens what lies between, and Output black and Output \
+             white narrow the result (the other way round, they invert it), for red, green and \
+             blue together or one of them. The preview follows; Apply makes them a step, after \
+             any colour sliders still open."
+        )
+    ),
     tool!(
         Effects,
         "Effects…",

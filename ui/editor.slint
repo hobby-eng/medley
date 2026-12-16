@@ -16,6 +16,11 @@ export struct Tone {
     sharpen: float,
 }
 
+// Levels: the input range from `black` to `white` becomes the output range from `out-black` to
+// `out-white`, with `gamma` in hundredths between; `channel` 0 for red, green and blue together,
+// 1 to 3 for one of them.
+export struct LevelSettings { channel: int, black: float, white: float, gamma: float, out-black: float, out-white: float }
+
 // One effect of the Effects tool: its name and a small preview on the photo as edited.
 export struct EffectLook { name: string, preview: image }
 
@@ -26,6 +31,12 @@ export global Tones {
             && t.shadows == 0 && t.temperature == 0 && t.tint == 0 && t.vibrance == 0
             && t.saturation == 0 && t.gamma == 100 && t.sharpen == 0;
     }
+    // Whether the levels change nothing, whatever channel they name.
+    public pure function levels-neutral(l: LevelSettings) -> bool {
+        return l.black == 0 && l.white == 255 && l.gamma == 100 && l.out-black == 0 && l.out-white == 255;
+    }
+    // Levels at rest.
+    out property <LevelSettings> no-levels: { white: 255, gamma: 100, out-white: 255 };
 }
 
 // A rectangle in pixels of the edited photo.
@@ -93,13 +104,20 @@ export component Editor inherits Rectangle {
     // The photo before editing beside the result, or the result alone.
     in-out property <bool> compare: true;
     callback compare-changed();
+    // Levels: the settings, live in the preview until applied, and the histogram of the channel.
+    in-out property <LevelSettings> level-values: Tones.no-levels;
+    in property <image> histogram;
+    callback levels-changed();
+    callback apply-levels();
+    // The Levels tool opened or closed.
+    callback histogram-wanted(bool);
     // Effects: the previews Rust made, the effect chosen and its strength.
     in property <[EffectLook]> looks;
     property <int> effect-choice: -1;
     property <float> effect-strength: 100;
     // The Effects tool wants its previews of the photo as it is now.
     callback looks-wanted();
-    changed selected => { if root.tool == 6 { root.effect-choice = -1; root.looks-wanted(); } }
+    changed selected => { if root.tool == 6 { root.effect-choice = -1; root.looks-wanted(); } root.histogram-wanted(root.tool == 7); }
     // Apply, Undo, Redo and Reset all change the photo the previews show.
     changed steps => { if root.tool == 6 { root.looks-wanted(); } }
     in-out property <bool> before;
@@ -165,8 +183,13 @@ export component Editor inherits Rectangle {
     }
     changed image-width => { root.whole-crop(); root.reset-resize(); }
     changed image-height => { root.whole-crop(); root.reset-resize(); }
-    changed tool => { root.before = false; if root.tool == 0 { root.whole-crop(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } }
-    init => { root.whole-crop(); root.reset-resize(); }
+    changed tool => { root.before = false; if root.tool == 0 { root.whole-crop(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } root.histogram-wanted(root.tool == 7); }
+    // The editor opens on its last tool: the previews and the histogram it needs follow.
+    init => {
+        root.whole-crop(); root.reset-resize();
+        if root.tool == 6 { root.looks-wanted(); }
+        root.histogram-wanted(root.tool == 7);
+    }
 
     VerticalLayout {
         x: 0px; y: 0px;
@@ -177,12 +200,12 @@ export component Editor inherits Rectangle {
                     Heading { text: "Edit photo"; height: 24px; }
                     Caption { text: root.selected >= 0 ? root.rows[root.selected].name : "No photo selected"; height: 20px; }
                     Rule {}
-                    for label[i] in ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Red eye", "Clean metadata", "Effects"]: Rectangle {
+                    for label[i] in ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Red eye", "Clean metadata", "Effects", "Levels"]: Rectangle {
                         height: 36px; border-radius: 5px;
                         background: root.tool == i ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
                         accessible-role: button; accessible-label: label;
                         Image { x: 8px; y: 8px; width: 20px; height: 20px; colorize: root.tool == i ? Theme.accent : Theme.soft;
-                            source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : i == 4 ? @image-url("assets/eye.svg") : i == 5 ? @image-url("assets/imgIconClean.svg") : @image-url("assets/imgIconMagic.svg");
+                            source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : i == 4 ? @image-url("assets/eye.svg") : i == 5 ? @image-url("assets/imgIconClean.svg") : i == 6 ? @image-url("assets/imgIconMagic.svg") : @image-url("assets/imgIconLevels.svg");
                         }
                         Caption { x: 36px; width: parent.width - 40px; height: parent.height; text: label; color: root.tool == i ? Theme.accent : Theme.text; }
                         hover := TouchArea { mouse-cursor: pointer; clicked => { root.tool = i; } }
@@ -310,7 +333,7 @@ export component Editor inherits Rectangle {
             Rectangle { width: root.width < 1100px ? 244px : 272px; background: Theme.panel;
                 ScrollView { horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
                     VerticalLayout { padding: 20px; spacing: 12px; alignment: start;
-                        Heading { text: ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Remove red eye", "Clean metadata", "Effects"][root.tool]; height: 28px; }
+                        Heading { text: ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Remove red eye", "Clean metadata", "Effects", "Levels"][root.tool]; height: 28px; }
                         if root.tool == 0: VerticalLayout { spacing: 12px;
                             Text { text: "Drag on the photo to choose the area. Drag inside the area to move it."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             Caption { text: "Aspect ratio"; height: 16px; font-size: 11px; }
@@ -380,6 +403,25 @@ export component Editor inherits Rectangle {
                         if root.tool == 4: VerticalLayout { spacing: 12px;
                             Text { text: "Drag a small box over each red eye. Strongly red pixels inside the box turn dark grey; other pixels stay as they are."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             Text { text: "Each box is one edit step; Undo takes back the last one."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                        }
+                        if root.tool == 7: VerticalLayout { spacing: 10px;
+                            Seg { items: ["RGB", "Red", "Green", "Blue"]; current <=> root.level-values.channel; changed => { root.levels-changed(); } }
+                            Rectangle { height: 84px; background: Theme.panel2; border-radius: 4px;
+                                Image { x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px; source: root.histogram; image-fit: fill; }
+                                // Where black and white of the input fall on the histogram.
+                                Rectangle { x: 2px + (parent.width - 4px) * root.level-values.black / 255; y: 0px; width: 1px; height: parent.height; background: Theme.text; }
+                                Rectangle { x: 2px + (parent.width - 4px) * root.level-values.white / 255; y: 0px; width: 1px; height: parent.height; background: Theme.text; }
+                            }
+                            Setting { label: "Input black"; minimum: 0; maximum: 254; value <=> root.level-values.black; shown: Math.round(root.level-values.black); changed => { if root.level-values.white <= root.level-values.black { root.level-values.white = root.level-values.black + 1; } root.levels-changed(); } }
+                            Setting { label: "Input white"; minimum: 1; maximum: 255; value <=> root.level-values.white; shown: Math.round(root.level-values.white); changed => { if root.level-values.black >= root.level-values.white { root.level-values.black = root.level-values.white - 1; } root.levels-changed(); } }
+                            Setting { label: "Middle tones"; minimum: 10; maximum: 500; value <=> root.level-values.gamma; shown: (Math.round(root.level-values.gamma) / 100).to-fixed(2); changed => { root.levels-changed(); } }
+                            Setting { label: "Output black"; minimum: 0; maximum: 255; value <=> root.level-values.out-black; shown: Math.round(root.level-values.out-black); changed => { root.levels-changed(); } }
+                            Setting { label: "Output white"; minimum: 0; maximum: 255; value <=> root.level-values.out-white; shown: Math.round(root.level-values.out-white); changed => { root.levels-changed(); } }
+                            HorizontalLayout { spacing: 8px;
+                                Action { text: "Reset"; horizontal-stretch: 1; available: !Tones.levels-neutral(root.level-values); clicked => { root.level-values = Tones.no-levels; root.levels-changed(); } }
+                                Action { text: "Apply"; primary: true; horizontal-stretch: 1; available: !Tones.levels-neutral(root.level-values); clicked => { root.apply-levels(); } }
+                            }
+                            Text { text: "Dark values below Input black turn black and bright ones above Input white turn white; Middle tones brightens or darkens what lies between."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                         }
                         if root.tool == 6: VerticalLayout { spacing: 10px;
                             Text { text: "Choose an effect, set its strength and apply it; each is one edit step."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }

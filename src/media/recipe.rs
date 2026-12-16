@@ -1,7 +1,7 @@
 //! A non-destructive edit: steps applied to the untouched source, with undo and redo. The same
 //! steps render the full photo for saving and a reduced copy for the live preview.
 
-use super::edit::{self, Adjust, Area, Axis, Channel, Filter, Order, Turn};
+use super::edit::{self, Adjust, Area, Axis, Channel, Filter, Levels, Order, Turn};
 use super::effects::{self, Effect};
 use image::{DynamicImage, imageops::FilterType};
 
@@ -35,6 +35,8 @@ pub enum Step {
     Flatten([u8; 3]),
     /// An effect at a strength from 1 to 100.
     Effect(Effect, u8),
+    /// Levels for all colour channels or one.
+    Levels(Levels),
 }
 
 impl Step {
@@ -87,6 +89,7 @@ impl Step {
             Step::Extract(channel) => edit::extract(image, *channel),
             Step::Flatten(background) => edit::flatten(image, *background),
             Step::Effect(effect, strength) => effects::apply(image, *effect, *strength),
+            Step::Levels(settings) => edit::levels(image, *settings),
         })
     }
 }

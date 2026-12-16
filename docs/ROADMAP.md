@@ -129,9 +129,9 @@ Next viewer round:
       maker notes, XMP, software); a plain JPEG for StegoCode written without re-encoding.
 - [x] An Effects tool with previews and strength: warmer, cooler, darker and blurred edges,
       vintage, lomo, infrared, film grain, fade, duotone, pencil sketch, pixelate, tilt-shift.
+- [x] Levels in the editor over the histogram, for RGB or one channel, live in the preview.
 - [ ] More effects (halftone, coloured vignette, oil paint and watercolour, colour pencil,
-      raindrops); Levels and Curves in one window, for RGB or each channel, with the channel's
-      histogram.
+      raindrops); Curves beside Levels; separate levels kept for each channel at once.
 - [x] Image → Channels: Swap colours, Extract channel and Remove alpha channel.
 - [ ] Image → Set DPI.
 - [x] Pixel info: an eyedropper over the large photo that shows HEX, RGB and HSL and copies the

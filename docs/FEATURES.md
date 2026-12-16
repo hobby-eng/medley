@@ -294,6 +294,12 @@ Image, Adjust opens the editor's colours with a live preview: exposure in stops,
 
 Also shown as: Brightness and contrast…, Saturation…, Gamma…, Sharpen…, Auto level, Black and white, Sepia, Warm, Cool, Negative.
 
+### Levels…
+
+Adjust submenu
+
+Image, Adjust, Levels… opens the editor's levels over the histogram of the photo: Input black and Input white set the values that become black and white, Middle tones brightens or darkens what lies between, and Output black and Output white narrow the result (the other way round, they invert it), for red, green and blue together or one of them. The preview follows; Apply makes them a step, after any colour sliders still open.
+
 ### Effects…
 
 Image menu

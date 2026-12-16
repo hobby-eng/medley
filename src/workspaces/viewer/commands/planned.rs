@@ -57,7 +57,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(Straighten, "Straighten…", 129),
     planned!(Perspective, "Correct perspective…", 129),
     planned!(SplitScans, "Split scanned photos…", 129),
-    planned!(LevelsCurves, "Levels and curves…", 84),
     planned!(Exposure, "Exposure…", 139),
     planned!(HighlightsShadows, "Highlights and shadows…", 139),
     planned!(WhiteBalance, "White balance…", 139),

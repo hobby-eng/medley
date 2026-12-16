@@ -3,9 +3,9 @@
 use super::{Library, Main, Request, session};
 use crate::media::{
     clean::{Choice, Group},
-    edit::{self, Adjust, Rect},
+    edit::{self, Adjust, Levels, Rect},
 };
-use crate::workspaces::viewer::{EditBox, EffectLook, Tone};
+use crate::workspaces::viewer::{EditBox, EffectLook, LevelSettings, Tone};
 use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, rc::Rc, sync::atomic::Ordering};
 
@@ -41,6 +41,13 @@ pub(super) fn forget_edit(ui: &Main) {
     ui.set_edit_can_undo(false);
     ui.set_edit_can_redo(false);
     ui.set_tone(neutral_tone());
+    ui.set_edit_histogram(slint::Image::default());
+    ui.set_levels(LevelSettings {
+        white: 255.0,
+        gamma: 100.0,
+        out_white: 255.0,
+        ..LevelSettings::default()
+    });
 }
 
 fn send_change(ui: &Main, library: &Rc<RefCell<Library>>, change: session::Change) {
@@ -69,19 +76,22 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
-    ui.on_edit_tone(move |tone| {
+    ui.on_edit_tone(move |_| {
         if let Some(ui) = weak.upgrade() {
-            let serial = library
-                .borrow()
-                .counters
-                .tone
-                .fetch_add(1, Ordering::Relaxed)
-                + 1;
-            send_change(
-                &ui,
-                &library,
-                session::Change::Tone(serial, adjust_of(&tone)),
-            );
+            send_live(&ui, &library);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_edit_levels(move || {
+        if let Some(ui) = weak.upgrade() {
+            send_live(&ui, &library);
+        }
+    });
+    ui.on_edit_apply_levels(on_change(ui, state, session::Change::ApplyLevels));
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_edit_histogram_wanted(move |wanted| {
+        if let Some(ui) = weak.upgrade() {
+            send_change(&ui, &library, session::Change::Histogram(wanted));
         }
     });
     ui.on_edit_apply_tone(on_change(ui, state, session::Change::ApplyTone));
@@ -217,6 +227,67 @@ fn wire_geometry(ui: &Main) {
         ))
     });
     ui.on_key_letter(|text| super::super::commands::latin(text.as_str()).into());
+}
+
+/// Sends the live colour settings and levels, numbered so that older ones are skipped.
+fn send_live(ui: &Main, library: &Rc<RefCell<Library>>) {
+    let serial = library
+        .borrow()
+        .counters
+        .tone
+        .fetch_add(1, Ordering::Relaxed)
+        + 1;
+    let change = session::Change::Tone(
+        serial,
+        adjust_of(&ui.get_tone()),
+        levels_of(&ui.get_levels()),
+    );
+    send_change(ui, library, change);
+}
+
+/// The Levels tool's settings as the editor's, each rounded and within its range.
+fn levels_of(levels: &LevelSettings) -> Levels {
+    // Slider values: whole steps in 0..=999 after rounding and clamping.
+    let byte = |value: f32| value.round().clamp(0.0, 255.0) as u8;
+    Levels {
+        channel: u8::try_from(levels.channel.clamp(0, 3)).unwrap_or(0),
+        black: byte(levels.black),
+        white: byte(levels.white),
+        gamma: levels.gamma.round().clamp(10.0, 999.0) as u16,
+        out_black: byte(levels.out_black),
+        out_white: byte(levels.out_white),
+    }
+    .clamped()
+}
+
+/// Draws the histogram of the Levels tool: a bar for each value, tallest at the most common,
+/// in the colour of the channel.
+pub(super) fn show_histogram(ui: &Main, channel: u8, counts: &[u32; 256]) {
+    const HEIGHT: u32 = 80;
+    let colour = match channel {
+        1 => [230, 80, 80],
+        2 => [80, 200, 100],
+        3 => [90, 140, 240],
+        _ => [190, 190, 196],
+    };
+    let most = counts.iter().copied().max().unwrap_or(0).max(1);
+    let mut pixels = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(256, HEIGHT);
+    let width = 256_usize;
+    for (x, &count) in counts.iter().enumerate() {
+        // A square root, so the rare values still show beside a high peak.
+        let share = (f64::from(count) / f64::from(most)).sqrt();
+        let bar = (share * f64::from(HEIGHT)).round() as u32;
+        for y in HEIGHT.saturating_sub(bar)..HEIGHT {
+            let at = usize::try_from(y).unwrap_or(0) * width + x;
+            pixels.make_mut_slice()[at] = slint::Rgba8Pixel {
+                r: colour[0],
+                g: colour[1],
+                b: colour[2],
+                a: 255,
+            };
+        }
+    }
+    ui.set_edit_histogram(slint::Image::from_rgba8(pixels));
 }
 
 /// The colour tool's sliders as the editor's settings, each rounded to a whole step.

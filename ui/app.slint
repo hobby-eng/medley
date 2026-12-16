@@ -13,9 +13,9 @@ import { PixelInfo, PickedColour } from "common/pixels.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
-import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook } from "editor.slint";
+import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings } from "editor.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -197,6 +197,12 @@ export component Main inherits Window {
     in-out property <bool> crop-portrait;
     in-out property <EditBox> eye-box;
     in-out property <Tone> tone: { gamma: 100 };
+    in-out property <LevelSettings> levels: Tones.no-levels;
+    in property <image> edit-histogram;
+    // The levels changed, or the editor asks for them to become a step.
+    callback edit-levels();
+    callback edit-apply-levels();
+    callback edit-histogram-wanted(bool);
     // Step kinds: 0 turn (1 right, 2 half, 3 left), 1 flip (0 horizontal, 1 vertical), 2 crop,
     // 3 resize, 4 red eye, 5 auto level.
     callback edit-step(int, int, int, int, int);
@@ -237,7 +243,7 @@ export component Main inherits Window {
     property <int> discard-action;
     property <int> discard-index;
     property <bool> has-photo: root.browser-selected >= 0;
-    property <bool> edits-pending: root.edit-steps > 0 || !Tones.neutral(root.tone);
+    property <bool> edits-pending: root.edit-steps > 0 || !Tones.neutral(root.tone) || !Tones.levels-neutral(root.levels);
     // What the rows of the menus depend on; Rust reads it as a menu opens or a key is pressed.
     out property <MenuState> menu-state: {
         workspace: root.workspace, has-photo: root.has-photo, photos: root.browser-rows.length,
@@ -345,6 +351,11 @@ export component Main inherits Window {
     function reset-tone() {
         root.tone = { gamma: 100 };
     }
+    // The colour sliders and the levels at rest, as a reset or a discard leaves them.
+    function reset-live() {
+        root.reset-tone();
+        root.levels = Tones.no-levels;
+    }
     function leave-editor() {
         if root.edits-pending {
             root.discard-action = 1;
@@ -386,7 +397,7 @@ export component Main inherits Window {
     }
     function discard-confirmed() {
         root.edit-discard();
-        root.reset-tone();
+        root.reset-live();
         if root.discard-action == 1 { root.workspace = 0; }
         if root.discard-action == 2 { root.browser-select(root.discard-index); }
         if root.discard-action == 3 { root.quit-viewer(); }
@@ -400,7 +411,7 @@ export component Main inherits Window {
     callback command-key(string, bool, bool, bool, bool) -> bool;
     // What only the window can do, for the registry's commands.
     public function show-rename-all() { if root.browser-rows.length > 0 { rename-all-popup.show(); } }
-    public function reset-edits() { root.edit-reset(); root.reset-tone(); }
+    public function reset-edits() { root.edit-reset(); root.reset-live(); }
     // Find shows a hidden search bar again, whose field then takes the keyboard as it appears.
     public function find() {
         if !root.full-photo {
@@ -568,6 +579,10 @@ export component Main inherits Window {
                 step(kind, a, b, c, d) => { root.edit-step(kind, a, b, c, d); }
                 tone(t) => { root.edit-tone(t); }
                 apply-tone => { root.edit-apply-tone(); root.reset-tone(); }
+                level-values <=> root.levels; histogram: root.edit-histogram;
+                levels-changed => { root.edit-levels(); }
+                apply-levels => { root.edit-apply-levels(); root.reset-live(); }
+                histogram-wanted(wanted) => { root.edit-histogram-wanted(wanted); }
                 undo => { root.run(Command.undo); }
                 redo => { root.run(Command.redo); }
                 reset => { root.run(Command.reset-edits); }

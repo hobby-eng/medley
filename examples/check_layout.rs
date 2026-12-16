@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -613,6 +613,33 @@ const SCREENS: &[Screen] = &[
                 gamma: 100.0,
                 ..Default::default()
             });
+        },
+    },
+    Screen {
+        name: "edit-levels",
+        setup: |ui| {
+            editor(ui, 7);
+            ui.set_levels(LevelSettings {
+                black: 20.0,
+                white: 230.0,
+                gamma: 120.0,
+                out_white: 255.0,
+                ..Default::default()
+            });
+            let mut bars = SharedPixelBuffer::<Rgba8Pixel>::new(256, 80);
+            for (i, p) in bars.make_mut_slice().iter_mut().enumerate() {
+                let (x, y) = (i % 256, i / 256);
+                let height = 80 - (40.0 + 35.0 * ((x as f32) / 30.0).sin()) as usize;
+                if y >= height {
+                    *p = Rgba8Pixel {
+                        r: 190,
+                        g: 190,
+                        b: 196,
+                        a: 255,
+                    };
+                }
+            }
+            ui.set_edit_histogram(Image::from_rgba8(bars));
         },
     },
     Screen {

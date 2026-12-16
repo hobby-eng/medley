@@ -430,6 +430,112 @@ impl Filter {
     }
 }
 
+/// Levels: the input range that becomes the output range, with a gamma between, for every colour
+/// channel or one of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Levels {
+    /// 0 red, green and blue together; 1 red, 2 green, 3 blue alone.
+    pub channel: u8,
+    /// The input value that becomes the output black, 0 to 254.
+    pub black: u8,
+    /// The input value that becomes the output white, above `black`.
+    pub white: u8,
+    /// The middle tones' gamma in hundredths, 10 to 999; above 100 brightens them.
+    pub gamma: u16,
+    /// The darkest and lightest output values.
+    pub out_black: u8,
+    pub out_white: u8,
+}
+
+impl Default for Levels {
+    fn default() -> Self {
+        Self {
+            channel: 0,
+            black: 0,
+            white: 255,
+            gamma: 100,
+            out_black: 0,
+            out_white: 255,
+        }
+    }
+}
+
+impl Levels {
+    /// The same levels with every value in its range and white above black.
+    pub fn clamped(self) -> Self {
+        let black = self.black.min(254);
+        Self {
+            channel: self.channel.min(3),
+            black,
+            white: self.white.max(black + 1),
+            gamma: self.gamma.clamp(10, 999),
+            out_black: self.out_black,
+            out_white: self.out_white,
+        }
+    }
+
+    /// True when the levels change nothing, whatever channel they name.
+    pub fn is_neutral(&self) -> bool {
+        Self {
+            channel: 0,
+            ..self.clamped()
+        } == Self::default()
+    }
+
+    /// The table every value of the named channels goes through.
+    fn table(&self) -> [u8; 256] {
+        let (black, white) = (f64::from(self.black), f64::from(self.white));
+        let power = 100.0 / f64::from(self.gamma);
+        let (low, high) = (f64::from(self.out_black), f64::from(self.out_white));
+        let mut table = [0_u8; 256];
+        for (value, out) in (0_u8..=255).zip(table.iter_mut()) {
+            let x = ((f64::from(value) - black) / (white - black)).clamp(0.0, 1.0);
+            *out = (low + (high - low) * x.powf(power))
+                .round()
+                .clamp(0.0, 255.0) as u8;
+        }
+        table
+    }
+}
+
+/// Applies levels to the channels they name; transparency stays.
+pub fn levels(image: &DynamicImage, levels: Levels) -> DynamicImage {
+    let levels = levels.clamped();
+    if levels.is_neutral() {
+        return image.clone();
+    }
+    let table = levels.table();
+    let pick = |index: u8| levels.channel == 0 || levels.channel == index + 1;
+    map_colour(image, |rgb| {
+        let mut out = rgb;
+        for (index, value) in out.iter_mut().enumerate() {
+            if pick(index as u8) {
+                *value = table[usize::from(*value)];
+            }
+        }
+        out
+    })
+}
+
+/// How many pixels have each value, 256 counts: of the brightness for `channel` 0, else of red,
+/// green or blue.
+pub fn histogram(image: &DynamicImage, channel: u8) -> [u32; 256] {
+    let mut counts = [0_u32; 256];
+    let pixels = image.to_rgb8();
+    for pixel in pixels.pixels() {
+        let [r, g, b] = pixel.0;
+        let value = match channel {
+            1 => r,
+            2 => g,
+            3 => b,
+            // Rounded and at most 255: the weights add up to 1.
+            _ => (0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b)).round() as u8,
+        };
+        counts[usize::from(value)] = counts[usize::from(value)].saturating_add(1);
+    }
+    counts
+}
+
 /// A new order of the red, green and blue channels, named by what each place takes: `Bgr` puts
 /// blue where red was, green stays, red goes where blue was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -761,6 +867,78 @@ pub fn typed_box(
 mod tests {
     use super::*;
     use image::{GenericImageView, Rgb, RgbImage};
+
+    #[test]
+    fn levels_stretch_and_count_the_named_channels() {
+        let grey = |v: u8| {
+            DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+                1,
+                1,
+                image::Rgb([v, v / 2, 200]),
+            ))
+        };
+        let value = |image: DynamicImage| image.to_rgb8().get_pixel(0, 0).0;
+        let stretch = Levels {
+            black: 50,
+            white: 150,
+            ..Levels::default()
+        };
+        assert_eq!(
+            value(levels(&grey(100), stretch))[0],
+            128,
+            "the middle of 50..150 is the middle"
+        );
+        assert_eq!(
+            value(levels(&grey(40), stretch))[0],
+            0,
+            "below black is black"
+        );
+        assert_eq!(
+            value(levels(&grey(160), stretch))[0],
+            255,
+            "above white is white"
+        );
+        let red = Levels {
+            channel: 1,
+            black: 50,
+            white: 150,
+            ..Levels::default()
+        };
+        assert_eq!(
+            value(levels(&grey(100), red)),
+            [128, 50, 200],
+            "only red changes"
+        );
+        let out = Levels {
+            out_black: 20,
+            out_white: 220,
+            ..Levels::default()
+        };
+        assert_eq!(value(levels(&grey(0), out))[0], 20);
+        let brighter = Levels {
+            gamma: 200,
+            ..Levels::default()
+        };
+        assert!(value(levels(&grey(64), brighter))[0] > 64);
+        assert!(
+            Levels {
+                channel: 2,
+                ..Levels::default()
+            }
+            .is_neutral()
+        );
+        let odd = Levels {
+            black: 255,
+            white: 3,
+            gamma: 0,
+            ..Levels::default()
+        }
+        .clamped();
+        assert!(odd.white > odd.black && odd.gamma == 10);
+        let counts = histogram(&grey(100), 0);
+        assert_eq!(counts.iter().sum::<u32>(), 1);
+        assert_eq!(histogram(&grey(100), 3)[200], 1, "the blue channel's count");
+    }
 
     #[test]
     fn exposure_white_balance_shadows_and_vibrance_move_the_right_way() {
