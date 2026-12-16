@@ -13,9 +13,9 @@ import { PixelInfo, PickedColour } from "common/pixels.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
-import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings } from "editor.slint";
+import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings } from "editor.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -244,6 +244,9 @@ export component Main inherits Window {
     in-out property <TextSettings> text-settings: { size: 6, colour: "#FFFFFF", opacity: 100, row: 2, column: 1, shadow: true };
     callback edit-text();
     callback edit-apply-text();
+    // Draw: the tool's settings and each stroke's points.
+    in-out property <DrawSettings> draw-settings: { shape: 0, colour: "#FF3B30", width: 0.8, opacity: 100 };
+    callback edit-draw(string);
     public function add-watermark() {
         root.text-settings = { text: root.text-settings.text == "" ? "©" : root.text-settings.text, size: 4, colour: "#FFFFFF", opacity: 40, row: 2, column: 2, shadow: false };
         root.open-editor(10);
@@ -668,6 +671,8 @@ export component Main inherits Window {
                 apply-straighten => { root.edit-apply-straighten(); root.edit-angle = 0; }
                 apply-perspective(q) => { root.edit-perspective(q); }
                 text-values <=> root.text-settings;
+                draw-values <=> root.draw-settings;
+                draw(points) => { root.edit-draw(points); }
                 text-changed => { root.edit-text(); }
                 // Rust applies only real text, then sets the live settings at rest.
                 apply-text => { root.edit-apply-text(); }

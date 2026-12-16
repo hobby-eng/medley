@@ -336,6 +336,12 @@ Image menu
 
 Image, Remove red eye… opens the editor's red-eye tool: drag a box over an eye to take the red out of it.
 
+### Draw
+
+Draw and text submenu
+
+Image, Draw opens the editor's Draw tool: drag on the photo with a pen, or draw a line, an arrow, a box or an ellipse, in a colour, width and opacity you choose. Each stroke is a step that Undo takes back.
+
 ### Add text…
 
 Draw and text submenu

@@ -97,6 +97,31 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
     ui.on_edit_apply_replace(on_change(ui, state, session::Change::ApplyReplace));
     ui.on_edit_apply_straighten(on_change(ui, state, session::Change::ApplyStraighten));
     let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_edit_draw(move |points| {
+        if let Some(ui) = weak.upgrade() {
+            let settings = ui.get_draw_settings();
+            let Some(shape) = crate::media::draw::Shape::from_index(settings.shape) else {
+                return;
+            };
+            let points: Vec<(u32, u32)> = points
+                .split(';')
+                .filter_map(|point| {
+                    let (x, y) = point.split_once(',')?;
+                    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+                })
+                .collect();
+            let points = crate::media::draw::thinned(points);
+            let colour = parse(&settings.colour).unwrap_or([255, 0, 0]);
+            // The window keeps percent of the shorter side; the stroke thousandths.
+            let width = (settings.width * 10.0).round().clamp(1.0, 100.0) as u16;
+            let opacity = settings.opacity.round().clamp(1.0, 100.0) as u8;
+            let change = session::Change::Draw(shape, points, width, colour, opacity);
+            send_change(&ui, &library, change);
+            // The session made the live colour settings steps before the stroke.
+            ui.invoke_reset_live();
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_edit_apply_text(move || {
         if let Some(ui) = weak.upgrade() {
             // Blank text applies nothing and leaves the live settings as they are.

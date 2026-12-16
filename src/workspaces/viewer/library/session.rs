@@ -9,6 +9,7 @@ use crate::media::{
     clean::{self, Choice},
     container,
     curves::{self, Curve},
+    draw::{Shape, Stroke},
     edit::{self, Adjust, Area, Axis, Channel, Filter, Levels, Order, Rect, Turn},
     effects::{self, Effect},
     perspective::Quad,
@@ -49,6 +50,9 @@ pub(super) enum Change {
     Text(Option<std::sync::Arc<TextMark>>),
     /// The live text becomes a step, after the live colour settings, as the preview shows them.
     ApplyText,
+    /// A stroke of the Draw tool: its shape, points in pixels of the edited photo, width in
+    /// thousandths of the shorter side, colour and opacity; a step of its own.
+    Draw(Shape, Vec<(u32, u32)>, u16, [u8; 3], u8),
     /// Four corners, top left, top right, bottom right and bottom left, in pixels of the edited
     /// photo: the shape inside becomes a straight rectangle.
     Perspective([(u32, u32); 4]),
@@ -327,6 +331,14 @@ impl Session {
                 self.replay()?;
             }
             Change::Text(mark) => self.text = mark,
+            Change::Draw(shape, points, width, colour, opacity) => {
+                let size = self.recipe.size(self.full());
+                let stroke = Stroke::from_pixels(shape, &points, size, width, colour, opacity)
+                    .ok_or("Draw a stroke on the photo.")?;
+                self.apply_live(true)?;
+                self.recipe.push(Step::Draw(std::sync::Arc::new(stroke)))?;
+                self.replay()?;
+            }
             Change::ApplyText => {
                 if let Some(mark) = self.text.take() {
                     self.apply_live(true)?;
@@ -716,6 +728,45 @@ mod tests {
             Rgb([(x % 256) as u8, (y * 2) as u8, 128])
         }));
         Session::new(4, "public.jpg".into(), Arc::new(Vec::new()), image)
+    }
+
+    #[test]
+    fn each_stroke_is_a_step_and_one_outside_the_photo_is_refused() {
+        let mut edit = Session::new(
+            10,
+            "public.png".into(),
+            Arc::new(Vec::new()),
+            DynamicImage::ImageRgb8(RgbImage::from_pixel(300, 200, Rgb([0, 0, 0]))),
+        );
+        let (events, _received) = mpsc::channel();
+        let tone = AtomicU64::new(0);
+        let red = |image: &DynamicImage| image.to_rgb8().pixels().filter(|p| p.0[0] > 128).count();
+        let line = Change::Draw(
+            Shape::Line,
+            vec![(10, 100), (290, 100)],
+            20,
+            [255, 0, 0],
+            100,
+        );
+        edit.change(line, &tone, &events).unwrap();
+        let pen = Change::Draw(
+            Shape::Pen,
+            vec![(10, 10), (50, 60), (90, 10)],
+            20,
+            [255, 0, 0],
+            100,
+        );
+        edit.change(pen, &tone, &events).unwrap();
+        assert_eq!(edit.status().steps, 2);
+        let both = red(&edit.render().unwrap());
+        edit.change(Change::Undo, &tone, &events).unwrap();
+        assert!(
+            red(&edit.render().unwrap()) < both,
+            "Undo takes the last stroke back"
+        );
+        let outside = Change::Draw(Shape::Line, vec![(10, 10), (400, 10)], 20, [255, 0, 0], 100);
+        assert!(edit.change(outside, &tone, &events).is_err());
+        assert_eq!(edit.status().steps, 1);
     }
 
     #[test]

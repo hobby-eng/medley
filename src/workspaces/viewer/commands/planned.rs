@@ -57,7 +57,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(SelectPolygon, "Polygon", 128),
     planned!(CutOut, "Cut out…", 111),
     planned_menu!(Drawing, "Draw and text", 114),
-    planned!(Draw, "Draw", 114),
     // Tools.
     planned!(BatchWatermark, "Add watermark…", 138),
     planned!(JoinImages, "Join images…", 110),

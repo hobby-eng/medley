@@ -2,7 +2,7 @@
 //! or the middle, its size a share of the photo's shorter side so that the full photo and its
 //! preview look alike. The font is the system's, handed in as its file's bytes.
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
-use image::{DynamicImage, GenericImage, GenericImageView, Rgba};
+use image::{DynamicImage, GenericImage, GenericImageView};
 use std::sync::Arc;
 
 /// The longest text, in characters.
@@ -173,25 +173,9 @@ fn paint(
             if alpha <= 0.0 {
                 return;
             }
-            // The text laid over the pixel ("over"), so a clear pixel takes the text's colour.
-            let Rgba([r, g, b, a]) = image.get_pixel(x, y);
-            let under = f32::from(a) / 255.0;
-            let out = alpha + under * (1.0 - alpha);
-            let mix = |below: u8, over: u8| {
-                let value = (f32::from(over) * alpha + f32::from(below) * under * (1.0 - alpha))
-                    / out.max(f32::EPSILON);
-                value.round().clamp(0.0, 255.0) as u8
-            };
-            image.put_pixel(
-                x,
-                y,
-                Rgba([
-                    mix(r, colour[0]),
-                    mix(g, colour[1]),
-                    mix(b, colour[2]),
-                    (out * 255.0).round().clamp(0.0, 255.0) as u8,
-                ]),
-            );
+            // The text laid over the pixel, so a clear pixel takes the text's colour.
+            let pixel = image.get_pixel(x, y);
+            image.put_pixel(x, y, super::draw::over(pixel, colour, alpha));
         });
     }
 }
@@ -276,8 +260,11 @@ mod tests {
         let Some(font) = font() else {
             return;
         };
-        let clear =
-            DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(300, 200, Rgba([0, 0, 0, 0])));
+        let clear = DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            300,
+            200,
+            image::Rgba([0, 0, 0, 0]),
+        ));
         let faint = TextMark {
             opacity: 40,
             ..mark(font, 4)

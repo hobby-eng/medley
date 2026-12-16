@@ -2,6 +2,7 @@
 //! steps render the full photo for saving and a reduced copy for the live preview.
 
 use super::curves::{self, Curve};
+use super::draw::{self, Stroke};
 use super::edit::{self, Adjust, Area, Axis, Channel, Filter, Levels, Order, Turn};
 use super::effects::{self, Effect};
 use super::perspective::{self, Quad};
@@ -53,6 +54,8 @@ pub enum Step {
     Perspective(Quad),
     /// A line of text laid on the photo.
     Text(std::sync::Arc<TextMark>),
+    /// A stroke of the Draw tool.
+    Draw(std::sync::Arc<Stroke>),
 }
 
 impl Step {
@@ -122,6 +125,7 @@ impl Step {
             Step::Straighten(tenths) => edit::straighten(image, *tenths),
             Step::Perspective(quad) => perspective::correct(image, *quad),
             Step::Text(mark) => text::draw(image, mark),
+            Step::Draw(stroke) => draw::draw(image, stroke),
         })
     }
 }

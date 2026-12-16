@@ -7,6 +7,7 @@ pub mod coding;
 pub mod colour;
 pub mod container;
 pub mod curves;
+pub mod draw;
 pub mod edit;
 pub mod effects;
 pub mod exif;

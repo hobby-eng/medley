@@ -15,6 +15,7 @@ const TOOL_LEVELS: i32 = 7;
 const TOOL_REPLACE: i32 = 8;
 const TOOL_PERSPECTIVE: i32 = 9;
 const TOOL_TEXT: i32 = 10;
+const TOOL_DRAW: i32 = 11;
 
 /// A step of the editor done at once, as `Main.edit-step` numbers its kind and value: 0 a turn
 /// (1 right, 2 half, 3 left), 1 a flip (0 horizontal, 1 vertical), 5 auto level, 6 a filter,
@@ -82,6 +83,17 @@ macro_rules! channel {
 }
 
 pub(super) const ENTRIES: &[Entry] = &[
+    tool!(
+        Draw,
+        "Draw",
+        TOOL_DRAW,
+        &[],
+        Help::Text(
+            "Image, Draw opens the editor's Draw tool: drag on the photo with a pen, or draw a \
+             line, an arrow, a box or an ellipse, in a colour, width and opacity you choose. \
+             Each stroke is a step that Undo takes back."
+        )
+    ),
     tool!(
         AddText,
         "Add text…",
