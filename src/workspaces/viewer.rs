@@ -44,6 +44,12 @@ struct Opened {
 
 fn open(paths: Vec<PathBuf>) -> Result<Opened, slint::PlatformError> {
     crate::files::handoff::clear_stale();
+    // The font Add text uses is found on a thread of its own, so its first use never waits.
+    let _ = std::thread::Builder::new()
+        .name("viewer-fonts".into())
+        .spawn(|| {
+            let _ = crate::platform::fonts::sans();
+        });
     let ui = Main::new()?;
     preferences::load(&ui);
     preferences::wire(&ui);

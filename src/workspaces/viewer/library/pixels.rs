@@ -20,8 +20,7 @@ pub(super) struct Probe {
 impl Probe {
     /// The colour as `#RRGGBB`.
     pub fn hex(&self) -> String {
-        let [r, g, b] = self.rgb;
-        format!("#{r:02X}{g:02X}{b:02X}")
+        crate::media::replace::hex(self.rgb)
     }
 
     /// The line the window shows: position, HEX, RGB and HSL.

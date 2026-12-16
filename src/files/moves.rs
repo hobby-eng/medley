@@ -51,6 +51,30 @@ pub fn plan_each(pairs: &[(PathBuf, PathBuf)]) -> Vec<(PathBuf, Step)> {
         .collect()
 }
 
+/// Makes `folder` and its missing parents below `base`, one step at a time, refusing a step
+/// that is a link or not a folder, so nothing lands outside `base` through a link someone
+/// put there.
+fn make_below(base: &Path, folder: &Path) -> Result<(), String> {
+    let Ok(rest) = folder.strip_prefix(base) else {
+        return Err("the folder is outside the chosen one".into());
+    };
+    let mut at = base.to_path_buf();
+    for part in rest.components() {
+        at.push(part);
+        match std::fs::symlink_metadata(&at) {
+            Ok(info) if info.file_type().is_symlink() => {
+                return Err("a link stands where a folder should be".into());
+            }
+            Ok(info) if !info.is_dir() => {
+                return Err("a file stands where a folder should be".into());
+            }
+            Ok(_) => {}
+            Err(_) => std::fs::create_dir(&at).map_err(|e| e.to_string())?,
+        }
+    }
+    Ok(())
+}
+
 /// One line per photo for the preview of an arrangement under `base`: where each photo goes.
 pub fn describe_into(plan: &[(PathBuf, Step)], base: &Path) -> Vec<String> {
     plan.iter()
@@ -117,12 +141,10 @@ pub fn apply_under(
             if !progress(done.len() + 1, going, from) {
                 return Err((done, "The move was stopped.".into()));
             }
-            // Folders of an arrangement are made as the first photo goes into them.
-            if let (Some(base), Some(folder)) = (base, to.parent())
-                && !folder.is_dir()
-            {
+            // Each step below the chosen folder is checked, made when missing, never a link.
+            if let (Some(base), Some(folder)) = (base, to.parent()) {
                 let made = if base.is_dir() && folder.starts_with(base) {
-                    std::fs::create_dir_all(folder).map_err(|e| e.to_string())
+                    make_below(base, folder)
                 } else {
                     Err("the chosen folder is no longer there".into())
                 };

@@ -82,36 +82,15 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                 ui.set_browser_status(message.into());
                 return;
             }
-            Command::OpenHex => {
-                match library.selected.as_ref() {
-                    Some(path) => open_hex(&ui, path),
-                    None => ui.set_browser_status("Select a photo first.".into()),
+            Command::OpenHex => match library.selected.clone() {
+                Some(photo) => Request::OpenHex(photo),
+                None => {
+                    ui.set_browser_status("Select a photo first.".into());
+                    return;
                 }
-                return;
-            }
+            },
             _ => return,
         };
         library.send(&ui, request);
     });
-}
-
-/// Opens a read-only copy of the photo's file in the hex editor installed, or says that there
-/// is none. The editor never gets the original, so a save there cannot change it.
-fn open_hex(ui: &Main, path: &std::path::Path) {
-    let message = match platform::desktop::hex_editor() {
-        Some(app) => match crate::files::handoff::copy(path)
-            .and_then(|copy| platform::desktop::launch(&app, &copy))
-        {
-            Ok(()) => format!(
-                "Started {} with a read-only copy of {}; the photo itself is not changed.",
-                app.name,
-                crate::files::label(path)
-            ),
-            Err(error) => error,
-        },
-        None => "No hex editor was found. GHex, Okteta, Bless or wxHexEditor can show the file's \
-                 bytes."
-            .into(),
-    };
-    ui.set_browser_status(message.into());
 }

@@ -327,6 +327,8 @@ impl Session {
                     "Put the four corners round the page, each in its own corner, so no side \
                      crosses another.",
                 )?;
+                let (new_w, new_h) = quad.size(width, height);
+                edit::check_size(new_w, new_h)?;
                 self.recipe.push(Step::Perspective(quad))?;
                 self.replay()?;
             }

@@ -137,6 +137,29 @@ pub fn chooser_open() -> bool {
 }
 
 /// The system's file chooser for a role; it runs in its own process with no secret arguments.
+/// The viewer's choices of the file chooser, as `choose` takes them; StegoCode's own roles (1 to
+/// 4 and 8) are its business.
+pub mod role {
+    /// Photos to open.
+    pub const PHOTOS: i32 = 0;
+    /// A folder to open.
+    pub const FOLDER: i32 = 5;
+    /// One photo to open.
+    pub const PHOTO: i32 = 6;
+    /// The folder for converted or cleaned copies.
+    pub const CONVERTED: i32 = 7;
+    /// The folder photos move into.
+    pub const MOVE_INTO: i32 = 9;
+    /// The folder to look for missing photos in.
+    pub const SEARCH: i32 = 10;
+    /// The folder Send to copies into.
+    pub const COPIES: i32 = 11;
+    /// The folder for the photos of a split scan.
+    pub const SEPARATED: i32 = 12;
+    /// The folder albums are arranged in.
+    pub const ARRANGE: i32 = 13;
+}
+
 pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
     crate::platform::chooser::choose(role, operation)
 }
@@ -281,8 +304,9 @@ pub fn free_name_in(folder: &Path, stem: &str, extension: &str) -> PathBuf {
 }
 
 /// Writes `bytes` as a new file at `path`. The source and any name already taken are refused;
-/// nothing is ever replaced. Who else may read and write it follows the source, as far as the
-/// umask allows; the owner always may, and nobody else when the source cannot be read.
+/// nothing is ever replaced. Who else may read it follows the source, as far as the umask
+/// allows; nobody else may write it; the owner always may, and nobody else when the source
+/// cannot be read.
 pub fn publish_copy(path: &Path, bytes: &[u8], source: &Path) -> Result<(), String> {
     let same = path == source
         || matches!((path.canonicalize(), source.canonicalize()), (Ok(a), Ok(b)) if a == b);
@@ -520,6 +544,8 @@ mod tests {
                 let allowed = mode(&probe)?;
                 for (original, copy) in [
                     (0o644, 0o644),
+                    (0o666, 0o644),
+                    (0o777, 0o644),
                     (0o600, 0o600),
                     (0o755, 0o644),
                     (0o400, 0o600),

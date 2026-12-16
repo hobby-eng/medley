@@ -23,6 +23,12 @@ mod files;
 mod help;
 #[path = "commands/image.rs"]
 mod image;
+// The layout check compiles the registry without the library, which alone reads this.
+#[cfg_attr(
+    not(test),
+    allow(unused_imports, reason = "unused where the library is not built")
+)]
+pub(crate) use image::TOOL_TEXT;
 #[path = "commands/keys.rs"]
 mod keys;
 #[path = "commands/layout.rs"]

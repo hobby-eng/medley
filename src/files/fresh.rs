@@ -72,15 +72,15 @@ pub fn new_file(
     new_file_with(path, PRIVATE, write, rename_new)
 }
 
-/// `new_file` for a file others may read: the group's and others' read and write bits of `mode`
-/// (as a photo's own mode gives them, execution never), the owner reading and writing; the
-/// umask narrows them as for any new file. The staged file has the same mode from the start.
+/// `new_file` for a file others may read: the group's and others' read bits of `mode` (as a
+/// photo's own mode gives them; writing and execution never), the owner reading and writing;
+/// the umask narrows them as for any new file. The staged file has the same mode from the start.
 pub fn new_file_granting(
     path: &Path,
     mode: u32,
     write: impl FnOnce(&mut File) -> io::Result<()>,
 ) -> Result<(), NewFileError> {
-    new_file_with(path, (mode & 0o066) | PRIVATE, write, rename_new)
+    new_file_with(path, (mode & 0o044) | PRIVATE, write, rename_new)
 }
 
 /// The owner reads and writes, nobody else.

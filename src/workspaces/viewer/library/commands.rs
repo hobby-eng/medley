@@ -562,7 +562,9 @@ fn curve_remove(ui: &Main, x: u8, y: u8) -> bool {
 /// The text the Text tool shows, while it is open and has text; a problem goes to the status.
 fn text_mark(ui: &Main) -> Option<std::sync::Arc<crate::media::text::TextMark>> {
     let settings = ui.get_text_settings();
-    if ui.get_edit_tool() != TOOL_TEXT || settings.text.trim().is_empty() {
+    if ui.get_edit_tool() != crate::workspaces::viewer::commands::TOOL_TEXT
+        || settings.text.trim().is_empty()
+    {
         return None;
     }
     let font = match crate::platform::fonts::sans() {
@@ -592,9 +594,6 @@ fn text_mark(ui: &Main) -> Option<std::sync::Arc<crate::media::text::TextMark>> 
         }
     }
 }
-
-/// The editor's Text tool, as ui/editor.slint numbers it.
-const TOOL_TEXT: i32 = 10;
 
 /// Opens Edit metadata with the photo's fields, or says why it cannot.
 pub(super) fn show_meta(ui: &Main, found: Result<crate::media::annotate::Found, String>) {

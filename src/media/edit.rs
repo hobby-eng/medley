@@ -298,7 +298,7 @@ pub fn check_size(width: u32, height: u32) -> Result<(), String> {
         return Err(format!("Each side must be 1–{MAX_SIDE} pixels."));
     }
     if u64::from(width) * u64::from(height) > MAX_PIXELS {
-        return Err("A resized photo is limited to 32 megapixels.".into());
+        return Err("A photo the editor makes is limited to 32 megapixels.".into());
     }
     Ok(())
 }

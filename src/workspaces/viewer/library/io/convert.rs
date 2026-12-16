@@ -94,7 +94,11 @@ pub(super) fn split_scan(
             ),
         );
     }
-    let Some(folder) = files::choose(12, 0)?.into_iter().next().map(PathBuf::from) else {
+    let Some(folder) = files::choose(files::role::SEPARATED, 0)?
+        .into_iter()
+        .next()
+        .map(PathBuf::from)
+    else {
         return send(events, Event::Message("Splitting cancelled.".into()));
     };
     let stem = path
@@ -153,7 +157,11 @@ fn into_folder(
     events: &mpsc::Sender<Event>,
     one: impl Fn(&Path, &Path) -> Result<(), String>,
 ) -> Result<(), String> {
-    let Some(folder) = files::choose(7, 0)?.into_iter().next().map(PathBuf::from) else {
+    let Some(folder) = files::choose(files::role::CONVERTED, 0)?
+        .into_iter()
+        .next()
+        .map(PathBuf::from)
+    else {
         return send(
             events,
             Event::Message(format!("{} cancelled.", words.whole)),

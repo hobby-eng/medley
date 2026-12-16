@@ -82,6 +82,8 @@ pub(super) enum Request {
     CopyImage(u64),
     /// Print the selected photo, with its edits, through the desktop's print dialog.
     Print(u64),
+    /// Open a read-only copy of this photo in the hex editor installed.
+    OpenHex(PathBuf),
     /// Find the photos on the selected scan, with its edits, and write each to a folder chosen.
     SplitScans(u64),
     /// Read the description, author, copyright, date and keywords of photo `g` at this path.
@@ -386,13 +388,15 @@ impl Worker {
                 let session = self.session(g)?;
                 convert::split_scan(&events, session.path(), &session.render()?)?;
             }
+            Request::OpenHex(photo) => share::open_hex(&self.events, photo)?,
             Request::Print(g) => {
                 let events = self.events.clone();
                 let session = self.session(g)?;
-                share::print(&events, files::label(session.path()), session.render()?)?;
+                // A plain title: the print queue shows it to others who can see the printer.
+                share::print(&events, "Photo from Medley".into(), session.render()?)?;
             }
             Request::ChooseArrangeFolder(placed) => {
-                match files::choose(13, 0)?.into_iter().next() {
+                match files::choose(files::role::ARRANGE, 0)?.into_iter().next() {
                     Some(base) => {
                         let base = PathBuf::from(base);
                         let pairs: Vec<(PathBuf, PathBuf)> = placed
@@ -405,14 +409,16 @@ impl Worker {
                     None => send(&self.events, Event::Message("Nothing was moved.".into()))?,
                 }
             }
-            Request::ChooseMoveFolder(paths) => match files::choose(9, 0)?.into_iter().next() {
-                Some(folder) => {
-                    let folder = PathBuf::from(folder);
-                    let plan = files::moves::plan(&paths, &folder);
-                    send(&self.events, Event::MovePlan(folder, plan))?;
+            Request::ChooseMoveFolder(paths) => {
+                match files::choose(files::role::MOVE_INTO, 0)?.into_iter().next() {
+                    Some(folder) => {
+                        let folder = PathBuf::from(folder);
+                        let plan = files::moves::plan(&paths, &folder);
+                        send(&self.events, Event::MovePlan(folder, plan))?;
+                    }
+                    None => send(&self.events, Event::Message("Nothing was moved.".into()))?,
                 }
-                None => send(&self.events, Event::Message("Nothing was moved.".into()))?,
-            },
+            }
             // A long copy to another drive keeps this worker free for previews and listings.
             Request::Move(plan, store, base) => {
                 let events = self.events.clone();
@@ -453,7 +459,11 @@ impl Worker {
                 Event::Message("No photo of this album is missing.".into()),
             );
         }
-        let Some(folder) = files::choose(10, 0)?.into_iter().next().map(PathBuf::from) else {
+        let Some(folder) = files::choose(files::role::SEARCH, 0)?
+            .into_iter()
+            .next()
+            .map(PathBuf::from)
+        else {
             return send(
                 &self.events,
                 Event::Message("The search was cancelled.".into()),
@@ -477,22 +487,23 @@ impl Worker {
     /// opened photo goes to a window of its own; added photos join the list.
     fn pick(&mut self, g: u64, pick: Pick) -> Result<(), String> {
         if pick == Pick::Folder {
-            let result = files::choose(5, 0).and_then(|paths| match paths.first() {
-                Some(path) => folder_files(g, PathBuf::from(path), &self.events, &self.scan),
-                None => Err("Folder selection cancelled.".into()),
-            });
+            let result =
+                files::choose(files::role::FOLDER, 0).and_then(|paths| match paths.first() {
+                    Some(path) => folder_files(g, PathBuf::from(path), &self.events, &self.scan),
+                    None => Err("Folder selection cancelled.".into()),
+                });
             return match result {
                 Ok(paths) => self.announce(g, paths),
                 Err(error) => send(&self.events, Event::ScanAborted(g, error)),
             };
         }
         if pick == Pick::Open {
-            return match files::choose(6, 0)?.into_iter().next() {
+            return match files::choose(files::role::PHOTO, 0)?.into_iter().next() {
                 Some(path) => send(&self.events, Event::Open(PathBuf::from(path))),
                 None => Ok(()),
             };
         }
-        let paths = files::choose(0, 0)?;
+        let paths = files::choose(files::role::PHOTOS, 0)?;
         self.add_files(g, paths.into_iter().map(PathBuf::from).collect())
     }
 

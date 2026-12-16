@@ -1,4 +1,5 @@
 //! Linux desktop choices. Output kind is explicit: JPEG, photo set, or recovered bytes.
+use crate::files::role;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -31,7 +32,7 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
     command.arg("--file-selection");
     let output = matches!(role, 4 | 8);
     match role {
-        0 => {
+        role::PHOTOS => {
             command.args(["--title=Choose photos", "--multiple", "--separator=\u{1f}"]);
         }
         1 => {
@@ -40,43 +41,43 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
         2 | 3 => {
             command.arg("--title=Choose a payload file");
         }
-        5 => {
+        role::FOLDER => {
             command.args(["--directory", "--title=Open photo folder"]);
         }
-        7 => {
+        role::CONVERTED => {
             command.args([
                 "--directory",
                 "--title=Choose the folder for the converted photos",
             ]);
         }
-        9 => {
+        role::MOVE_INTO => {
             command.args([
                 "--directory",
                 "--title=Choose the folder to move the photos into",
             ]);
         }
-        10 => {
+        role::SEARCH => {
             command.args([
                 "--directory",
                 "--title=Choose the folder to look for the missing photos in",
             ]);
         }
-        11 => {
+        role::COPIES => {
             command.args(["--directory", "--title=Choose the folder for the copies"]);
         }
-        13 => {
+        role::ARRANGE => {
             command.args([
                 "--directory",
                 "--title=Choose the folder to arrange the photos in",
             ]);
         }
-        12 => {
+        role::SEPARATED => {
             command.args([
                 "--directory",
                 "--title=Choose the folder for the separated photos",
             ]);
         }
-        6 => {
+        role::PHOTO => {
             command.arg("--title=Open a photo");
             command.arg(format!("--file-filter=Photos | {}", photo_patterns()));
         }

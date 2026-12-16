@@ -14,7 +14,9 @@ const TOOL_EFFECTS: i32 = 6;
 const TOOL_LEVELS: i32 = 7;
 const TOOL_REPLACE: i32 = 8;
 const TOOL_PERSPECTIVE: i32 = 9;
-const TOOL_TEXT: i32 = 10;
+/// The editor's Text tool, as ui/editor.slint numbers it; the library reads its settings only
+/// while it is open.
+pub(crate) const TOOL_TEXT: i32 = 10;
 const TOOL_DRAW: i32 = 11;
 
 /// A step of the editor done at once, as `Main.edit-step` numbers its kind and value: 0 a turn

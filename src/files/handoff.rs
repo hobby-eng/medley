@@ -70,6 +70,17 @@ fn copy_in(root: &Path, photo: &Path) -> Result<PathBuf, String> {
         ));
     }
     keep_newest(&own, KEPT - 1);
+    // The runtime folder is memory the whole session shares: a copy may take a quarter of what
+    // is free there at most.
+    if let Some(free) = free_space(&own)
+        && size.saturating_mul(4) > free
+    {
+        return Err(format!(
+            "There is too little free memory in the session's runtime folder for a copy of {}; \
+             nothing was opened.",
+            super::label(photo)
+        ));
+    }
     let folder = fresh_folder(&own).map_err(|e| e.to_string())?;
     let target = folder.join(name);
     let mut source = source.take(LARGEST);
@@ -98,6 +109,36 @@ fn keep_newest(own: &Path, count: usize) {
     for number in &numbers[..old] {
         remove(&own.join(number.to_string()));
     }
+}
+
+/// The bytes free for this account on the file system that holds `folder`, when it can be told.
+#[cfg(unix)]
+#[allow(
+    unsafe_code,
+    reason = "statvfs is a foreign function; the call has its SAFETY comment"
+)]
+#[allow(
+    clippy::useless_conversion,
+    reason = "the block counts are 32-bit on some systems"
+)]
+fn free_space(folder: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(folder.as_os_str().as_bytes()).ok()?;
+    let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: `path` is a NUL-terminated string that lives through the call, and `stats` points
+    // at memory for one statvfs, which the call fills when it returns 0.
+    let done = unsafe { libc::statvfs(path.as_ptr(), stats.as_mut_ptr()) };
+    if done != 0 {
+        return None;
+    }
+    // SAFETY: the call returned 0, so it filled `stats`.
+    let stats = unsafe { stats.assume_init() };
+    u64::from(stats.f_bavail).checked_mul(u64::from(stats.f_frsize))
+}
+
+#[cfg(not(unix))]
+fn free_space(_folder: &Path) -> Option<u64> {
+    None
 }
 
 /// A new numbered folder for one copy, so every copy keeps the photo's own name.

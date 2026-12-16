@@ -52,7 +52,11 @@ pub(super) fn to_folder(events: &mpsc::Sender<Event>, photos: Vec<PathBuf>) -> R
             )),
         );
     }
-    let Some(folder) = files::choose(11, 0)?.into_iter().next().map(PathBuf::from) else {
+    let Some(folder) = files::choose(files::role::COPIES, 0)?
+        .into_iter()
+        .next()
+        .map(PathBuf::from)
+    else {
         return send(events, Event::Message("Nothing was copied.".into()));
     };
     on_thread(events, "viewer-copies", move || {
@@ -76,6 +80,29 @@ pub(super) fn background(events: &mpsc::Sender<Event>, photo: PathBuf) -> Result
                 copy.display()
             ),
             Err(error) => error,
+        })
+    })
+}
+
+/// Opens a read-only copy of the photo in the hex editor installed, on a thread of its own, as
+/// a copy of a large file takes a moment. The editor never gets the original, so a save there
+/// cannot change it.
+pub(super) fn open_hex(events: &mpsc::Sender<Event>, photo: PathBuf) -> Result<(), String> {
+    on_thread(events, "viewer-hex", move || {
+        Event::Message(match platform::desktop::hex_editor() {
+            Some(app) => match files::handoff::copy(&photo)
+                .and_then(|copy| platform::desktop::launch(&app, &copy))
+            {
+                Ok(()) => format!(
+                    "Started {} with a read-only copy of {}; the photo itself is not changed.",
+                    app.name,
+                    files::label(&photo)
+                ),
+                Err(error) => error,
+            },
+            None => "No hex editor was found. GHex, Okteta, Bless or wxHexEditor can show the \
+                     file's bytes."
+                .into(),
         })
     })
 }

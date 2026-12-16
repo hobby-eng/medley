@@ -9,7 +9,24 @@ pub const ISSUES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues");
 /// The address of a new issue whose text holds a short outline and the facts, and nothing else:
 /// no path, user or host name.
 pub fn new_issue() -> String {
-    issue_address(&facts())
+    // A public issue does not say which build this is; Support… shows it to copy by choice.
+    issue_address(&compose_public(&system_name(), desktop().as_deref()))
+}
+
+/// The facts without the build's name.
+fn compose_public(system: &str, desktop: Option<&str>) -> String {
+    let mut lines = vec![
+        format!("Medley {}", env!("CARGO_PKG_VERSION")),
+        format!(
+            "System: {system} ({} {})",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        ),
+    ];
+    if let Some(desktop) = desktop {
+        lines.push(format!("Desktop: {desktop}"));
+    }
+    lines.join("\n")
 }
 
 fn issue_address(facts: &str) -> String {
@@ -38,18 +55,11 @@ fn compose(system: &str, desktop: Option<&str>) -> String {
     } else {
         ""
     };
-    let mut lines = vec![
-        format!("Medley {}{build}", env!("CARGO_PKG_VERSION")),
-        format!(
-            "System: {system} ({} {})",
-            std::env::consts::OS,
-            std::env::consts::ARCH
-        ),
-    ];
-    if let Some(desktop) = desktop {
-        lines.push(format!("Desktop: {desktop}"));
+    let public = compose_public(system, desktop);
+    match public.split_once('\n') {
+        Some((first, rest)) => format!("{first}{build}\n{rest}"),
+        None => format!("{public}{build}"),
     }
-    lines.join("\n")
 }
 
 /// The system's own name, such as "Ubuntu 26.04 LTS", from os-release (a link to it is
@@ -109,6 +119,12 @@ mod tests {
             "{query}"
         );
         assert!(query.contains("Medley%201.0%0ASystem%3A%20A%20%26%20B%20%231"));
+    }
+
+    #[test]
+    fn a_public_issue_never_names_the_build() {
+        assert!(!compose_public("Ubuntu", Some("GNOME")).contains("StegoCode"));
+        assert!(!new_issue().contains("StegoCode"));
     }
 
     #[test]

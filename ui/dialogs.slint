@@ -594,11 +594,10 @@ export component DpiDialog inherits DialogFrame {
     }
 }
 
-// Batch actions → Clean metadata…: the groups to take out of every photo, written as new files.
 // Edit metadata: the fields as typed, and whether the photo has XMP that a copy keeps.
 export struct MetaFields { description: string, author: string, copyright: string, taken: string, keywords: string, has-xmp: bool }
 
-// Image → Edit metadata…: the description, author, copyright, date taken and keywords, written
+// Edit → Edit metadata…: the description, author, copyright, date taken and keywords, written
 // into a new copy.
 export component MetaDialog inherits DialogFrame {
     in-out property <MetaFields> meta;
@@ -619,8 +618,8 @@ export component MetaDialog inherits DialogFrame {
         if !root.meta.has-xmp: LineField { text <=> root.meta.keywords; accepted => { root.save(); } }
         Text {
             text: root.meta.has-xmp
-                ? "This photo has XMP, which the copy keeps as it is; programs that read XMP first may still show its values. The camera maker's own notes are left out of the copy."
-                : "The fields go into the camera data and a new XMP block. The camera maker's own notes are left out of the copy.";
+                ? "This photo has XMP, which the copy keeps as it is; programs that read XMP first may still show its values. IPTC data is kept as it is too. The camera maker's own notes are left out of the copy."
+                : "The fields go into the camera data and a new XMP block; IPTC data, which older programs read, is kept as it is. The camera maker's own notes are left out of the copy.";
             color: Theme.soft; wrap: word-wrap; font-size: 12px;
         }
         Text { text: "A new JPEG is written where you choose, its image data byte for byte. The original never changes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
@@ -659,6 +658,7 @@ export component ToolbarDialog inherits DialogFrame {
     }
 }
 
+// Batch actions → Clean metadata…: the groups to take out of every photo, written as new files.
 export component BatchCleanDialog inherits DialogFrame {
     in property <int> photos;
     in-out property <[CleanRow]> rows;
