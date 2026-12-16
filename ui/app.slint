@@ -202,6 +202,8 @@ export component Main inherits Window {
     callback edit-step(int, int, int, int, int);
     callback edit-tone(Tone);
     callback edit-apply-tone();
+    // The editor shows the photo before editing beside the result; saved with the preferences.
+    in-out property <bool> edit-compare: true;
     // The Effects tool's previews, which Rust makes on `edit-looks`.
     in property <[EffectLook]> effect-looks;
     callback edit-looks();
@@ -556,6 +558,7 @@ export component Main inherits Window {
                 image-width: root.edit-width; image-height: root.edit-height;
                 steps: root.edit-steps; can-undo: root.edit-can-undo; can-redo: root.edit-can-redo;
                 tool <=> root.edit-tool; before <=> root.edit-before;
+                compare <=> root.edit-compare; compare-changed => { root.preferences-changed(); }
                 looks: root.effect-looks; looks-wanted => { root.edit-looks(); }
                 crop-x <=> root.crop-x; crop-y <=> root.crop-y; crop-w <=> root.crop-w; crop-h <=> root.crop-h;
                 preset <=> root.crop-preset; portrait <=> root.crop-portrait; eye <=> root.eye-box;

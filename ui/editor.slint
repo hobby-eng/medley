@@ -90,6 +90,9 @@ export component Editor inherits Rectangle {
     in property <bool> can-undo;
     in property <bool> can-redo;
     in-out property <int> tool;
+    // The photo before editing beside the result, or the result alone.
+    in-out property <bool> compare: true;
+    callback compare-changed();
     // Effects: the previews Rust made, the effect chosen and its strength.
     in property <[EffectLook]> looks;
     property <int> effect-choice: -1;
@@ -198,19 +201,47 @@ export component Editor inherits Rectangle {
                     Action { text: "Redo"; width: 72px; available: root.can-redo; clicked => { root.redo(); } }
                     Rectangle { horizontal-stretch: 1; }
                     Action { text: "Reset edits"; available: root.steps > 0; clicked => { root.reset(); } }
-                    Action { text: "Show original"; active: root.before || root.tool == 5; available: root.selected >= 0 && root.tool != 5; clicked => { root.before = !root.before; } }
+                    Action { text: "Before and after"; active: root.compare; available: root.selected >= 0 && root.tool != 5; clicked => { root.compare = !root.compare; root.before = false; root.compare-changed(); } }
+                    Action { text: "Show original"; active: root.before || root.tool == 5; available: root.selected >= 0 && root.tool != 5 && !root.compare; clicked => { root.before = !root.before; } }
                 }
                 stage := Rectangle { background: Theme.panel2; vertical-stretch: 1; clip: true;
                     property <float> iw: Math.max(1, root.image-width);
                     property <float> ih: Math.max(1, root.image-height);
+                    // Before and after: side by side, or one above the other where that shows them
+                    // larger. The edited photo's aspect decides; the photo before editing, which a
+                    // crop or a turn may shape differently, fits its half as it can.
+                    property <bool> split: root.compare && !root.before && root.tool != 5 && root.selected >= 0;
+                    property <length> k-side: Math.min((self.width / 2 - 40px) / self.iw, (self.height - 40px) / self.ih);
+                    property <length> k-stack: Math.min((self.width - 40px) / self.iw, (self.height / 2 - 40px) / self.ih);
+                    property <bool> stacked: self.split && self.k-stack > self.k-side;
+                    // The part that shows the result: the right or lower half when split.
+                    property <length> area-x: self.split && !self.stacked ? self.width / 2 : 0px;
+                    property <length> area-y: self.stacked ? self.height / 2 : 0px;
+                    property <length> area-w: self.split && !self.stacked ? self.width / 2 : self.width;
+                    property <length> area-h: self.stacked ? self.height / 2 : self.height;
                     // Length of one photo pixel on screen; the photo fits with a 20 px margin.
-                    property <length> k: Math.max(0.0001px, Math.min((self.width - 40px) / self.iw, (self.height - 40px) / self.ih));
+                    property <length> k: Math.max(0.0001px, Math.min((self.area-w - 40px) / self.iw, (self.area-h - 40px) / self.ih));
                     property <length> shown-w: self.iw * self.k;
                     property <length> shown-h: self.ih * self.k;
-                    property <length> ox: (self.width - self.shown-w) / 2;
-                    property <length> oy: (self.height - self.shown-h) / 2;
+                    property <length> ox: self.area-x + (self.area-w - self.shown-w) / 2;
+                    property <length> oy: self.area-y + (self.area-h - self.shown-h) / 2;
                     if root.selected < 0: Text { text: "Select a photo to edit"; color: Theme.muted; horizontal-alignment: center; vertical-alignment: center; }
                     if (root.before || root.tool == 5) && root.selected >= 0: Image { x: 20px; y: 20px; width: parent.width - 40px; height: parent.height - 40px; source: root.original; image-fit: contain; }
+                    if stage.split: Image {
+                        x: 20px; y: 20px;
+                        width: (stage.stacked ? stage.width : stage.width / 2) - 40px;
+                        height: (stage.stacked ? stage.height / 2 : stage.height) - 40px;
+                        source: root.original; image-fit: contain;
+                    }
+                    if stage.split: Rectangle {
+                        x: stage.stacked ? 0px : stage.width / 2;
+                        y: stage.stacked ? stage.height / 2 : 0px;
+                        width: stage.stacked ? stage.width : 1px;
+                        height: stage.stacked ? 1px : stage.height;
+                        background: Theme.line;
+                    }
+                    if stage.split: Caption { x: 12px; y: 4px; height: 16px; text: "Before"; }
+                    if stage.split: Caption { x: stage.area-x + 12px; y: stage.area-y + 4px; height: 16px; text: "After"; }
                     if !root.before && root.tool != 5 && root.selected >= 0: Image { x: stage.ox; y: stage.oy; width: stage.shown-w; height: stage.shown-h; source: root.preview; image-fit: fill;
                         GridLines { width: parent.width; height: parent.height; photo-width: root.image-width; }
                     }
@@ -235,10 +266,12 @@ export component Editor inherits Rectangle {
                         width: root.eye.w * stage.k; height: root.eye.h * stage.k;
                         border-width: 2px; border-color: Theme.accent; border-radius: 3px;
                     }
+                    // Over the result only: a drag on the photo before editing changes nothing.
                     drag := TouchArea {
+                        x: stage.area-x; y: stage.area-y; width: stage.area-w; height: stage.area-h;
                         enabled: (root.tool == 0 || root.tool == 4) && !root.before && root.selected >= 0;
-                        property <int> px: Math.max(0, Math.min(root.image-width, Math.round((self.mouse-x - stage.ox) / stage.k)));
-                        property <int> py: Math.max(0, Math.min(root.image-height, Math.round((self.mouse-y - stage.oy) / stage.k)));
+                        property <int> px: Math.max(0, Math.min(root.image-width, Math.round((self.x + self.mouse-x - stage.ox) / stage.k)));
+                        property <int> py: Math.max(0, Math.min(root.image-height, Math.round((self.y + self.mouse-y - stage.oy) / stage.k)));
                         property <bool> over-box: self.px >= root.crop-x && self.px <= root.crop-x + root.crop-w && self.py >= root.crop-y && self.py <= root.crop-y + root.crop-h;
                         property <int> start-x;
                         property <int> start-y;
@@ -362,6 +395,8 @@ export component Editor inherits Rectangle {
                                     height: looks.cell * 0.75 + 22px;
                                     border-radius: 5px;
                                     background: root.effect-choice == i ? Theme.sel : pick.has-hover || keys.has-focus ? Theme.hover : transparent;
+                                    border-width: keys.has-focus ? 1px : 0px;
+                                    border-color: Theme.accent;
                                     accessible-role: button; accessible-label: look.name;
                                     accessible-action-default => { root.effect-choice = i; }
                                     Image { x: 3px; y: 3px; width: parent.width - 6px; height: looks.cell * 0.75 - 6px; source: look.preview; image-fit: contain; }

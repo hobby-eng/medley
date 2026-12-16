@@ -264,7 +264,7 @@ Also shown as: Albums, Collections, Tags, Dates.
 
 Image menu, a photo's menu · keys `Ctrl+E`
 
-Image, Edit photo… opens the editor: crop, turns and flips, resize, colours, filters, red eye and metadata cleaning, each step undoable. The original never changes; Save a copy writes the result.
+Image, Edit photo… opens the editor: crop, turns and flips, resize, colours, filters, effects, red eye and metadata cleaning, each step undoable. It shows the photo before editing beside the result, or one above the other where that shows both larger; Before and after switches to the result alone, where Show original compares. The original never changes; Save a copy writes the result.
 
 ### Rotate left
 

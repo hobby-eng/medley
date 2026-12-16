@@ -40,8 +40,10 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, _| ui.invoke_open_editor(ui.get_edit_tool()),
         help: Help::Text(
             "Image, Edit photo… opens the editor: crop, turns and flips, resize, colours, filters, \
-             red eye and metadata cleaning, each step undoable. The original never changes; Save \
-             a copy writes the result.",
+             effects, red eye and metadata cleaning, each step undoable. It shows the photo before \
+             editing beside the result, or one above the other where that shows both larger; \
+             Before and after switches to the result alone, where Show original compares. The \
+             original never changes; Save a copy writes the result.",
         ),
         ..Entry::new(Command::EditPhoto, "Edit photo…")
     },

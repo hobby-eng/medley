@@ -26,6 +26,8 @@ pub struct Settings {
     /// View → Grid: shown or not, and its spacing in photo pixels, 2 to 1024.
     pub grid: bool,
     pub grid_size: i32,
+    /// The editor shows the photo before editing beside the result.
+    pub compare: bool,
 }
 
 /// The bars of the viewer that View shows or hides; all show on a first run.
@@ -71,6 +73,7 @@ impl Settings {
             remember_recent: true,
             grid: false,
             grid_size: 32,
+            compare: true,
         }
     }
 
@@ -105,6 +108,7 @@ impl Settings {
                 "thumbnail-cache" => settings.thumbnail_cache = value == "shared",
                 "recent" => settings.remember_recent = value != "off",
                 "grid" => settings.grid = value == "shown",
+                "editor-view" => settings.compare = value != "single",
                 "grid-size" => {
                     if let Ok(size) = value.parse::<i32>()
                         && (GRID_RANGE.0..=GRID_RANGE.1).contains(&size)
@@ -142,7 +146,7 @@ impl Settings {
             .map(|(key, on)| format!("{key} = {}\n", shown(on)))
             .collect();
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\nstegocode-keys = {}\nthumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\n{bars}",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\nstegocode-keys = {}\nthumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{bars}",
             self.theme,
             if self.depth == 1 {
                 "advanced"
@@ -159,7 +163,12 @@ impl Settings {
             },
             if self.remember_recent { "on" } else { "off" },
             shown(self.grid),
-            self.grid_size
+            self.grid_size,
+            if self.compare {
+                "before-and-after"
+            } else {
+                "single"
+            }
         )
     }
 
@@ -221,9 +230,11 @@ mod tests {
         settings.remember_recent = false;
         settings.grid = true;
         settings.grid_size = 48;
+        settings.compare = false;
         let text = settings.text();
         assert!(text.contains("thumbnail-cache = shared"));
         assert!(text.contains("recent = off"));
+        assert!(text.contains("editor-view = single"));
         assert!(
             Settings::new("Ctrl+F5").remember_recent,
             "File → Recent starts on"

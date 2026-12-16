@@ -44,6 +44,7 @@ pub(super) fn load(ui: &Main) {
     let grid = ui.global::<PhotoGrid>();
     grid.set_shown(settings.grid);
     grid.set_size(settings.grid_size);
+    ui.set_edit_compare(settings.compare);
     let panels = ui.global::<Panels>();
     panels.set_search(settings.bars.search);
     panels.set_toolbar(settings.bars.toolbar);
@@ -72,6 +73,7 @@ fn load_keys(ui: &Main, saved: &str) {
 /// Gives a new window the bars and the grid of the window it opens from, so that saving its
 /// preferences keeps them.
 pub(super) fn copy_bars(from: &Main, to: &Main) {
+    to.set_edit_compare(from.get_edit_compare());
     let (grid, new_grid) = (from.global::<PhotoGrid>(), to.global::<PhotoGrid>());
     new_grid.set_shown(grid.get_shown());
     new_grid.set_size(grid.get_size());
@@ -93,6 +95,7 @@ fn current(ui: &Main) -> Settings {
         remember_recent: super::recent::remembered(),
         grid: ui.global::<PhotoGrid>().get_shown(),
         grid_size: ui.global::<PhotoGrid>().get_size(),
+        compare: ui.get_edit_compare(),
         bars: Bars {
             search: ui.global::<Panels>().get_search(),
             toolbar: ui.global::<Panels>().get_toolbar(),

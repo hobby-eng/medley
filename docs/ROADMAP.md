@@ -138,8 +138,9 @@ Next viewer round:
       HEX code, with a row of picked colours.
 - [ ] Pixel info's picked colours saved as a text file.
 - [ ] Replace colour with a tolerance, keeping the shading or painting flat.
-- [ ] The editor shows the photo before editing and the live result side by side, both large,
-      zoom and pan linked; a single view with hold-to-compare stays for small screens.
+- [x] The editor shows the photo before editing and the live result side by side, or one above
+      the other for a wide photo; Before and after switches to the single view with Show original.
+- [ ] Zoom and pan in the editor, linked between before and after; hold to compare.
 - [ ] A Batch window (Ctrl+B) over the selection or the list: steps chained in a chosen order and
       saved as named presets (rename, convert, resize or fit, canvas to a ratio, border, turn by
       any angle, flip, apply or only set the EXIF orientation, colours, effects, sharpen, set DPI,
