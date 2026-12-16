@@ -58,6 +58,9 @@ export component Main inherits Window {
     in-out property <bool> thumbnail-cache: false;
     // The Settings switch changed it: Rust applies it to every window, then it is saved.
     callback thumbnail-cache-switched();
+    // File → Recent keeps the folders and photos opened; off empties it.
+    in-out property <bool> remember-recent: true;
+    callback remember-recent-switched();
     in property <[FolderRow]> folders;
     in property <[string]> tags;
     in property <int> browser-selected: -1;
@@ -108,6 +111,17 @@ export component Main inherits Window {
     in-out property <int> export-mode;
     in-out property <int> export-value: 92;
     callback browser-drop(string);
+    // File → Recent: the folders and photos opened last, as its rows name them; none when off.
+    pure callback recent-files() -> [string];
+    pure callback has-recent() -> bool;
+    // Opens the folder of that row in the list, or its photo in a window of its own.
+    callback open-recent(int);
+    // That row's folder or photo is no longer there; Remove from list takes it out.
+    pure callback recent-gone(int) -> bool;
+    callback forget-recent(int);
+    callback clear-recent();
+    // Brings the switches every window shares (the thumbnail cache, Recent) up to date.
+    callback shared-settings();
     callback browser-fullscreen(bool);
     in-out property <bool> full-photo;
     in property <bool> browser-native-preview;
@@ -616,6 +630,8 @@ export component Main inherits Window {
             theme: Theme.v; depth <=> root.depth; slide-seconds <=> root.slide-seconds; thumbnail-cache <=> root.thumbnail-cache;
             stegocode: root.stegocode-built;
             cache-switched => { root.thumbnail-cache-switched(); root.preferences-changed(); }
+            remember-recent <=> root.remember-recent;
+            recent-switched => { root.remember-recent-switched(); root.preferences-changed(); }
             keys <=> root.settings-keys; problem <=> root.settings-problem; default-keys: root.default-stegocode-keys;
             changed theme => { Theme.v = self.theme; }
             describe(text, ctrl, alt, shift) => { return root.describe-key(text, ctrl, alt, shift); }

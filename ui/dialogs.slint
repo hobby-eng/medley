@@ -372,7 +372,7 @@ export component RenameAllDialog inherits DialogFrame {
     }
 }
 
-// Appearance and the thumbnail cache, applied at once, and the key sequence that opens
+// Appearance, the thumbnail cache and the Recent list, applied at once, and the key sequence that opens
 // StegoCode, saved on request.
 export component SettingsDialog inherits DialogFrame {
     in-out property <int> theme;
@@ -380,6 +380,8 @@ export component SettingsDialog inherits DialogFrame {
     in-out property <int> slide-seconds;
     in-out property <bool> thumbnail-cache;
     callback cache-switched();
+    in-out property <bool> remember-recent;
+    callback recent-switched();
     // StegoCode is built in: the key sequence that opens it shows.
     in property <bool> stegocode: true;
     in-out property <string> keys;
@@ -419,6 +421,13 @@ export component SettingsDialog inherits DialogFrame {
             changed => { root.thumbnail-cache = self.current == 0; root.cache-switched(); }
         }
         Text { text: "The shared cache, ~/.cache/thumbnails, keeps thumbnails for Medley and other photo programs; its files name the photos shown. Off makes them anew each time."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Caption { text: "Recent files"; height: 16px; font-size: 11px; }
+        Seg {
+            items: ["Remember", "Off"];
+            current: root.remember-recent ? 0 : 1;
+            changed => { root.remember-recent = self.current == 0; root.recent-switched(); }
+        }
+        Text { text: "File → Recent lists the last ten folders and photos opened, kept in ~/.config/medley/recent.txt. Off empties the list."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         // The rows below show only with StegoCode; the recorder stays an element, since the
         // dialog's function focuses it, and takes no height without it.
         if root.stegocode: Rule {}

@@ -21,6 +21,8 @@ pub struct Settings {
     pub thumbnail_cache: bool,
     /// The bars of the viewer that View shows or hides.
     pub bars: Bars,
+    /// File → Recent keeps the folders and photos opened; off empties it.
+    pub remember_recent: bool,
 }
 
 /// The bars of the viewer that View shows or hides; all show on a first run.
@@ -59,6 +61,7 @@ impl Settings {
             stegocode_keys: stegocode_keys.to_owned(),
             thumbnail_cache: false,
             bars: Bars::default(),
+            remember_recent: true,
         }
     }
 
@@ -91,6 +94,7 @@ impl Settings {
                 }
                 "stegocode-keys" if !value.is_empty() => settings.stegocode_keys = value.to_owned(),
                 "thumbnail-cache" => settings.thumbnail_cache = value == "shared",
+                "recent" => settings.remember_recent = value != "off",
                 key if BAR_KEYS.contains(&key) => {
                     let shown = value != "hidden";
                     let bars = &mut settings.bars;
@@ -121,7 +125,7 @@ impl Settings {
             .map(|(key, on)| format!("{key} = {}\n", shown(on)))
             .collect();
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\nstegocode-keys = {}\nthumbnail-cache = {}\n{bars}",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\nstegocode-keys = {}\nthumbnail-cache = {}\nrecent = {}\n{bars}",
             self.theme,
             if self.depth == 1 {
                 "advanced"
@@ -135,7 +139,8 @@ impl Settings {
                 "shared"
             } else {
                 "off"
-            }
+            },
+            if self.remember_recent { "on" } else { "off" }
         )
     }
 
@@ -194,8 +199,14 @@ mod tests {
         settings.slide_seconds = 9;
         settings.stegocode_keys = "Ctrl+F5, P".into();
         settings.thumbnail_cache = true;
+        settings.remember_recent = false;
         let text = settings.text();
         assert!(text.contains("thumbnail-cache = shared"));
+        assert!(text.contains("recent = off"));
+        assert!(
+            Settings::new("Ctrl+F5").remember_recent,
+            "File → Recent starts on"
+        );
         assert!(
             !Settings::new("Ctrl+F5").thumbnail_cache,
             "the shared cache starts off"

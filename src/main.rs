@@ -5,6 +5,7 @@ mod albums;
 mod files;
 mod media;
 mod platform;
+mod recent;
 mod settings;
 mod workspaces;
 

@@ -644,6 +644,54 @@ fn check_collections(ui: &Main) -> Outcome {
     Ok(())
 }
 
+/// File → Recent lists the opened folder, and Clear list empties it.
+fn check_recent(ui: &Main, base: &Path) -> Outcome {
+    let menus = ui.global::<MenuRows>();
+    let recent = || {
+        menus.invoke_open_menu(1);
+        global_rows(menus.get_top())
+            .into_iter()
+            .find(|r| r.command == Command::Recent)
+    };
+    let row = recent().ok_or("File has no Recent")?;
+    assert!(row.sub && row.enabled, "the opened folder is in Recent");
+    menus.invoke_open_sub(row);
+    let rows = global_rows(menus.get_sub());
+    let name = base.file_name().ok_or("no folder name")?.to_string_lossy();
+    assert!(rows[0].text.ends_with(name.as_ref()), "{:?}", rows[0].text);
+    assert_eq!(rows.last().map(|r| r.command), Some(Command::ClearRecent));
+    // A photo that is gone is marked and can leave the list.
+    super::recent::opened(crate::recent::Kind::Photo, &base.join("gone.jpg"));
+    menus.invoke_open_sub(recent().ok_or("File has no Recent")?);
+    let gone = global_rows(menus.get_sub())
+        .into_iter()
+        .next()
+        .ok_or("Recent is empty")?;
+    assert!(
+        gone.sub && gone.text.ends_with("gone.jpg (not found)"),
+        "{:?}",
+        gone.text
+    );
+    menus.invoke_open_leaf(gone);
+    let remove = global_rows(menus.get_leaf())
+        .into_iter()
+        .next()
+        .ok_or("no Remove from list")?;
+    assert_eq!(remove.text, "Remove from list");
+    menus.invoke_chosen(remove);
+    assert_eq!(
+        ui.invoke_recent_files().row_count(),
+        1,
+        "only the folder is left"
+    );
+    ui.invoke_run(Command::ClearRecent);
+    assert!(
+        recent().is_some_and(|r| !r.enabled),
+        "an empty Recent is greyed out"
+    );
+    Ok(())
+}
+
 #[test]
 fn the_viewer_works_on_a_real_folder() -> Outcome {
     match slint::platform::set_platform(Box::new(Headless)) {
@@ -661,6 +709,7 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         // Album lists go to a hidden folder of the test folder, never to the person's own.
         let store = base.join(".medley-albums");
         super::commands::wire(&ui);
+        super::preferences::wire_recent(&ui);
         let _viewer = library::wire(
             &ui,
             Vec::new(),
@@ -668,6 +717,7 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
             Some(crate::albums::Store::at(store.clone())),
         )?;
         check_listing_and_grouping(&ui, &base)?;
+        check_recent(&ui, &base)?;
         lists::check_sorting(&ui)?;
         lists::check_filters(&ui)?;
         details::check_bars(&ui)?;

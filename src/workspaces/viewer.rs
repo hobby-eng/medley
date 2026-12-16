@@ -8,6 +8,7 @@ mod gui_tests;
 mod library;
 mod photos;
 mod preferences;
+mod recent;
 mod windows;
 
 #[cfg(feature = "stegocode")]

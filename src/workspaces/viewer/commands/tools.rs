@@ -23,10 +23,11 @@ const CLEAN_HELP: &str = if cfg!(feature = "stegocode") {
 /// The manual's text of Settings; the key sequence is there only where StegoCode is built.
 const SETTINGS_HELP: &str = if cfg!(feature = "stegocode") {
     "Tools, Settings… sets the theme, the detail level, the seconds of the slideshow, the shared \
-     thumbnail cache and the key sequence that opens StegoCode."
+     thumbnail cache, whether File → Recent keeps its list and the key sequence that opens \
+     StegoCode."
 } else {
-    "Tools, Settings… sets the theme, the detail level, the seconds of the slideshow and the \
-     shared thumbnail cache."
+    "Tools, Settings… sets the theme, the detail level, the seconds of the slideshow, the shared \
+     thumbnail cache and whether File → Recent keeps its list."
 };
 
 pub(super) const ENTRIES: &[Entry] = &[
@@ -110,7 +111,11 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         keys: &[ctrl(Key::Symbol(','))],
-        run: |ui, _| ui.invoke_show_settings(),
+        run: |ui, _| {
+            // Another window may have changed the switches that all windows share.
+            ui.invoke_shared_settings();
+            ui.invoke_show_settings();
+        },
         help: Help::Text(SETTINGS_HELP),
         ..Entry::new(Command::Settings, "Settings…")
     },

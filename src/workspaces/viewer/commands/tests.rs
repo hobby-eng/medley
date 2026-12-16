@@ -275,6 +275,7 @@ fn every_built_command_has_a_row_unless_a_filled_menu_or_a_button_runs_it() {
     // collection… is the Collections list's button.
     let mut elsewhere = vec![
         Command::SendFolder,
+        Command::ClearRecent,
         Command::NewAlbum,
         Command::NewCollection,
     ];

@@ -36,6 +36,11 @@ pub(super) fn load(ui: &Main) {
     ui.set_slide_seconds(settings.slide_seconds);
     crate::files::thumbnails::switch(settings.thumbnail_cache);
     ui.set_thumbnail_cache(settings.thumbnail_cache);
+    // Off since the last run: the list stays empty; a file written meanwhile goes.
+    if let Err(error) = super::recent::remember(settings.remember_recent) {
+        ui.set_browser_status(error.into());
+    }
+    ui.set_remember_recent(settings.remember_recent);
     let panels = ui.global::<Panels>();
     panels.set_search(settings.bars.search);
     panels.set_toolbar(settings.bars.toolbar);
@@ -79,6 +84,7 @@ fn current(ui: &Main) -> Settings {
         slide_seconds: ui.get_slide_seconds(),
         stegocode_keys: shared_keys(),
         thumbnail_cache: crate::files::thumbnails::switched_on(),
+        remember_recent: super::recent::remembered(),
         bars: Bars {
             search: ui.global::<Panels>().get_search(),
             toolbar: ui.global::<Panels>().get_toolbar(),
@@ -92,12 +98,58 @@ fn current(ui: &Main) -> Settings {
 pub(super) fn wire(ui: &Main) {
     #[cfg(feature = "stegocode")]
     wire_keys(ui);
+    wire_recent(ui);
+    let weak = ui.as_weak();
+    ui.on_remember_recent_switched(move || {
+        if let Some(ui) = weak.upgrade()
+            && let Err(error) = super::recent::remember(ui.get_remember_recent())
+        {
+            ui.set_browser_status(error.into());
+        }
+    });
     let weak = ui.as_weak();
     ui.on_preferences_changed(move || {
         if let Some(ui) = weak.upgrade()
             && let Err(error) = current(&ui).save()
         {
             ui.set_browser_status(format!("Settings were not saved: {error}").into());
+        }
+    });
+}
+
+/// Connects File → Recent's list, Clear list and the shared switches to a window.
+pub(super) fn wire_recent(ui: &Main) {
+    ui.on_recent_files(|| {
+        let names: Vec<slint::SharedString> =
+            super::recent::show().into_iter().map(Into::into).collect();
+        slint::ModelRc::from(names.as_slice())
+    });
+    ui.on_has_recent(super::recent::any);
+    ui.on_recent_gone(|index| usize::try_from(index).is_ok_and(super::recent::gone));
+    let weak = ui.as_weak();
+    ui.on_forget_recent(move |index| {
+        if let Some(ui) = weak.upgrade()
+            && let Ok(index) = usize::try_from(index)
+            && let Err(error) = super::recent::forget(index)
+        {
+            ui.set_browser_status(error.into());
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_clear_recent(move || {
+        if let Some(ui) = weak.upgrade() {
+            let text = match super::recent::clear() {
+                Ok(()) => "The Recent list is empty.".to_owned(),
+                Err(error) => error,
+            };
+            ui.set_browser_status(text.into());
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_shared_settings(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_thumbnail_cache(crate::files::thumbnails::switched_on());
+            ui.set_remember_recent(super::recent::remembered());
         }
     });
 }

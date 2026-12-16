@@ -257,6 +257,11 @@ impl Library {
         let rows = self.tree.rows(self.open_folder.as_deref());
         ui.set_folders(ModelRc::new(VecModel::from(rows)));
     }
+    /// Opens a photo in a window of its own and keeps it in File → Recent.
+    fn open_photo(&self, path: PathBuf) {
+        super::recent::opened(crate::recent::Kind::Photo, &path);
+        (self.opener)(path);
+    }
     /// Lists a newly opened folder. Its subfolders come from the tree, which reads them itself.
     fn show_folder(&mut self, ui: &Main, path: &std::path::Path) {
         self.items.clear();
@@ -284,7 +289,10 @@ impl Library {
     fn event(&mut self, ui: &Main, event: Event) {
         let selection = self.selection_id();
         match event {
-            Event::Folder(g, path) if g == self.scan_id() => self.show_folder(ui, &path),
+            Event::Folder(g, path) if g == self.scan_id() => {
+                super::recent::opened(crate::recent::Kind::Folder, &path);
+                self.show_folder(ui, &path);
+            }
             // The listing stays; its photos whose facts were still waiting carry on in the new
             // generation.
             Event::ScanAborted(g, message) if g == self.scan_id() => {
@@ -298,7 +306,7 @@ impl Library {
                 ui.set_browser_status(message.as_str().into());
                 self.resume_opening(ui, message);
             }
-            Event::Open(path) => (self.opener)(path),
+            Event::Open(path) => self.open_photo(path),
             // Files already moved are reported even when another folder opened meanwhile.
             Event::Trashed(moved, error) => self.trashed(ui, &moved, error),
             Event::Listed(g, paths) if g == self.scan_id() => self.add_listed(ui, paths),
@@ -632,6 +640,25 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
                 Request::Files(s.scan_id(), vec![path])
             };
             s.send(&ui, request);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_open_recent(move |index| {
+        let Some(ui) = weak.upgrade() else { return };
+        let taken = usize::try_from(index).ok().and_then(super::recent::take);
+        match taken {
+            Some(Ok(item)) if item.kind == crate::recent::Kind::Folder => {
+                let s = library.borrow();
+                s.send(&ui, Request::Folder(s.next_scan(), item.path));
+            }
+            Some(Ok(item)) => {
+                // The opener makes a window, which may read the library: no borrow is held.
+                let opener = library.borrow().opener.clone();
+                super::recent::opened(crate::recent::Kind::Photo, &item.path);
+                opener(item.path);
+            }
+            Some(Err(message)) => ui.set_browser_status(message.into()),
+            None => {}
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());

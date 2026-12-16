@@ -25,8 +25,8 @@ small: everything heavy is a plugin ([section 9](#9-plugins)).
 - [ ] Reduced-scale JPEG decoding for thumbnails, once a decoder in use offers it (zune-jpeg
       0.5.15 does not).
 - [x] Public View/Edit navigation; private StegoCode workspace within the same shell.
-- [ ] File → Recent: the last ten folders and photos, a missing one greyed out with Remove,
-      Clear list; a Settings switch to stop remembering; nothing from StegoCode is recorded.
+- [x] File → Recent: the last ten folders and photos, a missing one marked with Remove from
+      list, Clear list; a Settings switch to stop remembering; nothing from StegoCode is recorded.
 - [ ] View → Show grid over the photo in preview, full screen and the editor, with Grid size
       (8 to 128 image pixels or custom), a key to toggle it and keys or the wheel to resize it.
 - [x] View → Toolbars and panels: every panel switch in one submenu with check marks, Show all

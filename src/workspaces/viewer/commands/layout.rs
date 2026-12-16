@@ -199,7 +199,6 @@ pub(super) const LAYOUT: &[Layout] = &[
     ),
     list(Slot::Title, &[&[row(C::ToggleMenu)]]),
     // Submenus.
-    list(Slot::Sub(C::Recent), &[&[row(C::ClearRecent)]]),
     list(
         Slot::Sub(C::UploadTo),
         &[&[

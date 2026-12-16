@@ -103,6 +103,8 @@ enum Fill {
     AddToAlbum,
     /// The collections an album can go into, and No collection.
     PlaceAlbum,
+    /// The folders and photos opened last, and Clear list.
+    Recent,
 }
 
 /// The system features a row needs; without one of them the row is hidden.
@@ -158,6 +160,8 @@ struct Situation {
     filmstrip: bool,
     status_bar: bool,
     system: Needs,
+    /// File → Recent has something to show.
+    recent: bool,
 }
 
 impl Situation {
@@ -178,6 +182,7 @@ impl Situation {
                 send: system.get_send(),
                 background: system.get_background(),
             },
+            recent: ui.invoke_has_recent(),
         }
     }
     /// The viewer, not the editor, is open.
@@ -404,6 +409,7 @@ fn filled(ui: &Main, fill: Fill, a: i32) -> Vec<MenuItem> {
                 .collect()
         }
         Fill::SendTo => send_rows(ui),
+        Fill::Recent => recent_rows(ui, a),
         Fill::AddToAlbum => album_rows(ui, a),
         Fill::PlaceAlbum => {
             let organizer = ui.global::<Organizer>();
@@ -419,6 +425,46 @@ fn filled(ui: &Main, fill: Fill, a: i32) -> Vec<MenuItem> {
             items
         }
     }
+}
+
+/// The recent folders and photos, then Clear list; one that is gone opens a submenu with Remove
+/// from list, which `entry` at 0 or above shows.
+fn recent_rows(ui: &Main, entry: i32) -> Vec<MenuItem> {
+    if entry >= 0 {
+        return vec![pick(
+            Command::ClearRecent,
+            "Remove from list".into(),
+            entry,
+            -1,
+            false,
+        )];
+    }
+    let names = ui.invoke_recent_files();
+    if names.row_count() == 0 {
+        return vec![note("Nothing opened yet")];
+    }
+    let mut rows: Vec<_> = names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let i = index(i);
+            if ui.invoke_recent_gone(i) {
+                pick(
+                    Command::Recent,
+                    format!("{name} (not found)").into(),
+                    i,
+                    -1,
+                    true,
+                )
+            } else {
+                pick(Command::Recent, name, i, -1, false)
+            }
+        })
+        .collect();
+    let mut clear = pick(Command::ClearRecent, "Clear list".into(), -1, -1, false);
+    clear.rule = true;
+    rows.push(clear);
+    rows
 }
 
 /// Send to's targets once the look for them has ended, then Another folder….
@@ -525,6 +571,8 @@ fn choose(ui: &Main, row: &MenuItem) {
     match row.command {
         Command::OpenWith => ui.invoke_open_app(row.a),
         Command::SendTo => ui.global::<System>().invoke_hand_to(row.a),
+        Command::Recent => ui.invoke_open_recent(row.a),
+        Command::ClearRecent if row.a >= 0 => ui.invoke_forget_recent(row.a),
         Command::AddToAlbum | Command::NewAlbum | Command::PlaceAlbum => {
             let organizer = ui.global::<Organizer>();
             organizer.set_choice_collection(row.a);

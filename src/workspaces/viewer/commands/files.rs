@@ -37,6 +37,23 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::AddPhotos, "Add photos…")
     },
     Entry {
+        kind: Kind::Filled(Fill::Recent),
+        enabled: |s| s.viewer() && s.recent,
+        help: Help::Text(
+            "File, Recent lists the last ten folders and photos opened in the viewer, newest \
+             first, and opens the one you choose; one that is no longer there is marked not \
+             found, with Remove from list. Clear list empties it. Settings can turn the list off. It is kept in \
+             ~/.config/medley/recent.txt for this account alone.",
+        ),
+        ..Entry::new(Command::Recent, "Recent")
+    },
+    Entry {
+        enabled: |s| s.recent,
+        run: |ui, _| ui.invoke_clear_recent(),
+        help: Help::With(Command::Recent),
+        ..Entry::new(Command::ClearRecent, "Clear list")
+    },
+    Entry {
         keys: &[ctrl(Key::Letter('s'))],
         needs: Needs::CHOOSER,
         enabled: with_photo,
