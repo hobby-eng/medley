@@ -168,8 +168,9 @@ Later editor work:
       text and Add watermark (also a Batch step), on `tiny-skia` and `resvg`.
 - [ ] Save a copy can keep the metadata (date taken, camera, lens; GPS on its own switch).
 - [ ] Slideshow settings: random order, repeat or stop at the end, file name shown or hidden.
+- [x] Open in hex editor, in Advanced, for an installed GHex, Okteta or Bless on Linux.
 - [ ] A read-only hex view in Advanced inside File structure (click a segment to see its bytes),
-      and Open in hex editor for an installed GHex, Okteta, HxD or Hex Fiend.
+      and Open in hex editor for HxD on Windows and Hex Fiend on macOS.
 
 Acceptance: synthetic folders cover each command; links survive renames made in Medley; no file
 moves without a preview and a confirmation.

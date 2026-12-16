@@ -9,6 +9,8 @@ export global System {
     in property <bool> trash: true;
     in property <bool> send: true;
     in property <bool> background: true;
+    // A hex editor is installed; off until Rust finds one.
+    in property <bool> hex: false;
     // The programs, phones and folders Send to found, in menu order, and whether it is looking for
     // them now; the list shows only when the look has ended, so it never changes under the pointer.
     in property <[string]> targets;

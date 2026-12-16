@@ -30,6 +30,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     system.set_trash(features.trash);
     system.set_send(features.send);
     system.set_background(features.background);
+    system.set_hex(features.hex);
     let (weak, library) = (ui.as_weak(), state.clone());
     system.on_targets_wanted(move || {
         if let Some(ui) = weak.upgrade() {
@@ -61,8 +62,29 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                 Some(photo) => Request::Background(photo),
                 None => return,
             },
+            Command::OpenHex => {
+                match library.selected.as_ref() {
+                    Some(path) => open_hex(&ui, path),
+                    None => ui.set_browser_status("Select a photo first.".into()),
+                }
+                return;
+            }
             _ => return,
         };
         library.send(&ui, request);
     });
+}
+
+/// Opens the photo's file in the hex editor installed, or says that there is none.
+fn open_hex(ui: &Main, path: &std::path::Path) {
+    let message = match platform::desktop::hex_editor() {
+        Some(app) => match platform::desktop::launch(&app, path) {
+            Ok(()) => format!("Started {} with {}.", app.name, crate::files::label(path)),
+            Err(error) => error,
+        },
+        None => "No hex editor was found. GHex, Okteta, Bless or wxHexEditor can show the file's \
+                 bytes."
+            .into(),
+    };
+    ui.set_browser_status(message.into());
 }

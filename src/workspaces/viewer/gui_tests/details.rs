@@ -1,5 +1,5 @@
 //! The bars that View shows or hides, and Properties of a selected photo.
-use super::super::{Command, Info, Main, Panels, System};
+use super::super::{Command, Info, Main, MenuRows, Panels, System};
 use super::{Outcome, press, wait};
 use slint::{ComponentHandle, Model, platform::Key};
 
@@ -17,6 +17,14 @@ pub(super) fn check_features(ui: &Main) -> Outcome {
         (features.chooser, features.open_with, features.send)
     );
     assert_eq!(system.get_background(), features.background);
+    // Tools shows Open in hex editor only where one is installed.
+    assert_eq!(system.get_hex(), features.hex);
+    let menus = ui.global::<MenuRows>();
+    menus.invoke_open_menu(5);
+    let hex = super::global_rows(menus.get_top())
+        .iter()
+        .any(|r| r.command == Command::OpenHex);
+    assert_eq!(hex, features.hex, "the row follows the system");
     #[cfg(target_os = "linux")]
     assert!(features.chooser && features.trash && features.reveal);
     Ok(())

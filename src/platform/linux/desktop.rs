@@ -5,8 +5,9 @@
 //! Grants (CORE-55): every call starts a child with Medley's environment and working folder
 //! and no open descriptors beyond the standard three, since Rust opens files close-on-exec.
 //! Programs are named by absolute path, never looked up in `PATH`. "Open with" runs what a
-//! `.desktop` file in the XDG data folders names, so whoever can write those folders as this
-//! account chooses that program; such an account can already run programs as the user. The
+//! `.desktop` file in the XDG data folders names, and so does Open in hex editor for the fixed
+//! entries of `HEX_EDITORS`, so whoever can write those folders as this account chooses that
+//! program; such an account can already run programs as the user. The
 //! service that owns `org.freedesktop.FileManager1` on the session bus learns the photo path.
 //! None of this runs while StegoCode is open, since the viewer windows are hidden then.
 use crate::platform::App;
@@ -64,6 +65,24 @@ pub fn apps_for(mime: &str) -> Vec<App> {
         }
     }
     apps
+}
+
+/// The desktop entries of hex editors Medley offers, in order of preference: GHex, Okteta, Bless
+/// and wxHexEditor, as distributions and Flatpak name them.
+const HEX_EDITORS: [&str; 7] = [
+    "org.gnome.GHex.desktop",
+    "ghex.desktop",
+    "org.kde.okteta.desktop",
+    "okteta.desktop",
+    "bless.desktop",
+    "com.github.afrantzis.Bless.desktop",
+    "wxHexEditor.desktop",
+];
+
+/// The first hex editor installed, which Tools → Open in hex editor starts on the original file:
+/// a change saved there changes it.
+pub fn hex_editor() -> Option<App> {
+    HEX_EDITORS.iter().find_map(|id| find(id))
 }
 
 /// The folders that hold `.desktop` files, the user's own first.

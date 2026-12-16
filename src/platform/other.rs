@@ -42,6 +42,11 @@ pub mod desktop {
         Vec::new()
     }
 
+    /// No hex editor is looked for here yet.
+    pub fn hex_editor() -> Option<App> {
+        None
+    }
+
     pub fn launch(_app: &App, _photo: &Path) -> Result<(), String> {
         Err(MISSING.into())
     }

@@ -87,7 +87,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(BatchClean, "Clean metadata…", 138),
     planned!(BatchWatermark, "Add watermark…", 138),
     planned!(Batch, "Combine steps…", 80, &[ctrl(Key::Letter('b'))]),
-    planned!(OpenHex, "Open in hex editor", 66),
     planned!(PixelInfo, "Pixel info", 76, &[plain(Key::Letter('p'))]),
     planned!(ArrangeCollections, "Arrange files by collections…", 29),
     planned!(JoinImages, "Join images…", 110),

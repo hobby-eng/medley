@@ -1,5 +1,5 @@
 //! System features behind one small interface each: the file chooser, the programs that open a
-//! photo, the file manager, the trash, Send to and the desktop background. Linux has a backend
+//! photo, a hex editor, the file manager, the trash, Send to and the desktop background. Linux has a backend
 //! for each; on another system the backend offers what it has, `features` says which, and the
 //! window hides the menu rows of the rest. The clipboard (`clipboard`) works on every system.
 use std::path::{Path, PathBuf};
@@ -23,6 +23,8 @@ pub struct Features {
     pub trash: bool,
     pub send: bool,
     pub background: bool,
+    /// A hex editor is installed.
+    pub hex: bool,
 }
 
 /// The features of this system.
@@ -71,7 +73,7 @@ pub mod chooser {
 
 /// The programs that open a photo, and the file manager.
 pub mod desktop {
-    pub use super::system::desktop::{apps_for, launch, show_in_folder};
+    pub use super::system::desktop::{apps_for, hex_editor, launch, show_in_folder};
 }
 
 /// The trash, from where files can be restored.

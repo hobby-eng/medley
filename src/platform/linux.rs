@@ -22,5 +22,6 @@ pub fn features() -> super::Features {
         trash: true,
         send: true,
         background: background::available(),
+        hex: desktop::hex_editor().is_some(),
     }
 }

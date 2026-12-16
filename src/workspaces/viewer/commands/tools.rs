@@ -2,7 +2,8 @@
 //! Settings.
 use super::image::TOOL_CLEAN;
 use super::keys::{Key, ctrl};
-use super::{Command, Entry, Help, Needs, Situation, with_photo};
+use super::{Command, Entry, Help, Needs, Situation, System, with_photo};
+use slint::ComponentHandle;
 
 fn some_photos(s: &Situation) -> bool {
     s.viewer() && s.state.photos > 0
@@ -56,6 +57,21 @@ pub(super) const ENTRIES: &[Entry] = &[
              JPEG segments, with their offsets and sizes; the text copies with one click.",
         ),
         ..Entry::new(Command::FileStructure, "File structure…")
+    },
+    Entry {
+        needs: Needs {
+            hex: true,
+            ..Needs::NOTHING
+        },
+        enabled: |s| s.photo() && s.state.depth == 1,
+        run: |ui, _| ui.global::<System>().invoke_act(Command::OpenHex),
+        help: Help::Text(
+            "Tools, Open in hex editor shows the photo's file byte by byte in GHex, Okteta, \
+             Bless or wxHexEditor, whichever is installed; the row shows only when one is, and \
+             works in Advanced. The editor opens the original itself: a change saved there \
+             changes the original.",
+        ),
+        ..Entry::new(Command::OpenHex, "Open in hex editor")
     },
     Entry {
         needs: Needs::CHOOSER,
