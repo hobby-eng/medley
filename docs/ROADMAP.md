@@ -161,8 +161,9 @@ Next viewer round:
 
 Later editor work:
 
-- [ ] Exposure in stops (linear light), Highlights and Shadows, white balance (temperature and
-      tint with a grey picker) and vibrance; also as Batch steps.
+- [x] Exposure in stops (linear light), Highlights and Shadows, white balance (temperature and
+      tint) and vibrance in the colour tool.
+- [ ] The white balance's picker for a grey spot, and these settings as Batch steps.
 - [ ] Selections: rectangle, ellipse or circle, freehand lasso, polygon; expand, contract,
       feather, invert, add and subtract, move; crop to the selection, cut it out (a new file with
       transparency, the clipboard, or the Join images canvas), fill it, or apply any tool only

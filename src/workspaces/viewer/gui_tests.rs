@@ -256,13 +256,23 @@ fn check_editing(ui: &Main) -> Outcome {
     })?;
     ui.invoke_run(Command::Redo);
     wait(ui, "the redo", |ui| ui.get_edit_steps() == 1)?;
-    ui.set_tone_brightness(40.0);
+    ui.set_tone(super::Tone {
+        brightness: 40.0,
+        exposure: 120.0,
+        gamma: 150.0,
+        ..Default::default()
+    });
     ui.invoke_run(Command::ResetEdits);
     wait(ui, "the reset", |ui| ui.get_edit_steps() == 0)?;
     assert_eq!(
-        ui.get_tone_brightness(),
+        ui.get_tone().brightness,
         0.0,
         "reset also clears the colour sliders"
+    );
+    let tone = ui.get_tone();
+    assert!(
+        tone.exposure == 0.0 && tone.gamma == 100.0,
+        "every slider returns to rest, gamma to 1.00"
     );
     ui.invoke_run(Command::FlipHorizontal);
     wait(ui, "the flip", |ui| ui.get_edit_steps() == 1)?;

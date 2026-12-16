@@ -5,7 +5,7 @@ use crate::media::{
     clean::{Choice, Group},
     edit::{self, Adjust, Rect},
 };
-use crate::workspaces::viewer::EditBox;
+use crate::workspaces::viewer::{EditBox, Tone};
 use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, rc::Rc, sync::atomic::Ordering};
 
@@ -25,11 +25,7 @@ pub(super) fn forget_edit(ui: &Main) {
     ui.set_edit_alpha(false);
     ui.set_edit_can_undo(false);
     ui.set_edit_can_redo(false);
-    ui.set_tone_brightness(0.0);
-    ui.set_tone_contrast(0.0);
-    ui.set_tone_saturation(0.0);
-    ui.set_tone_gamma(100.0);
-    ui.set_tone_sharpen(0.0);
+    ui.set_tone(neutral_tone());
 }
 
 fn send_change(ui: &Main, library: &Rc<RefCell<Library>>, change: session::Change) {
@@ -58,7 +54,7 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
-    ui.on_edit_tone(move |brightness, contrast, saturation, gamma, sharpen| {
+    ui.on_edit_tone(move |tone| {
         if let Some(ui) = weak.upgrade() {
             let serial = library
                 .borrow()
@@ -66,14 +62,11 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
                 .tone
                 .fetch_add(1, Ordering::Relaxed)
                 + 1;
-            let tone = Adjust {
-                brightness,
-                contrast,
-                saturation,
-                gamma,
-                sharpen,
-            };
-            send_change(&ui, &library, session::Change::Tone(serial, tone));
+            send_change(
+                &ui,
+                &library,
+                session::Change::Tone(serial, adjust_of(&tone)),
+            );
         }
     });
     ui.on_edit_apply_tone(on_change(ui, state, session::Change::ApplyTone));
@@ -208,6 +201,34 @@ fn wire_geometry(ui: &Main) {
         ))
     });
     ui.on_key_letter(|text| super::super::commands::latin(text.as_str()).into());
+}
+
+/// The colour tool's sliders as the editor's settings, each rounded to a whole step.
+fn adjust_of(tone: &Tone) -> Adjust {
+    // The sliders give whole steps within ranges far inside i32; `clamped` keeps the ranges.
+    let whole = |value: f32| value.round() as i32;
+    Adjust {
+        brightness: whole(tone.brightness),
+        contrast: whole(tone.contrast),
+        saturation: whole(tone.saturation),
+        gamma: whole(tone.gamma),
+        sharpen: whole(tone.sharpen),
+        exposure: whole(tone.exposure),
+        highlights: whole(tone.highlights),
+        shadows: whole(tone.shadows),
+        temperature: whole(tone.temperature),
+        tint: whole(tone.tint),
+        vibrance: whole(tone.vibrance),
+    }
+    .clamped()
+}
+
+/// The sliders at rest.
+pub(super) fn neutral_tone() -> Tone {
+    Tone {
+        gamma: 100.0,
+        ..Tone::default()
+    }
 }
 
 #[cfg(test)]

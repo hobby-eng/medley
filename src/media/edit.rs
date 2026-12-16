@@ -158,6 +158,19 @@ pub struct Adjust {
     pub gamma: i32,
     /// Unsharp mask strength, 0 to 100.
     pub sharpen: i32,
+    /// Exposure in hundredths of a stop, −300 to 300: light multiplied by 2 to that power, so
+    /// colours keep their ratios; brightened highlights roll off instead of clipping.
+    pub exposure: i32,
+    /// −100 to 100: below 0 recovers bright parts, above 0 brightens them.
+    pub highlights: i32,
+    /// −100 to 100: above 0 opens dark parts, below 0 deepens them.
+    pub shadows: i32,
+    /// −100 to 100: warmer (more red, less blue) above 0, cooler below.
+    pub temperature: i32,
+    /// −100 to 100: more magenta above 0, more green below.
+    pub tint: i32,
+    /// −100 to 100: saturation that changes dull colours most and vivid ones least.
+    pub vibrance: i32,
 }
 
 impl Default for Adjust {
@@ -168,6 +181,12 @@ impl Default for Adjust {
             saturation: 0,
             gamma: 100,
             sharpen: 0,
+            exposure: 0,
+            highlights: 0,
+            shadows: 0,
+            temperature: 0,
+            tint: 0,
+            vibrance: 0,
         }
     }
 }
@@ -181,7 +200,44 @@ impl Adjust {
             saturation: self.saturation.clamp(-100, 100),
             gamma: self.gamma.clamp(20, 300),
             sharpen: self.sharpen.clamp(0, 100),
+            exposure: self.exposure.clamp(-300, 300),
+            highlights: self.highlights.clamp(-100, 100),
+            shadows: self.shadows.clamp(-100, 100),
+            temperature: self.temperature.clamp(-100, 100),
+            tint: self.tint.clamp(-100, 100),
+            vibrance: self.vibrance.clamp(-100, 100),
         }
+    }
+
+    /// Exposure and white balance as one table per channel: each value made linear, multiplied,
+    /// rolled off above the knee when it brightens, and made sRGB again.
+    fn light_tables(&self) -> [[u8; 256]; 3] {
+        let gain = 2_f64.powf(f64::from(self.exposure) / 100.0);
+        let warm = f64::from(self.temperature) / 100.0;
+        let tint = f64::from(self.tint) / 100.0;
+        let scales = [
+            gain * (1.0 + 0.2 * warm) * (1.0 + 0.05 * tint),
+            gain * (1.0 - 0.15 * tint),
+            gain * (1.0 - 0.2 * warm) * (1.0 + 0.05 * tint),
+        ];
+        // How far the highlights roll off: not at all without added exposure, fully from one
+        // stop up. The curve is scaled so that white stays white, which keeps every value at or
+        // above where it was; white balance alone only clips, as a camera does.
+        let shoulder = gain.log2().clamp(0.0, 1.0);
+        let top = roll_off(gain.max(1.0));
+        scales.map(|scale| {
+            let mut table = [0_u8; 256];
+            for (value, out) in (0_u8..=255).zip(table.iter_mut()) {
+                *out = if (scale - 1.0).abs() < 1e-9 {
+                    value
+                } else {
+                    let lit = linear(value) * scale;
+                    let lit = (1.0 - shoulder) * lit.min(1.0) + shoulder * roll_off(lit) / top;
+                    (encoded(lit) * 255.0).round().clamp(0.0, 255.0) as u8
+                };
+            }
+            table
+        })
     }
 
     /// True when the settings change nothing.
@@ -204,26 +260,88 @@ impl Adjust {
     }
 }
 
-/// Applies brightness, contrast, gamma, saturation and sharpening, in that order.
+/// An sRGB value as linear light, 0 to 1.
+fn linear(value: u8) -> f64 {
+    let v = f64::from(value) / 255.0;
+    if v <= 0.040_45 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// Linear light, 0 to 1, as an sRGB value, 0 to 1.
+fn encoded(light: f64) -> f64 {
+    let light = light.clamp(0.0, 1.0);
+    if light <= 0.003_130_8 {
+        light * 12.92
+    } else {
+        1.055 * light.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// Light above 0.8 bends towards 1 instead of clipping, so brightened highlights keep detail.
+fn roll_off(light: f64) -> f64 {
+    const KNEE: f64 = 0.8;
+    if light <= KNEE {
+        light
+    } else {
+        KNEE + (1.0 - KNEE) * (1.0 - (-(light - KNEE) / (1.0 - KNEE)).exp())
+    }
+}
+
+/// Applies exposure and white balance, highlights and shadows, brightness, contrast, gamma,
+/// vibrance, saturation and sharpening, in that order.
 pub fn adjust(image: &DynamicImage, settings: Adjust) -> DynamicImage {
     let settings = settings.clamped();
     if settings.is_neutral() {
         return image.clone();
     }
+    let light = settings.light_tables();
     let table = settings.tone_table();
     let colour = 1.0 + f64::from(settings.saturation) / 100.0;
+    let vibrance = f64::from(settings.vibrance) / 100.0;
+    let (highs, shadows) = (
+        f64::from(settings.highlights) / 100.0,
+        f64::from(settings.shadows) / 100.0,
+    );
+    let luma =
+        |[r, g, b]: [u8; 3]| 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
     let toned = map_colour(image, |[r, g, b]| {
-        let [r, g, b] = [table[r as usize], table[g as usize], table[b as usize]];
-        if settings.saturation == 0 {
-            return [r, g, b];
+        let mut rgb = [
+            light[0][r as usize],
+            light[1][g as usize],
+            light[2][b as usize],
+        ];
+        if highs != 0.0 || shadows != 0.0 {
+            // Shadows move the darker half by how dark a pixel is, highlights the brighter half by
+            // how bright; the middle grey stays. The pixel is scaled, so its hue stays too.
+            let l = luma(rgb) / 255.0;
+            let dark = (1.0 - l / 0.5).max(0.0).powi(2);
+            let bright = ((l - 0.5) / 0.5).max(0.0).powi(2);
+            let target = (l + 0.35 * (shadows * dark + highs * bright)).clamp(0.0, 1.0);
+            // At most four times as bright by scaling, so a nearly black speck of colour does not
+            // flare into a vivid one; the rest of the lift is added to all three alike.
+            let ratio = if l > 0.0 { (target / l).min(4.0) } else { 1.0 };
+            let rest = (target - l * ratio) * 255.0;
+            rgb = rgb.map(|c| (f64::from(c) * ratio + rest).round().clamp(0.0, 255.0) as u8);
         }
-        let luma = 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
-        let mix = |c: u8| {
-            (luma + (f64::from(c) - luma) * colour)
+        rgb = rgb.map(|c| table[c as usize]);
+        let mut amount = colour;
+        if vibrance != 0.0 {
+            let (max, min) = (rgb.iter().max().copied(), rgb.iter().min().copied());
+            let spread = f64::from(max.unwrap_or(0) - min.unwrap_or(0)) / 255.0;
+            amount *= 1.0 + vibrance * (1.0 - spread);
+        }
+        if (amount - 1.0).abs() < f64::EPSILON {
+            return rgb;
+        }
+        let grey = luma(rgb);
+        rgb.map(|c| {
+            (grey + (f64::from(c) - grey) * amount)
                 .round()
                 .clamp(0.0, 255.0) as u8
-        };
-        [mix(r), mix(g), mix(b)]
+        })
     });
     if settings.sharpen == 0 {
         return toned;
@@ -643,6 +761,160 @@ pub fn typed_box(
 mod tests {
     use super::*;
     use image::{GenericImageView, Rgb, RgbImage};
+
+    #[test]
+    fn exposure_white_balance_shadows_and_vibrance_move_the_right_way() {
+        let grey = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            1,
+            1,
+            image::Rgb([100, 100, 100]),
+        ));
+        let pixel = |settings: Adjust| adjust(&grey, settings).to_rgb8().get_pixel(0, 0).0;
+        let brighter = pixel(Adjust {
+            exposure: 100,
+            ..Adjust::default()
+        });
+        assert!(
+            brighter[0] > 125 && brighter[0] < 145,
+            "one stop: twice the light, {brighter:?}"
+        );
+        assert!(
+            brighter[0] == brighter[1] && brighter[1] == brighter[2],
+            "grey stays grey"
+        );
+        let white = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            1,
+            1,
+            image::Rgb([240, 240, 240]),
+        ));
+        let up = adjust(
+            &white,
+            Adjust {
+                exposure: 300,
+                ..Adjust::default()
+            },
+        )
+        .to_rgb8()
+        .get_pixel(0, 0)
+        .0;
+        assert!(up[0] >= 250, "highlights roll off towards white, {up:?}");
+        let warm = pixel(Adjust {
+            temperature: 100,
+            ..Adjust::default()
+        });
+        assert!(
+            warm[0] > warm[1] && warm[1] > warm[2],
+            "warmer: red up, blue down, {warm:?}"
+        );
+        let magenta = pixel(Adjust {
+            tint: 100,
+            ..Adjust::default()
+        });
+        assert!(
+            magenta[1] < magenta[0] && magenta[1] < magenta[2],
+            "{magenta:?}"
+        );
+        let dark =
+            DynamicImage::ImageRgb8(image::RgbImage::from_pixel(1, 1, image::Rgb([30, 30, 30])));
+        let opened = adjust(
+            &dark,
+            Adjust {
+                shadows: 100,
+                ..Adjust::default()
+            },
+        )
+        .to_rgb8()
+        .get_pixel(0, 0)
+        .0;
+        assert!(opened[0] > 60, "shadows open dark parts, {opened:?}");
+        let one = |image: &DynamicImage, settings: Adjust| {
+            adjust(image, settings).to_rgb8().get_pixel(0, 0).0
+        };
+        let flat =
+            |v: [u8; 3]| DynamicImage::ImageRgb8(image::RgbImage::from_pixel(1, 1, image::Rgb(v)));
+        let both = Adjust {
+            highlights: -100,
+            shadows: 100,
+            ..Adjust::default()
+        };
+        assert_eq!(
+            one(&flat([128; 3]), both),
+            [128; 3],
+            "the middle grey stays"
+        );
+        let down = one(
+            &flat([255, 160, 40]),
+            Adjust {
+                highlights: -100,
+                ..Adjust::default()
+            },
+        );
+        assert!(down[0] < 255, "a bright colour comes down, {down:?}");
+        let ratio = f64::from(down[0]) / f64::from(down[1]);
+        assert!(
+            (ratio - 255.0 / 160.0).abs() < 0.05,
+            "and keeps its hue, {down:?}"
+        );
+        let speck = one(
+            &flat([1, 0, 0]),
+            Adjust {
+                shadows: 100,
+                ..Adjust::default()
+            },
+        );
+        assert!(
+            speck[0] < 120 && speck[1] > 50,
+            "a dark speck opens to grey, {speck:?}"
+        );
+        // A little exposure never darkens anything, and white balance alone keeps white white.
+        for value in [0_u8, 64, 128, 200, 231, 240, 250, 255] {
+            for exposure in [1, 10, 50, 100, 300] {
+                let out = one(
+                    &flat([value; 3]),
+                    Adjust {
+                        exposure,
+                        ..Adjust::default()
+                    },
+                );
+                assert!(out[0] >= value, "{value} at {exposure}: {out:?}");
+            }
+        }
+        let warm = one(
+            &flat([255; 3]),
+            Adjust {
+                temperature: 1,
+                ..Adjust::default()
+            },
+        );
+        assert_eq!(warm[..2], [255, 255], "red and green stay full, {warm:?}");
+        let dull = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            1,
+            1,
+            image::Rgb([120, 100, 100]),
+        ));
+        let vivid =
+            DynamicImage::ImageRgb8(image::RgbImage::from_pixel(1, 1, image::Rgb([250, 10, 10])));
+        let more = Adjust {
+            vibrance: 100,
+            ..Adjust::default()
+        };
+        let d = adjust(&dull, more).to_rgb8().get_pixel(0, 0).0;
+        let v = adjust(&vivid, more).to_rgb8().get_pixel(0, 0).0;
+        assert!(
+            i32::from(d[0]) - i32::from(d[1]) > 30,
+            "a dull colour gains most, {d:?}"
+        );
+        assert!(v[0] >= 250 && v[1] <= 10, "a vivid one stays, {v:?}");
+        assert!(
+            Adjust {
+                exposure: 400,
+                ..Adjust::default()
+            }
+            .clamped()
+            .exposure
+                == 300
+        );
+    }
 
     #[test]
     fn channels_swap_split_and_flatten() {

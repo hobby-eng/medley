@@ -290,7 +290,7 @@ Image, Resize… opens the editor's resize, by pixels or by a percentage.
 
 Image menu
 
-Image, Adjust opens the editor's colours: brightness and contrast, saturation, gamma and sharpening with a live preview, Auto level, and the filters Black and white, Sepia, Warm, Cool and Negative.
+Image, Adjust opens the editor's colours with a live preview: exposure in stops, which keeps colours in proportion and rolls bright parts off instead of clipping them; brightness and contrast; highlights and shadows, which recover a bright sky or open dark faces; temperature and tint for the white balance; vibrance, which lifts dull colours more than vivid ones; saturation, gamma and sharpening. Apply makes them one step. Auto level and the filters Black and white, Sepia, Warm, Cool and Negative are there too.
 
 Also shown as: Brightness and contrast…, Saturation…, Gamma…, Sharpen…, Auto level, Black and white, Sepia, Warm, Cool, Negative.
 

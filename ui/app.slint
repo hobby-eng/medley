@@ -13,9 +13,9 @@ import { PixelInfo, PickedColour } from "common/pixels.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
-import { Editor, EditBox, CleanRow } from "editor.slint";
+import { Editor, EditBox, CleanRow, Tone, Tones } from "editor.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -196,15 +196,11 @@ export component Main inherits Window {
     in-out property <int> crop-preset;
     in-out property <bool> crop-portrait;
     in-out property <EditBox> eye-box;
-    in-out property <float> tone-brightness: 0;
-    in-out property <float> tone-contrast: 0;
-    in-out property <float> tone-saturation: 0;
-    in-out property <float> tone-gamma: 100;
-    in-out property <float> tone-sharpen: 0;
+    in-out property <Tone> tone: { gamma: 100 };
     // Step kinds: 0 turn (1 right, 2 half, 3 left), 1 flip (0 horizontal, 1 vertical), 2 crop,
     // 3 resize, 4 red eye, 5 auto level.
     callback edit-step(int, int, int, int, int);
-    callback edit-tone(int, int, int, int, int);
+    callback edit-tone(Tone);
     callback edit-apply-tone();
     callback edit-undo();
     callback edit-redo();
@@ -236,7 +232,7 @@ export component Main inherits Window {
     property <int> discard-action;
     property <int> discard-index;
     property <bool> has-photo: root.browser-selected >= 0;
-    property <bool> edits-pending: root.edit-steps > 0 || root.tone-brightness != 0 || root.tone-contrast != 0 || root.tone-saturation != 0 || root.tone-gamma != 100 || root.tone-sharpen != 0;
+    property <bool> edits-pending: root.edit-steps > 0 || !Tones.neutral(root.tone);
     // What the rows of the menus depend on; Rust reads it as a menu opens or a key is pressed.
     out property <MenuState> menu-state: {
         workspace: root.workspace, has-photo: root.has-photo, photos: root.browser-rows.length,
@@ -342,7 +338,7 @@ export component Main inherits Window {
         }
     }
     function reset-tone() {
-        root.tone-brightness = 0; root.tone-contrast = 0; root.tone-saturation = 0; root.tone-gamma = 100; root.tone-sharpen = 0;
+        root.tone = { gamma: 100 };
     }
     function leave-editor() {
         if root.edits-pending {
@@ -559,12 +555,11 @@ export component Main inherits Window {
                 tool <=> root.edit-tool; before <=> root.edit-before;
                 crop-x <=> root.crop-x; crop-y <=> root.crop-y; crop-w <=> root.crop-w; crop-h <=> root.crop-h;
                 preset <=> root.crop-preset; portrait <=> root.crop-portrait; eye <=> root.eye-box;
-                brightness <=> root.tone-brightness; contrast <=> root.tone-contrast; saturation <=> root.tone-saturation;
-                gamma <=> root.tone-gamma; sharpen <=> root.tone-sharpen;
+                colours <=> root.tone;
                 select(i) => { root.editor-select(i); }
                 back => { root.leave-editor(); }
                 step(kind, a, b, c, d) => { root.edit-step(kind, a, b, c, d); }
-                tone(b, c, s, g, h) => { root.edit-tone(b, c, s, g, h); }
+                tone(t) => { root.edit-tone(t); }
                 apply-tone => { root.edit-apply-tone(); root.reset-tone(); }
                 undo => { root.run(Command.undo); }
                 redo => { root.run(Command.redo); }

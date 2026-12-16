@@ -8,6 +8,23 @@ import { Action, Caption, Heading, Rule } from "common/browser.slint";
 import { Filmstrip, PhotoRow } from "common/gallery.slint";
 import { Panels } from "common/panels.slint";
 
+// The colour tool's sliders: exposure in hundredths of a stop (−300 to 300), gamma in hundredths
+// (20 to 300, neutral at 100), sharpening 0 to 100, the rest −100 to 100 and neutral at 0.
+export struct Tone {
+    exposure: float, brightness: float, contrast: float, highlights: float, shadows: float,
+    temperature: float, tint: float, vibrance: float, saturation: float, gamma: float,
+    sharpen: float,
+}
+
+export global Tones {
+    // Whether the sliders change nothing.
+    public pure function neutral(t: Tone) -> bool {
+        return t.exposure == 0 && t.brightness == 0 && t.contrast == 0 && t.highlights == 0
+            && t.shadows == 0 && t.temperature == 0 && t.tint == 0 && t.vibrance == 0
+            && t.saturation == 0 && t.gamma == 100 && t.sharpen == 0;
+    }
+}
+
 // A rectangle in pixels of the edited photo.
 export struct EditBox { x: int, y: int, w: int, h: int }
 
@@ -81,12 +98,8 @@ export component Editor inherits Rectangle {
     // The red-eye box while it is dragged; zero width when there is none.
     in-out property <EditBox> eye;
     // Colour settings; gamma in hundredths.
-    in-out property <float> brightness: 0;
-    in-out property <float> contrast: 0;
-    in-out property <float> saturation: 0;
-    in-out property <float> gamma: 100;
-    in-out property <float> sharpen: 0;
-    out property <bool> tone-changed: root.brightness != 0 || root.contrast != 0 || root.saturation != 0 || root.gamma != 100 || root.sharpen != 0;
+    in-out property <Tone> colours: { gamma: 100 };
+    out property <bool> tone-changed: !Tones.neutral(root.colours);
     property <int> resize-unit;
     property <int> resize-w;
     property <int> resize-h;
@@ -97,7 +110,7 @@ export component Editor inherits Rectangle {
     callback select(int);
     callback back();
     callback step(int, int, int, int, int);
-    callback tone(int, int, int, int, int);
+    callback tone(Tone);
     callback apply-tone();
     callback undo();
     callback redo();
@@ -126,10 +139,10 @@ export component Editor inherits Rectangle {
         root.set-crop(root.typed-box({ x: root.crop-x, y: root.crop-y, w: root.crop-w, h: root.crop-h }, height-leads));
     }
     function send-tone() {
-        root.tone(Math.round(root.brightness), Math.round(root.contrast), Math.round(root.saturation), Math.round(root.gamma), Math.round(root.sharpen));
+        root.tone(root.colours);
     }
     public function reset-tone() {
-        root.brightness = 0; root.contrast = 0; root.saturation = 0; root.gamma = 100; root.sharpen = 0;
+        root.colours = { gamma: 100 };
         root.send-tone();
     }
     function reset-resize() {
@@ -288,11 +301,17 @@ export component Editor inherits Rectangle {
                             Action { text: "Apply size"; primary: true; available: root.selected >= 0 && (root.result-w != root.image-width || root.result-h != root.image-height); clicked => { root.step(3, root.result-w, root.result-h, 0, 0); } }
                         }
                         if root.tool == 3: VerticalLayout { spacing: 10px;
-                            Setting { label: "Brightness"; minimum: -100; maximum: 100; value <=> root.brightness; shown: Math.round(root.brightness); changed => { root.send-tone(); } }
-                            Setting { label: "Contrast"; minimum: -100; maximum: 100; value <=> root.contrast; shown: Math.round(root.contrast); changed => { root.send-tone(); } }
-                            Setting { label: "Saturation"; minimum: -100; maximum: 100; value <=> root.saturation; shown: Math.round(root.saturation); changed => { root.send-tone(); } }
-                            Setting { label: "Gamma"; minimum: 20; maximum: 300; value <=> root.gamma; shown: (Math.round(root.gamma) / 100).to-fixed(2); changed => { root.send-tone(); } }
-                            Setting { label: "Sharpening"; minimum: 0; maximum: 100; value <=> root.sharpen; shown: Math.round(root.sharpen); changed => { root.send-tone(); } }
+                            Setting { label: "Exposure"; minimum: -300; maximum: 300; value <=> root.colours.exposure; shown: (root.colours.exposure > 0 ? "+" : "") + (Math.round(root.colours.exposure) / 100).to-fixed(2) + " EV"; changed => { root.send-tone(); } }
+                            Setting { label: "Brightness"; minimum: -100; maximum: 100; value <=> root.colours.brightness; shown: Math.round(root.colours.brightness); changed => { root.send-tone(); } }
+                            Setting { label: "Contrast"; minimum: -100; maximum: 100; value <=> root.colours.contrast; shown: Math.round(root.colours.contrast); changed => { root.send-tone(); } }
+                            Setting { label: "Highlights"; minimum: -100; maximum: 100; value <=> root.colours.highlights; shown: Math.round(root.colours.highlights); changed => { root.send-tone(); } }
+                            Setting { label: "Shadows"; minimum: -100; maximum: 100; value <=> root.colours.shadows; shown: Math.round(root.colours.shadows); changed => { root.send-tone(); } }
+                            Setting { label: "Temperature"; minimum: -100; maximum: 100; value <=> root.colours.temperature; shown: Math.round(root.colours.temperature); changed => { root.send-tone(); } }
+                            Setting { label: "Tint"; minimum: -100; maximum: 100; value <=> root.colours.tint; shown: Math.round(root.colours.tint); changed => { root.send-tone(); } }
+                            Setting { label: "Vibrance"; minimum: -100; maximum: 100; value <=> root.colours.vibrance; shown: Math.round(root.colours.vibrance); changed => { root.send-tone(); } }
+                            Setting { label: "Saturation"; minimum: -100; maximum: 100; value <=> root.colours.saturation; shown: Math.round(root.colours.saturation); changed => { root.send-tone(); } }
+                            Setting { label: "Gamma"; minimum: 20; maximum: 300; value <=> root.colours.gamma; shown: (Math.round(root.colours.gamma) / 100).to-fixed(2); changed => { root.send-tone(); } }
+                            Setting { label: "Sharpening"; minimum: 0; maximum: 100; value <=> root.colours.sharpen; shown: Math.round(root.colours.sharpen); changed => { root.send-tone(); } }
                             HorizontalLayout { spacing: 8px;
                                 Action { text: "Reset sliders"; horizontal-stretch: 1; available: root.tone-changed; clicked => { root.reset-tone(); } }
                                 Action { text: "Apply"; primary: true; horizontal-stretch: 1; available: root.tone-changed; clicked => { root.apply-tone(); } }
