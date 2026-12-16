@@ -9,6 +9,9 @@ const MAX_LONG_TEXT: usize = 4096;
 /// The character code that starts a UserComment value.
 const COMMENT_CODE: usize = 8;
 
+mod rewrite;
+pub use rewrite::{Dir, readable, rebuild, tags};
+
 /// The facts the details panel shows. Missing tags stay `None`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Exif {
@@ -117,6 +120,22 @@ fn position(tiff: &Tiff<'_>, offset: u32) -> Option<(f64, f64)> {
     ))
 }
 
+/// The most entries one directory is read with; a real one has a few dozen.
+const MAX_ENTRIES: usize = 512;
+
+/// The bytes of one value of a TIFF type, or `None` for a type this reader does not know: BYTE,
+/// ASCII, SBYTE and UNDEFINED; SHORT and SSHORT; LONG, SLONG, FLOAT and IFD; RATIONAL,
+/// SRATIONAL and DOUBLE.
+fn width(kind: u16) -> Option<u64> {
+    Some(match kind {
+        1 | 2 | 6 | 7 => 1,
+        3 | 8 => 2,
+        4 | 9 | 11 | 13 => 4,
+        5 | 10 | 12 => 8,
+        _ => return None,
+    })
+}
+
 /// One directory entry.
 struct Entry {
     tag: u16,
@@ -158,18 +177,23 @@ impl<'a> Tiff<'a> {
         })
     }
     fn entries(&self, offset: u32) -> Option<Vec<Entry>> {
+        self.directory(offset).map(|(entries, _)| entries)
+    }
+    /// The entries of the directory at `offset` that can be read, and whether that is every one:
+    /// false when the count passes `MAX_ENTRIES`, a type is unknown or a value lies outside the
+    /// block. `None` when the directory itself lies outside it.
+    fn directory(&self, offset: u32) -> Option<(Vec<Entry>, bool)> {
         let start = usize::try_from(offset).ok()?;
-        let count = usize::from(self.u16(start)?).min(512);
+        let stated = usize::from(self.u16(start)?);
+        let count = stated.min(MAX_ENTRIES);
+        let mut complete = stated == count;
         let mut entries = Vec::with_capacity(count);
         for index in 0..count {
             let at = start + 2 + index * 12;
             let (tag, kind, count) = (self.u16(at)?, self.u16(at + 2)?, self.u32(at + 4)?);
-            let width = match kind {
-                1 | 2 | 6 | 7 => 1,
-                3 | 8 => 2,
-                4 | 9 => 4,
-                5 | 10 => 8,
-                _ => continue,
+            let Some(width) = width(kind) else {
+                complete = false;
+                continue;
             };
             let length = u64::from(count) * width;
             let at = if length <= 4 {
@@ -184,9 +208,11 @@ impl<'a> Tiff<'a> {
                     count,
                     at,
                 });
+            } else {
+                complete = false;
             }
         }
-        Some(entries)
+        Some((entries, complete))
     }
     fn text(&self, entry: &Entry) -> Option<String> {
         self.text_up_to(entry, MAX_TEXT)

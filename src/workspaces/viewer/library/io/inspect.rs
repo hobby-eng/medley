@@ -95,6 +95,7 @@ pub(super) fn inspect(path: &Path, bytes: &[u8], pixels: (u32, u32)) -> Inspecti
         facts,
         survey,
         cleanable: container::is_jpeg(bytes) || container::is_png(bytes),
+        jpeg: container::is_jpeg(bytes),
         properties,
     }
 }

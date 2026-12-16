@@ -11,9 +11,9 @@ import { System } from "common/system.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
-import { Editor, EditBox } from "editor.slint";
+import { Editor, EditBox, CleanRow } from "editor.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -197,12 +197,14 @@ export component Main inherits Window {
     in-out property <int> export-percent: 50;
     in-out property <bool> export-keep-profile: true;
     in property <bool> clean-supported;
-    in property <[string]> clean-found;
+    in-out property <[CleanRow]> clean-rows;
     in property <bool> clean-profile;
     in property <bool> clean-orientation;
-    in-out property <bool> keep-profile: true;
+    // The photo is a JPEG; the plain form for StegoCode shows in Advanced.
+    in property <bool> clean-jpeg;
     in-out property <bool> keep-orientation: true;
     callback clean-metadata();
+    callback clean-plain();
     // What a confirmed discard continues with: 1 back to photos, 2 another photo, 3 exit, 4 StegoCode.
     property <int> discard-action;
     property <int> discard-index;
@@ -536,8 +538,10 @@ export component Main inherits Window {
                 reset => { root.run(Command.reset-edits); }
                 save => { root.show-save(0); }
                 clean-save => { root.clean-metadata(); }
-                clean-found: root.clean-found; clean-profile: root.clean-profile; clean-orientation: root.clean-orientation; clean-supported: root.clean-supported;
-                keep-profile <=> root.keep-profile; keep-orientation <=> root.keep-orientation;
+                clean-plain => { root.clean-plain(); }
+                clean-rows <=> root.clean-rows; clean-orientation: root.clean-orientation; clean-supported: root.clean-supported;
+                clean-plain-offered: root.clean-jpeg && root.depth == 1;
+                keep-orientation <=> root.keep-orientation;
                 drag-box(ax, ay, bx, by) => { return root.crop-drag(ax, ay, bx, by, root.crop-preset, root.crop-portrait, root.edit-width, root.edit-height); }
                 typed-box(b, height-leads) => { return root.crop-typed(b, root.crop-preset, root.crop-portrait, root.edit-width, root.edit-height, height-leads); }
                 initial-box => { return root.crop-initial(root.crop-preset, root.crop-portrait, root.edit-width, root.edit-height); }

@@ -2,11 +2,11 @@
 //! the image worker. Crop geometry is computed here so that the window and the tests agree.
 use super::{Library, Main, Request, session};
 use crate::media::{
-    clean::Keep,
+    clean::{Choice, Group},
     edit::{self, Adjust, Rect},
 };
 use crate::workspaces::viewer::EditBox;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, rc::Rc, sync::atomic::Ordering};
 
 /// Shows the edit's size, step count and undo state.
@@ -125,14 +125,30 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_clean_metadata(move || {
         let Some(ui) = weak.upgrade() else { return };
-        let keep = Keep {
-            profile: ui.get_keep_profile(),
+        let remove = ui
+            .get_clean_rows()
+            .iter()
+            .filter(|row| row.remove)
+            .filter_map(|row| usize::try_from(row.group).ok())
+            .filter_map(|index| Group::ALL.get(index).copied())
+            .collect();
+        let choice = Choice {
+            remove,
             orientation: ui.get_keep_orientation(),
         };
         let library = library.borrow();
         if library.selected.is_some() {
             ui.set_browser_status("Choose a name for the cleaned copy…".into());
-            library.send(&ui, Request::Clean(library.selection_id(), keep));
+            library.send(&ui, Request::Clean(library.selection_id(), choice));
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_clean_plain(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let library = library.borrow();
+        if library.selected.is_some() {
+            ui.set_browser_status("Choose a name for the plain JPEG…".into());
+            library.send(&ui, Request::Plain(library.selection_id()));
         }
     });
 }

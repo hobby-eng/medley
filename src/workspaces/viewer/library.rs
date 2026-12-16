@@ -456,8 +456,9 @@ fn extra_copies(sets: &[Vec<PathBuf>]) -> Vec<(PathBuf, PathBuf)> {
 fn forget_selection(ui: &Main) {
     ui.set_browser_path("".into());
     ui.set_browser_facts(ModelRc::new(VecModel::<Cell>::default()));
-    ui.set_clean_found(ModelRc::new(VecModel::default()));
+    ui.set_clean_rows(ModelRc::new(VecModel::default()));
     ui.set_clean_profile(false);
+    ui.set_clean_jpeg(false);
     ui.set_clean_orientation(false);
     ui.set_clean_supported(false);
     info::forget(ui);
@@ -475,11 +476,35 @@ fn show_inspection(ui: &Main, inspection: io::Inspection) {
         })
         .collect::<Vec<_>>();
     ui.set_browser_facts(ModelRc::new(VecModel::from(facts)));
-    ui.set_clean_found(super::names(inspection.survey.found.into_iter()));
+    ui.set_clean_rows(clean_rows(&inspection.survey));
     ui.set_clean_profile(inspection.survey.profile);
+    ui.set_clean_jpeg(inspection.jpeg);
     ui.set_clean_orientation(inspection.survey.orientation.is_some());
     ui.set_clean_supported(inspection.cleanable);
     info::show(ui, inspection.properties);
+}
+/// The Clean tool's rows: each group found, ticked for removal as the tool starts.
+fn clean_rows(survey: &crate::media::clean::Survey) -> ModelRc<super::CleanRow> {
+    use crate::media::clean::{Group, size_text};
+    let rows: Vec<super::CleanRow> = survey
+        .groups
+        .iter()
+        .map(|(group, bytes)| super::CleanRow {
+            group: Group::ALL
+                .iter()
+                .position(|g| g == group)
+                .and_then(|index| i32::try_from(index).ok())
+                .unwrap_or(-1),
+            label: group.label().into(),
+            detail: match (survey.note(*group), bytes) {
+                (Some(note), _) => note.into(),
+                (None, 0) => "".into(),
+                (None, bytes) => size_text(*bytes).into(),
+            },
+            remove: group.removed_at_first(),
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
 }
 /// Holds the thumbnail work of every viewer window while StegoCode is open, or releases it.
 pub(in crate::workspaces) fn hold_all_thumbnails(held: bool) {

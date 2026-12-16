@@ -10,6 +10,10 @@ import { Panels } from "common/panels.slint";
 // A rectangle in pixels of the edited photo.
 export struct EditBox { x: int, y: int, w: int, h: int }
 
+// One group of metadata the Clean tool lists: its number in Rust's `clean::Group::ALL`, its name,
+// a note such as its size, and whether the cleaned copy leaves it out.
+export struct CleanRow { group: int, label: string, detail: string, remove: bool }
+
 // A number field with its caption on the left, so it fits the narrow settings panel.
 component Field inherits HorizontalLayout {
     in property <string> label;
@@ -99,12 +103,13 @@ export component Editor inherits Rectangle {
     callback reset();
     callback save();
     callback clean-save();
+    // Writes the plainest JPEG StegoCode takes, in Advanced and for a JPEG only.
+    callback clean-plain();
     // What the clean tool lists and keeps.
-    in property <[string]> clean-found;
-    in property <bool> clean-profile;
+    in-out property <[CleanRow]> clean-rows;
     in property <bool> clean-orientation;
     in property <bool> clean-supported;
-    in-out property <bool> keep-profile;
+    in property <bool> clean-plain-offered;
     in-out property <bool> keep-orientation;
     pure callback drag-box(int, int, int, int) -> EditBox;
     pure callback typed-box(EditBox, bool) -> EditBox;
@@ -310,19 +315,27 @@ export component Editor inherits Rectangle {
                             Text { text: "Each box is one edit step; Undo takes back the last one."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                         }
                         if root.tool == 5: VerticalLayout { spacing: 12px;
-                            Text { text: root.clean-supported ? "Saves a copy of the original file without the data below. The image data is copied byte for byte, so the quality stays the same." : "Cleaning keeps the image data byte for byte only in JPEG and PNG files. Save a copy instead: copies never include metadata."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-                            if root.clean-supported: Caption { text: "Found in this file"; height: 16px; font-size: 11px; }
-                            if root.clean-supported: VerticalLayout { spacing: 4px;
-                                if root.clean-found.length == 0: Text { text: "No metadata found."; color: Theme.text; font-size: 12px; }
-                                for line in root.clean-found: HorizontalLayout { spacing: 8px;
-                                    Text { text: "•"; color: Theme.muted; width: 8px; font-size: 12px; }
-                                    Text { text: line; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; font-size: 12px; }
+                            Text { text: root.clean-supported ? "Saves a copy of the original file without the groups ticked below. The image data is copied byte for byte, so the quality stays the same." : "Cleaning keeps the image data byte for byte only in JPEG and PNG files. Save a copy instead: copies never include metadata."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            if root.clean-supported: Caption { text: "Remove"; height: 16px; font-size: 11px; }
+                            if root.clean-supported: VerticalLayout { spacing: 2px;
+                                if root.clean-rows.length == 0: Text { text: "No metadata found."; color: Theme.text; font-size: 12px; }
+                                for row[i] in root.clean-rows: VerticalLayout {
+                                    CheckBox {
+                                        text: row.label;
+                                        checked: row.remove;
+                                        toggled => { root.clean-rows[i].remove = self.checked; }
+                                    }
+                                    if row.detail != "": HorizontalLayout {
+                                        padding-left: 28px;
+                                        Text { text: row.detail; color: Theme.soft; wrap: word-wrap; font-size: 11px; horizontal-stretch: 1; }
+                                    }
                                 }
                             }
-                            if root.clean-supported && root.clean-profile: CheckBox { text: "Keep the colour profile"; checked <=> root.keep-profile; }
                             if root.clean-supported && root.clean-orientation: CheckBox { text: "Keep the orientation"; checked <=> root.keep-orientation; }
                             if root.steps > 0: Text { text: "The cleaned copy is made from the original file, without your edits."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             Action { text: "Save cleaned copy…"; primary: true; available: root.selected >= 0 && root.clean-supported; clicked => { root.clean-save(); } }
+                            if root.clean-plain-offered: Text { text: "A plain JPEG keeps nothing but the image and a basic header, the form StegoCode's strictest setting takes. The image data stays byte for byte; the orientation and the colour profile go too, so a turned or wide-gamut photo may look different."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            if root.clean-plain-offered: Action { text: "Save plain JPEG for StegoCode…"; available: root.selected >= 0; clicked => { root.clean-plain(); } }
                         }
                     }
                 }

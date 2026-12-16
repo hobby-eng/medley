@@ -23,10 +23,10 @@ pub(super) const ENTRIES: &[Entry] = &[
         enabled: with_photo,
         run: |ui, _| ui.invoke_open_editor(TOOL_CLEAN),
         help: Help::Text(
-            "Tools, Clean metadata… lists what the photo carries besides its pixels (camera data, \
-             place, previews, comments) and saves a copy without it. JPEG and PNG keep their image \
-             data byte for byte, so the quality stays the same; the colour profile and the \
-             orientation stay if you choose.",
+            "Tools, Clean metadata… lists what the photo carries besides its pixels, by group: \
+             the place, the camera, the dates, the author, captions, previews and more. It saves \
+             a copy without the groups you tick, the image data byte for byte, so the quality \
+             stays the same. In Advanced it also saves a plain JPEG for StegoCode.",
         ),
         ..Entry::new(Command::Clean, "Clean metadata…")
     },

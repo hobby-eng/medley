@@ -10,7 +10,7 @@ pub(super) mod thumbnails;
 use super::session::{Change, SaveRequest, Session, Status};
 use crate::albums;
 use crate::files;
-use crate::media::clean::{Keep, Survey};
+use crate::media::clean::{Choice, Survey};
 use image::{DynamicImage, ImageReader, Limits, metadata::Orientation};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::{
@@ -45,7 +45,9 @@ pub(super) enum Request {
     BackgroundSelect(u64, PathBuf),
     Edit(u64, Change),
     Save(u64, SaveRequest),
-    Clean(u64, Keep),
+    Clean(u64, Choice),
+    /// Write the plainest JPEG StegoCode takes.
+    Plain(u64),
     /// Ask for the folder these photos move into and plan the move; the window shows the plan
     /// before anything moves.
     ChooseMoveFolder(Vec<PathBuf>),
@@ -84,6 +86,8 @@ pub(super) struct Inspection {
     pub survey: Survey,
     /// Metadata can be removed byte for byte: JPEG and PNG.
     pub cleanable: bool,
+    /// A JPEG, which the plain form for StegoCode takes.
+    pub jpeg: bool,
     /// Every fact of the file for Properties.
     pub properties: Vec<properties::Line>,
 }
@@ -281,10 +285,15 @@ impl Worker {
                 let events = self.events.clone();
                 self.session(g)?.save(request, &selection, &events)?;
             }
-            Request::Clean(g, keep) => {
+            Request::Clean(g, choice) => {
                 let selection = self.selection.clone();
                 let events = self.events.clone();
-                self.session(g)?.clean(keep, &selection, &events)?;
+                self.session(g)?.clean(choice, &selection, &events)?;
+            }
+            Request::Plain(g) => {
+                let selection = self.selection.clone();
+                let events = self.events.clone();
+                self.session(g)?.plain(&selection, &events)?;
             }
             Request::FindTargets => share::find_targets(&self.events)?,
             Request::Send(target, photos) => share::to_target(&self.events, target, photos)?,

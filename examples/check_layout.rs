@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -154,12 +154,28 @@ fn fill(ui: &Main) {
         fact("Flash", "Did not fire, auto"),
     ])));
     ui.set_browser_structure("File: 2.1 MiB\nFormat: JPEG\n        0  SOI\n        2  APP1 · 12.0 KiB · Exif\n    12290  DQT · 132 B\n    12424  SOF0 · 17 B\n    12443  SOS · 2.1 MiB".into());
-    ui.set_clean_found(names(&[
-        "Camera data (EXIF), 12.0 KiB",
-        "GPS position",
-        "Embedded thumbnail, 8.1 KiB",
+    // The groups the Clean tool lists, as `clean::Group::ALL` numbers them.
+    let clean = |group, label: &str, detail: &str, remove| CleanRow {
+        group,
+        label: label.into(),
+        detail: detail.into(),
+        remove,
+    };
+    ui.set_clean_rows(model(vec![
+        clean(0, "Location (GPS)", "", true),
+        clean(1, "Camera, lens and exposure", "", true),
+        clean(2, "Dates and times", "", true),
+        clean(
+            6,
+            "Maker notes",
+            "Go with any change to the camera data.",
+            true,
+        ),
+        clean(7, "Previews and extra images", "8.1 KiB", true),
+        clean(9, "Colour profile (ICC)", "3.1 KiB", false),
     ]));
     ui.set_clean_profile(true);
+    ui.set_clean_jpeg(true);
     ui.set_clean_orientation(true);
     ui.set_clean_supported(true);
     let photo = picture(800, 600, 3);

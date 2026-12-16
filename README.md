@@ -147,9 +147,16 @@ or other metadata, and an existing file is never replaced.
 
 **Rename…** (**F2**) renames one photo; **Tools → Batch actions → Rename…** renames the whole list
 from a pattern with `{name}`, `{n}`, `{date}`, `{year}`, `{month}`, `{day}`, `{time}` and
-`{folder}`, shows the new names first and refuses names that are taken. The editor's **Clean metadata** tool
-saves a copy without EXIF, GPS, embedded thumbnails and other metadata while the image data stays
-byte for byte; it works for JPEG and PNG.
+`{folder}`, shows the new names first and refuses names that are taken.
+
+The editor's **Clean metadata** tool lists what the photo carries by group (location, camera and
+lens, dates, author, captions, software, maker notes, previews, XMP, colour profile, other) and
+saves a copy without the groups you tick, while the image data stays byte for byte; it works for
+JPEG and PNG. The camera data block is written again without the chosen tags, and its maker
+notes go with any such change, since their offsets would no longer hold. In Advanced, **Save
+plain JPEG for StegoCode…** keeps nothing but the image and a basic header, the form StegoCode's
+strictest setting takes; a progressive JPEG or one whose colours need its Adobe header is
+refused.
 
 The context menu of a photo also offers **Open with** the desktop's programs for the file type,
 **Open containing folder**, rotation, tags and copying the file path. **Copy image** (**Ctrl+C**)

@@ -124,7 +124,7 @@ Next viewer round:
       Set as desktop background; the image itself on the clipboard (`arboard`).
 - [ ] Print through each system's dialog: the XDG portal (`zbus`), PrintDlgEx with GDI, and
       NSPrintOperation; Medley writes the PDF itself.
-- [ ] Clean metadata by groups (location, camera and lens, dates, author, captions, previews,
+- [x] Clean metadata by groups (location, camera and lens, dates, author, captions, previews,
       maker notes, XMP, software); a plain JPEG for StegoCode written without re-encoding.
 - [ ] An Effects tool with previews and strength (warmer, cooler, vignette, blurred edges,
       vintage, lomography, halftone, infrared, film grain, tilt-shift, fade, duotone, pixelate,

@@ -6,7 +6,7 @@ use super::export;
 use super::io::{Event, pixels, send};
 use crate::files;
 use crate::media::{
-    clean::{self, Keep},
+    clean::{self, Choice},
     container,
     edit::{self, Adjust, Area, Axis, Filter, Rect, Turn},
     recipe::{Recipe, Step},
@@ -305,29 +305,60 @@ impl Session {
         )
     }
 
-    /// Asks for a new file name and writes the original file there without its metadata.
+    /// Asks for a new file name and writes the original file there without the chosen groups
+    /// of metadata.
     pub fn clean(
         &self,
-        keep: Keep,
+        choice: Choice,
         selection: &AtomicU64,
         events: &std::sync::mpsc::Sender<Event>,
     ) -> Result<(), String> {
-        let cleaned = clean::clean(&self.bytes, keep)?;
+        let cleaned = clean::clean(&self.bytes, choice)?;
+        self.publish_rewrite(
+            &cleaned,
+            "clean",
+            selection,
+            events,
+            "without the chosen metadata",
+        )
+    }
+
+    /// Asks for a new file name and writes the original JPEG there in the plainest form
+    /// StegoCode takes.
+    pub fn plain(
+        &self,
+        selection: &AtomicU64,
+        events: &std::sync::mpsc::Sender<Event>,
+    ) -> Result<(), String> {
+        let plain = clean::plain(&self.bytes)?;
+        self.publish_rewrite(&plain, "plain", selection, events, "as a plain JPEG")
+    }
+
+    /// Writes a rewrite of the original file, whose image data is unchanged, as a new file the
+    /// person names; `suffix` names the suggestion and `how` the status line.
+    fn publish_rewrite(
+        &self,
+        bytes: &[u8],
+        suffix: &str,
+        selection: &AtomicU64,
+        events: &std::sync::mpsc::Sender<Event>,
+        how: &str,
+    ) -> Result<(), String> {
         let extension = if container::is_png(&self.bytes) {
             "png"
         } else {
             "jpg"
         };
-        let suggested = files::free_name(&self.path, "clean", extension);
+        let suggested = files::free_name(&self.path, suffix, extension);
         let Some(path) = files::choose_new(extension, &suggested)? else {
             return Ok(());
         };
         self.still_selected(selection)?;
-        files::publish_copy(&path, &cleaned, &self.path)?;
+        files::publish_copy(&path, bytes, &self.path)?;
         send(
             events,
             Event::Message(format!(
-                "Saved {} without metadata. The image data is unchanged and the original stays as it was.",
+                "Saved {} {how}. The image data is unchanged and the original stays as it was.",
                 files::label(&path)
             )),
         )
