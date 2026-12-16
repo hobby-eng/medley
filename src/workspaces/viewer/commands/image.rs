@@ -16,7 +16,8 @@ const TOOL_REPLACE: i32 = 8;
 
 /// A step of the editor done at once, as `Main.edit-step` numbers its kind and value: 0 a turn
 /// (1 right, 2 half, 3 left), 1 a flip (0 horizontal, 1 vertical), 5 auto level, 6 a filter,
-/// 7 a new order of the colours, 8 one channel as grey; 9 lays transparency on a colour.
+/// 7 a new order of the colours, 8 one channel as grey; 9 lays transparency on a colour, 10 an
+/// effect, 11 the resolution in dots per inch.
 macro_rules! quick {
     ($command:ident, $title:literal, $kind:literal, $value:literal, $keys:expr, $help:expr) => {
         Entry {
@@ -79,6 +80,16 @@ macro_rules! channel {
 }
 
 pub(super) const ENTRIES: &[Entry] = &[
+    Entry {
+        enabled: with_photo,
+        run: |ui, _| ui.invoke_show_dpi(),
+        help: Help::Text(
+            "Image, Set DPI… sets the resolution saved copies record, which sets their print \
+             size; the pixels stay as they are, and Undo takes it back. Without it, a copy keeps \
+             the resolution of its original, in JPEG and PNG.",
+        ),
+        ..Entry::new(Command::SetDpi, "Set DPI…")
+    },
     tool!(
         ReplaceColour,
         "Replace colour…",

@@ -40,6 +40,8 @@ pub enum Step {
     Levels(Levels),
     /// One colour and its near shades replaced by another.
     Replace(Replace),
+    /// The resolution a saved copy records, in dots per inch; the pixels stay as they are.
+    Resolution(u16),
 }
 
 impl Step {
@@ -102,6 +104,7 @@ impl Step {
             }
             Step::Levels(settings) => edit::levels(image, *settings),
             Step::Replace(settings) => replace::replace(image, *settings),
+            Step::Resolution(_) => image.clone(),
         })
     }
 }
@@ -170,6 +173,25 @@ impl Recipe {
         self.steps.len()
     }
 
+    /// Whether the steps turn the photo by a quarter, an odd number of times, so that a
+    /// resolution of different width and height swaps.
+    pub fn turned(&self) -> bool {
+        let quarters = self
+            .steps
+            .iter()
+            .filter(|step| matches!(step, Step::Turn(Turn::Right | Turn::Left)))
+            .count();
+        quarters % 2 == 1
+    }
+
+    /// The resolution the last Set DPI step in force gives, if any.
+    pub fn resolution(&self) -> Option<u16> {
+        self.steps.iter().rev().find_map(|step| match step {
+            Step::Resolution(dpi) => Some(*dpi),
+            _ => None,
+        })
+    }
+
     /// True when no step is in force.
     pub fn is_empty(&self) -> bool {
         self.steps.is_empty()
@@ -209,6 +231,10 @@ impl Recipe {
         let mut image = image.clone();
         let mut size = full;
         for step in &self.steps {
+            // Set DPI changes no pixel: nothing to copy.
+            if matches!(step, Step::Resolution(_)) {
+                continue;
+            }
             image = step.apply(&image, size, limit)?;
             size = step.size(size);
         }

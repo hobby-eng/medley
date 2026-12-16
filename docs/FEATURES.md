@@ -326,6 +326,12 @@ Image, Channels works on the photo's colour channels as editor steps, undone lik
 
 Also shown as: Swap colours, RGB to RBG, RGB to BGR, RGB to BRG, RGB to GRB, RGB to GBR, Extract channel, Red, Green, Blue, Alpha, Remove alpha channel…
 
+### Set DPI…
+
+Image menu
+
+Image, Set DPI… sets the resolution saved copies record, which sets their print size; the pixels stay as they are, and Undo takes it back. Without it, a copy keeps the resolution of its original, in JPEG and PNG.
+
 ### Image information…
 
 Image menu, a photo's menu · keys `I`

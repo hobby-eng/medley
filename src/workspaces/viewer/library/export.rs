@@ -87,6 +87,8 @@ pub(super) struct Output {
     /// The largest file in bytes for formats without a quality setting; the pixel size shrinks
     /// until the file fits. JPEG carries its limit in `quality`.
     pub limit: Option<u64>,
+    /// The resolution to record, horizontal and vertical, where the format holds one.
+    pub dpi: Option<(f64, f64)>,
 }
 
 /// The pixel size of the new file.
@@ -265,7 +267,14 @@ pub(super) fn encode_fitting(
         let (bytes, size) = if output.format == Format::Jpeg {
             let flat = opaque(&current);
             match jpeg_within(&flat, target, profile)? {
-                Some(bytes) => return Ok((bytes, current)),
+                // The JFIF density takes no room, so the stamped file still fits.
+                Some(bytes) => {
+                    let bytes = match output.dpi {
+                        Some(dpi) => crate::media::resolution::stamp(bytes, dpi),
+                        None => bytes,
+                    };
+                    return Ok((bytes, current));
+                }
                 None => (None, jpeg_bytes(&flat, 10, profile)?.len()),
             }
         } else {
@@ -289,6 +298,14 @@ pub(super) fn encode_fitting(
 
 /// Encodes `image` as a new file in the output's format.
 pub(super) fn encode(image: &DynamicImage, output: &Output) -> Result<Vec<u8>, String> {
+    let bytes = encode_pixels(image, output)?;
+    Ok(match output.dpi {
+        Some(dpi) => crate::media::resolution::stamp(bytes, dpi),
+        None => bytes,
+    })
+}
+
+fn encode_pixels(image: &DynamicImage, output: &Output) -> Result<Vec<u8>, String> {
     let profile = output
         .profile
         .as_deref()
@@ -356,6 +373,26 @@ pub(super) fn encode(image: &DynamicImage, output: &Output) -> Result<Vec<u8>, S
 mod tests {
     use super::*;
 
+    #[test]
+    fn every_jpeg_route_records_the_resolution() -> Result<(), String> {
+        let image = sample();
+        let mut fixed = output(Format::Jpeg);
+        fixed.dpi = Some((300.0, 300.0));
+        let (bytes, _) = encode_fitting(image.clone(), &fixed)?;
+        assert_eq!(crate::media::resolution::dpi(&bytes), Some((300.0, 300.0)));
+        let limited = Output {
+            quality: Quality::MaxBytes(200_000),
+            ..fixed
+        };
+        let (bytes, _) = encode_fitting(image, &limited)?;
+        assert_eq!(
+            crate::media::resolution::dpi(&bytes),
+            Some((300.0, 300.0)),
+            "with a size limit too"
+        );
+        Ok(())
+    }
+
     fn sample() -> DynamicImage {
         DynamicImage::ImageRgb8(RgbImage::from_fn(64, 48, |x, y| {
             Rgb([(x * 19) as u8, (y * 23) as u8, (x * y) as u8])
@@ -370,6 +407,7 @@ mod tests {
             size: PixelSize::Original,
             profile: None,
             limit: None,
+            dpi: None,
         }
     }
 

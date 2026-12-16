@@ -14,7 +14,7 @@ import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } fro
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings } from "editor.slint";
-import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog } from "dialogs.slint";
+import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog } from "dialogs.slint";
 export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
@@ -448,6 +448,8 @@ export component Main inherits Window {
     public function show-about() { about-popup.show(); }
     public function show-support() { support-popup.show(); }
     public function show-flatten() { flatten-popup.show(); }
+    public function show-dpi() { dpi-popup.show(); }
+    property <int> dpi-choice: 300;
     public function show-grid-size() { root.grid-choice = PhotoGrid.size; grid-popup.show(); }
     // The size the Custom grid dialog shows, from the grid's own each time it opens.
     property <int> grid-choice;
@@ -671,6 +673,17 @@ export component Main inherits Window {
             preview => { root.rename-preview(); }
             cancel => { rename-all-popup.close(); shortcuts.focus(); }
             rename => { rename-all-popup.close(); shortcuts.focus(); root.rename-all(); }
+        }
+    }
+    dpi-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 360px) / 2; y: Math.max(48px, (root.height - 220px) / 2); width: 360px;
+        DpiDialog {
+            dpi <=> root.dpi-choice;
+            cancel => { dpi-popup.close(); shortcuts.focus(); }
+            chosen(dpi) => {
+                dpi-popup.close();
+                shortcuts.focus();
+                root.quick-edit(11, Math.max(1, Math.min(10000, dpi)));
+            }
         }
     }
     flatten-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 360px) / 2; y: Math.max(48px, (root.height - 220px) / 2); width: 360px;

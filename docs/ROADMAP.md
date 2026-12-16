@@ -133,7 +133,9 @@ Next viewer round:
 - [ ] More effects (halftone, coloured vignette, oil paint and watercolour, colour pencil,
       raindrops); Curves beside Levels; separate levels kept for each channel at once.
 - [x] Image → Channels: Swap colours, Extract channel and Remove alpha channel.
-- [ ] Image → Set DPI.
+- [x] Image → Set DPI: the resolution saved JPEG and PNG copies record; copies keep their
+      original's otherwise.
+- [ ] The resolution in TIFF and WebP copies.
 - [x] Pixel info: an eyedropper over the large photo that shows HEX, RGB and HSL and copies the
       HEX code, with a row of picked colours.
 - [ ] Pixel info's picked colours saved as a text file.

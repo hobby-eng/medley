@@ -79,6 +79,66 @@ fn positive(x: f64, y: f64) -> Option<(f64, f64)> {
     (plausible(x) && plausible(y)).then_some((x, y))
 }
 
+/// The file with its resolution set to `dpi`, horizontal and vertical, where the format records
+/// one: a JPEG's JFIF density, a PNG's pHYs chunk (any other dropped). Other formats, and a JPEG
+/// without a JFIF segment to hold it, come back as they were.
+pub fn stamp(mut bytes: Vec<u8>, (x, y): (f64, f64)) -> Vec<u8> {
+    if container::is_jpeg(&bytes) {
+        // The encoder writes JFIF right after the start marker: FF D8 FF E0, its length, "JFIF\0",
+        // the version, then units, x and y density.
+        if bytes.get(2..4) == Some(&[0xFF, 0xE0]) && bytes.get(6..11) == Some(b"JFIF\0") {
+            let density = |dpi: f64| (dpi.round().clamp(1.0, 65_535.0) as u16).to_be_bytes();
+            if let Some(field) = bytes.get_mut(13..18) {
+                field[0] = 1;
+                field[1..3].copy_from_slice(&density(x));
+                field[3..5].copy_from_slice(&density(y));
+            }
+        }
+        return bytes;
+    }
+    if !container::is_png(&bytes) {
+        return bytes;
+    }
+    let Ok((chunks, _)) = container::png_chunks(&bytes) else {
+        return bytes;
+    };
+    let mut out = bytes[..8].to_vec();
+    let per_metre =
+        |dpi: f64| ((dpi / 0.0254).round().clamp(1.0, f64::from(u32::MAX)) as u32).to_be_bytes();
+    for chunk in &chunks {
+        if &chunk.kind == b"pHYs" {
+            continue;
+        }
+        out.extend_from_slice(chunk.raw);
+        if &chunk.kind == b"IHDR" {
+            let mut body = b"pHYs".to_vec();
+            body.extend(per_metre(x));
+            body.extend(per_metre(y));
+            body.push(1);
+            out.extend(9_u32.to_be_bytes());
+            out.extend(&body);
+            out.extend(crc32(&body).to_be_bytes());
+        }
+    }
+    out
+}
+
+/// The CRC-32 a PNG chunk ends with, over its type and data.
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFF_u32;
+    for &byte in data {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
 /// The print size of `pixels` at `dpi`, in centimetres and inches, as Properties writes it:
 /// `34.1 × 25.6 cm (13.4 × 10.1 in)`.
 pub fn print_size((width, height): (u32, u32), (x, y): (f64, f64)) -> String {
@@ -142,6 +202,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_stamp_writes_the_resolution_that_dpi_reads_back() {
+        let mut jpeg = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(4, 3)
+            .write_to(&mut jpeg, image::ImageFormat::Jpeg)
+            .unwrap();
+        let stamped = stamp(jpeg.into_inner(), (300.0, 300.0));
+        assert_eq!(dpi(&stamped), Some((300.0, 300.0)));
+        assert!(image::load_from_memory(&stamped).is_ok());
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(4, 3)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let stamped = stamp(png.into_inner(), (72.0, 72.0));
+        let (x, _) = dpi(&stamped).unwrap();
+        assert!((x - 72.0).abs() < 0.01, "{x}");
+        assert!(
+            image::load_from_memory(&stamped).is_ok(),
+            "the chunk's checksum is right"
+        );
+        let twice = stamp(stamped.clone(), (150.0, 150.0));
+        assert_eq!(
+            twice.windows(4).filter(|w| *w == b"pHYs").count(),
+            1,
+            "one pHYs only"
+        );
+        let gif = b"GIF89a....".to_vec();
+        assert_eq!(stamp(gif.clone(), (300.0, 300.0)), gif);
+    }
+
+    #[test]
     fn resolutions_read_from_jfif_and_png() {
         let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0, 0, 16];
         jpeg.extend(b"JFIF\0\x01\x02");
@@ -167,7 +257,7 @@ mod tests {
         body.extend(11_811_u32.to_be_bytes());
         body.push(1);
         chunk.extend(&body);
-        chunk.extend(crc(&body).to_be_bytes());
+        chunk.extend(crc32(&body).to_be_bytes());
         bytes.splice(33..33, chunk);
         let (x, _) = dpi(&bytes).unwrap();
         assert!((x - 300.0).abs() < 0.01, "{x}");
@@ -221,21 +311,6 @@ mod tests {
         assert_eq!(dpi(&signed), None, "a signed value is refused");
         let tiny = tiff(&[vec![(0x011A, rational(0)), (0x011B, rational(300))]]);
         assert_eq!(dpi(&tiny), None);
-    }
-
-    fn crc(data: &[u8]) -> u32 {
-        let mut crc = 0xFFFF_FFFF_u32;
-        for &byte in data {
-            crc ^= u32::from(byte);
-            for _ in 0..8 {
-                crc = if crc & 1 == 1 {
-                    (crc >> 1) ^ 0xEDB8_8320
-                } else {
-                    crc >> 1
-                };
-            }
-        }
-        !crc
     }
 
     #[test]

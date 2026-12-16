@@ -134,6 +134,8 @@ impl SaveRequest {
                     export::Quality::Fixed(_) => None,
                 }
             },
+            // The source's own resolution carries over; Set DPI replaces it.
+            dpi: crate::media::resolution::dpi(bytes),
         })
     }
 }
@@ -400,6 +402,7 @@ impl Session {
             (7, n) => Step::Swap(Order::from_index(n).ok_or("This order is not known.")?),
             (8, n) => Step::Extract(Channel::from_index(n).ok_or("This channel is not known.")?),
             (9, _) => Step::Flatten([a, b, c].map(|v| u8::try_from(v.clamp(0, 255)).unwrap_or(0))),
+            (11, n) => Step::Resolution(u16::try_from(n.clamp(1, 10_000)).unwrap_or(300)),
             (10, n) => Step::Effect(
                 Effect::from_index(n).ok_or("This effect is not known.")?,
                 u8::try_from(b.clamp(1, 100)).unwrap_or(100),
@@ -453,6 +456,13 @@ impl Session {
         };
         self.still_selected(selection)?;
         send(events, Event::Message("Saving the copy…".into()))?;
+        let mut output = output;
+        if let Some(dpi) = self.recipe.resolution() {
+            output.dpi = Some((f64::from(dpi), f64::from(dpi)));
+        } else if self.recipe.turned() {
+            // The original's resolution turns with the photo.
+            output.dpi = output.dpi.map(|(x, y)| (y, x));
+        }
         let (bytes, image) = export::encode_fitting(output.size.apply(self.render()?)?, &output)?;
         self.still_selected(selection)?;
         files::publish_copy(&path, &bytes, &self.path)?;
@@ -748,6 +758,14 @@ mod tests {
             edit.change(Change::Step(10, [13, 50, 0, 0]), &tone, &events)
                 .is_err()
         );
+        edit.change(Change::Step(11, [600, 0, 0, 0]), &tone, &events)
+            .unwrap();
+        assert_eq!(
+            edit.recipe.resolution(),
+            Some(600),
+            "Set DPI is a step of its own"
+        );
+        assert_eq!(edit.status().steps, 2);
     }
 
     #[test]
@@ -813,7 +831,7 @@ mod tests {
                 .is_err()
         );
         assert!(
-            edit.change(Change::Step(11, [0; 4]), &tone, &events)
+            edit.change(Change::Step(12, [0; 4]), &tone, &events)
                 .is_err()
         );
         edit.change(Change::Undo, &tone, &events).unwrap();

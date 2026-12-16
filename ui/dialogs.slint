@@ -541,3 +541,19 @@ export component SupportDialog inherits DialogFrame {
         }
     }
 }
+
+// Image → Set DPI…: the resolution a saved copy records; the pixels stay as they are.
+export component DpiDialog inherits DialogFrame {
+    in-out property <int> dpi;
+    callback chosen(int);
+    callback cancel();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Set DPI"; height: 28px; }
+        HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "Dots per inch"; horizontal-stretch: 1; }
+            SpinBox { width: 128px; minimum: 1; maximum: 10000; value <=> root.dpi; }
+        }
+        Text { text: "Copies you save record this resolution, which sets their print size; the pixels stay as they are. Undo takes it back."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Buttons { confirm-text: "Set DPI"; cancel => { root.cancel(); } confirm => { root.chosen(root.dpi); } }
+    }
+}
