@@ -43,6 +43,8 @@ pub(super) enum Change {
     ApplyReplace,
     /// The colour of the edited photo at this pixel, for Replace colour.
     Pick(u32, u32),
+    /// The area inside an even border of the edited photo, for Auto-crop borders.
+    Borders,
     /// The Levels tool opened or closed: whether a histogram follows each preview.
     Histogram(bool),
     Undo,
@@ -294,6 +296,7 @@ impl Session {
                 self.replay()?;
             }
             Change::Pick(x, y) => return self.pick(x, y, events),
+            Change::Borders => return self.borders(events),
             Change::ApplyLevels => {
                 self.apply_live(false)?;
                 self.replay()?;
@@ -409,6 +412,37 @@ impl Session {
         let seen = curves::curves(&levelled, self.curve).to_rgb8();
         let [r, g, b] = seen.get_pixel(0, 0).0;
         send(events, Event::Picked(self.generation, [r, g, b]))
+    }
+
+    /// Sends the area inside an even border of the edited photo, in its full-size pixels, or
+    /// says that there is none.
+    fn borders(&self, events: &std::sync::mpsc::Sender<Event>) -> Result<(), String> {
+        let (width, height) = self.recipe.size(self.full());
+        let found = edit::inside_border(&self.shown, 24).map(|area| {
+            let (sw, sh) = (self.shown.width().max(1), self.shown.height().max(1));
+            // From the reduced copy to the full photo, rounded inwards so no border is kept.
+            let scale = |at: u32, full: u32, shown: u32, up: bool| {
+                let exact = u64::from(at) * u64::from(full);
+                let shown = u64::from(shown);
+                let value = if up {
+                    exact.div_ceil(shown)
+                } else {
+                    exact / shown
+                };
+                u32::try_from(value).unwrap_or(full).min(full)
+            };
+            let left = scale(area.x, width, sw, true);
+            let top = scale(area.y, height, sh, true);
+            let right = scale(area.x + area.w, width, sw, false).max(left + 1);
+            let bottom = scale(area.y + area.h, height, sh, false).max(top + 1);
+            Rect {
+                x: left,
+                y: top,
+                w: right - left,
+                h: bottom - top,
+            }
+        });
+        send(events, Event::Borders(self.generation, found))
     }
 
     fn replay(&mut self) -> Result<(), String> {
@@ -619,6 +653,44 @@ mod tests {
             Rgb([(x % 256) as u8, (y * 2) as u8, 128])
         }));
         Session::new(4, "public.jpg".into(), Arc::new(Vec::new()), image)
+    }
+
+    #[test]
+    fn the_border_is_found_in_the_full_photo_s_pixels() {
+        // Larger than the preview, so the border is found on a reduced copy.
+        let mut page = RgbImage::from_pixel(3200, 2400, Rgb([250, 250, 250]));
+        for y in 480..1920 {
+            for x in 320..2880 {
+                page.put_pixel(x, y, Rgb([90, 60, 30]));
+            }
+        }
+        let mut edit = Session::new(
+            6,
+            "public.png".into(),
+            Arc::new(Vec::new()),
+            DynamicImage::ImageRgb8(page),
+        );
+        let (events, received) = mpsc::channel();
+        let tone = AtomicU64::new(0);
+        edit.change(Change::Borders, &tone, &events).unwrap();
+        match received.try_recv() {
+            Ok(Event::Borders(6, Some(area))) => {
+                // Inside the full photo's border, within a pixel or two of rounding inwards.
+                assert!(
+                    (320..=324).contains(&area.x) && (480..=484).contains(&area.y),
+                    "{area:?}"
+                );
+                assert!(
+                    area.x + area.w <= 2880 && area.x + area.w >= 2876,
+                    "{area:?}"
+                );
+                assert!(
+                    area.y + area.h <= 1920 && area.y + area.h >= 1916,
+                    "{area:?}"
+                );
+            }
+            _ => panic!("the border's inside comes back"),
+        }
     }
 
     #[test]

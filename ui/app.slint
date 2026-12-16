@@ -216,6 +216,14 @@ export component Main inherits Window {
     callback edit-replace();
     callback edit-apply-replace();
     callback edit-pick(int, int);
+    // Image → Auto-crop borders…: Rust finds the border and puts the crop box inside it.
+    callback edit-find-borders();
+    public function auto-crop() {
+        if root.has-photo {
+            root.open-editor(0);
+            root.edit-find-borders();
+        }
+    }
     pure callback colour-of(string) -> color;
     pure callback colour-valid(string) -> bool;
     // The levels changed, or the editor asks for them to become a step.

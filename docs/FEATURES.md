@@ -318,6 +318,12 @@ Image menu
 
 Image, Remove red eye… opens the editor's red-eye tool: drag a box over an eye to take the red out of it.
 
+### Auto-crop borders…
+
+Scans submenu
+
+Image, Scans, Auto-crop borders… finds an even border around the photo, white, black or grey as a scanner's lid or a frame leaves it, with dust and noise allowed, and puts the editor's crop box inside it for a check; Apply crop cuts it, and Undo takes it back.
+
 ### Channels
 
 Image menu

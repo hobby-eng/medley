@@ -502,6 +502,56 @@ impl Levels {
     }
 }
 
+/// The area inside an even border around the photo, as a scan on a lid or a frame leaves one:
+/// rows and columns are taken off each side while nearly all their pixels are within
+/// `tolerance` (0 to 255) of the corner's colour. `None` when there is no border, or when it
+/// would take the whole photo.
+pub fn inside_border(image: &DynamicImage, tolerance: u8) -> Option<Rect> {
+    let pixels = image.to_rgb8();
+    let (width, height) = pixels.dimensions();
+    if width < 3 || height < 3 {
+        return None;
+    }
+    // The border's colour: of the four corners, per channel the middle two's mean, so one corner
+    // with dust or the photo itself in it does not decide.
+    let corners = [
+        pixels.get_pixel(0, 0).0,
+        pixels.get_pixel(width - 1, 0).0,
+        pixels.get_pixel(0, height - 1).0,
+        pixels.get_pixel(width - 1, height - 1).0,
+    ];
+    let corner = [0, 1, 2].map(|i| {
+        let mut values = corners.map(|c| u16::from(c[i]));
+        values.sort_unstable();
+        // The mean of two bytes is a byte.
+        u8::try_from((values[1] + values[2]) / 2).unwrap_or(u8::MAX)
+    });
+    let near = |x: u32, y: u32| {
+        let p = pixels.get_pixel(x, y).0;
+        (0..3).all(|i| p[i].abs_diff(corner[i]) <= tolerance)
+    };
+    // A line counts as border when no more than one pixel in fifty differs: dust and noise.
+    let even = |count: u32, differs: u32| differs * 50 <= count;
+    let row = |y: u32| even(width, (0..width).filter(|&x| !near(x, y)).count() as u32);
+    let column = |x: u32, top: u32, bottom: u32| {
+        even(
+            bottom - top,
+            (top..bottom).filter(|&y| !near(x, y)).count() as u32,
+        )
+    };
+    let top = (0..height).find(|&y| !row(y))?;
+    let bottom = (top..height).rev().find(|&y| !row(y))? + 1;
+    let left = (0..width).find(|&x| !column(x, top, bottom))?;
+    let right = (left..width).rev().find(|&x| !column(x, top, bottom))? + 1;
+    let found = Rect {
+        x: left,
+        y: top,
+        w: right - left,
+        h: bottom - top,
+    };
+    (found.w < width || found.h < height).then_some(found)
+}
+
 /// Applies levels to the channels they name; transparency stays.
 pub fn levels(image: &DynamicImage, levels: Levels) -> DynamicImage {
     let levels = levels.clamped();
@@ -871,6 +921,39 @@ pub fn typed_box(
 mod tests {
     use super::*;
     use image::{GenericImageView, Rgb, RgbImage};
+
+    #[test]
+    fn an_even_border_is_found_and_dust_does_not_stop_it() {
+        let mut page = image::RgbImage::from_pixel(100, 80, image::Rgb([250, 250, 250]));
+        for y in 20..60 {
+            for x in 10..90 {
+                page.put_pixel(x, y, image::Rgb([90, 60, 30]));
+            }
+        }
+        page.put_pixel(50, 5, image::Rgb([0, 0, 0]));
+        let found = inside_border(&DynamicImage::ImageRgb8(page.clone()), 24).unwrap();
+        assert_eq!((found.x, found.y, found.w, found.h), (10, 20, 80, 40));
+        page.put_pixel(0, 0, image::Rgb([0, 0, 0]));
+        let dusty = inside_border(&DynamicImage::ImageRgb8(page.clone()), 24).unwrap();
+        assert_eq!(
+            (dusty.x, dusty.y, dusty.w, dusty.h),
+            (10, 20, 80, 40),
+            "dust in a corner"
+        );
+        let plain = image::RgbImage::from_pixel(50, 40, image::Rgb([90, 60, 30]));
+        assert_eq!(
+            inside_border(&DynamicImage::ImageRgb8(plain), 24),
+            None,
+            "all one colour"
+        );
+        let mut framed = image::RgbImage::from_pixel(50, 40, image::Rgb([90, 60, 30]));
+        framed.put_pixel(0, 0, image::Rgb([255, 255, 255]));
+        assert_eq!(
+            inside_border(&DynamicImage::ImageRgb8(framed), 24),
+            None,
+            "no border"
+        );
+    }
 
     #[test]
     fn levels_stretch_and_count_the_named_channels() {

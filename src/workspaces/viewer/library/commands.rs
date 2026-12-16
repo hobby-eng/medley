@@ -95,6 +95,7 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
     });
     ui.on_edit_apply_levels(on_change(ui, state, session::Change::ApplyLevels));
     ui.on_edit_apply_replace(on_change(ui, state, session::Change::ApplyReplace));
+    ui.on_edit_find_borders(on_change(ui, state, session::Change::Borders));
     let byte = |fraction: f32| (fraction * 255.0).round().clamp(0.0, 255.0) as u8;
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_curve_press(move |fx, fy| {
@@ -464,6 +465,24 @@ fn curve_remove(ui: &Main, x: u8, y: u8) -> bool {
         return true;
     }
     false
+}
+
+/// Puts the crop box on the area inside the photo's border for a check, or says there is none.
+pub(super) fn show_borders(ui: &Main, area: Option<Rect>) {
+    match area {
+        Some(area) => {
+            let number = |value: u32| i32::try_from(value).unwrap_or(i32::MAX);
+            ui.set_crop_preset(0);
+            ui.set_crop_x(number(area.x));
+            ui.set_crop_y(number(area.y));
+            ui.set_crop_w(number(area.w));
+            ui.set_crop_h(number(area.h));
+            ui.set_browser_status(
+                "The box shows the photo inside its border; Apply crop cuts it.".into(),
+            );
+        }
+        None => ui.set_browser_status("No even border was found around the photo.".into()),
+    }
 }
 
 /// Takes a colour picked on the photo as the one to replace.

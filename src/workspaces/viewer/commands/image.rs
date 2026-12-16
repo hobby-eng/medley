@@ -82,6 +82,17 @@ macro_rules! channel {
 pub(super) const ENTRIES: &[Entry] = &[
     Entry {
         enabled: with_photo,
+        run: |ui, _| ui.invoke_auto_crop(),
+        help: Help::Text(
+            "Image, Scans, Auto-crop borders… finds an even border around the photo, white, \
+             black or grey as a scanner's lid or a frame leaves it, with dust and noise \
+             allowed, and puts the editor's crop box inside it for a check; Apply crop cuts it, \
+             and Undo takes it back.",
+        ),
+        ..Entry::new(Command::AutoCrop, "Auto-crop borders…")
+    },
+    Entry {
+        enabled: with_photo,
         run: |ui, _| ui.invoke_show_dpi(),
         help: Help::Text(
             "Image, Set DPI… sets the resolution saved copies record, which sets their print \
