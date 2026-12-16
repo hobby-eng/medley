@@ -1,0 +1,467 @@
+# Features
+
+<!-- Written from the command registry (src/workspaces/viewer/commands); `MEDLEY_WRITE_FEATURES=1 cargo test features_file` writes it anew. Edit the registry, not this file. -->
+
+Every command of Medley's viewer and editor: where it is, its keys, the systems it needs, and what it does.
+
+- [File](#file)
+- [Edit](#edit)
+- [View](#view)
+- [Browse](#browse)
+- [Image](#image)
+- [Tools](#tools)
+- [Help](#help)
+- [A photo's menu](#a-photos-menu)
+- [Other commands](#other-commands)
+
+## File
+
+### Open folder…
+
+File menu · keys `Ctrl+O` · Linux, with the file chooser
+
+File, Open folder… shows the photos of a folder; the folder tree on the left opens any folder too. Medley reads JPEG, PNG, WebP, TIFF, GIF and BMP.
+
+### Open file…
+
+File menu · keys `Ctrl+Shift+O` · Linux, with the file chooser
+
+File, Open file… shows one file in a window of its own, which closes without changing the folder or collection the main window shows.
+
+### Add photos…
+
+File menu · keys `Ctrl+Shift+A` · Linux, with the file chooser
+
+File, Add photos… adds chosen photos to the list that shows.
+
+### Recent
+
+File menu
+
+File, Recent lists the last ten folders and photos opened in the viewer, newest first, and opens the one you choose; one that is no longer there is marked not found, with Remove from list. Clear list empties it. Settings can turn the list off. It is kept in ~/.config/medley/recent.txt for this account alone.
+
+Also shown as: Clear list.
+
+### Save a copy…
+
+File menu, a photo's menu · keys `Ctrl+S` · Linux, with the file chooser
+
+File, Save a copy… writes the photo with its edits as a new file in JPEG, PNG, WebP, TIFF, GIF or BMP, with the format's quality, a pixel size and the colour profile kept or not. To make it smaller, choose a size in KB or MB or a percentage smaller: JPEG finds the best quality under the limit; the lossless formats compress harder, then shrink the pixel size until the file fits. The original is never changed, and no file is replaced.
+
+### Send to
+
+File menu, a photo's menu · Linux, with the programs and places found
+
+File or a photo's menu, Send to hands the selected photos, else the current one, to a program or place found on this computer: e-mail, Telegram, a Bluetooth device, a phone through KDE Connect or GSConnect, a Dropbox or Google Drive folder, or a removable drive. Another folder… copies them anywhere. Medley itself sends nothing over the network and replaces no file.
+
+Also shown as: Another folder…
+
+### Open with
+
+File menu, a photo's menu · Linux, with the programs the desktop offers
+
+File or a photo's menu, Open with lists the programs this computer offers for the photo's type, its default program first, and opens the photo in the one you choose.
+
+### Open containing folder
+
+File menu, a photo's menu · Linux, with the file manager
+
+File, Open containing folder shows the photo's folder in the file manager, with the photo selected where the file manager can.
+
+### Move files to folder…
+
+File menu, a photo's menu · Linux, with the file chooser
+
+Move files to folder moves the selected photos on the disk into a folder you choose, after a list of every move. A name taken in the folder is never replaced, and albums that list the photos follow them.
+
+### Properties…
+
+File menu, a photo's menu · keys `Alt+Enter`
+
+File or a photo's menu, Properties (Alt+Enter) shows every fact of the photo in one window: name, folder, size, dates, permissions and owner; the pixel size, format, coding and colour profile; the camera and exposure; the place; the author, copyright, software and comments; and the file structure. A click on a value copies it.
+
+### Exit
+
+File menu · keys `Ctrl+Q`
+
+File, Exit closes Medley; unsaved edits ask first.
+
+## Edit
+
+### Undo
+
+Edit menu · keys `Ctrl+Z`
+
+Edit, Undo and Redo take back the last step of the editor or do it again; Reset edits drops every step of the photo. Edits change only what you save as a copy.
+
+Also shown as: Redo, Reset edits.
+
+### Copy image
+
+Edit menu, a photo's menu · keys `Ctrl+C`
+
+Edit or a photo's menu, Copy image (Ctrl+C) puts the photo itself on the clipboard, with the edits made in the editor, so that other programs can paste it. Copy file path (Ctrl+Shift+C) copies its path instead.
+
+### Copy file path
+
+Edit menu, a photo's menu · keys `Ctrl+Shift+C`
+
+Edit, Copy file path puts the photo's full path on the clipboard.
+
+### Select all
+
+Edit menu · keys `Ctrl+A`
+
+Edit, Select all, Select none and Invert selection mark photos for the commands that act on several at once; Ctrl+click adds or takes out one photo, Shift+click a run.
+
+Also shown as: Select none, Invert selection.
+
+### Find
+
+Edit menu · keys `Ctrl+F`
+
+Edit, Find moves the keyboard to the search field above the photos, showing it if it was hidden; the search matches names and tags.
+
+### Rename… (Edit menu)
+
+Edit menu, a photo's menu · keys `F2`
+
+Edit, Rename… gives the photo a new name; with several photos selected it renames them by a pattern. A name another file has is refused, never replaced.
+
+### Edit tags…
+
+Edit menu, Tags submenu · keys `Ctrl+T`
+
+Edit, Edit tags… gives the photo words to find it by, or adds them to every selected photo; Remove tags in a photo's menu takes them off. Search and Browse, Tags find photos by them. Tags stay in Medley for the session.
+
+Also shown as: Tags, Remove tags.
+
+## View
+
+### Photos as
+
+View menu
+
+View, Photos as shows the photos as a grid of thumbnails, a list, a table, a large preview with a filmstrip, or large tiles (Ctrl+1 to Ctrl+5).
+
+Also shown as: Grid, List, Table, Preview, Large.
+
+### Zoom
+
+View menu
+
+View, Zoom fits the large photo to the window (F), shows it at its actual size (1), or zooms in and out in steps (Ctrl+= and Ctrl+−).
+
+Also shown as: Fit to window, Actual size, Zoom in, Zoom out.
+
+### Sort by
+
+View menu
+
+View, Sort by orders the photos by one property, from the lowest value or from the highest (Ascending, Descending); a click on the sorted column of the table turns the direction round. Then by orders photos that are equal in the first property by a second one, again in either direction; photos still equal follow their names.
+
+Also shown as: Name, Date taken, Date modified, File size, Format, Path, Pixel size, Orientation, Aspect ratio, Ascending, Descending, Then by, Nothing.
+
+### Group by
+
+View menu
+
+View, Group by puts the photos under headings: by the year, month or day they were taken (else the day the file last changed), or by folder; photos without a date come last. Sorting by a date from the newest puts the newest years, months and days first.
+
+Also shown as: No groups, Year, Month, Day, Folder.
+
+### Sort albums by
+
+View menu
+
+Albums sort by name, by the date they were made, by the folder that holds most of their photos or by category, from the Albums list or View, Sort albums by.
+
+Also shown as: Name, Date made, Folder, Category.
+
+### Full screen
+
+View menu, a photo's menu · keys `F11`
+
+View, Full screen (F11) shows the photo alone on the whole screen; Esc leaves it.
+
+### Slideshow
+
+View menu · keys `F5`
+
+View, Slideshow (F5) shows the photos one after another on the whole screen, with Previous, Pause and Next; Space pauses, Esc ends it. Settings sets the seconds between photos.
+
+### Grid
+
+View menu
+
+View, Grid shows lines over the photo every so many of its own pixels, in the preview, full screen and the editor, as a guide for straight lines and even spacing. Show grid (Ctrl+') turns it on and off; 8 to 128 px or Custom… set the spacing, and Smaller grid (Ctrl+[) and Larger grid (Ctrl+]) halve and double it. Each line is dark and light side by side, so it shows on any photo. The grid is remembered.
+
+Also shown as: Show grid, 8 px, 16 px, 32 px, 64 px, 128 px, Custom…, Smaller grid, Larger grid.
+
+### Toolbars and panels
+
+View menu
+
+View, Toolbars and panels shows or hides each bar and panel with its key. Show all shows every one; Reset to default shows every one but the filter bar, as Medley starts.
+
+Also shown as: Show all, Reset to default.
+
+### Folders panel
+
+Toolbars and panels submenu · keys `F9`
+
+View, Toolbars and panels: Folders panel (F9), Details panel (Ctrl+I) and Menu bar (Ctrl+M) show or hide the folder tree on the left, the photo's details on the right and the menu bar.
+
+Also shown as: Details panel, Menu bar.
+
+### Collections panel
+
+Toolbars and panels submenu · keys `F8`
+
+View, Toolbars and panels: Collections panel (F8) shows or hides Favorites, the collections and the albums on the left.
+
+### Search bar
+
+Toolbars and panels submenu
+
+View, Toolbars and panels: Search bar, Toolbar, Filmstrip and Status bar show or hide the search field with its Sort and Group choices, the view buttons below the photos, the thumbnails below the large photo and the status line at the bottom. Medley remembers them.
+
+Also shown as: Toolbar, Filmstrip, Status bar.
+
+### Filter bar
+
+Toolbars and panels submenu · keys `Ctrl+Shift+F`
+
+View, Toolbars and panels: Filter bar (Ctrl+Shift+F) shows a bar below the search field. It narrows the photos to a tag, a format, a shape (landscape, portrait or square), a range of dates and a range of file sizes in MiB, all at once and together with the search text. Dates read 2024, 2024-05 or 2024-05-31 and count the date taken, else the date the file last changed.
+
+### Clear filters
+
+View menu
+
+View, Clear filters empties the search field and every filter of the filter bar. An album, a tag or date chosen in Browse and a duplicate search stay as they are.
+
+### Theme
+
+View menu
+
+View, Theme chooses the colours: Graphite, Light or Night. Detail level chooses Simple, with the common controls, or Advanced, with every control. Medley remembers both.
+
+Also shown as: Graphite, Light, Night, Detail level, Simple, Advanced.
+
+## Browse
+
+### Photos
+
+Browse menu · keys `Alt+1`
+
+The Browse menu lists the albums, the collections, the tags or the dates of the listed photos in place of the photos (Alt+1 to Alt+5). The dates form a tree of years, months and days that opens as far as you like. A click on a row shows its photos.
+
+Also shown as: Albums, Collections, Tags, Dates.
+
+## Image
+
+### Edit photo…
+
+Image menu, a photo's menu · keys `Ctrl+E`
+
+Image, Edit photo… opens the editor: crop, turns and flips, resize, colours, filters, red eye and metadata cleaning, each step undoable. The original never changes; Save a copy writes the result.
+
+### Rotate left
+
+Rotate and flip submenu · keys `Ctrl+L`
+
+Image or a photo's menu, Rotate and flip turns the photo left, right or by 180° or mirrors it (Ctrl+L, Ctrl+R) in the editor; the original changes only through Save a copy.
+
+Also shown as: Rotate right, Rotate 180°, Flip horizontal, Flip vertical, Rotate and flip.
+
+### Crop…
+
+Image menu · keys `Ctrl+Shift+X`
+
+Image, Crop… opens the editor's crop: drag a box on the photo or type it in pixels, free or at 1:1, 4:3, 3:2 or 16:9, upright or across.
+
+### Resize…
+
+Image menu · keys `Ctrl+Shift+R`
+
+Image, Resize… opens the editor's resize, by pixels or by a percentage.
+
+### Adjust
+
+Image menu
+
+Image, Adjust opens the editor's colours: brightness and contrast, saturation, gamma and sharpening with a live preview, Auto level, and the filters Black and white, Sepia, Warm, Cool and Negative.
+
+Also shown as: Brightness and contrast…, Saturation…, Gamma…, Sharpen…, Auto level, Black and white, Sepia, Warm, Cool, Negative.
+
+### Remove red eye…
+
+Image menu
+
+Image, Remove red eye… opens the editor's red-eye tool: drag a box over an eye to take the red out of it.
+
+### Channels
+
+Image menu
+
+Image, Channels works on the photo's colour channels as editor steps, undone like any other. Swap colours puts red, green and blue in another order, such as RGB to BGR, which mends a photo whose red and blue were mixed up. Extract channel keeps one channel, red, green, blue or the transparency, as a grey image. Remove alpha channel… lays a photo with transparency on white, black or grey. Extract channel → Alpha and Remove alpha channel… are greyed out when the photo has no transparency.
+
+Also shown as: Swap colours, RGB to RBG, RGB to BGR, RGB to BRG, RGB to GRB, RGB to GBR, Extract channel, Red, Green, Blue, Alpha, Remove alpha channel…
+
+### Image information…
+
+Image menu, a photo's menu · keys `I`
+
+Image, Image information… (I) opens Properties on the image: beside the file's facts it gives the aspect, the resolution the file records with the print size it means, the largest good print at 300 DPI, the coding (baseline or progressive, subsampling) and a format that does not match the name.
+
+### Set as desktop background
+
+Image menu, a photo's menu · Linux, with a GNOME or KDE desktop
+
+Image or a photo's menu, Set as desktop background shows the photo on the desktop of GNOME or KDE Plasma. Medley first copies it to the backgrounds folder of your account, so the background stays when you move or delete the photo.
+
+## Tools
+
+### Batch actions
+
+Tools menu
+
+Tools, Batch actions applies one action to the selected photos, else to every listed one: converting them or renaming them by a pattern, each after a preview. For one photo, Rename… in Edit or the photo's menu renames it alone.
+
+### Convert… (Batch actions submenu)
+
+Batch actions submenu · Linux, with the file chooser
+
+Tools, Batch actions, Convert… saves the selected photos, else every listed one, in another format into a folder you choose, with the same choices as Save a copy.
+
+### Rename… (Batch actions submenu)
+
+Batch actions submenu
+
+Tools, Batch actions, Rename… renames the selected photos, else every listed one, by a pattern with {name}, {n}, {date} and {folder}, after a preview of every new name; no file is ever replaced.
+
+### Find exact duplicates
+
+Duplicates submenu
+
+Tools, Duplicates, Find exact duplicates shows the listed photos whose files are identical, in sets. Move extra copies to trash… then keeps the copy with the shortest name of each set and moves the others to the system trash, after a confirmation.
+
+Also shown as: Move extra copies to trash…, Duplicates.
+
+### Find missing photos…
+
+Tools menu · Linux, with the file chooser
+
+Find missing photos looks in a folder you choose, and in the folders below it, for the album's photos that were moved outside Medley, by their name and size.
+
+### Clean metadata…
+
+Tools menu, a photo's menu · Linux, with the file chooser
+
+Tools, Clean metadata… lists what the photo carries besides its pixels, by group: the place, the camera, the dates, the author, captions, previews and more. It saves a copy without the groups you tick, the image data byte for byte, so the quality stays the same. In Advanced it also saves a plain JPEG for StegoCode.
+
+### File structure…
+
+Tools menu
+
+Tools, File structure… lists the parts of the photo's file in order, such as the JPEG segments, with their offsets and sizes; the text copies with one click.
+
+### Open in hex editor
+
+Tools menu · Linux, with an installed hex editor
+
+Tools, Open in hex editor shows the photo's file byte by byte in GHex, Okteta, Bless or wxHexEditor, whichever is installed; the row shows only when one is, and works in Advanced. The editor opens the original itself: a change saved there changes the original.
+
+### Pixel info
+
+Tools menu · keys `P`
+
+Tools, Pixel info (P) turns the pointer into an eyedropper over the large photo and in full screen: it shows the colour under it as HEX, RGB and HSL with its position in the photo's pixels. A click copies the HEX code and keeps the colour in a row below, where a click copies it again; the last seven stay. On a photo larger than 40 megapixels the colour is read from the reduced preview.
+
+### StegoCode…
+
+Tools menu
+
+Tools, StegoCode… opens the StegoCode workspace, which hides text or files in JPEG photos and recovers them. Its key sequence is Ctrl+F5 unless Settings records another one. Closing it returns to the photos as they were.
+
+### Settings…
+
+Tools menu · keys `Ctrl+,`
+
+Tools, Settings… sets the theme, the detail level, the seconds of the slideshow, the shared thumbnail cache, whether File → Recent keeps its list and the key sequence that opens StegoCode.
+
+## Help
+
+### Keyboard shortcuts
+
+Help menu · keys `F1`
+
+Help, Keyboard shortcuts (F1) lists the keys of Medley's commands.
+
+### Support…
+
+Help menu
+
+Help, Support… tells how to report a problem: it shows the project's issue page and the facts a report needs (Medley's version and build, the system's name and the desktop), each with a button that copies it. Medley opens no web page and sends nothing.
+
+### About Medley
+
+Help menu
+
+Help, About Medley shows the version and the licence, with a button that copies the project's address.
+
+## A photo's menu
+
+### Add to favorites
+
+A photo's menu · keys `.`
+
+The star (.) puts the selected photos into Favorites without a category; pressing it again takes them out of Favorites. All favorites in Browse shows every starred photo. The star lives only in Medley's lists, never in files or sidecars.
+
+### Add to album
+
+A photo's menu
+
+Right-click one or several photos and choose Add to album, then a collection and an album in it, an album that stands alone, or New album. The photos stay where they are.
+
+### Remove from album
+
+A photo's menu
+
+In an album, Remove from album takes the selected photos out of it. The files stay.
+
+### Convert… (a photo's menu)
+
+A photo's menu · Linux, with the file chooser
+
+A photo's menu, Convert… saves it, or the selected photos, in another format beside the originals.
+
+## Other commands
+
+### New album…
+
+Add to album submenu
+
+New album makes an album, from the selected photos when you start it from them. Albums carry categories, which work like tags for albums. A collection holds albums, and Name and categories or Rename collection change them later.
+
+Also shown as: Name and categories…, New collection…, Rename collection…
+
+### Open album
+
+An album's menu
+
+A click on an album, or Open album in its menu, lists its photos wherever they are. Photos that are no longer where the album says show as missing.
+
+### Collection
+
+An album's menu
+
+Collection in an album's menu moves the album into a collection, or out of every collection with No collection. Moving an album into Favorites makes it a category there.
+
+### Delete album…
+
+An album's menu
+
+Deleting an album or a collection deletes only its list; the photos stay where they are. Favorites cannot be deleted.
+
+Also shown as: Delete collection…

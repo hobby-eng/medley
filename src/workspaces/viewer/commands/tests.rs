@@ -288,3 +288,61 @@ fn every_built_command_has_a_row_unless_a_filled_menu_or_a_button_runs_it() {
         assert!(listed, "{:?} has no row", e.command);
     }
 }
+
+/// docs/FEATURES.md is the manual the registry gives; `MEDLEY_WRITE_FEATURES=1` writes it. It
+/// describes the default build, with StegoCode.
+#[cfg(feature = "stegocode")]
+#[test]
+fn the_features_file_is_current() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/FEATURES.md");
+    let text = super::manual::features();
+    // Never on a build server, where a stale file must fail rather than be written over.
+    if std::env::var_os("MEDLEY_WRITE_FEATURES").is_some() && std::env::var_os("CI").is_none() {
+        std::fs::write(&path, &text).expect("docs/FEATURES.md is writable");
+        return;
+    }
+    let written = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        written == text,
+        "docs/FEATURES.md is stale: run `MEDLEY_WRITE_FEATURES=1 cargo test features_file`"
+    );
+}
+
+/// Every built command is in the manual: a text of its own under its own heading, else named in
+/// the "Also shown as" line of the entry whose text covers it.
+#[test]
+fn the_manual_names_every_built_command() {
+    let text = super::manual::features();
+    for e in entries().filter(|e| e.ready()) {
+        match e.help {
+            Help::Text(body) => {
+                assert!(!body.trim().is_empty(), "{:?} has an empty text", e.command);
+                let heading = format!("\n### {}\n", super::manual::heading(e));
+                assert!(text.contains(&heading), "{:?} has no heading", e.command);
+            }
+            Help::With(parent) => {
+                let owner = entry(parent).expect("the covering entry exists");
+                assert!(
+                    owner.ready() && matches!(owner.help, Help::Text(_)),
+                    "{:?} is covered by {parent:?}, which has no text",
+                    e.command
+                );
+                let section = text
+                    .split("\n### ")
+                    .find(|part| part.starts_with(&format!("{}\n", super::manual::heading(owner))))
+                    .expect("the covering entry has a heading");
+                let also = section
+                    .lines()
+                    .find_map(|line| line.strip_prefix("Also shown as: "))
+                    .unwrap_or_default();
+                let names: Vec<&str> = also.trim_end_matches('.').split(", ").collect();
+                assert!(
+                    names.contains(&e.title),
+                    "{:?} is not under {parent:?}",
+                    e.command
+                );
+            }
+            Help::Missing => panic!("{:?} is built without a text", e.command),
+        }
+    }
+}

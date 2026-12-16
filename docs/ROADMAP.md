@@ -153,9 +153,11 @@ Next viewer round:
       pages, main colours with a small histogram, Copy all as text.
 - [x] Help → Support…: the issue page and the version, build and system facts to copy, with no
       web page opened and nothing sent.
-- [ ] Help: a manual built from the command registry's texts (`cargo xtask features` writes
-      `docs/FEATURES.md` in StegoCode's layout), Report a bug (the issue page with the version and
-      system filled in, no personal data) and Check for updates (on a click only).
+- [x] `docs/FEATURES.md`, the manual written from the command registry's texts in StegoCode's
+      layout; a test fails when it is stale, and `MEDLEY_WRITE_FEATURES=1 cargo test
+      features_file` writes it.
+- [ ] Help: the manual in a window (F1), Report a bug (the issue page with the version and system
+      filled in, no personal data) and Check for updates (on a click only).
 
 Later editor work:
 

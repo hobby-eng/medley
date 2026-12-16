@@ -14,7 +14,8 @@ also includes the [StegoCode](https://github.com/hobby-eng/stegocode) workspace 
 encrypted text or files in JPEG photos. Video, music, books and documents, the plugins and cloud
 sync follow the [Roadmap](docs/ROADMAP.md).
 
-[Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Run on Linux](#run-on-linux)
+[Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) ·
+[Run on Linux](#run-on-linux)
 
 | Feature                                         | What it does                                                                           |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------- |

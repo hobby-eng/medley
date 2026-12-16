@@ -27,6 +27,10 @@ mod image;
 mod keys;
 #[path = "commands/layout.rs"]
 mod layout;
+// The manual is written by a test for now; Help → Manual will show it in the window.
+#[cfg(test)]
+#[path = "commands/manual.rs"]
+mod manual;
 #[path = "commands/planned.rs"]
 mod planned;
 #[path = "commands/tools.rs"]
