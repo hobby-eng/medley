@@ -7,6 +7,7 @@ use super::edit::{self, Adjust, Area, Axis, Channel, Filter, Levels, Order, Turn
 use super::effects::{self, Effect};
 use super::perspective::{self, Quad};
 use super::replace::{self, Replace};
+use super::select::{self, Selection};
 use super::text::{self, TextMark};
 use image::{DynamicImage, imageops::FilterType};
 
@@ -56,6 +57,10 @@ pub enum Step {
     Text(std::sync::Arc<TextMark>),
     /// A stroke of the Draw tool.
     Draw(std::sync::Arc<Stroke>),
+    /// Only the selection kept, the rest transparent; trimmed to it when true.
+    CutOut(std::sync::Arc<Selection>, bool),
+    /// A colour laid over the selection.
+    Fill(std::sync::Arc<Selection>, [u8; 3]),
 }
 
 impl Step {
@@ -70,6 +75,10 @@ impl Step {
             Step::Resize(w, h) => (*w, *h),
             Step::Straighten(tenths) => edit::straightened_size(width, height, *tenths),
             Step::Perspective(quad) => quad.size(width, height),
+            Step::CutOut(selection, true) => {
+                let (_, _, w, h) = selection.trim_box(width, height);
+                (w, h)
+            }
             _ => (width, height),
         }
     }
@@ -126,6 +135,8 @@ impl Step {
             Step::Perspective(quad) => perspective::correct(image, *quad),
             Step::Text(mark) => text::draw(image, mark),
             Step::Draw(stroke) => draw::draw(image, stroke),
+            Step::CutOut(selection, trim) => select::cut_out(image, selection, *trim),
+            Step::Fill(selection, colour) => select::fill(image, selection, *colour),
         })
     }
 }

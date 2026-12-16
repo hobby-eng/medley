@@ -23,6 +23,11 @@ export struct TextSettings { text: string, size: float, colour: string, opacity:
 // width in percent of the shorter side and its opacity in percent.
 export struct DrawSettings { shape: int, colour: string, width: float, opacity: float }
 
+// Select: the outline's shape (0 rectangle, 1 ellipse, 2 freehand lasso, 3 polygon), its soft
+// edge in percent of the shorter side, whether the outside is chosen instead, whether Cut out
+// trims the photo to the selection, and Fill's colour as typed.
+export struct SelectSettings { shape: int, feather: float, invert: bool, trim: bool, colour: string }
+
 export struct Tone {
     exposure: float, brightness: float, contrast: float, highlights: float, shadows: float,
     temperature: float, tint: float, vibrance: float, saturation: float, gamma: float,
@@ -157,7 +162,7 @@ export component Editor inherits Rectangle {
     property <float> effect-strength: 100;
     // The Effects tool wants its previews of the photo as it is now.
     callback looks-wanted();
-    changed selected => { root.whole-quad(); root.text-changed(); if root.tool == 6 { root.effect-choice = -1; root.looks-wanted(); } root.histogram-wanted(root.tool == 7); }
+    changed selected => { root.whole-quad(); root.clear-outline(); root.text-changed(); if root.tool == 6 { root.effect-choice = -1; root.looks-wanted(); } root.histogram-wanted(root.tool == 7); }
     // Apply, Undo, Redo and Reset all change the photo the previews show.
     changed steps => { if root.tool == 6 { root.looks-wanted(); } }
     in-out property <bool> before;
@@ -209,8 +214,62 @@ export component Editor inherits Rectangle {
     // Points the pen kept; past a thousand it keeps them further apart, so a long stroke stays
     // within what a stroke may hold.
     property <int> stroke-count;
-    // The tool list's rows grow shorter in a low window, so all twelve tools fit.
-    property <length> tool-row: root.height < 780px ? 28px : 36px;
+    // Select: the outline finished, as `x,y;x,y…` in pixels of the edited photo (the corners of
+    // a rectangle or an ellipse's box, else every point), the shape it was drawn as, and the
+    // same as path commands in those pixels; empty while there is none.
+    in-out property <SelectSettings> select-values: { trim: true, colour: "#FFFFFF" };
+    in-out property <string> outline;
+    in-out property <int> outline-shape;
+    in-out property <string> outline-path;
+    // 0 cut out, 1 fill, 2 copy to the clipboard.
+    callback use-selection(int);
+    // The outline being drawn: its points, its path, how many points and the box's corners.
+    property <string> drawn-points;
+    property <string> drawn-path;
+    property <int> drawn-count;
+    property <bool> drawing-outline;
+    // A polygon takes a point per click until a click on its first point or a double click.
+    property <bool> polygon-open;
+    property <int> first-x;
+    property <int> first-y;
+    function clear-outline() {
+        root.outline = "";
+        root.outline-path = "";
+        root.drawing-outline = false;
+        root.polygon-open = false;
+    }
+    pure function box-path(shape: int, x0: int, y0: int, x1: int, y1: int) -> string {
+        let left = Math.min(x0, x1);
+        let right = Math.max(x0, x1);
+        let top = Math.min(y0, y1);
+        let bottom = Math.max(y0, y1);
+        let rx = Math.max(0.5, (right - left) / 2);
+        let ry = Math.max(0.5, (bottom - top) / 2);
+        return shape == 1
+            ? "M " + left + " " + (top + bottom) / 2 + " A " + rx + " " + ry + " 0 1 0 " + right + " " + (top + bottom) / 2 + " A " + rx + " " + ry + " 0 1 0 " + left + " " + (top + bottom) / 2
+            : "M " + left + " " + top + " L " + right + " " + top + " L " + right + " " + bottom + " L " + left + " " + bottom + " Z";
+    }
+    function close-polygon() {
+        root.polygon-open = false;
+        root.drawing-outline = false;
+        if root.drawn-count >= 3 {
+            root.outline = root.drawn-points;
+            root.outline-shape = 3;
+            root.outline-path = root.drawn-path + " Z";
+        }
+    }
+    // A new shape, from the panel or the menu, starts a new outline.
+    property <int> shape-seen;
+    changed select-values => {
+        if root.select-values.shape != root.shape-seen {
+            root.shape-seen = root.select-values.shape;
+            root.clear-outline();
+        }
+    }
+    // An outline cleared from outside takes its path with it.
+    changed outline => { if root.outline == "" { root.outline-path = ""; } }
+    // The tool list's rows grow shorter in a low window, so all thirteen tools fit.
+    property <length> tool-row: root.height < 780px ? 26px : 36px;
     // The corner nearest a point, 0 to 3, for a drag to move.
     pure function far(x: int, y: int, px: int, py: int) -> int { return (x - px) * (x - px) + (y - py) * (y - py); }
     pure function nearest-corner(px: int, py: int) -> int {
@@ -264,8 +323,8 @@ export component Editor inherits Rectangle {
     function reset-resize() {
         root.resize-w = root.image-width; root.resize-h = root.image-height;
     }
-    changed image-width => { root.whole-crop(); root.reset-resize(); root.whole-quad(); }
-    changed image-height => { root.whole-crop(); root.reset-resize(); root.whole-quad(); }
+    changed image-width => { root.whole-crop(); root.reset-resize(); root.whole-quad(); root.clear-outline(); }
+    changed image-height => { root.whole-crop(); root.reset-resize(); root.whole-quad(); root.clear-outline(); }
     changed tool => { root.before = false; root.text-changed(); if root.tool != 1 && root.angle != 0 { root.angle = 0; root.send-tone(); } if root.tool == 0 { root.whole-crop(); } if root.tool == 9 { root.whole-quad(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } root.histogram-wanted(root.tool == 7); if root.tool != 8 && root.replace-values.mark { root.replace-values.mark = false; root.replace-changed(); } }
     // The editor opens on its last tool: the previews and the histogram it needs follow.
     init => {
@@ -275,6 +334,11 @@ export component Editor inherits Rectangle {
         if (root.quad.bx == 0 && root.quad.cx == 0) || root.quad.bx > root.image-width || root.quad.cx > root.image-width || root.quad.cy > root.image-height || root.quad.dy > root.image-height { root.whole-quad(); }
         if root.tool == 6 { root.looks-wanted(); }
         root.histogram-wanted(root.tool == 7);
+        // An outline is the photo's on screen now; none comes from before the editor opened.
+        root.clear-outline();
+        root.shape-seen = root.select-values.shape;
+        // A live straighten belongs to the Rotate tool, as a change of tool says.
+        if root.tool != 1 && root.angle != 0 { root.angle = 0; root.send-tone(); }
     }
 
     VerticalLayout {
@@ -286,12 +350,12 @@ export component Editor inherits Rectangle {
                     Heading { text: "Edit photo"; height: 24px; }
                     Caption { text: root.selected >= 0 ? root.rows[root.selected].name : "No photo selected"; height: 20px; }
                     Rule {}
-                    for label[i] in ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Red eye", "Clean metadata", "Effects", "Levels", "Replace colour", "Perspective", "Text", "Draw"]: Rectangle {
+                    for label[i] in ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Red eye", "Clean metadata", "Effects", "Levels", "Replace colour", "Perspective", "Text", "Draw", "Select"]: Rectangle {
                         height: root.tool-row; border-radius: 5px;
                         background: root.tool == i ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
                         accessible-role: button; accessible-label: label;
                         Image { x: 8px; y: (parent.height - 20px) / 2; width: 20px; height: 20px; colorize: root.tool == i ? Theme.accent : Theme.soft;
-                            source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : i == 4 ? @image-url("assets/eye.svg") : i == 5 ? @image-url("assets/imgIconClean.svg") : i == 6 ? @image-url("assets/imgIconMagic.svg") : i == 7 ? @image-url("assets/imgIconLevels.svg") : i == 8 ? @image-url("assets/imgIconReplace.svg") : i == 9 ? @image-url("assets/imgIconPerspective.svg") : i == 10 ? @image-url("assets/imgIconText.svg") : @image-url("assets/imgIconDraw.svg");
+                            source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : i == 4 ? @image-url("assets/eye.svg") : i == 5 ? @image-url("assets/imgIconClean.svg") : i == 6 ? @image-url("assets/imgIconMagic.svg") : i == 7 ? @image-url("assets/imgIconLevels.svg") : i == 8 ? @image-url("assets/imgIconReplace.svg") : i == 9 ? @image-url("assets/imgIconPerspective.svg") : i == 10 ? @image-url("assets/imgIconText.svg") : i == 11 ? @image-url("assets/imgIconDraw.svg") : @image-url("assets/imgIconSelect.svg");
                         }
                         Caption { x: 36px; width: parent.width - 40px; height: parent.height; text: label; color: root.tool == i ? Theme.accent : Theme.text; }
                         hover := TouchArea { mouse-cursor: pointer; clicked => { root.tool = i; } }
@@ -394,6 +458,27 @@ export component Editor inherits Rectangle {
                                 : "M " + parent.sx + " " + parent.sy + " L " + parent.ex + " " + parent.ey;
                         }
                     }
+                    // The selection, light over dark so it shows on any photo, drawn in the photo's
+                    // own pixels.
+                    if root.tool == 12 && !root.before && root.selected >= 0: Rectangle {
+                        x: stage.ox; y: stage.oy; width: stage.shown-w; height: stage.shown-h;
+                        property <string> commands: root.drawing-outline
+                            ? (root.select-values.shape <= 1 ? root.box-path(root.select-values.shape, drag.start-x, drag.start-y, drag.end-x, drag.end-y)
+                                : root.polygon-open ? root.drawn-path + " L " + drag.px + " " + drag.py : root.drawn-path)
+                            : root.outline-path;
+                        if self.commands != "": Path {
+                            width: parent.width; height: parent.height;
+                            viewbox-width: Math.max(1, root.image-width); viewbox-height: Math.max(1, root.image-height);
+                            stroke: #000000c0; stroke-width: 3px;
+                            commands: parent.commands;
+                        }
+                        if self.commands != "": Path {
+                            width: parent.width; height: parent.height;
+                            viewbox-width: Math.max(1, root.image-width); viewbox-height: Math.max(1, root.image-height);
+                            stroke: #ffffff; stroke-width: 1.5px;
+                            commands: parent.commands;
+                        }
+                    }
                     if root.tool == 9 && !root.before && root.selected >= 0: Rectangle {
                         x: stage.ox; y: stage.oy; width: stage.shown-w; height: stage.shown-h;
                         property <float> k: stage.k / 1px;
@@ -414,16 +499,26 @@ export component Editor inherits Rectangle {
                     // Over the result only: a drag on the photo before editing changes nothing.
                     drag := TouchArea {
                         x: stage.area-x; y: stage.area-y; width: stage.area-w; height: stage.area-h;
-                        enabled: (root.tool == 0 || root.tool == 4 || root.tool == 8 || root.tool == 9 || root.tool == 11) && !root.before && root.selected >= 0;
+                        enabled: (root.tool == 0 || root.tool == 4 || root.tool == 8 || root.tool == 9 || root.tool == 11 || root.tool == 12) && !root.before && root.selected >= 0;
                         property <int> px: Math.max(0, Math.min(root.image-width, Math.round((self.x + self.mouse-x - stage.ox) / stage.k)));
                         property <int> py: Math.max(0, Math.min(root.image-height, Math.round((self.y + self.mouse-y - stage.oy) / stage.k)));
                         property <bool> over-box: self.px >= root.crop-x && self.px <= root.crop-x + root.crop-w && self.py >= root.crop-y && self.py <= root.crop-y + root.crop-h;
                         property <int> start-x;
                         property <int> start-y;
+                        // The lasso's last point.
+                        property <int> last-x;
+                        property <int> last-y;
+                        // Shift held as a box or an ellipse began: a square or a circle.
+                        property <bool> square;
+                        // The pointer, or for a square the corner as far along the shorter side.
+                        property <int> side: Math.min(Math.abs(self.px - self.start-x), Math.abs(self.py - self.start-y));
+                        property <int> end-x: self.square ? self.start-x + (self.px < self.start-x ? -self.side : self.side) : self.px;
+                        property <int> end-y: self.square ? self.start-y + (self.py < self.start-y ? -self.side : self.side) : self.py;
                         property <bool> moving;
                         property <EditBox> start-box;
                         property <int> grab;
                         mouse-cursor: root.tool == 0 && self.over-box ? move : crosshair;
+                        double-clicked => { if root.tool == 12 && root.polygon-open { root.close-polygon(); } }
                         pointer-event(e) => {
                             if e.button != PointerEventButton.left { return; }
                             if e.kind == PointerEventKind.down && root.tool == 8 { root.pick(self.px, self.py); return; }
@@ -443,6 +538,65 @@ export component Editor inherits Rectangle {
                                 }
                                 return;
                             }
+                            if root.tool == 12 && root.select-values.shape == 3 {
+                                if e.kind != PointerEventKind.down { return; }
+                                // Within 8 screen pixels of the first point closes the polygon.
+                                if root.polygon-open && root.drawn-count >= 3 && Math.abs(self.px - root.first-x) * stage.k <= 8px && Math.abs(self.py - root.first-y) * stage.k <= 8px {
+                                    root.drawing-outline = false;
+                                    root.close-polygon();
+                                    return;
+                                }
+                                // The second press of a double click that closed the polygon on
+                                // its first point starts nothing.
+                                if !root.polygon-open && root.outline != "" && Math.abs(self.px - root.first-x) * stage.k <= 8px && Math.abs(self.py - root.first-y) * stage.k <= 8px {
+                                    // Only that one press: the next starts a polygon there.
+                                    root.first-x = -100000;
+                                    return;
+                                }
+                                if !root.polygon-open {
+                                    root.outline = "";
+                                    root.outline-path = "";
+                                    root.polygon-open = true;
+                                    root.drawing-outline = true;
+                                    root.first-x = self.px; root.first-y = self.py;
+                                    root.drawn-points = self.px + "," + self.py;
+                                    root.drawn-path = "M " + self.px + " " + self.py;
+                                    root.drawn-count = 1;
+                                } else if root.drawn-count < 4096 && (self.px != self.last-x || self.py != self.last-y) {
+                                    root.drawn-points += ";" + self.px + "," + self.py;
+                                    root.drawn-path += " L " + self.px + " " + self.py;
+                                    root.drawn-count += 1;
+                                }
+                                self.last-x = self.px; self.last-y = self.py;
+                                return;
+                            }
+                            if root.tool == 12 && e.kind == PointerEventKind.down {
+                                self.start-x = self.px; self.start-y = self.py;
+                                self.square = e.modifiers.shift;
+                                self.last-x = self.px; self.last-y = self.py;
+                                root.outline = "";
+                                root.outline-path = "";
+                                root.drawing-outline = true;
+                                root.drawn-points = self.px + "," + self.py;
+                                root.drawn-path = "M " + self.px + " " + self.py;
+                                root.drawn-count = 1;
+                                return;
+                            }
+                            if root.tool == 12 && e.kind == PointerEventKind.up && root.drawing-outline {
+                                root.drawing-outline = false;
+                                if root.select-values.shape <= 1 {
+                                    if self.end-x != self.start-x && self.end-y != self.start-y {
+                                        root.outline = self.start-x + "," + self.start-y + ";" + self.end-x + "," + self.end-y;
+                                        root.outline-shape = root.select-values.shape;
+                                        root.outline-path = root.box-path(root.select-values.shape, self.start-x, self.start-y, self.end-x, self.end-y);
+                                    }
+                                } else if root.drawn-count >= 3 {
+                                    root.outline = root.drawn-points;
+                                    root.outline-shape = 2;
+                                    root.outline-path = root.drawn-path + " Z";
+                                }
+                                return;
+                            }
                             if e.kind == PointerEventKind.down && root.tool == 9 { self.grab = root.nearest-corner(self.px, self.py); root.move-corner(self.grab, self.px, self.py); return; }
                             if e.kind == PointerEventKind.down {
                                 self.start-x = self.px; self.start-y = self.py;
@@ -457,7 +611,16 @@ export component Editor inherits Rectangle {
                         }
                         moved => {
                             if !self.pressed { return; }
-                            if root.tool == 11 {
+                            if root.tool == 12 {
+                                // A lasso keeps a point each time it has moved two photo pixels,
+                                // more as it grows long.
+                                if root.select-values.shape == 2 && root.drawing-outline && Math.abs(self.px - self.last-x) + Math.abs(self.py - self.last-y) >= 2 + Math.floor(root.drawn-count / 1000) * 4 {
+                                    root.drawn-points += ";" + self.px + "," + self.py;
+                                    root.drawn-path += " L " + self.px + " " + self.py;
+                                    root.drawn-count += 1;
+                                    self.last-x = self.px; self.last-y = self.py;
+                                }
+                            } else if root.tool == 11 {
                                 // A pen keeps a point each time it has moved two photo pixels, more
                                 // as the stroke grows long.
                                 if root.draw-values.shape == 0 && Math.abs(self.px - root.stroke-end-x) + Math.abs(self.py - root.stroke-end-y) >= 2 + Math.floor(root.stroke-count / 1000) * 4 {
@@ -488,7 +651,7 @@ export component Editor inherits Rectangle {
             Rectangle { width: root.width < 1100px ? 244px : 272px; background: Theme.panel;
                 ScrollView { horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
                     VerticalLayout { padding: 20px; spacing: 12px; alignment: start;
-                        Heading { text: ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Remove red eye", "Clean metadata", "Effects", "Levels", "Replace colour", "Correct perspective", "Add text", "Draw"][root.tool]; height: 28px; }
+                        Heading { text: ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Remove red eye", "Clean metadata", "Effects", "Levels", "Replace colour", "Correct perspective", "Add text", "Draw", "Select"][root.tool]; height: 28px; }
                         if root.tool == 0: VerticalLayout { spacing: 12px;
                             Text { text: "Drag on the photo to choose the area. Drag inside the area to move it."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             Caption { text: "Aspect ratio"; height: 16px; font-size: 11px; }
@@ -515,9 +678,33 @@ export component Editor inherits Rectangle {
                             Caption { text: "No corner is left empty."; }
                             Action { text: "Apply straighten"; primary: true; available: root.selected >= 0 && Math.round(root.angle * 10) != 0; clicked => { root.apply-straighten(); } }
                         }
+                        if root.tool == 12: VerticalLayout { spacing: 10px;
+                            Text {
+                                text: root.select-values.shape == 3 ? "Click each corner on the photo; click the first one again or double-click to close the shape."
+                                    : root.select-values.shape == 2 ? "Drag round the part to choose; the outline closes when you let go."
+                                    : "Drag on the photo to choose a part; hold Shift for a square or a circle.";
+                                color: Theme.soft; wrap: word-wrap; font-size: 12px;
+                            }
+                            Seg { items: ["Box", "Ellipse", "Lasso", "Polygon"]; current <=> root.select-values.shape; }
+                            Setting { label: "Soft edge"; minimum: 0; maximum: 10; value <=> root.select-values.feather; shown: (Math.round(root.select-values.feather * 10) / 10) + " %"; }
+                            CheckBox { text: "Choose the outside"; checked <=> root.select-values.invert; }
+                            Caption { text: root.outline != "" ? "A part is selected." : "Nothing is selected yet."; height: 18px; }
+                            Action { text: "Clear selection"; available: root.outline != "" || root.drawing-outline; clicked => { root.clear-outline(); } }
+                            Rule {}
+                            CheckBox { text: "Trim to the selection"; enabled: !root.select-values.invert; checked <=> root.select-values.trim; }
+                            Action { text: "Cut out"; primary: true; available: root.outline != ""; clicked => { root.use-selection(0); root.clear-outline(); } }
+                            Text { text: "Keeps only the selection; the rest becomes transparent. Save as PNG, WebP or TIFF to keep it so."; color: Theme.soft; wrap: word-wrap; font-size: 11px; }
+                            Action { text: "Copy selection"; available: root.outline != ""; clicked => { root.use-selection(2); } }
+                            Caption { text: "Fill colour"; height: 16px; font-size: 11px; }
+                            HorizontalLayout { spacing: 8px; height: Theme.control-height;
+                                Rectangle { width: 28px; border-radius: 4px; border-width: 1px; border-color: Theme.edge; background: root.colour-of(root.select-values.colour); }
+                                LineEdit { placeholder-text: "#RRGGBB"; text <=> root.select-values.colour; }
+                            }
+                            Action { text: "Fill selection"; available: root.outline != "" && root.colour-valid(root.select-values.colour); clicked => { root.use-selection(1); } }
+                        }
                         if root.tool == 11: VerticalLayout { spacing: 10px;
                             Text { text: "Drag on the photo to draw. Each stroke is a step that Undo takes back."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-                            Seg { items: ["Pen", "Line", "Arrow", "Box", "Ellipse"]; current: root.draw-values.shape; changed => { root.draw-values.shape = self.current; } }
+                            Seg { items: ["Pen", "Line", "Arrow", "Box", "Ellipse"]; current <=> root.draw-values.shape; }
                             Caption { text: "Colour"; height: 16px; font-size: 11px; }
                             HorizontalLayout { spacing: 8px; height: Theme.control-height;
                                 Rectangle { width: 28px; border-radius: 4px; border-width: 1px; border-color: Theme.edge; background: root.colour-of(root.draw-values.colour); }
@@ -536,8 +723,8 @@ export component Editor inherits Rectangle {
                                 LineEdit { placeholder-text: "#RRGGBB"; text <=> root.text-values.colour; edited(text) => { if root.colour-valid(text) { root.text-changed(); } } }
                             }
                             Setting { label: "Opacity"; minimum: 1; maximum: 100; value <=> root.text-values.opacity; shown: Math.round(root.text-values.opacity) + " %"; changed => { root.text-changed(); } }
-                            Seg { items: ["Top", "Middle", "Bottom"]; current: root.text-values.row; changed => { root.text-values.row = self.current; root.text-changed(); } }
-                            Seg { items: ["Left", "Centre", "Right"]; current: root.text-values.column; changed => { root.text-values.column = self.current; root.text-changed(); } }
+                            Seg { items: ["Top", "Middle", "Bottom"]; current <=> root.text-values.row; changed => { root.text-changed(); } }
+                            Seg { items: ["Left", "Centre", "Right"]; current <=> root.text-values.column; changed => { root.text-changed(); } }
                             CheckBox { text: "Shadow"; checked <=> root.text-values.shadow; toggled => { root.text-changed(); } }
                             Action { text: "Apply text"; primary: true; available: root.selected >= 0 && root.text-values.text != ""; clicked => { root.apply-text(); } }
                         }

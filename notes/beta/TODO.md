@@ -542,6 +542,10 @@ already done in Settings.
      images; fill with a colour; apply any editor tool or effect only inside the selection (for
      example blur only the background); remove the content by filling from around it (the photo
      AI plugin). Each an undoable editor step; originals untouched.
+     In part (2026-12-16): the editor's Select tool (Image → Select, Image → Cut out…) draws a
+     box, ellipse (Shift for a square or circle), lasso or polygon, with a soft edge and
+     Choose the outside; Cut out (trimmed to the outline and its fade), Fill selection and Copy
+     selection. Expand, contract, add, subtract, move, Join images and tools inside it remain.
 128. decided (owner, 2026-12-13: auto-crop and all three extras; not assigned). Image > Auto-crop borders, in the editor, as a scanning option
      (125) and as a Batch step: finds the page or photo against the scanner lid or any even
      border (white, black or grey, a tolerance slider for shadows and dust), shows the found

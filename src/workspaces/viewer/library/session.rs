@@ -15,6 +15,7 @@ use crate::media::{
     perspective::Quad,
     recipe::{MAX_STEPS, Recipe, Step},
     replace::{self, Replace},
+    select::{self, Kind, Selection},
     text::{self, TextMark},
 };
 use image::DynamicImage;
@@ -53,6 +54,8 @@ pub(super) enum Change {
     /// A stroke of the Draw tool: its shape, points in pixels of the edited photo, width in
     /// thousandths of the shorter side, colour and opacity; a step of its own.
     Draw(Shape, Vec<(u32, u32)>, u16, [u8; 3], u8),
+    /// What the Select tool does with the outline drawn: a step of its own, or a copy.
+    Select(Outlined, Use),
     /// Four corners, top left, top right, bottom right and bottom left, in pixels of the edited
     /// photo: the shape inside becomes a straight rectangle.
     Perspective([(u32, u32); 4]),
@@ -70,6 +73,25 @@ pub(super) enum Change {
     Discard,
     /// Small previews of every effect on the photo as edited, for the Effects tool.
     Looks,
+}
+
+/// An outline of the Select tool: its shape, its points in pixels of the edited photo, its
+/// feather in thousandths of the shorter side and whether the outside is chosen instead.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Outlined {
+    pub kind: Kind,
+    pub points: Vec<(u32, u32)>,
+    pub feather: u16,
+    pub invert: bool,
+}
+
+/// What the Select tool does with its selection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Use {
+    /// Keep only the selection, trimmed to it when true.
+    CutOut(bool),
+    /// Lay this colour over it.
+    Fill([u8; 3]),
 }
 
 /// The settings the preview follows before they become steps, in the order it applies them:
@@ -333,6 +355,16 @@ impl Session {
                 self.replay()?;
             }
             Change::Text(mark) => self.text = mark,
+            Change::Select(outlined, using) => {
+                let selection = self.selection(&outlined)?;
+                self.apply_live(true)?;
+                let step = match using {
+                    Use::CutOut(trim) => Step::CutOut(Arc::new(selection), trim),
+                    Use::Fill(colour) => Step::Fill(Arc::new(selection), colour),
+                };
+                self.recipe.push(step)?;
+                self.replay()?;
+            }
             Change::Draw(shape, points, width, colour, opacity) => {
                 let size = self.recipe.size(self.full());
                 let stroke = Stroke::from_pixels(shape, &points, size, width, colour, opacity)
@@ -590,6 +622,26 @@ impl Session {
         }
     }
 
+    /// The selection of an outline drawn on the photo as edited now.
+    fn selection(&self, outlined: &Outlined) -> Result<Selection, String> {
+        let size = self.recipe.size(self.full());
+        Selection::from_pixels(
+            outlined.kind,
+            &outlined.points,
+            size,
+            outlined.feather,
+            outlined.invert,
+        )
+        .ok_or_else(|| "Draw a selection on the photo first.".into())
+    }
+
+    /// The selection of the photo as edited, the rest transparent and trimmed to it, for the
+    /// clipboard.
+    pub fn selected_part(&self, outlined: &Outlined) -> Result<DynamicImage, String> {
+        let selection = self.selection(outlined)?;
+        Ok(select::cut_out(&self.render()?, &selection, true))
+    }
+
     /// The full photo with every step and the live colour settings.
     pub fn render(&self) -> Result<DynamicImage, String> {
         let mut full = self.recipe.render(&self.source)?;
@@ -768,6 +820,44 @@ mod tests {
         );
         let outside = Change::Draw(Shape::Line, vec![(10, 10), (400, 10)], 20, [255, 0, 0], 100);
         assert!(edit.change(outside, &tone, &events).is_err());
+        assert_eq!(edit.status().steps, 1);
+    }
+
+    #[test]
+    fn a_selection_cuts_out_and_fills_as_steps() {
+        let mut edit = Session::new(
+            11,
+            "public.png".into(),
+            Arc::new(Vec::new()),
+            DynamicImage::ImageRgb8(RgbImage::from_pixel(300, 200, Rgb([10, 20, 30]))),
+        );
+        let (events, _received) = mpsc::channel();
+        let tone = AtomicU64::new(0);
+        let outlined = |points: Vec<(u32, u32)>| Outlined {
+            kind: Kind::Rectangle,
+            points,
+            feather: 0,
+            invert: false,
+        };
+        let fill = Change::Select(outlined(vec![(0, 0), (100, 50)]), Use::Fill([255, 0, 0]));
+        edit.change(fill, &tone, &events).unwrap();
+        let filled = edit.render().unwrap().to_rgb8();
+        assert_eq!(filled.get_pixel(50, 25).0, [255, 0, 0]);
+        assert_eq!(filled.get_pixel(200, 150).0, [10, 20, 30]);
+        let cut = Change::Select(outlined(vec![(100, 50), (250, 150)]), Use::CutOut(true));
+        edit.change(cut, &tone, &events).unwrap();
+        let kept = edit.render().unwrap();
+        assert_eq!((kept.width(), kept.height()), (150, 100));
+        assert!(kept.to_rgba8().pixels().all(|p| p.0[3] == 255));
+        assert_eq!(edit.status().steps, 2);
+        edit.change(Change::Undo, &tone, &events).unwrap();
+        assert_eq!(
+            edit.render().unwrap().width(),
+            300,
+            "Undo takes the cut back"
+        );
+        let nothing = Change::Select(outlined(vec![(10, 10), (400, 10)]), Use::CutOut(true));
+        assert!(edit.change(nothing, &tone, &events).is_err());
         assert_eq!(edit.status().steps, 1);
     }
 

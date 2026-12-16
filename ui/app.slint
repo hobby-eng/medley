@@ -13,10 +13,10 @@ import { PixelInfo, PickedColour } from "common/pixels.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
-import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings } from "editor.slint";
+import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings, SelectSettings } from "editor.slint";
 import { Compare, ComparePhoto } from "compare.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -282,6 +282,19 @@ export component Main inherits Window {
     // Draw: the tool's settings and each stroke's points.
     in-out property <DrawSettings> draw-settings: { shape: 0, colour: "#FF3B30", width: 0.8, opacity: 100 };
     callback edit-draw(string);
+    // Select: its settings, the outline drawn and its shape, and what to do with it (0 cut out,
+    // 1 fill, 2 copy).
+    in-out property <SelectSettings> select-settings: { trim: true, colour: "#FFFFFF" };
+    in-out property <string> select-outline;
+    in-out property <int> select-shape;
+    in-out property <string> select-path;
+    callback edit-select(int);
+    // Image → Select → a shape: the editor's Select tool with that shape.
+    public function open-select(shape: int) {
+        root.select-settings.shape = shape;
+        root.select-outline = "";
+        root.open-editor(12);
+    }
     public function add-watermark() {
         root.text-settings = { text: root.text-settings.text == "" ? "©" : root.text-settings.text, size: 4, colour: "#FFFFFF", opacity: 40, row: 2, column: 2, shadow: false };
         root.open-editor(10);
@@ -417,6 +430,8 @@ export component Main inherits Window {
         if root.has-photo || (purpose == 2 && root.browser-rows.length > 0) {
             root.save-purpose = purpose;
             root.export-format = purpose == 0 ? root.source-format() : purpose == 3 ? (root.source-format() == 0 ? 1 : 0) : 0;
+            // A JPEG or BMP photo made transparent, by Cut out say, saves as PNG unless changed.
+            if purpose == 0 && root.edit-alpha && (root.export-format == 0 || root.export-format == 5) { root.export-format = 1; }
             root.export-mode = 0;
             root.export-value = 92;
             root.export-megabytes = false;
@@ -470,6 +485,7 @@ export component Main inherits Window {
         } else {
             root.workspace = 0;
             root.edit-quad = { };
+            root.select-outline = "";
         }
     }
     function editor-select(index: int) {
@@ -506,7 +522,7 @@ export component Main inherits Window {
     function discard-confirmed() {
         root.edit-discard();
         root.reset-live();
-        if root.discard-action == 1 { root.workspace = 0; root.edit-quad = { }; }
+        if root.discard-action == 1 { root.workspace = 0; root.edit-quad = { }; root.select-outline = ""; }
         if root.discard-action == 2 { root.browser-select(root.discard-index); }
         if root.discard-action == 3 { root.quit-viewer(); }
         if root.discard-action == 4 { root.enter-private(); }
@@ -718,6 +734,11 @@ export component Main inherits Window {
                 text-values <=> root.text-settings;
                 draw-values <=> root.draw-settings;
                 draw(points) => { root.edit-draw(points); }
+                select-values <=> root.select-settings;
+                outline <=> root.select-outline;
+                outline-shape <=> root.select-shape;
+                outline-path <=> root.select-path;
+                use-selection(action) => { root.edit-select(action); }
                 text-changed => { root.edit-text(); }
                 // Rust applies only real text, then sets the live settings at rest.
                 apply-text => { root.edit-apply-text(); }

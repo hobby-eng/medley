@@ -342,6 +342,20 @@ Image menu
 
 Image, Remove red eye… opens the editor's red-eye tool: drag a box over an eye to take the red out of it.
 
+### Select
+
+Image menu
+
+Image, Select opens the editor's Select tool with a box, an ellipse, a freehand lasso or a polygon: drag on the photo (Shift for a square or a circle), or for a polygon click each corner and click the first again or double-click. Soft edge fades the outline's edge by up to a tenth of the photo's shorter side, and Choose the outside turns the selection round. Cut out keeps only the selection and makes the rest transparent, trimmed to it unless you untick Trim; Fill selection lays a colour over it; Copy selection puts the part on the clipboard with a transparent background. Cut out and Fill are steps that Undo takes back. Save a copy then suggests PNG, which keeps the transparency as WebP and TIFF do; a JPEG puts white there. Pixels that are cut away are cleared, not only hidden. On a photo of more than eight bits a channel, Fill writes the filled pixels at eight bits.
+
+Also shown as: Rectangle, Ellipse, Freehand lasso, Polygon.
+
+### Cut out…
+
+Select submenu
+
+Image, Cut out… opens the editor's Select tool: outline the part to keep and click Cut out; the rest becomes transparent and the photo is trimmed to the part. Save it as PNG, WebP or TIFF; a JPEG has no transparency. The original stays as it is.
+
 ### Draw
 
 Draw and text submenu

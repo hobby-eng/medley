@@ -19,4 +19,5 @@ pub mod recipe;
 pub mod replace;
 pub mod resolution;
 pub mod scans;
+pub mod select;
 pub mod text;

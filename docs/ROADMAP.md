@@ -181,10 +181,11 @@ Later editor work:
 - [x] Exposure in stops (linear light), Highlights and Shadows, white balance (temperature and
       tint) and vibrance in the colour tool.
 - [ ] The white balance's picker for a grey spot, and these settings as Batch steps.
-- [ ] Selections: rectangle, ellipse or circle, freehand lasso, polygon; expand, contract,
-      feather, invert, add and subtract, move; crop to the selection, cut it out (a new file with
-      transparency, the clipboard, or the Join images canvas), fill it, or apply any tool only
-      inside it.
+- [x] Selections in the editor: box or square, ellipse or circle, freehand lasso, polygon, with
+      a soft edge and the outside chosen instead; cut out (trimmed, transparent), fill with a
+      colour, copy to the clipboard with transparency.
+- [ ] Expand, contract, add and subtract, move the outline; paste a cut-out into Join images;
+      apply any tool only inside the selection.
 - [x] Auto-crop borders in the editor: an even border found and shown in the crop box for a check.
 - [x] Straighten in the editor: a slider up to 45° either way in tenths, previewed live, cut to
       the largest area inside.

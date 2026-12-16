@@ -18,6 +18,7 @@ const TOOL_PERSPECTIVE: i32 = 9;
 /// while it is open.
 pub(crate) const TOOL_TEXT: i32 = 10;
 const TOOL_DRAW: i32 = 11;
+const TOOL_SELECT: i32 = 12;
 
 /// A step of the editor done at once, as `Main.edit-step` numbers its kind and value: 0 a turn
 /// (1 right, 2 half, 3 left), 1 a flip (0 horizontal, 1 vertical), 5 auto level, 6 a filter,
@@ -84,7 +85,50 @@ macro_rules! channel {
     };
 }
 
+/// A row of Image → Select: the editor's Select tool with the shape `$shape` chosen.
+macro_rules! select {
+    ($command:ident, $title:literal, $shape:literal) => {
+        Entry {
+            enabled: with_photo,
+            run: |ui, _| ui.invoke_open_select($shape),
+            help: Help::With(Command::Selection),
+            ..Entry::new(Command::$command, $title)
+        }
+    };
+}
+
 pub(super) const ENTRIES: &[Entry] = &[
+    Entry {
+        help: Help::Text(
+            "Image, Select opens the editor's Select tool with a box, an ellipse, a freehand \
+             lasso or a polygon: drag on the photo (Shift for a square or a circle), or for a \
+             polygon click each corner and click the first again or double-click. Soft edge fades the outline's edge by up to a \
+             tenth of the photo's shorter side, and Choose the outside turns the selection \
+             round. Cut out keeps only the selection and makes the rest transparent, trimmed to \
+             it unless you untick Trim; Fill selection lays a colour over it; Copy selection \
+             puts the part on the clipboard with a transparent background. Cut out and Fill \
+             are steps that Undo takes back. Save a copy then suggests PNG, which keeps the \
+             transparency as WebP and TIFF do; a JPEG puts white there. Pixels that are cut \
+             away are cleared, not only hidden. On a photo of more than eight bits a channel, \
+             Fill writes the filled pixels at eight bits.",
+        ),
+        ..Entry::submenu(Command::Selection, "Select")
+    },
+    select!(SelectRectangle, "Rectangle", 0),
+    select!(SelectEllipse, "Ellipse", 1),
+    select!(SelectLasso, "Freehand lasso", 2),
+    select!(SelectPolygon, "Polygon", 3),
+    tool!(
+        CutOut,
+        "Cut out…",
+        TOOL_SELECT,
+        &[],
+        Help::Text(
+            "Image, Cut out… opens the editor's Select tool: outline the part to keep and click \
+             Cut out; the rest becomes transparent and the photo is trimmed to the part. Save \
+             it as PNG, WebP or TIFF; a JPEG has no transparency. The original stays as it is."
+        )
+    ),
     tool!(
         Draw,
         "Draw",

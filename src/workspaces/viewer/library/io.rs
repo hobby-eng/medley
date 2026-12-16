@@ -81,6 +81,8 @@ pub(super) enum Request {
     Background(PathBuf),
     /// Put the selected photo, with its edits, on the clipboard.
     CopyImage(u64),
+    /// Put the part of the photo inside the Select tool's outline on the clipboard.
+    CopySelection(u64, super::session::Outlined),
     /// Print the selected photo, with its edits, through the desktop's print dialog.
     Print(u64),
     /// Open this photo in the hex editor installed.
@@ -379,6 +381,12 @@ impl Worker {
                 let events = self.events.clone();
                 let session = self.session(g)?;
                 share::to_clipboard(&events, &files::label(session.path()), &session.render()?)?;
+            }
+            Request::CopySelection(g, outlined) => {
+                let events = self.events.clone();
+                let session = self.session(g)?;
+                let name = format!("a part of {}", files::label(session.path()));
+                share::to_clipboard(&events, &name, &session.selected_part(&outlined)?)?;
             }
             Request::ReadMeta(g, path) => {
                 let found = files::read_preview(&path)
