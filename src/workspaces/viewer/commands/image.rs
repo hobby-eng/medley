@@ -12,6 +12,7 @@ const TOOL_RED_EYE: i32 = 4;
 pub(super) const TOOL_CLEAN: i32 = 5;
 const TOOL_EFFECTS: i32 = 6;
 const TOOL_LEVELS: i32 = 7;
+const TOOL_REPLACE: i32 = 8;
 
 /// A step of the editor done at once, as `Main.edit-step` numbers its kind and value: 0 a turn
 /// (1 right, 2 half, 3 left), 1 a flip (0 horizontal, 1 vertical), 5 auto level, 6 a filter,
@@ -78,6 +79,20 @@ macro_rules! channel {
 }
 
 pub(super) const ENTRIES: &[Entry] = &[
+    tool!(
+        ReplaceColour,
+        "Replace colour…",
+        TOOL_REPLACE,
+        &[],
+        Help::Text(
+            "Image, Adjust, Replace colour… changes one colour of the photo and its near shades \
+             to another: click the photo to pick it, or type it as #RRGGBB or three numbers as \
+             Pixel info copies them; Tolerance sets how far a shade may differ, from nearly that \
+             colour alone at 0. Keep shading \
+             moves each pixel's hue and keeps its light and dark; Flat colour paints the new \
+             colour. Show what changes marks the pixels in pink; Apply makes it a step."
+        )
+    ),
     tool!(
         LevelsCurves,
         "Levels…",

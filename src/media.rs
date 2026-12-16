@@ -9,4 +9,5 @@ pub mod effects;
 pub mod exif;
 pub mod header;
 pub mod recipe;
+pub mod replace;
 pub mod resolution;

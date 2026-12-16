@@ -116,6 +116,8 @@ pub(super) enum Event {
     /// The counts of each value of channel (0 brightness, 1 to 3 red, green, blue) of the edit's
     /// photo for Levels.
     Histogram(u64, u8, Box<[u32; 256]>),
+    /// The colour picked on edit `g` for Replace colour.
+    Picked(u64, [u8; 3]),
     /// The name and small preview of each effect for edit `g`.
     Looks(u64, Vec<(&'static str, SharedPixelBuffer<Rgba8Pixel>)>),
     Message(String),

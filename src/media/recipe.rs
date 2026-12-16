@@ -3,6 +3,7 @@
 
 use super::edit::{self, Adjust, Area, Axis, Channel, Filter, Levels, Order, Turn};
 use super::effects::{self, Effect};
+use super::replace::{self, Replace};
 use image::{DynamicImage, imageops::FilterType};
 
 /// The most steps one recipe keeps; every render replays them all.
@@ -37,6 +38,8 @@ pub enum Step {
     Effect(Effect, u8),
     /// Levels for all colour channels or one.
     Levels(Levels),
+    /// One colour and its near shades replaced by another.
+    Replace(Replace),
 }
 
 impl Step {
@@ -90,6 +93,7 @@ impl Step {
             Step::Flatten(background) => edit::flatten(image, *background),
             Step::Effect(effect, strength) => effects::apply(image, *effect, *strength),
             Step::Levels(settings) => edit::levels(image, *settings),
+            Step::Replace(settings) => replace::replace(image, *settings),
         })
     }
 }

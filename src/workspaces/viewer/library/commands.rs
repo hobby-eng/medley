@@ -4,8 +4,9 @@ use super::{Library, Main, Request, session};
 use crate::media::{
     clean::{Choice, Group},
     edit::{self, Adjust, Levels, Rect},
+    replace::{Replace, hex, parse},
 };
-use crate::workspaces::viewer::{EditBox, EffectLook, LevelSettings, Tone};
+use crate::workspaces::viewer::{EditBox, EffectLook, LevelSettings, ReplaceSettings, Tone};
 use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, rc::Rc, sync::atomic::Ordering};
 
@@ -42,6 +43,7 @@ pub(super) fn forget_edit(ui: &Main) {
     ui.set_edit_can_redo(false);
     ui.set_tone(neutral_tone());
     ui.set_edit_histogram(slint::Image::default());
+    ui.set_replacing(no_replacing());
     ui.set_levels(LevelSettings {
         white: 255.0,
         gamma: 100.0,
@@ -88,6 +90,24 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     ui.on_edit_apply_levels(on_change(ui, state, session::Change::ApplyLevels));
+    ui.on_edit_apply_replace(on_change(ui, state, session::Change::ApplyReplace));
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_edit_replace(move || {
+        if let Some(ui) = weak.upgrade() {
+            send_live(&ui, &library);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_edit_pick(move |x, y| {
+        if let (Some(ui), Ok(x), Ok(y)) = (weak.upgrade(), u32::try_from(x), u32::try_from(y)) {
+            send_change(&ui, &library, session::Change::Pick(x, y));
+        }
+    });
+    ui.on_colour_of(|text| match parse(&text) {
+        Some([r, g, b]) => slint::Color::from_rgb_u8(r, g, b),
+        None => slint::Color::from_argb_u8(0, 0, 0, 0),
+    });
+    ui.on_colour_valid(|text| parse(&text).is_some());
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_edit_histogram_wanted(move |wanted| {
         if let Some(ui) = weak.upgrade() {
@@ -229,20 +249,54 @@ fn wire_geometry(ui: &Main) {
     ui.on_key_letter(|text| super::super::commands::latin(text.as_str()).into());
 }
 
-/// Sends the live colour settings and levels, numbered so that older ones are skipped.
+/// Sends the live settings, numbered so that older ones are skipped.
 fn send_live(ui: &Main, library: &Rc<RefCell<Library>>) {
-    let serial = library
-        .borrow()
-        .counters
-        .tone
-        .fetch_add(1, Ordering::Relaxed)
-        + 1;
-    let change = session::Change::Tone(
-        serial,
-        adjust_of(&ui.get_tone()),
-        levels_of(&ui.get_levels()),
+    live_to(ui, &library.borrow());
+}
+
+/// Sends the window's live settings to the edit of `library`.
+pub(super) fn live_to(ui: &Main, library: &Library) {
+    if library.selected.is_none() {
+        return;
+    }
+    let serial = library.counters.tone.fetch_add(1, Ordering::Relaxed) + 1;
+    let replacing = ui.get_replacing();
+    let replace = match (parse(&replacing.from), parse(&replacing.to)) {
+        (Some(from), Some(to)) => Some(Replace {
+            from,
+            to,
+            // A slider value 0 to 100.
+            tolerance: replacing.tolerance.round().clamp(0.0, 100.0) as u8,
+            keep_shading: !replacing.flat,
+        }),
+        _ => None,
+    };
+    let live = session::Live {
+        tone: adjust_of(&ui.get_tone()),
+        levels: levels_of(&ui.get_levels()),
+        replace,
+        mark: replace.is_some() && replacing.mark,
+    };
+    library.send(
+        ui,
+        Request::Edit(library.selection_id(), session::Change::Tone(serial, live)),
     );
-    send_change(ui, library, change);
+}
+
+/// Takes a colour picked on the photo as the one to replace.
+pub(super) fn picked(ui: &Main, library: &Library, rgb: [u8; 3]) {
+    let mut replacing = ui.get_replacing();
+    replacing.from = hex(rgb).into();
+    ui.set_replacing(replacing);
+    live_to(ui, library);
+}
+
+/// The Replace colour tool's settings at rest.
+pub(super) fn no_replacing() -> ReplaceSettings {
+    ReplaceSettings {
+        tolerance: 20.0,
+        ..ReplaceSettings::default()
+    }
 }
 
 /// The Levels tool's settings as the editor's, each rounded and within its range.

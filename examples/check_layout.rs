@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -31,6 +31,11 @@ mod viewing;
 #[allow(dead_code)]
 #[path = "../src/workspaces/viewer/commands.rs"]
 mod commands;
+
+// The editor's colour parsing, so that Replace colour's swatches show what Medley shows.
+#[allow(dead_code, reason = "the replacement itself goes unused here")]
+#[path = "../src/media/replace.rs"]
+mod replace;
 
 // The viewer's own layout of the gallery's lines, so that the screens show what Medley shows.
 // Moves and reveals of the viewer go unused here.
@@ -187,6 +192,11 @@ fn fill(ui: &Main) {
     ui.set_edit_steps(2);
     ui.set_edit_can_undo(true);
     ui.set_app_version("0.1.0".into());
+    ui.on_colour_of(|text| match replace::parse(&text) {
+        Some([r, g, b]) => slint::Color::from_rgb_u8(r, g, b),
+        None => slint::Color::from_argb_u8(0, 0, 0, 0),
+    });
+    ui.on_colour_valid(|text| replace::parse(&text).is_some());
     ui.set_project_page(env!("CARGO_PKG_REPOSITORY").into());
     ui.set_issue_page(concat!(env!("CARGO_PKG_REPOSITORY"), "/issues").into());
     ui.set_support_facts(
@@ -611,6 +621,18 @@ const SCREENS: &[Screen] = &[
                 brightness: 20.0,
                 exposure: 50.0,
                 gamma: 100.0,
+                ..Default::default()
+            });
+        },
+    },
+    Screen {
+        name: "edit-replace",
+        setup: |ui| {
+            editor(ui, 8);
+            ui.set_replacing(ReplaceSettings {
+                from: "#A1B2C3".into(),
+                to: "200, 40, 60".into(),
+                tolerance: 25.0,
                 ..Default::default()
             });
         },

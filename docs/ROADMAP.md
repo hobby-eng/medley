@@ -137,7 +137,9 @@ Next viewer round:
 - [x] Pixel info: an eyedropper over the large photo that shows HEX, RGB and HSL and copies the
       HEX code, with a row of picked colours.
 - [ ] Pixel info's picked colours saved as a text file.
-- [ ] Replace colour with a tolerance, keeping the shading or painting flat.
+- [x] Replace colour with a tolerance, keeping the shading or painting flat, picked on the photo
+      or typed, with the pixels it changes shown on request.
+- [ ] Replace colour inside a selection (once selections exist) and from a palette.
 - [x] The editor shows the photo before editing and the live result side by side, or one above
       the other for a wide photo; Before and after switches to the single view with Show original.
 - [ ] Zoom and pan in the editor, linked between before and after; hold to compare.

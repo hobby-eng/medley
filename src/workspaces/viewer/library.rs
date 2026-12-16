@@ -354,6 +354,7 @@ impl Library {
             Event::Inspected(g, inspection) if g == selection => show_inspection(ui, *inspection),
             Event::Edited(g, status) if g == selection => commands::show_status(ui, status),
             Event::Looks(g, looks) if g == selection => commands::show_looks(ui, looks),
+            Event::Picked(g, rgb) if g == selection => commands::picked(ui, self, rgb),
             Event::Histogram(g, channel, counts) if g == selection => {
                 commands::show_histogram(ui, channel, &counts);
             }

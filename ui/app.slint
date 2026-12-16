@@ -13,9 +13,9 @@ import { PixelInfo, PickedColour } from "common/pixels.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
-import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings } from "editor.slint";
+import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings } from "editor.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -199,6 +199,13 @@ export component Main inherits Window {
     in-out property <Tone> tone: { gamma: 100 };
     in-out property <LevelSettings> levels: Tones.no-levels;
     in property <image> edit-histogram;
+    // Replace colour's settings, live in the preview until applied.
+    in-out property <ReplaceSettings> replacing: { tolerance: 20 };
+    callback edit-replace();
+    callback edit-apply-replace();
+    callback edit-pick(int, int);
+    pure callback colour-of(string) -> color;
+    pure callback colour-valid(string) -> bool;
     // The levels changed, or the editor asks for them to become a step.
     callback edit-levels();
     callback edit-apply-levels();
@@ -243,7 +250,7 @@ export component Main inherits Window {
     property <int> discard-action;
     property <int> discard-index;
     property <bool> has-photo: root.browser-selected >= 0;
-    property <bool> edits-pending: root.edit-steps > 0 || !Tones.neutral(root.tone) || !Tones.levels-neutral(root.levels);
+    property <bool> edits-pending: root.edit-steps > 0 || !Tones.neutral(root.tone) || !Tones.levels-neutral(root.levels) || (root.colour-valid(root.replacing.from) && root.colour-valid(root.replacing.to));
     // What the rows of the menus depend on; Rust reads it as a menu opens or a key is pressed.
     out property <MenuState> menu-state: {
         workspace: root.workspace, has-photo: root.has-photo, photos: root.browser-rows.length,
@@ -355,6 +362,7 @@ export component Main inherits Window {
     function reset-live() {
         root.reset-tone();
         root.levels = Tones.no-levels;
+        root.replacing = { tolerance: 20 };
     }
     function leave-editor() {
         if root.edits-pending {
@@ -583,6 +591,12 @@ export component Main inherits Window {
                 levels-changed => { root.edit-levels(); }
                 apply-levels => { root.edit-apply-levels(); root.reset-live(); }
                 histogram-wanted(wanted) => { root.edit-histogram-wanted(wanted); }
+                replace-values <=> root.replacing;
+                replace-changed => { root.edit-replace(); }
+                apply-replace => { root.edit-apply-replace(); root.reset-live(); }
+                pick(x, y) => { root.edit-pick(x, y); }
+                colour-of(text) => { return root.colour-of(text); }
+                colour-valid(text) => { return root.colour-valid(text); }
                 undo => { root.run(Command.undo); }
                 redo => { root.run(Command.redo); }
                 reset => { root.run(Command.reset-edits); }

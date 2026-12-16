@@ -300,6 +300,12 @@ Adjust submenu
 
 Image, Adjust, Levels… opens the editor's levels over the histogram of the photo: Input black and Input white set the values that become black and white, Middle tones brightens or darkens what lies between, and Output black and Output white narrow the result (the other way round, they invert it), for red, green and blue together or one of them. The preview follows; Apply makes them a step, after any colour sliders still open.
 
+### Replace colour…
+
+Adjust submenu
+
+Image, Adjust, Replace colour… changes one colour of the photo and its near shades to another: click the photo to pick it, or type it as #RRGGBB or three numbers as Pixel info copies them; Tolerance sets how far a shade may differ, from nearly that colour alone at 0. Keep shading moves each pixel's hue and keeps its light and dark; Flat colour paints the new colour. Show what changes marks the pixels in pink; Apply makes it a step.
+
 ### Effects…
 
 Image menu

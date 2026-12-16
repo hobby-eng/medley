@@ -1,6 +1,6 @@
 // The photo editor: tools on the left, the photo in the middle, the tool's settings on the
 // right. Every change is an edit step; the original file is never written.
-import { SpinBox, Slider, ScrollView, CheckBox } from "std-widgets.slint";
+import { SpinBox, Slider, ScrollView, CheckBox, LineEdit } from "std-widgets.slint";
 import { Seg } from "common/widgets.slint";
 import { GridLines } from "common/grid.slint";
 import { Theme } from "common/theme.slint";
@@ -20,6 +20,11 @@ export struct Tone {
 // `out-white`, with `gamma` in hundredths between; `channel` 0 for red, green and blue together,
 // 1 to 3 for one of them.
 export struct LevelSettings { channel: int, black: float, white: float, gamma: float, out-black: float, out-white: float }
+
+// Replace colour: the colour to replace and the new one as typed (`#RRGGBB` or three numbers),
+// how far shades may differ (0 to 100), a flat colour instead of the photo's shading, and the
+// preview marking the pixels it would change instead of changing them.
+export struct ReplaceSettings { from: string, to: string, tolerance: float, flat: bool, mark: bool }
 
 // One effect of the Effects tool: its name and a small preview on the photo as edited.
 export struct EffectLook { name: string, preview: image }
@@ -104,6 +109,15 @@ export component Editor inherits Rectangle {
     // The photo before editing beside the result, or the result alone.
     in-out property <bool> compare: true;
     callback compare-changed();
+    // Replace colour: the settings, live in the preview until applied; Rust reads typed colours.
+    in-out property <ReplaceSettings> replace-values;
+    callback replace-changed();
+    callback apply-replace();
+    // A click on the result picks the colour at that pixel of the photo.
+    callback pick(int, int);
+    pure callback colour-of(string) -> color;
+    pure callback colour-valid(string) -> bool;
+    property <bool> replace-ready: root.colour-valid(root.replace-values.from) && root.colour-valid(root.replace-values.to);
     // Levels: the settings, live in the preview until applied, and the histogram of the channel.
     in-out property <LevelSettings> level-values: Tones.no-levels;
     in property <image> histogram;
@@ -183,7 +197,7 @@ export component Editor inherits Rectangle {
     }
     changed image-width => { root.whole-crop(); root.reset-resize(); }
     changed image-height => { root.whole-crop(); root.reset-resize(); }
-    changed tool => { root.before = false; if root.tool == 0 { root.whole-crop(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } root.histogram-wanted(root.tool == 7); }
+    changed tool => { root.before = false; if root.tool == 0 { root.whole-crop(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } root.histogram-wanted(root.tool == 7); if root.tool != 8 && root.replace-values.mark { root.replace-values.mark = false; root.replace-changed(); } }
     // The editor opens on its last tool: the previews and the histogram it needs follow.
     init => {
         root.whole-crop(); root.reset-resize();
@@ -200,12 +214,12 @@ export component Editor inherits Rectangle {
                     Heading { text: "Edit photo"; height: 24px; }
                     Caption { text: root.selected >= 0 ? root.rows[root.selected].name : "No photo selected"; height: 20px; }
                     Rule {}
-                    for label[i] in ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Red eye", "Clean metadata", "Effects", "Levels"]: Rectangle {
+                    for label[i] in ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Red eye", "Clean metadata", "Effects", "Levels", "Replace colour"]: Rectangle {
                         height: 36px; border-radius: 5px;
                         background: root.tool == i ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
                         accessible-role: button; accessible-label: label;
                         Image { x: 8px; y: 8px; width: 20px; height: 20px; colorize: root.tool == i ? Theme.accent : Theme.soft;
-                            source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : i == 4 ? @image-url("assets/eye.svg") : i == 5 ? @image-url("assets/imgIconClean.svg") : i == 6 ? @image-url("assets/imgIconMagic.svg") : @image-url("assets/imgIconLevels.svg");
+                            source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : i == 4 ? @image-url("assets/eye.svg") : i == 5 ? @image-url("assets/imgIconClean.svg") : i == 6 ? @image-url("assets/imgIconMagic.svg") : i == 7 ? @image-url("assets/imgIconLevels.svg") : @image-url("assets/imgIconReplace.svg");
                         }
                         Caption { x: 36px; width: parent.width - 40px; height: parent.height; text: label; color: root.tool == i ? Theme.accent : Theme.text; }
                         hover := TouchArea { mouse-cursor: pointer; clicked => { root.tool = i; } }
@@ -292,7 +306,7 @@ export component Editor inherits Rectangle {
                     // Over the result only: a drag on the photo before editing changes nothing.
                     drag := TouchArea {
                         x: stage.area-x; y: stage.area-y; width: stage.area-w; height: stage.area-h;
-                        enabled: (root.tool == 0 || root.tool == 4) && !root.before && root.selected >= 0;
+                        enabled: (root.tool == 0 || root.tool == 4 || root.tool == 8) && !root.before && root.selected >= 0;
                         property <int> px: Math.max(0, Math.min(root.image-width, Math.round((self.x + self.mouse-x - stage.ox) / stage.k)));
                         property <int> py: Math.max(0, Math.min(root.image-height, Math.round((self.y + self.mouse-y - stage.oy) / stage.k)));
                         property <bool> over-box: self.px >= root.crop-x && self.px <= root.crop-x + root.crop-w && self.py >= root.crop-y && self.py <= root.crop-y + root.crop-h;
@@ -303,6 +317,7 @@ export component Editor inherits Rectangle {
                         mouse-cursor: root.tool == 0 && self.over-box ? move : crosshair;
                         pointer-event(e) => {
                             if e.button != PointerEventButton.left { return; }
+                            if e.kind == PointerEventKind.down && root.tool == 8 { root.pick(self.px, self.py); return; }
                             if e.kind == PointerEventKind.down {
                                 self.start-x = self.px; self.start-y = self.py;
                                 self.moving = root.tool == 0 && self.over-box;
@@ -333,7 +348,7 @@ export component Editor inherits Rectangle {
             Rectangle { width: root.width < 1100px ? 244px : 272px; background: Theme.panel;
                 ScrollView { horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
                     VerticalLayout { padding: 20px; spacing: 12px; alignment: start;
-                        Heading { text: ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Remove red eye", "Clean metadata", "Effects", "Levels"][root.tool]; height: 28px; }
+                        Heading { text: ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Remove red eye", "Clean metadata", "Effects", "Levels", "Replace colour"][root.tool]; height: 28px; }
                         if root.tool == 0: VerticalLayout { spacing: 12px;
                             Text { text: "Drag on the photo to choose the area. Drag inside the area to move it."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             Caption { text: "Aspect ratio"; height: 16px; font-size: 11px; }
@@ -403,6 +418,27 @@ export component Editor inherits Rectangle {
                         if root.tool == 4: VerticalLayout { spacing: 12px;
                             Text { text: "Drag a small box over each red eye. Strongly red pixels inside the box turn dark grey; other pixels stay as they are."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             Text { text: "Each box is one edit step; Undo takes back the last one."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                        }
+                        if root.tool == 8: VerticalLayout { spacing: 10px;
+                            Text { text: "Click the photo to pick the colour to replace, or type it as #RRGGBB or as 161, 178, 195, the way Pixel info copies it."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            Caption { text: "Replace"; height: 16px; font-size: 11px; }
+                            HorizontalLayout { spacing: 8px; height: Theme.control-height;
+                                Rectangle { width: 28px; border-radius: 4px; border-width: 1px; border-color: Theme.edge; background: root.colour-of(root.replace-values.from); }
+                                // A half-typed colour sends nothing, so the preview does not flicker.
+                                LineEdit { placeholder-text: "Pick or type a colour"; text <=> root.replace-values.from; edited(text) => { if text == "" || root.colour-valid(text) { root.replace-changed(); } } }
+                            }
+                            Caption { text: "With"; height: 16px; font-size: 11px; }
+                            HorizontalLayout { spacing: 8px; height: Theme.control-height;
+                                Rectangle { width: 28px; border-radius: 4px; border-width: 1px; border-color: Theme.edge; background: root.colour-of(root.replace-values.to); }
+                                LineEdit { placeholder-text: "#RRGGBB"; text <=> root.replace-values.to; edited(text) => { if text == "" || root.colour-valid(text) { root.replace-changed(); } } }
+                            }
+                            Setting { label: "Tolerance"; minimum: 0; maximum: 100; value <=> root.replace-values.tolerance; shown: Math.round(root.replace-values.tolerance); changed => { root.replace-changed(); } }
+                            Seg { items: ["Keep shading", "Flat colour"]; current: root.replace-values.flat ? 1 : 0; changed => { root.replace-values.flat = self.current == 1; root.replace-changed(); } }
+                            CheckBox { text: "Show what changes"; checked <=> root.replace-values.mark; toggled => { root.replace-changed(); } }
+                            HorizontalLayout { spacing: 8px;
+                                Action { text: "Reset"; horizontal-stretch: 1; available: root.replace-values.from != "" || root.replace-values.to != ""; clicked => { root.replace-values = { tolerance: 20 }; root.replace-changed(); } }
+                                Action { text: "Apply"; primary: true; horizontal-stretch: 1; available: root.replace-ready; clicked => { root.apply-replace(); } }
+                            }
                         }
                         if root.tool == 7: VerticalLayout { spacing: 10px;
                             Seg { items: ["RGB", "Red", "Green", "Blue"]; current <=> root.level-values.channel; changed => { root.levels-changed(); } }
