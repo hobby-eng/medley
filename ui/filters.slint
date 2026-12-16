@@ -27,9 +27,6 @@ export global Filters {
     in property <int> total;
     out property <bool> any: Filters.tag > 0 || Filters.format > 0 || Filters.shape > 0 || Filters.from != "" || Filters.until != "" || Filters.smallest != "" || Filters.largest != "";
     // Empties every filter; the main window empties the search text too.
-    // Feature: clear-filters
-    // Help: View, Clear filters empties the search field and every filter of the filter bar. An
-    // album, a tag or date chosen in Browse and a duplicate search stay as they are.
     public function clear() {
         Filters.tag = 0;
         Filters.format = 0;
@@ -85,11 +82,6 @@ component Range inherits HorizontalLayout {
 }
 
 // The bar below the search field that sets the filters.
-// Feature: filter-bar
-// Help: View, Filter bar (Ctrl+Shift+F) shows a bar below the search field. It narrows the photos
-// to a tag, a format, a shape (landscape, portrait or square), a range of dates and a range of file
-// sizes in MiB, all at once and together with the search text. Dates read 2024, 2024-05 or
-// 2024-05-31 and count the date taken, else the date the file last changed.
 export component FilterBar inherits VerticalLayout {
     // The search field holds text, which Clear empties too.
     in property <bool> searching;

@@ -91,11 +91,6 @@ export component InfoWindows inherits Rectangle {
     // A window closed; the main window takes the keyboard again.
     callback closed();
     // Opens Properties of the selected photo.
-    // Feature: properties
-    // Help: File or a photo's menu, Properties (Alt+Enter) shows every fact of the photo in one
-    // window: name, folder, size, dates, permissions and owner; the pixel size, format, coding and
-    // colour profile; the camera and exposure; the place; the author, copyright, software and
-    // comments; and the file structure. A click on a value copies it.
     public function show-properties() { properties.show(); }
     properties := PopupWindow {
         close-policy: close-on-click-outside;

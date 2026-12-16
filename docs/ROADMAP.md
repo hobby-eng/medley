@@ -145,8 +145,8 @@ Next viewer round:
       unique colours, size on disk and in memory, position in the list, load time, format by
       content against the extension, embedded extras, frames and pages, main colours with a small
       histogram, SHA-256, every date, Copy all as text.
-- [ ] Help: a manual built from feature tags (`cargo xtask features` writes `docs/FEATURES.md`
-      in StegoCode's layout), Keyboard shortcuts, Support, Report a bug (the issue page with the
+- [ ] Help: a manual built from the command registry's texts (`cargo xtask features` writes
+      `docs/FEATURES.md` in StegoCode's layout), Support, Report a bug (the issue page with the
       version and system filled in, no personal data) and Check for updates (on a click only).
 
 Later editor work:

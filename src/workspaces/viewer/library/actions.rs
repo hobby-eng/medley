@@ -181,9 +181,6 @@ impl Library {
 pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     let (weak, library) = (ui.as_weak(), state.clone());
     // Opens the selected photo in a program the desktop offers for its type.
-    // Feature: open-with
-    // Help: File or a photo's menu, Open with lists the programs this computer offers for the
-    // photo's type, its default program first, and opens the photo in the one you choose.
     ui.on_open_app(move |index| {
         let Some(ui) = weak.upgrade() else { return };
         let s = library.borrow();

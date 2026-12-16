@@ -16,6 +16,7 @@ impl Library {
         system.set_targets(ModelRc::new(VecModel::from(names)));
         system.set_looking(false);
         self.targets = targets;
+        crate::workspaces::viewer::commands::targets_changed(ui);
     }
 }
 

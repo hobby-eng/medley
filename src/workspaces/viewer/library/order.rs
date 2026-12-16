@@ -8,7 +8,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The sort orders, as the window numbers them in `MenuLogic.sort-order` (menus.slint).
+/// The sort orders, as `Main.browser-sort` numbers them; the command registry lists them in the
+/// same order (`SORTS` in src/workspaces/viewer/commands/view.rs).
 pub(super) mod keys {
     /// The name order, which `by` falls back to for any order it does not know.
     #[cfg(test)]
@@ -23,7 +24,8 @@ pub(super) mod keys {
     pub const ASPECT: i32 = 8;
 }
 
-/// The groupings, as the window numbers them in `MenuLogic.group-of` (menus.slint).
+/// The groupings, as `Main.browser-group` numbers them; the command registry lists them in the
+/// same order (`GROUPS` in src/workspaces/viewer/commands/view.rs).
 pub(super) mod groupings {
     pub const YEAR: i32 = 1;
     pub const MONTH: i32 = 2;
@@ -169,11 +171,6 @@ pub(super) struct Ordered {
 }
 
 /// The photos a query shows, in order and under their group headings.
-///
-/// Feature: group-none, group-year, group-month, group-day, group-folder
-/// Help: View, Group by puts the photos under headings: by the year, month or day they were
-/// taken (else the day the file last changed), or by folder; photos without a date come last.
-/// Sorting by a date from the newest puts the newest years, months and days first.
 pub(super) fn order<'a>(items: impl Iterator<Item = &'a Item>, query: &Query<'_>) -> Ordered {
     let items: Vec<&Item> = items.collect();
     let settings = query.settings;
@@ -381,6 +378,34 @@ fn orientation((width, height): (u32, u32)) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sort_orders_and_groupings_keep_the_numbers_the_menus_send() {
+        // The numbers the command registry sends (`SORTS` and `GROUPS` in commands/view.rs).
+        assert_eq!(
+            [
+                keys::NAME,
+                keys::DATE_TAKEN,
+                keys::FILE_SIZE,
+                keys::FORMAT,
+                keys::PATH,
+                keys::DATE_MODIFIED,
+                keys::PIXEL_SIZE,
+                keys::ORIENTATION,
+                keys::ASPECT,
+            ],
+            [0, 1, 2, 3, 4, 5, 6, 7, 8]
+        );
+        assert_eq!(
+            [
+                groupings::YEAR,
+                groupings::MONTH,
+                groupings::DAY,
+                groupings::FOLDER
+            ],
+            [1, 2, 3, 4]
+        );
+    }
 
     fn item(path: &str, date: &str, size_bytes: u64) -> Item {
         let mut item = Item::new(path.into());

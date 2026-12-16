@@ -4,6 +4,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
 import { Picker } from "common/widgets.slint";
+import { Choices } from "common/menus.slint";
 import { Action, Caption, Heading } from "common/browser.slint";
 import { Organizer, CountRow, ShelfRow } from "common/organize.slint";
 import { Command } from "common/commands.slint";
@@ -106,7 +107,7 @@ export component BrowsePane inherits Rectangle {
                 Heading { text: Organizer.collection != "" ? Organizer.collection : "Albums"; overflow: elide; horizontal-stretch: 1; }
                 if Organizer.collection != "": VerticalLayout { alignment: center; Action { text: "All albums"; clicked => { root.command(Command.browse-albums); } } }
                 VerticalLayout { alignment: center; Action { text: Organizer.in-favorites ? "New category…" : "New album…"; clicked => { root.command(Command.new-album); } } }
-                VerticalLayout { alignment: center; Picker { width: 144px; label: "Sort"; options: ["Name", "Date made", "Folder", "Category"]; current <=> Organizer.album-sort; changed => { Organizer.sort-albums(); } } }
+                VerticalLayout { alignment: center; Picker { width: 144px; label: "Sort"; options: Choices.album-sorts; current <=> Organizer.album-sort; changed => { Organizer.sort-albums(); } } }
                 // With a collection shown, its button takes the room of the count.
                 if Organizer.collection == "": Caption { text: Organizer.albums.length == 1 ? "1 album" : Organizer.albums.length + " albums"; font-size: 12px; }
             }

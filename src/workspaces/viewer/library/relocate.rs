@@ -12,11 +12,6 @@ use std::{collections::HashSet, path::PathBuf};
 
 impl Library {
     /// Asks the worker for the folder the chosen photos move into and for the plan.
-    ///
-    /// Feature: move-files
-    /// Help: Move files to folder moves the selected photos on the disk into a folder you choose,
-    /// after a list of every move. A name taken in the folder is never replaced, and albums that
-    /// list the photos follow them.
     pub(super) fn choose_move_folder(&mut self, ui: &Main) {
         let paths = self.targets();
         if !paths.is_empty() {
@@ -131,10 +126,6 @@ impl Library {
     }
 
     /// Asks the worker to look for the shown album's missing photos in a folder.
-    ///
-    /// Feature: find-missing
-    /// Help: Find missing photos looks in a folder you choose, and in the folders below it, for
-    /// the album's photos that were moved outside Medley, by their name and size.
     pub(super) fn choose_search_folder(&mut self, ui: &Main) {
         let Some(album) = self.organizing.album().cloned() else {
             return;

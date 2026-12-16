@@ -67,11 +67,6 @@ pub(super) fn to_folder(events: &mpsc::Sender<Event>, photos: Vec<PathBuf>) -> R
 }
 
 /// Copies the photo to the backgrounds folder and shows it on the desktop, on a thread.
-///
-/// Feature: set-background
-/// Help: Image or a photo's menu, Set as desktop background shows the photo on the desktop of
-/// GNOME or KDE Plasma. Medley first copies it to the backgrounds folder of your account, so the
-/// background stays when you move or delete the photo.
 pub(super) fn background(events: &mpsc::Sender<Event>, photo: PathBuf) -> Result<(), String> {
     on_thread(events, "viewer-background", move || {
         Event::Message(match platform::background::set(&photo) {
@@ -86,11 +81,6 @@ pub(super) fn background(events: &mpsc::Sender<Event>, photo: PathBuf) -> Result
 }
 
 /// Puts the photo, with the editor's edits, on the clipboard.
-///
-/// Feature: copy-image
-/// Help: Edit or a photo's menu, Copy image (Ctrl+C) puts the photo itself on the clipboard, with
-/// the edits made in the editor, so that other programs can paste it. Copy file path
-/// (Ctrl+Shift+C) copies its path instead.
 pub(super) fn to_clipboard(
     events: &mpsc::Sender<Event>,
     name: &str,

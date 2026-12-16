@@ -1,5 +1,6 @@
-// Every command a menu row, a button or a key can run; `Main.run` carries them out. The list sits
-// apart from the menus because the organizing state, which the menus read, names commands too.
+// Every command a menu row, a button or a key can run, and every submenu row. Rust's command
+// registry (src/workspaces/viewer/commands.rs) holds each one's title, places, keys, rules and
+// action; `Main.run` hands a command to it.
 export enum Command {
     open-folder, open-photo, add-photos, save-copy, save-smaller, rename, copy-path, exit,
     undo, redo, reset-edits, edit-photo, edit-tags, find, settings,
@@ -33,4 +34,7 @@ export enum Command {
     // Handing photos to the desktop: the Open with and Send to submenus, a copy in another
     // folder, the desktop background and the image itself on the clipboard.
     open-with, send-to, send-folder, set-background, copy-image,
+    // Rows that open a submenu of their own.
+    photos-as, sort-by, then-by, group-by, sort-albums-by, zoom, theme, detail-level, adjust,
+    rotate, tags,
 }

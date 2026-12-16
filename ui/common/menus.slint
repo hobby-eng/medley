@@ -1,10 +1,9 @@
-// Drop-down menus of the menu bar and the photo context menu, and the commands they run.
+// The look of the menus. Rust builds their rows from its command registry
+// (src/workspaces/viewer/commands.rs) as a menu opens; the menus show them and send back the
+// chosen row.
 import { Theme } from "theme.slint";
 
 import { Command } from "commands.slint";
-import { Organizer } from "organize.slint";
-import { Panels } from "panels.slint";
-import { System } from "system.slint";
 export { Command }
 
 // One command: a check column, the label and its keyboard shortcut, or an arrow when the row
@@ -76,11 +75,7 @@ export component MenuPanel inherits Rectangle {
     drop-shadow-color: #00000060;
 }
 
-// One row of a menu: a command, or a submenu (`sub` above 0) that `MenuLogic.submenu` lists.
-// `rule` draws a line above the row.
-export struct MenuEntry { text: string, keys: string, command: Command, sub: int, rule: bool }
-
-// What the menus need to know to grey out or tick their rows.
+// What the rows of the menus depend on, which Rust reads as a menu opens or a key is pressed.
 export struct MenuState {
     workspace: int, has-photo: bool, photos: int, view: int, sort: int, group: int,
     zoom: float, can-zoom: bool, full: bool, details: bool, folders: bool, menu: bool,
@@ -98,385 +93,93 @@ export struct MenuState {
     descending: bool, then: int, then-descending: bool, filter-bar: bool, filtered: bool,
 }
 
-// Which rows can run now, which are ticked, and the rows of each submenu.
-export global MenuLogic {
-    public pure function can(s: MenuState, c: Command) -> bool {
-        let viewer = s.workspace == 0;
-        let photo = s.has-photo;
-        if c == Command.open-folder || c == Command.open-photo || c == Command.add-photos || c == Command.find { return viewer; }
-        if c == Command.save-copy || c == Command.save-smaller || c == Command.copy-path || c == Command.edit-tags { return photo; }
-        if c == Command.rename || c == Command.edit-photo { return viewer && photo; }
-        if c == Command.undo { return !viewer && s.can-undo; }
-        if c == Command.redo { return !viewer && s.can-redo; }
-        if c == Command.reset-edits { return !viewer && s.pending; }
-        if c == Command.view-grid || c == Command.view-list || c == Command.view-table || c == Command.view-preview || c == Command.view-large { return viewer; }
-        if MenuLogic.sort-order(c) >= 0 || MenuLogic.then-order(c) >= -1 || MenuLogic.group-of(c) >= 0 { return viewer; }
-        if c == Command.sort-ascending || c == Command.sort-descending { return viewer; }
-        if c == Command.then-ascending || c == Command.then-descending { return viewer && s.then >= 0; }
-        if c == Command.filter-bar { return viewer && !s.full; }
-        if c == Command.toggle-search-bar || c == Command.toggle-toolbar || c == Command.toggle-filmstrip || c == Command.toggle-status-bar { return !s.full; }
-        if c == Command.properties { return viewer && photo && !s.full; }
-        if c == Command.open-with || c == Command.send-to || c == Command.send-folder || c == Command.copy-image { return photo; }
-        if c == Command.set-background { return viewer && photo; }
-        if c == Command.clear-filters { return viewer && s.filtered; }
-        if c == Command.select-all || c == Command.invert-selection { return viewer && s.photos > 0; }
-        if c == Command.select-none { return viewer && s.marked > 0; }
-        if c == Command.browse-photos || c == Command.browse-albums || c == Command.browse-collections || c == Command.browse-tags || c == Command.browse-dates { return viewer; }
-        if c == Command.toggle-collections { return viewer && !s.full; }
-        if c == Command.toggle-star || c == Command.move-files || c == Command.add-to-album { return viewer && photo; }
-        if c == Command.remove-from-album { return viewer && photo && s.in-album; }
-        if c == Command.find-missing { return viewer && s.in-album && s.missing > 0; }
-        if c == Command.album-sort-name || c == Command.album-sort-date || c == Command.album-sort-folder || c == Command.album-sort-category { return viewer && s.browse == 1; }
-        if c == Command.new-album || c == Command.open-album || c == Command.album-properties || c == Command.place-album || c == Command.delete-album { return viewer; }
-        if c == Command.new-collection || c == Command.rename-collection || c == Command.delete-collection { return viewer; }
-        if c == Command.zoom-fit { return viewer && photo && (s.view == 3 || s.full); }
-        if c == Command.zoom-actual || c == Command.zoom-in || c == Command.zoom-out { return viewer && photo && (s.view == 3 || s.full) && s.can-zoom; }
-        if c == Command.full-screen { return viewer && photo; }
-        if c == Command.slideshow { return viewer && s.photos > 0; }
-        if c == Command.toggle-folders || c == Command.toggle-details { return viewer && !s.full; }
-        if c == Command.rotate-left || c == Command.rotate-right || c == Command.rotate-half || c == Command.flip-horizontal || c == Command.flip-vertical { return photo; }
-        if c == Command.crop || c == Command.resize || c == Command.colours || c == Command.saturation || c == Command.gamma || c == Command.sharpen || c == Command.auto-level || c == Command.red-eye { return photo; }
-        if c == Command.clean || c == Command.file-structure || c == Command.convert-one { return photo; }
-        if c == Command.filter-mono || c == Command.filter-sepia || c == Command.filter-warm || c == Command.filter-cool || c == Command.filter-negative { return photo; }
-        if c == Command.convert-all || c == Command.rename-all { return viewer && s.photos > 0; }
-        if c == Command.show-in-folder || c == Command.remove-tags { return photo; }
-        if c == Command.duplicates { return viewer && s.photos > 1; }
-        if c == Command.trash-copies { return viewer && s.extra-copies > 0; }
-        return true;
-    }
-    public pure function on(s: MenuState, c: Command) -> bool {
-        let viewer = s.workspace == 0;
-        if c == Command.view-grid { return viewer && s.view == 2; }
-        if c == Command.view-list { return viewer && s.view == 0; }
-        if c == Command.view-table { return viewer && s.view == 1; }
-        if c == Command.view-preview { return viewer && s.view == 3; }
-        if c == Command.view-large { return viewer && s.view == 4; }
-        if MenuLogic.sort-order(c) >= 0 { return s.sort == MenuLogic.sort-order(c); }
-        if MenuLogic.then-order(c) >= -1 { return s.then == MenuLogic.then-order(c); }
-        if MenuLogic.group-of(c) >= 0 { return s.group == MenuLogic.group-of(c); }
-        if c == Command.sort-ascending { return !s.descending; }
-        if c == Command.sort-descending { return s.descending; }
-        if c == Command.then-ascending { return s.then >= 0 && !s.then-descending; }
-        if c == Command.then-descending { return s.then >= 0 && s.then-descending; }
-        if c == Command.filter-bar { return s.filter-bar; }
-        if c == Command.toggle-search-bar || c == Command.toggle-toolbar || c == Command.toggle-filmstrip || c == Command.toggle-status-bar { return Panels.shown(c); }
-        if c == Command.zoom-fit { return s.zoom == 0; }
-        if c == Command.zoom-actual { return s.zoom == 1; }
-        if c == Command.toggle-folders { return s.folders; }
-        if c == Command.toggle-details { return s.details; }
-        if c == Command.toggle-collections { return s.collections; }
-        if c == Command.browse-photos { return viewer && s.browse == 0; }
-        if c == Command.browse-albums { return viewer && s.browse == 1; }
-        if c == Command.browse-collections { return viewer && s.browse == 2; }
-        if c == Command.browse-tags { return viewer && s.browse == 3; }
-        if c == Command.browse-dates { return viewer && s.browse == 4; }
-        if c == Command.album-sort-name { return s.album-sort == 0; }
-        if c == Command.album-sort-date { return s.album-sort == 1; }
-        if c == Command.album-sort-folder { return s.album-sort == 2; }
-        if c == Command.album-sort-category { return s.album-sort == 3; }
-        if c == Command.toggle-menu { return s.menu; }
-        if c == Command.theme-graphite { return s.theme == 3; }
-        if c == Command.theme-light { return s.theme == 4; }
-        if c == Command.theme-night { return s.theme == 1; }
-        if c == Command.depth-simple { return s.depth == 0; }
-        if c == Command.depth-advanced { return s.depth == 1; }
-        return false;
-    }
-    // The sort order a Sort by command chooses: 0 name, 1 date taken, 2 file size, 3 format, 4 path,
-    // 5 date modified, 6 pixel size, 7 orientation, 8 aspect ratio; -1 for other commands.
-    public pure function sort-order(c: Command) -> int {
-        return c == Command.sort-name ? 0 : c == Command.sort-date ? 1 : c == Command.sort-size ? 2
-            : c == Command.sort-format ? 3 : c == Command.sort-path ? 4 : c == Command.sort-modified ? 5
-            : c == Command.sort-pixels ? 6 : c == Command.sort-orientation ? 7 : c == Command.sort-aspect ? 8 : -1;
-    }
-    // The second order a Then by command chooses, as `sort-order` numbers them; -1 for none and -2
-    // for other commands.
-    public pure function then-order(c: Command) -> int {
-        return c == Command.then-none ? -1 : c == Command.then-name ? 0 : c == Command.then-date ? 1
-            : c == Command.then-size ? 2 : c == Command.then-format ? 3 : c == Command.then-path ? 4
-            : c == Command.then-modified ? 5 : c == Command.then-pixels ? 6 : c == Command.then-orientation ? 7
-            : c == Command.then-aspect ? 8 : -2;
-    }
-    // The grouping a Group by command chooses: 0 none, 1 year, 2 month, 3 day, 4 folder; -1 for
-    // other commands.
-    public pure function group-of(c: Command) -> int {
-        return c == Command.group-none ? 0 : c == Command.group-year ? 1 : c == Command.group-month ? 2
-            : c == Command.group-day ? 3 : c == Command.group-folder ? 4 : -1;
-    }
-    // Whether a row shows at all: the rows of a feature this system does not offer are hidden.
-    public pure function shown(c: Command) -> bool {
-        if c == Command.open-with { return System.open-with; }
-        if c == Command.show-in-folder { return System.reveal; }
-        if c == Command.trash-copies { return System.trash; }
-        if c == Command.send-to { return System.send; }
-        if c == Command.send-folder { return System.send && System.chooser; }
-        if c == Command.set-background { return System.background; }
-        // These ask for a file or a folder.
-        if c == Command.open-folder || c == Command.open-photo || c == Command.add-photos || c == Command.save-copy || c == Command.save-smaller
-            || c == Command.convert-one || c == Command.convert-all || c == Command.clean || c == Command.move-files || c == Command.find-missing { return System.chooser; }
-        return true;
-    }
-    public pure function submenu(id: int) -> [MenuEntry] {
-        if id == 1 {
-            return [
-                { text: "Grid", keys: "Ctrl+1", command: Command.view-grid },
-                { text: "List", keys: "Ctrl+2", command: Command.view-list },
-                { text: "Table", keys: "Ctrl+3", command: Command.view-table },
-                { text: "Preview", keys: "Ctrl+4", command: Command.view-preview },
-                { text: "Large", keys: "Ctrl+5", command: Command.view-large },
-            ];
-        }
-        if id == 2 {
-            return [
-                { text: "Name", command: Command.sort-name },
-                { text: "Date taken", command: Command.sort-date },
-                { text: "Date modified", command: Command.sort-modified },
-                { text: "File size", command: Command.sort-size },
-                { text: "Format", command: Command.sort-format },
-                { text: "Path", command: Command.sort-path },
-                { text: "Pixel size", command: Command.sort-pixels, rule: true },
-                { text: "Orientation", command: Command.sort-orientation },
-                { text: "Aspect ratio", command: Command.sort-aspect },
-                { text: "Ascending", command: Command.sort-ascending, rule: true },
-                { text: "Descending", command: Command.sort-descending },
-                { text: "Then by", command: Command.then-none, sub: 14, rule: true },
-            ];
-        }
-        if id == 14 {
-            return [
-                { text: "Nothing", command: Command.then-none },
-                { text: "Name", command: Command.then-name, rule: true },
-                { text: "Date taken", command: Command.then-date },
-                { text: "Date modified", command: Command.then-modified },
-                { text: "File size", command: Command.then-size },
-                { text: "Format", command: Command.then-format },
-                { text: "Path", command: Command.then-path },
-                { text: "Pixel size", command: Command.then-pixels, rule: true },
-                { text: "Orientation", command: Command.then-orientation },
-                { text: "Aspect ratio", command: Command.then-aspect },
-                { text: "Ascending", command: Command.then-ascending, rule: true },
-                { text: "Descending", command: Command.then-descending },
-            ];
-        }
-        if id == 3 {
-            return [
-                { text: "No groups", command: Command.group-none },
-                { text: "Year", command: Command.group-year, rule: true },
-                { text: "Month", command: Command.group-month },
-                { text: "Day", command: Command.group-day },
-                { text: "Folder", command: Command.group-folder, rule: true },
-            ];
-        }
-        if id == 4 {
-            return [
-                { text: "Fit to window", keys: "F", command: Command.zoom-fit },
-                { text: "Actual size", keys: "1", command: Command.zoom-actual },
-                { text: "Zoom in", keys: "Ctrl+=", command: Command.zoom-in, rule: true },
-                { text: "Zoom out", keys: "Ctrl+−", command: Command.zoom-out },
-            ];
-        }
-        if id == 5 {
-            return [
-                { text: "Graphite", command: Command.theme-graphite },
-                { text: "Light", command: Command.theme-light },
-                { text: "Night", command: Command.theme-night },
-            ];
-        }
-        if id == 6 {
-            return [
-                { text: "Simple", command: Command.depth-simple },
-                { text: "Advanced", command: Command.depth-advanced },
-            ];
-        }
-        if id == 7 {
-            return [
-                { text: "Brightness and contrast…", command: Command.colours },
-                { text: "Saturation…", command: Command.saturation },
-                { text: "Gamma…", command: Command.gamma },
-                { text: "Sharpen…", command: Command.sharpen },
-                { text: "Auto level", command: Command.auto-level, rule: true },
-                { text: "Black and white", command: Command.filter-mono, rule: true },
-                { text: "Sepia", command: Command.filter-sepia },
-                { text: "Warm", command: Command.filter-warm },
-                { text: "Cool", command: Command.filter-cool },
-                { text: "Negative", command: Command.filter-negative },
-            ];
-        }
-        if id == 9 {
-            return [
-                { text: "Rotate left", keys: "Ctrl+L", command: Command.rotate-left },
-                { text: "Rotate right", keys: "Ctrl+R", command: Command.rotate-right },
-                { text: "Rotate 180°", command: Command.rotate-half },
-                { text: "Flip horizontal", command: Command.flip-horizontal, rule: true },
-                { text: "Flip vertical", command: Command.flip-vertical },
-            ];
-        }
-        if id == 12 {
-            return [
-                { text: "Name", command: Command.album-sort-name },
-                { text: "Date made", command: Command.album-sort-date },
-                { text: "Folder", command: Command.album-sort-folder },
-                { text: "Category", command: Command.album-sort-category },
-            ];
-        }
-        if id == 10 {
-            return [
-                { text: "Add tag…", keys: "Ctrl+T", command: Command.edit-tags },
-                { text: "Remove tags", command: Command.remove-tags },
-            ];
-        }
-        return [];
-    }
+// One row of the keyboard shortcuts: keys and what they do, or a heading.
+export struct KeyRow { key: string, action: string, heading: bool }
+
+// Lists the window shows outside the menus, from Rust's registry: the names and commands of the
+// sort orders as `Main.browser-sort` numbers them, the Group choice beside the search field, the
+// Sort choice of the Albums list and the keyboard shortcuts.
+export global Choices {
+    in property <[string]> sorts;
+    in property <[Command]> sort-commands;
+    in property <[string]> groups;
+    in property <[string]> album-sorts;
+    in property <[KeyRow]> keys;
 }
 
-// The rows of a submenu. A row with a submenu of its own (Then by) opens a last level beside it.
-component SubmenuList inherits VerticalLayout {
-    in property <[MenuEntry]> entries;
-    in property <MenuState> state;
-    callback pick(Command);
-    padding: 6px;
-    for e in root.entries: VerticalLayout {
-        if e.rule && MenuLogic.shown(e.command): MenuRule {}
-        MenuRow {
-            visible: MenuLogic.shown(e.command);
-            height: self.visible ? 28px : 0px;
-            text: e.text;
-            shortcut: e.keys;
-            submenu: e.sub > 0;
-            available: MenuLogic.can(root.state, e.command);
-            checked: e.sub == 0 && MenuLogic.on(root.state, e.command);
-            clicked => { if e.sub > 0 { level.show(); } else { root.pick(e.command); } }
-            level := PopupWindow {
-                x: parent.width - 2px;
-                y: -7px;
-                width: 220px;
-                close-policy: close-on-click-outside;
-                MenuPanel {
-                    VerticalLayout {
-                        padding: 6px;
-                        for item in MenuLogic.submenu(e.sub): VerticalLayout {
-                            if item.rule: MenuRule {}
-                            MenuRow {
-                                text: item.text;
-                                shortcut: item.keys;
-                                available: MenuLogic.can(root.state, item.command);
-                                checked: MenuLogic.on(root.state, item.command);
-                                clicked => { level.close(); root.pick(item.command); }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+// One row as Rust built it: a command, its title and keys, whether it can run now and is ticked,
+// a rule above it, whether it opens a submenu, and two numbers for a row of a filled list (the
+// program of Open with, the target of Send to, a collection and its album).
+export struct MenuItem { command: Command, text: string, keys: string, enabled: bool, checked: bool, rule: bool, sub: bool, a: int, b: int }
+
+// The rows of the menu that shows, of its open submenu and of that submenu's open last level.
+// `open-menu` asks for the rows of a menu by number (1 to 7 the menu bar's, 8 a photo's, 9 an
+// album's, 10 a collection's, 11 the sort choices, 12 the title's), `open-sub` and `open-leaf`
+// for a submenu's.
+export global MenuRows {
+    in property <[MenuItem]> top;
+    in property <[MenuItem]> sub;
+    in property <[MenuItem]> leaf;
+    // The command whose submenu opened last, so Rust can refresh Send to as its targets arrive.
+    in property <Command> open;
+    callback open-menu(int);
+    callback open-sub(MenuItem);
+    callback open-leaf(MenuItem);
+    callback chosen(MenuItem);
 }
 
-// The rows of a menu. A submenu row opens its list beside the row. Submenu 8 lists the programs
-// that can open the photo, 11 the collections with their albums for Add to album, 13 the
-// collections an album can go into, and 15 the targets of Send to.
+// One row of a list, as a menu row.
+component ItemRow inherits MenuRow {
+    in property <MenuItem> item;
+    text: root.item.text;
+    shortcut: root.item.keys;
+    submenu: root.item.sub;
+    available: root.item.enabled;
+    checked: root.item.checked;
+}
+
+// The rows of an open menu. A row with a submenu opens it beside the row, and a row of that
+// submenu opens the last level beside itself; `pick` gets a chosen row once the open levels
+// have closed.
 export component MenuList inherits VerticalLayout {
-    in property <[MenuEntry]> entries;
-    in property <MenuState> state;
-    in property <[string]> apps;
-    callback pick(Command);
-    callback open-app(int);
+    in property <[MenuItem]> rows;
+    callback pick(MenuItem);
     padding: 6px;
-    for e in root.entries: VerticalLayout {
-        if e.rule && MenuLogic.shown(e.command): MenuRule {}
-        // A hidden row stays an element: a row with a popup inside a condition stops the Slint
-        // compiler.
-        MenuRow {
-            visible: MenuLogic.shown(e.command);
-            height: self.visible ? 28px : 0px;
-            text: e.command == Command.toggle-star ? (root.state.starred ? "Remove from favorites" : "Add to favorites") : e.text;
-            shortcut: e.command == Command.stegocode ? root.state.stegocode-keys : e.keys;
-            submenu: e.sub > 0;
-            available: MenuLogic.can(root.state, e.command);
-            checked: e.sub == 0 && MenuLogic.on(root.state, e.command);
-            clicked => {
-                // Send to looks for its targets again each time it opens.
-                if e.sub == 15 { System.targets-wanted(); }
-                if e.sub > 0 { sub.show(); } else { root.pick(e.command); }
-            }
+    for e in root.rows: VerticalLayout {
+        if e.rule: MenuRule {}
+        ItemRow {
+            item: e;
+            clicked => { if e.sub { MenuRows.open-sub(e); sub.show(); } else { root.pick(e); } }
             sub := PopupWindow {
                 x: parent.width - 2px;
                 y: -7px;
                 width: 236px;
                 close-policy: close-on-click-outside;
                 MenuPanel {
-                    if e.sub != 8 && e.sub != 11 && e.sub != 13 && e.sub != 15: SubmenuList {
-                        entries: MenuLogic.submenu(e.sub);
-                        state: root.state;
-                        pick(c) => { sub.close(); root.pick(c); }
-                    }
-                    if e.sub == 11: picks := VerticalLayout {
-                        // The collection whose albums the second level shows, and where.
-                        property <int> chosen;
-                        property <length> level-y;
+                    VerticalLayout {
                         padding: 6px;
-                        for p[k] in Organizer.picks: MenuRow {
-                            text: p.name;
-                            submenu: true;
-                            clicked => { picks.chosen = k; picks.level-y = self.y; level.show(); }
-                        }
-                        if Organizer.picks.length > 0 && Organizer.loose.length > 0: MenuRule {}
-                        for a[j] in Organizer.loose: MenuRow {
-                            text: a;
-                            clicked => { sub.close(); Organizer.choice-collection = -1; Organizer.choice-album = j; root.pick(Command.add-to-album); }
-                        }
-                        MenuRule {}
-                        MenuRow { text: "New album…"; clicked => { sub.close(); Organizer.choice-collection = -1; root.pick(Command.new-album); } }
-                        level := PopupWindow {
-                            x: picks.width - 8px;
-                            y: picks.level-y - 1px;
-                            width: 236px;
-                            close-policy: close-on-click-outside;
-                            MenuPanel {
-                                VerticalLayout {
-                                    padding: 6px;
-                                    for a[j] in Organizer.picks[picks.chosen].albums: MenuRow {
-                                        text: a;
-                                        clicked => { level.close(); sub.close(); Organizer.choice-collection = picks.chosen; Organizer.choice-album = j; root.pick(Command.add-to-album); }
-                                    }
-                                    if Organizer.picks[picks.chosen].albums.length > 0: MenuRule {}
-                                    MenuRow {
-                                        text: Organizer.picks[picks.chosen].favorites ? "New category…" : "New album…";
-                                        clicked => { level.close(); sub.close(); Organizer.choice-collection = picks.chosen; root.pick(Command.new-album); }
+                        for s in MenuRows.sub: VerticalLayout {
+                            if s.rule: MenuRule {}
+                            ItemRow {
+                                item: s;
+                                clicked => { if s.sub { MenuRows.open-leaf(s); leaf.show(); } else { sub.close(); root.pick(s); } }
+                                leaf := PopupWindow {
+                                    x: parent.width - 8px;
+                                    y: -7px;
+                                    width: 236px;
+                                    close-policy: close-on-click-outside;
+                                    MenuPanel {
+                                        VerticalLayout {
+                                            padding: 6px;
+                                            for l in MenuRows.leaf: VerticalLayout {
+                                                if l.rule: MenuRule {}
+                                                ItemRow { item: l; clicked => { leaf.close(); sub.close(); root.pick(l); } }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    if e.sub == 13: VerticalLayout {
-                        padding: 6px;
-                        for p[k] in Organizer.picks: MenuRow {
-                            text: p.name;
-                            clicked => { sub.close(); Organizer.choice-collection = k; root.pick(Command.place-album); }
-                        }
-                        MenuRule {}
-                        MenuRow { text: "No collection"; clicked => { sub.close(); Organizer.choice-collection = -1; root.pick(Command.place-album); } }
-                    }
-                    // The targets of Send to, once the look for them has ended.
-                    // Feature: send-to, send-folder
-                    // Help: File or a photo's menu, Send to hands the selected photos, else the
-                    // current one, to a program or place found on this computer: e-mail, Telegram,
-                    // a Bluetooth device, a phone through KDE Connect or GSConnect, a Dropbox or
-                    // Google Drive folder, or a removable drive. Another folder… copies them
-                    // anywhere. Medley itself sends nothing over the network and replaces no file.
-                    if e.sub == 15: VerticalLayout {
-                        padding: 6px;
-                        if System.looking: MenuRow { text: "Looking for programs and drives…"; available: false; }
-                        if !System.looking && System.targets.length == 0: MenuRow { text: "No programs or drives found"; available: false; }
-                        if !System.looking: VerticalLayout {
-                            for name[i] in System.targets: MenuRow { text: name; clicked => { sub.close(); System.hand-to(i); } }
-                        }
-                        if MenuLogic.shown(Command.send-folder): MenuRule {}
-                        if MenuLogic.shown(Command.send-folder): MenuRow { text: "Another folder…"; clicked => { sub.close(); root.pick(Command.send-folder); } }
-                    }
-                    if e.sub == 8: VerticalLayout {
-                        padding: 6px;
-                        if root.apps.length == 0: MenuRow { text: "No programs found"; available: false; }
-                        for name[i] in root.apps: MenuRow { text: name; clicked => { sub.close(); root.open-app(i); } }
                     }
                 }
             }

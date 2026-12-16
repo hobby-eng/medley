@@ -1,0 +1,789 @@
+//! Every command a person can run in Medley, written once: its title, where its rows show in the
+//! menus, its keys, the system features it needs, when it can run, when its row is ticked, what
+//! it does, and its text for the manual. The menus, the context menus, the keys and the manual
+//! are built from this list; nothing else repeats a command's facts.
+//!
+//! The window's own state is read once per menu opening or key press (`Situation`); a command's
+//! action calls the window's public functions and callbacks, so this module needs nothing of the
+//! photo library and the layout check of `examples/check_layout.rs` builds the same menus.
+use super::{
+    Choices, Command, KeyRow, Main, MenuItem, MenuRows, MenuState, Organizer, Panels, System, Theme,
+};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+
+// Loaded through a path attribute by the layout check, this file finds its parts by path too.
+#[path = "commands/browse.rs"]
+mod browse;
+#[path = "commands/edit.rs"]
+mod edit;
+#[path = "commands/files.rs"]
+mod files;
+#[path = "commands/help.rs"]
+mod help;
+#[path = "commands/image.rs"]
+mod image;
+#[path = "commands/keys.rs"]
+mod keys;
+#[path = "commands/tools.rs"]
+mod tools;
+#[path = "commands/view.rs"]
+mod view;
+
+use keys::Chord;
+pub(crate) use keys::latin;
+
+/// Every group's entries; the order inside a menu comes from each entry's places.
+const GROUPS: [&[Entry]; 7] = [
+    files::ENTRIES,
+    edit::ENTRIES,
+    view::ENTRIES,
+    browse::ENTRIES,
+    image::ENTRIES,
+    tools::ENTRIES,
+    help::ENTRIES,
+];
+
+/// The menus of the menu bar, in their order; `Alt` with the letter opens one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Menu {
+    File,
+    Edit,
+    View,
+    Browse,
+    Image,
+    Tools,
+    Help,
+}
+
+/// A list of rows that opens on its own: a menu of the menu bar, a context menu, or the submenu
+/// of an entry.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Slot {
+    Menu(Menu),
+    /// The menu of a right click on a photo.
+    Photo,
+    /// The menu of a right click on an album.
+    Album,
+    /// The menu of a right click on a collection.
+    Collection,
+    /// The submenu of the entry of this command.
+    Sub(Command),
+    /// The choice outside the menus that lists the same rows as this submenu, such as the Group
+    /// choice beside the search field; a row's order there is its number.
+    Choice(Command),
+    /// The menu of a right click on the window's title.
+    Title,
+}
+
+/// Where one row of an entry shows: its list, its group there (a rule separates groups), its
+/// order inside the group, and a title or keys of its own when that list words it differently.
+#[derive(Clone, Copy, Debug)]
+struct Place {
+    slot: Slot,
+    group: u8,
+    order: u8,
+    title: Option<&'static str>,
+    keys: Option<&'static str>,
+}
+
+impl Place {
+    const fn at(slot: Slot, group: u8, order: u8) -> Self {
+        Self {
+            slot,
+            group,
+            order,
+            title: None,
+            keys: None,
+        }
+    }
+    const fn titled(self, title: &'static str) -> Self {
+        Self {
+            title: Some(title),
+            ..self
+        }
+    }
+    const fn keyed(self, keys: &'static str) -> Self {
+        Self {
+            keys: Some(keys),
+            ..self
+        }
+    }
+}
+
+/// What a row does when chosen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    /// Runs the command.
+    Run,
+    /// Opens the submenu of the entries placed in `Slot::Sub` of this command.
+    Submenu,
+    /// Opens a submenu that the window's lists fill when it opens.
+    Filled(Fill),
+}
+
+/// The submenus filled from the window's lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fill {
+    /// The programs that can open the photo.
+    OpenWith,
+    /// The programs, phones and folders Send to found, and Another folder….
+    SendTo,
+    /// The collections with their albums, the loose albums and New album….
+    AddToAlbum,
+    /// The collections an album can go into, and No collection.
+    PlaceAlbum,
+}
+
+/// The system features a row needs; without one of them the row is hidden.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Needs {
+    chooser: bool,
+    open_with: bool,
+    reveal: bool,
+    trash: bool,
+    send: bool,
+    background: bool,
+}
+
+impl Needs {
+    const NOTHING: Self = Self {
+        chooser: false,
+        open_with: false,
+        reveal: false,
+        trash: false,
+        send: false,
+        background: false,
+    };
+    const CHOOSER: Self = Self {
+        chooser: true,
+        ..Self::NOTHING
+    };
+}
+
+/// Whether a command is built.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Status {
+    Ready,
+    /// Planned: its row shows greyed out; the number is its item in DECISIONS.
+    #[allow(dead_code, reason = "the menu skeleton adds the planned entries")]
+    Planned(u16),
+}
+
+/// The text of a command in the manual.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Help {
+    /// One to four plain sentences.
+    Text(&'static str),
+    /// The text of another entry covers this one, such as Adjust for Saturation.
+    With(Command),
+    /// No text yet: allowed only for a planned command.
+    #[allow(dead_code, reason = "the menu skeleton adds the planned entries")]
+    Missing,
+}
+
+/// What the rows of the menus depend on, read from the window once.
+struct Situation {
+    state: MenuState,
+    search_bar: bool,
+    toolbar: bool,
+    filmstrip: bool,
+    status_bar: bool,
+    system: Needs,
+}
+
+impl Situation {
+    fn read(ui: &Main) -> Self {
+        let panels = ui.global::<Panels>();
+        let system = ui.global::<System>();
+        Self {
+            state: ui.get_menu_state(),
+            search_bar: panels.get_search(),
+            toolbar: panels.get_toolbar(),
+            filmstrip: panels.get_filmstrip(),
+            status_bar: panels.get_status(),
+            system: Needs {
+                chooser: system.get_chooser(),
+                open_with: system.get_open_with(),
+                reveal: system.get_reveal(),
+                trash: system.get_trash(),
+                send: system.get_send(),
+                background: system.get_background(),
+            },
+        }
+    }
+    /// The viewer, not the editor, is open.
+    fn viewer(&self) -> bool {
+        self.state.workspace == 0
+    }
+    fn photo(&self) -> bool {
+        self.state.has_photo
+    }
+    /// The large photo shows: Preview, or full screen.
+    fn large(&self) -> bool {
+        self.state.view == 3 || self.state.full
+    }
+    /// Every feature `needs` names is offered here.
+    fn offers(&self, needs: Needs) -> bool {
+        let s = self.system;
+        (!needs.chooser || s.chooser)
+            && (!needs.open_with || s.open_with)
+            && (!needs.reveal || s.reveal)
+            && (!needs.trash || s.trash)
+            && (!needs.send || s.send)
+            && (!needs.background || s.background)
+    }
+}
+
+/// When a row can run, or is ticked.
+type Rule = fn(&Situation) -> bool;
+/// What a command does; it runs only when its `enabled` rule holds.
+type Action = fn(&Main, &Situation);
+
+fn always(_: &Situation) -> bool {
+    true
+}
+fn never(_: &Situation) -> bool {
+    false
+}
+fn in_viewer(s: &Situation) -> bool {
+    s.viewer()
+}
+fn with_photo(s: &Situation) -> bool {
+    s.photo()
+}
+fn viewer_photo(s: &Situation) -> bool {
+    s.viewer() && s.photo()
+}
+fn idle(_: &Main, _: &Situation) {}
+
+/// One command.
+#[derive(Clone, Copy, Debug)]
+struct Entry {
+    command: Command,
+    title: &'static str,
+    kind: Kind,
+    places: &'static [Place],
+    keys: &'static [Chord],
+    needs: Needs,
+    enabled: Rule,
+    checked: Rule,
+    run: Action,
+    status: Status,
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the manual of DECISIONS 102 reads it; the tests check it now"
+        )
+    )]
+    help: Help,
+}
+
+impl Entry {
+    /// A built command with no places, keys or needs, that runs nothing: the start of each entry.
+    const fn new(command: Command, title: &'static str) -> Self {
+        Self {
+            command,
+            title,
+            kind: Kind::Run,
+            places: &[],
+            keys: &[],
+            needs: Needs::NOTHING,
+            enabled: always,
+            checked: never,
+            run: idle,
+            status: Status::Ready,
+            help: Help::Text(""),
+        }
+    }
+    /// A submenu row: it can open when one of its rows can run.
+    const fn submenu(command: Command, title: &'static str) -> Self {
+        Self {
+            kind: Kind::Submenu,
+            ..Self::new(command, title)
+        }
+    }
+    fn ready(&self) -> bool {
+        self.status == Status::Ready
+    }
+}
+
+/// Every entry, group by group.
+fn entries() -> impl Iterator<Item = &'static Entry> {
+    GROUPS.into_iter().flatten()
+}
+
+/// The entry of a command.
+fn entry(command: Command) -> Option<&'static Entry> {
+    entries().find(|e| e.command == command)
+}
+
+/// Whether the row of `e` shows at all: its system features are offered here.
+fn shown(e: &Entry, s: &Situation) -> bool {
+    s.offers(e.needs)
+}
+
+/// Whether `e` can run now; a submenu when one of its rows can. A missing system feature only
+/// hides the rows (`shown`): a button or a key of such a command still runs it, and the platform
+/// module says that the feature is missing here.
+fn can(e: &Entry, s: &Situation) -> bool {
+    if !e.ready() {
+        return false;
+    }
+    match e.kind {
+        Kind::Submenu => rows_of(Slot::Sub(e.command)).any(|(child, _)| can(child, s)),
+        Kind::Run | Kind::Filled(_) => (e.enabled)(s),
+    }
+}
+
+/// The entries of a list with their places there, in menu order.
+fn rows_of(slot: Slot) -> impl Iterator<Item = (&'static Entry, &'static Place)> {
+    let mut rows: Vec<_> = entries()
+        .flat_map(|e| {
+            e.places
+                .iter()
+                .filter(move |p| p.slot == slot)
+                .map(move |p| (e, p))
+        })
+        .collect();
+    rows.sort_by_key(|(_, p)| (p.group, p.order));
+    rows.into_iter()
+}
+
+/// The keys a row shows: its place's own, the entry's first chord, or for StegoCode the
+/// sequence Settings recorded.
+fn keys_text(e: &Entry, place: &Place, s: &Situation) -> SharedString {
+    if e.command == Command::Stegocode {
+        return s.state.stegocode_keys.clone();
+    }
+    match (place.keys, e.keys.first()) {
+        (Some(text), _) => text.into(),
+        (None, Some(chord)) => chord.text().into(),
+        (None, None) => SharedString::new(),
+    }
+}
+
+/// The title a row shows now.
+fn title(e: &Entry, place: &Place, s: &Situation) -> SharedString {
+    if e.command == Command::ToggleStar && s.state.starred {
+        return "Remove from favorites".into();
+    }
+    place.title.unwrap_or(e.title).into()
+}
+
+fn item(e: &Entry, place: &Place, s: &Situation, rule: bool) -> MenuItem {
+    MenuItem {
+        command: e.command,
+        text: title(e, place, s),
+        keys: keys_text(e, place, s),
+        enabled: can(e, s),
+        checked: e.kind == Kind::Run && (e.checked)(s),
+        rule,
+        sub: e.kind != Kind::Run,
+        a: -1,
+        b: -1,
+    }
+}
+
+/// The rows of a list as the window shows them now: hidden rows left out, a rule above the first
+/// row of each group after the first.
+fn rows(slot: Slot, s: &Situation) -> Vec<MenuItem> {
+    let mut items = Vec::new();
+    let mut group = None;
+    for (e, place) in rows_of(slot).filter(|(e, _)| shown(e, s)) {
+        let rule = group.is_some_and(|g| g != place.group);
+        group = Some(place.group);
+        items.push(item(e, place, s, rule));
+    }
+    items
+}
+
+/// A row that only says something, such as "No programs found".
+fn note(text: &str) -> MenuItem {
+    MenuItem {
+        command: Command::OpenWith,
+        text: text.into(),
+        enabled: false,
+        a: -1,
+        b: -1,
+        ..MenuItem::default()
+    }
+}
+
+fn pick(command: Command, text: SharedString, a: i32, b: i32, sub: bool) -> MenuItem {
+    MenuItem {
+        command,
+        text,
+        enabled: true,
+        sub,
+        a,
+        b,
+        ..MenuItem::default()
+    }
+}
+
+fn index(i: usize) -> i32 {
+    i32::try_from(i).unwrap_or(i32::MAX)
+}
+
+/// The rows of a filled submenu, from the window's lists. `a` is the chosen collection where the
+/// Add to album menu shows the albums of one.
+fn filled(ui: &Main, fill: Fill, a: i32) -> Vec<MenuItem> {
+    match fill {
+        Fill::OpenWith => {
+            let apps = ui.get_open_with_apps();
+            if apps.row_count() == 0 {
+                return vec![note("No programs found")];
+            }
+            apps.iter()
+                .enumerate()
+                .map(|(i, name)| pick(Command::OpenWith, name, index(i), -1, false))
+                .collect()
+        }
+        Fill::SendTo => send_rows(ui),
+        Fill::AddToAlbum => album_rows(ui, a),
+        Fill::PlaceAlbum => {
+            let organizer = ui.global::<Organizer>();
+            let mut items: Vec<_> = organizer
+                .get_picks()
+                .iter()
+                .enumerate()
+                .map(|(k, p)| pick(Command::PlaceAlbum, p.name, index(k), -1, false))
+                .collect();
+            let mut none = pick(Command::PlaceAlbum, "No collection".into(), -1, -1, false);
+            none.rule = true;
+            items.push(none);
+            items
+        }
+    }
+}
+
+/// Send to's targets once the look for them has ended, then Another folder….
+fn send_rows(ui: &Main) -> Vec<MenuItem> {
+    let system = ui.global::<System>();
+    let mut items = Vec::new();
+    if system.get_looking() {
+        items.push(note("Looking for programs and drives…"));
+    } else {
+        let targets = system.get_targets();
+        if targets.row_count() == 0 {
+            items.push(note("No programs or drives found"));
+        }
+        items.extend(
+            targets
+                .iter()
+                .enumerate()
+                .map(|(i, name)| pick(Command::SendTo, name, index(i), -1, false)),
+        );
+    }
+    let s = Situation::read(ui);
+    if let Some(folder) = entry(Command::SendFolder).filter(|e| shown(e, &s)) {
+        let mut row = pick(Command::SendFolder, folder.title.into(), -1, -1, false);
+        row.rule = true;
+        items.push(row);
+    }
+    items
+}
+
+/// The Add to album menu: each collection (its albums one level down), the loose albums and New
+/// album…; with `collection` at 0 or above, the albums of that collection and New album… or New
+/// category….
+fn album_rows(ui: &Main, collection: i32) -> Vec<MenuItem> {
+    let organizer = ui.global::<Organizer>();
+    let picks = organizer.get_picks();
+    if let Some(chosen) = usize::try_from(collection)
+        .ok()
+        .and_then(|k| picks.row_data(k))
+    {
+        let albums = chosen.albums;
+        let mut items: Vec<_> = albums
+            .iter()
+            .enumerate()
+            .map(|(j, name)| pick(Command::AddToAlbum, name, collection, index(j), false))
+            .collect();
+        let text = if chosen.favorites {
+            "New category…"
+        } else {
+            "New album…"
+        };
+        let mut new = pick(Command::NewAlbum, text.into(), collection, -1, false);
+        new.rule = albums.row_count() > 0;
+        items.push(new);
+        return items;
+    }
+    let mut items: Vec<_> = picks
+        .iter()
+        .enumerate()
+        .map(|(k, p)| pick(Command::AddToAlbum, p.name, index(k), -1, true))
+        .collect();
+    let loose = organizer.get_loose();
+    let first_loose = items.len();
+    items.extend(
+        loose
+            .iter()
+            .enumerate()
+            .map(|(j, name)| pick(Command::AddToAlbum, name, -1, index(j), false)),
+    );
+    if first_loose > 0
+        && let Some(row) = items.get_mut(first_loose)
+    {
+        row.rule = true;
+    }
+    let mut new = pick(Command::NewAlbum, "New album…".into(), -1, -1, false);
+    new.rule = true;
+    items.push(new);
+    items
+}
+
+/// The rows of the submenu a row opens: a filled list, a collection's albums, or the entries
+/// placed in that submenu.
+fn submenu(ui: &Main, row: &MenuItem) -> Vec<MenuItem> {
+    let s = Situation::read(ui);
+    match entry(row.command).map(|e| e.kind) {
+        Some(Kind::Filled(fill)) => filled(ui, fill, row.a),
+        _ => rows(Slot::Sub(row.command), &s),
+    }
+}
+
+/// Runs a command when it can run now; false when it cannot.
+fn run(ui: &Main, command: Command) -> bool {
+    let s = Situation::read(ui);
+    match entry(command) {
+        Some(e) if can(e, &s) => {
+            (e.run)(ui, &s);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Carries out a row chosen in a menu: a filled row with its indexes, else its command.
+fn choose(ui: &Main, row: &MenuItem) {
+    match row.command {
+        Command::OpenWith => ui.invoke_open_app(row.a),
+        Command::SendTo => ui.global::<System>().invoke_hand_to(row.a),
+        Command::AddToAlbum | Command::NewAlbum | Command::PlaceAlbum => {
+            let organizer = ui.global::<Organizer>();
+            organizer.set_choice_collection(row.a);
+            organizer.set_choice_album(row.b);
+            run(ui, row.command);
+        }
+        command => {
+            run(ui, command);
+        }
+    }
+}
+
+/// A key press runs the command whose keys it is, when that command can run now. A press with
+/// Shift that is no command's chord counts as the same press without Shift, so Ctrl+Shift+Q
+/// still quits and Shift+F11 still goes full screen.
+fn key(ui: &Main, text: &str, mods: keys::Mods) -> bool {
+    let letter = latin(text);
+    let s = Situation::read(ui);
+    let chosen = |mods| {
+        entries().find(|e| e.keys.iter().any(|k| k.matches(text, &letter, mods)) && can(e, &s))
+    };
+    let found = chosen(mods).or_else(|| {
+        let bound = entries().any(|e| e.keys.iter().any(|k| k.matches(text, &letter, mods)));
+        (mods.shift && !bound)
+            .then(|| {
+                chosen(keys::Mods {
+                    shift: false,
+                    ..mods
+                })
+            })
+            .flatten()
+    });
+    found.is_some_and(|e| {
+        (e.run)(ui, &s);
+        true
+    })
+}
+
+/// The slots the window opens by number: 1 to 7 the menus of the menu bar, 8 a photo's menu,
+/// 9 an album's, 10 a collection's, 11 the sort choices beside the search field, 12 the title's
+/// menu. The numbers are written once more in `MenuRows` (ui/common/menus.slint).
+fn slot(number: i32) -> Option<Slot> {
+    Some(match number {
+        1 => Slot::Menu(Menu::File),
+        2 => Slot::Menu(Menu::Edit),
+        3 => Slot::Menu(Menu::View),
+        4 => Slot::Menu(Menu::Image),
+        5 => Slot::Menu(Menu::Tools),
+        6 => Slot::Menu(Menu::Help),
+        7 => Slot::Menu(Menu::Browse),
+        8 => Slot::Photo,
+        9 => Slot::Album,
+        10 => Slot::Collection,
+        11 => Slot::Sub(Command::SortBy),
+        12 => Slot::Title,
+        _ => return None,
+    })
+}
+
+fn model(items: Vec<MenuItem>) -> ModelRc<MenuItem> {
+    ModelRc::new(VecModel::from(items))
+}
+
+/// Connects the window's menus to the registry: a menu, a submenu or a last level asks for its
+/// rows as it opens, and a chosen row comes back here.
+pub(crate) fn wire(ui: &Main) {
+    fill_choices(ui);
+    let menus = ui.global::<MenuRows>();
+    let weak = ui.as_weak();
+    menus.on_open_menu(move |number| {
+        if let (Some(ui), Some(slot)) = (weak.upgrade(), slot(number)) {
+            let rows = rows(slot, &Situation::read(&ui));
+            ui.global::<MenuRows>().set_top(model(rows));
+        }
+    });
+    let weak = ui.as_weak();
+    menus.on_open_sub(move |row| {
+        if let Some(ui) = weak.upgrade() {
+            // Send to looks for its targets again each time it opens.
+            if row.command == Command::SendTo {
+                ui.global::<System>().invoke_targets_wanted();
+            }
+            ui.global::<MenuRows>().set_sub(model(submenu(&ui, &row)));
+            ui.global::<MenuRows>().set_open(row.command);
+        }
+    });
+    let weak = ui.as_weak();
+    menus.on_open_leaf(move |row| {
+        if let Some(ui) = weak.upgrade() {
+            ui.global::<MenuRows>().set_leaf(model(submenu(&ui, &row)));
+        }
+    });
+    let weak = ui.as_weak();
+    menus.on_chosen(move |row| {
+        if let Some(ui) = weak.upgrade() {
+            choose(&ui, &row);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_run(move |command| {
+        if let Some(ui) = weak.upgrade() {
+            run(&ui, command);
+        }
+    });
+    let weak = ui.as_weak();
+    // No command uses the Meta key, so a press with it is left to the system.
+    ui.on_command_key(move |text, ctrl, alt, shift, meta| {
+        !meta
+            && weak
+                .upgrade()
+                .is_some_and(|ui| key(&ui, &text, keys::Mods { ctrl, alt, shift }))
+    });
+}
+
+/// The titles of a list of commands.
+fn titles(commands: &[Command]) -> ModelRc<SharedString> {
+    let names: Vec<SharedString> = commands
+        .iter()
+        .map(|c| entry(*c).map_or("", |e| e.title).into())
+        .collect();
+    ModelRc::new(VecModel::from(names))
+}
+
+/// A title as the keyboard shortcuts list it, without the dots that promise a dialog.
+fn action(title: &str) -> SharedString {
+    title.trim_end_matches('…').into()
+}
+
+/// The keys the window itself handles, outside the registry (`navigate` in ui/app.slint), for
+/// the list of shortcuts.
+const NAVIGATION: [(&str, &str); 7] = [
+    ("Arrow keys", "Previous or next photo"),
+    ("Home, End", "First or last photo"),
+    ("Enter", "Open the photo in Preview"),
+    ("Space", "Pause or play the slideshow"),
+    ("Esc", "Leave full screen or the slideshow"),
+    (
+        "Ctrl+click, Shift+click",
+        "Add or take out a photo, select a run",
+    ),
+    ("Alt+F, E, V, B, I, T, H", "Open a menu"),
+];
+
+/// The parts of the list of shortcuts: the menus of the menu bar, then a photo's menu.
+const KEY_SECTIONS: [(Slot, &str); 8] = [
+    (Slot::Menu(Menu::File), "File"),
+    (Slot::Menu(Menu::Edit), "Edit"),
+    (Slot::Menu(Menu::View), "View"),
+    (Slot::Menu(Menu::Browse), "Browse"),
+    (Slot::Menu(Menu::Image), "Image"),
+    (Slot::Menu(Menu::Tools), "Tools"),
+    (Slot::Menu(Menu::Help), "Help"),
+    (Slot::Photo, "A photo's menu"),
+];
+
+/// Every key of the registry, part by part, then the window's own keys.
+fn key_rows() -> Vec<KeyRow> {
+    let heading = |text: &str| KeyRow {
+        key: SharedString::new(),
+        action: text.into(),
+        heading: true,
+    };
+    let row = |key: SharedString, action: SharedString| KeyRow {
+        key,
+        action,
+        heading: false,
+    };
+    let mut rows = Vec::new();
+    for (section, name) in KEY_SECTIONS {
+        rows.push(heading(name));
+        for e in entries().filter(|e| e.ready() && !e.keys.is_empty() && home(e) == Some(section)) {
+            let keys: Vec<String> = e.keys.iter().map(Chord::text).collect();
+            rows.push(row(keys.join(", ").into(), action(e.title)));
+        }
+    }
+    rows.push(heading("Moving around"));
+    rows.extend(
+        NAVIGATION
+            .iter()
+            .map(|(key, what)| row((*key).into(), (*what).into())),
+    );
+    rows
+}
+
+/// The part of the list of shortcuts an entry belongs to: the menu of the menu bar that holds its
+/// row or its submenu's row, else a photo's menu.
+fn home(e: &Entry) -> Option<Slot> {
+    let menu = e.places.iter().find_map(|place| match place.slot {
+        Slot::Menu(menu) => Some(Slot::Menu(menu)),
+        Slot::Sub(parent) => entry(parent).and_then(home),
+        _ => None,
+    });
+    menu.or_else(|| {
+        e.places
+            .iter()
+            .any(|p| p.slot == Slot::Photo)
+            .then_some(Slot::Photo)
+    })
+}
+
+/// The lists the window shows outside the menus: the names and commands of the sort orders, the
+/// Group choice, the Albums list's Sort choice and the keyboard shortcuts.
+fn fill_choices(ui: &Main) {
+    let choices = ui.global::<Choices>();
+    choices.set_sorts(titles(&view::SORTS));
+    choices.set_sort_commands(ModelRc::new(VecModel::from(view::SORTS.to_vec())));
+    let groups: Vec<SharedString> = rows_of(Slot::Choice(Command::GroupBy))
+        .map(|(e, place)| place.title.unwrap_or(e.title).into())
+        .collect();
+    choices.set_groups(ModelRc::new(VecModel::from(groups)));
+    choices.set_album_sorts(titles(&view::ALBUM_SORTS));
+    choices.set_keys(ModelRc::new(VecModel::from(key_rows())));
+}
+
+/// Send to's targets changed: the open Send to submenu shows them.
+pub(crate) fn targets_changed(ui: &Main) {
+    let menus = ui.global::<MenuRows>();
+    if menus.get_open() == Command::SendTo {
+        menus.set_sub(model(send_rows(ui)));
+    }
+}
+
+#[cfg(test)]
+#[path = "commands/tests.rs"]
+mod tests;

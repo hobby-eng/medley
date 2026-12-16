@@ -41,7 +41,6 @@ use std::{
 };
 /// Opens a photo in a new viewer window.
 pub(super) type Opener = Rc<dyn Fn(PathBuf)>;
-pub(in crate::workspaces) use commands::latin;
 struct Library {
     rows: Rc<VecModel<PhotoRow>>,
     preview_ready: bool,

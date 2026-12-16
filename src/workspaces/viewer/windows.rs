@@ -56,6 +56,7 @@ impl Windows {
         ui.set_folders_visible(false);
         // Every window keeps its albums in the same files, read again before each change.
         let albums = crate::albums::Store::default_location().ok();
+        super::commands::wire(&ui);
         let viewer = library::wire(&ui, vec![path], self.opener(&ui), albums)
             .map_err(PlatformError::Other)?;
         let drops = desktop::wire(&ui);

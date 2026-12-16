@@ -1,5 +1,6 @@
 //! The public viewer and editor: the window, its photo library and its preferences. The shared
 //! StegoCode dependency owns the protected workspace, which `super::stegocode` opens.
+mod commands;
 mod desktop;
 #[cfg(test)]
 mod gui_tests;
@@ -8,15 +9,16 @@ mod photos;
 mod preferences;
 mod windows;
 
-pub(in crate::workspaces) use library::{hold_all_thumbnails, latin};
+pub(in crate::workspaces) use commands::latin;
+pub(in crate::workspaces) use library::hold_all_thumbnails;
 pub(in crate::workspaces) use windows::Windows;
 
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, VecModel};
 
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System } from "../../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow } from "../../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow }
 }
 
 pub fn run(mut desktop: ::stegocode::Desktop) -> Result<(), slint::PlatformError> {
@@ -26,6 +28,7 @@ pub fn run(mut desktop: ::stegocode::Desktop) -> Result<(), slint::PlatformError
     let windows = windows::Windows::default();
     windows.set_main(&ui);
     let albums = crate::albums::Store::default_location().ok();
+    commands::wire(&ui);
     let _viewer = library::wire(&ui, desktop.take_paths(), windows.opener(&ui), albums)
         .map_err(slint::PlatformError::Other)?;
     let _drops = desktop::wire(&ui);

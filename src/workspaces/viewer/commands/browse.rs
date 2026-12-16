@@ -1,0 +1,200 @@
+//! Browse and organizing: what the main area lists, favorites, albums and collections. The
+//! library's organizer carries these commands out (`Organizer.act`).
+use super::keys::{Key, alt, plain};
+use super::{
+    Command, Entry, Fill, Help, Kind, Main, Menu, Needs, Place, Slot, in_viewer, viewer_photo,
+};
+use slint::ComponentHandle;
+
+const BROWSE: Slot = Slot::Menu(Menu::Browse);
+const PHOTO: Slot = Slot::Photo;
+const ALBUM: Slot = Slot::Album;
+const COLLECTION: Slot = Slot::Collection;
+const TOOLS: Slot = Slot::Menu(Menu::Tools);
+const FILE: Slot = Slot::Menu(Menu::File);
+
+/// Hands a command to the library's organizer.
+fn organize(ui: &Main, command: Command) {
+    ui.global::<super::Organizer>().invoke_act(command);
+}
+
+pub(super) const ENTRIES: &[Entry] = &[
+    Entry {
+        places: &[Place::at(BROWSE, 0, 0)],
+        keys: &[alt(Key::Symbol('1'))],
+        enabled: in_viewer,
+        checked: |s| s.viewer() && s.state.browse == 0,
+        run: |ui, _| organize(ui, Command::BrowsePhotos),
+        help: Help::Text(
+            "The Browse menu lists the albums, the collections, the tags or the dates of the \
+             listed photos in place of the photos (Alt+1 to Alt+5). The dates form a tree of \
+             years, months and days that opens as far as you like. A click on a row shows its \
+             photos.",
+        ),
+        ..Entry::new(Command::BrowsePhotos, "Photos")
+    },
+    Entry {
+        places: &[Place::at(BROWSE, 0, 1)],
+        keys: &[alt(Key::Symbol('2'))],
+        enabled: in_viewer,
+        checked: |s| s.viewer() && s.state.browse == 1,
+        run: |ui, _| organize(ui, Command::BrowseAlbums),
+        help: Help::With(Command::BrowsePhotos),
+        ..Entry::new(Command::BrowseAlbums, "Albums")
+    },
+    Entry {
+        places: &[Place::at(BROWSE, 0, 2)],
+        keys: &[alt(Key::Symbol('3'))],
+        enabled: in_viewer,
+        checked: |s| s.viewer() && s.state.browse == 2,
+        run: |ui, _| organize(ui, Command::BrowseCollections),
+        help: Help::With(Command::BrowsePhotos),
+        ..Entry::new(Command::BrowseCollections, "Collections")
+    },
+    Entry {
+        places: &[Place::at(BROWSE, 0, 3)],
+        keys: &[alt(Key::Symbol('4'))],
+        enabled: in_viewer,
+        checked: |s| s.viewer() && s.state.browse == 3,
+        run: |ui, _| organize(ui, Command::BrowseTags),
+        help: Help::With(Command::BrowsePhotos),
+        ..Entry::new(Command::BrowseTags, "Tags")
+    },
+    Entry {
+        places: &[Place::at(BROWSE, 0, 4)],
+        keys: &[alt(Key::Symbol('5'))],
+        enabled: in_viewer,
+        checked: |s| s.viewer() && s.state.browse == 4,
+        run: |ui, _| organize(ui, Command::BrowseDates),
+        help: Help::With(Command::BrowsePhotos),
+        ..Entry::new(Command::BrowseDates, "Dates")
+    },
+    Entry {
+        places: &[Place::at(PHOTO, 2, 2)],
+        keys: &[plain(Key::Letter('.'))],
+        enabled: viewer_photo,
+        run: |ui, _| organize(ui, Command::ToggleStar),
+        help: Help::Text(
+            "The star (.) puts the selected photos into Favorites without a category; pressing \
+             it again takes them out of Favorites. All favorites in Browse shows every starred \
+             photo. The star lives only in Medley's lists, never in files or sidecars.",
+        ),
+        ..Entry::new(Command::ToggleStar, "Add to favorites")
+    },
+    Entry {
+        kind: Kind::Filled(Fill::AddToAlbum),
+        places: &[Place::at(PHOTO, 2, 3)],
+        enabled: viewer_photo,
+        // Adds to the album `Organizer.choice-collection` and `choice-album` name.
+        run: |ui, _| organize(ui, Command::AddToAlbum),
+        help: Help::Text(
+            "Right-click one or several photos and choose Add to album, then a collection and \
+             an album in it, an album that stands alone, or New album. The photos stay where \
+             they are.",
+        ),
+        ..Entry::new(Command::AddToAlbum, "Add to album")
+    },
+    Entry {
+        places: &[Place::at(PHOTO, 2, 4)],
+        enabled: |s| viewer_photo(s) && s.state.in_album,
+        run: |ui, _| organize(ui, Command::RemoveFromAlbum),
+        help: Help::Text(
+            "In an album, Remove from album takes the selected photos out of it. The files \
+             stay.",
+        ),
+        ..Entry::new(Command::RemoveFromAlbum, "Remove from album")
+    },
+    Entry {
+        places: &[Place::at(FILE, 2, 5), Place::at(PHOTO, 2, 5)],
+        needs: Needs::CHOOSER,
+        enabled: viewer_photo,
+        run: |ui, _| organize(ui, Command::MoveFiles),
+        help: Help::Text(
+            "Move files to folder moves the selected photos on the disk into a folder you \
+             choose, after a list of every move. A name taken in the folder is never replaced, \
+             and albums that list the photos follow them.",
+        ),
+        ..Entry::new(Command::MoveFiles, "Move files to folder…")
+    },
+    Entry {
+        places: &[Place::at(TOOLS, 2, 4)],
+        needs: Needs::CHOOSER,
+        enabled: |s| s.viewer() && s.state.in_album && s.state.missing > 0,
+        run: |ui, _| organize(ui, Command::FindMissing),
+        help: Help::Text(
+            "Find missing photos looks in a folder you choose, and in the folders below it, for \
+             the album's photos that were moved outside Medley, by their name and size.",
+        ),
+        ..Entry::new(Command::FindMissing, "Find missing photos…")
+    },
+    Entry {
+        enabled: in_viewer,
+        run: |ui, _| organize(ui, Command::NewAlbum),
+        help: Help::Text(
+            "New album makes an album, from the selected photos when you start it from them. \
+             Albums carry categories, which work like tags for albums. A collection holds \
+             albums, and Name and categories or Rename collection change them later.",
+        ),
+        ..Entry::new(Command::NewAlbum, "New album…")
+    },
+    Entry {
+        places: &[Place::at(ALBUM, 0, 0)],
+        enabled: in_viewer,
+        run: |ui, _| organize(ui, Command::OpenAlbum),
+        help: Help::Text(
+            "A click on an album, or Open album in its menu, lists its photos wherever they \
+             are. Photos that are no longer where the album says show as missing.",
+        ),
+        ..Entry::new(Command::OpenAlbum, "Open album")
+    },
+    Entry {
+        places: &[Place::at(ALBUM, 0, 1)],
+        enabled: in_viewer,
+        run: |ui, _| organize(ui, Command::AlbumProperties),
+        help: Help::With(Command::NewAlbum),
+        ..Entry::new(Command::AlbumProperties, "Name and categories…")
+    },
+    Entry {
+        kind: Kind::Filled(Fill::PlaceAlbum),
+        places: &[Place::at(ALBUM, 0, 2)],
+        enabled: in_viewer,
+        // Moves the album into the collection `Organizer.choice-collection` names.
+        run: |ui, _| organize(ui, Command::PlaceAlbum),
+        help: Help::Text(
+            "Collection in an album's menu moves the album into a collection, or out of every \
+             collection with No collection. Moving an album into Favorites makes it a category \
+             there.",
+        ),
+        ..Entry::new(Command::PlaceAlbum, "Collection")
+    },
+    Entry {
+        places: &[Place::at(ALBUM, 1, 0)],
+        enabled: in_viewer,
+        run: |ui, _| organize(ui, Command::DeleteAlbum),
+        help: Help::Text(
+            "Deleting an album or a collection deletes only its list; the photos stay where \
+             they are. Favorites cannot be deleted.",
+        ),
+        ..Entry::new(Command::DeleteAlbum, "Delete album…")
+    },
+    Entry {
+        enabled: in_viewer,
+        run: |ui, _| organize(ui, Command::NewCollection),
+        help: Help::With(Command::NewAlbum),
+        ..Entry::new(Command::NewCollection, "New collection…")
+    },
+    Entry {
+        places: &[Place::at(COLLECTION, 0, 0)],
+        enabled: in_viewer,
+        run: |ui, _| organize(ui, Command::RenameCollection),
+        help: Help::With(Command::NewAlbum),
+        ..Entry::new(Command::RenameCollection, "Rename collection…")
+    },
+    Entry {
+        places: &[Place::at(COLLECTION, 0, 1)],
+        enabled: in_viewer,
+        run: |ui, _| organize(ui, Command::DeleteCollection),
+        help: Help::With(Command::DeleteAlbum),
+        ..Entry::new(Command::DeleteCollection, "Delete collection…")
+    },
+];

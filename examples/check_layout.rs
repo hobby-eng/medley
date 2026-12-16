@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -25,6 +25,12 @@ mod details;
 mod share;
 #[path = "check_layout/viewing.rs"]
 mod viewing;
+
+// The viewer's command registry, so that the menus show the rows Medley builds and the dialogs
+// open through the same commands. Its key handling goes unused here.
+#[allow(dead_code)]
+#[path = "../src/workspaces/viewer/commands.rs"]
+mod commands;
 
 // The viewer's own layout of the gallery's lines, so that the screens show what Medley shows.
 // Moves and reveals of the viewer go unused here.
@@ -631,6 +637,7 @@ fn check_private_shortcut(size: PhysicalSize) -> Result<(), Box<dyn std::error::
     use slint::platform::{Key, WindowEvent};
     let ui = Main::new()?;
     ui.window().set_size(size);
+    commands::wire(&ui);
     let opened = Rc::new(std::cell::Cell::new(false));
     let seen = opened.clone();
     ui.on_enter_private(move || seen.set(true));
@@ -693,6 +700,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         {
             let ui = Main::new()?;
             ui.window().set_size(size);
+            commands::wire(&ui);
             fill(&ui);
             let served = serve_lines(&ui);
             ui.global::<Theme>().set_v(theme);

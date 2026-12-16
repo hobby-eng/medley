@@ -4,7 +4,7 @@
 //! elements and thumbnails bounded. Only synthetic public photos are used.
 mod details;
 mod lists;
-use super::{Command, Main, Organizer, library};
+use super::{Command, Main, MenuRows, Organizer, library};
 use slint::{
     ComponentHandle, Model, PhysicalSize,
     platform::{
@@ -186,6 +186,44 @@ fn check_keys(ui: &Main) -> Outcome {
     press(ui, &[Key::Control], "m");
     ui.invoke_run(Command::ToggleFolders);
     ui.invoke_run(Command::ViewGrid);
+    check_menus(ui)
+}
+
+/// The menus come from the command registry as they open: rows that cannot run now are greyed
+/// out, a submenu ticks the window's choice, and Shift with a key no command claims counts as
+/// that key alone.
+fn check_menus(ui: &Main) -> Outcome {
+    let menus = ui.global::<MenuRows>();
+    menus.invoke_open_menu(2);
+    let edit = global_rows(menus.get_top());
+    let row = |command| edit.iter().find(|r| r.command == command).cloned();
+    assert!(
+        row(Command::Undo).is_some_and(|r| !r.enabled),
+        "Undo is greyed out in the viewer"
+    );
+    assert!(row(Command::SelectAll).is_some_and(|r| r.enabled && r.keys == "Ctrl+A"));
+    menus.invoke_open_menu(3);
+    let photos_as = global_rows(menus.get_top())
+        .into_iter()
+        .find(|r| r.command == Command::PhotosAs)
+        .ok_or("View has no Photos as")?;
+    assert!(photos_as.sub && photos_as.enabled);
+    menus.invoke_open_sub(photos_as);
+    let views = global_rows(menus.get_sub());
+    assert_eq!(
+        views
+            .iter()
+            .filter(|r| r.checked)
+            .map(|r| r.command)
+            .collect::<Vec<_>>(),
+        [Command::ViewGrid],
+        "the Grid view is ticked"
+    );
+    let folders = ui.get_folders_visible();
+    press(ui, &[Key::Shift], Key::F9);
+    assert_eq!(ui.get_folders_visible(), !folders, "Shift+F9 works as F9");
+    press(ui, &[], Key::F9);
+    assert_eq!(ui.get_folders_visible(), folders);
     Ok(())
 }
 
@@ -607,6 +645,7 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         ui.show()?;
         // Album lists go to a hidden folder of the test folder, never to the person's own.
         let store = base.join(".medley-albums");
+        super::commands::wire(&ui);
         let _viewer = library::wire(
             &ui,
             Vec::new(),
@@ -707,6 +746,7 @@ fn a_folder_of_thousands_of_photos_keeps_elements_and_thumbnails_bounded() -> Ou
         ui.set_thumbnail_cache(false);
         ui.window().set_size(PhysicalSize::new(1280, 900));
         ui.show()?;
+        super::commands::wire(&ui);
         let _viewer = library::wire(&ui, Vec::new(), Rc::new(|_| {}), None)?;
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
         wait(&ui, "the listing", |ui| {

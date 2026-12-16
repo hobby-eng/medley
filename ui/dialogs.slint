@@ -3,6 +3,7 @@ import { SpinBox, CheckBox, AboutSlint, ScrollView } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
 import { Seg } from "common/widgets.slint";
 import { Action, Caption, Heading, Rule } from "common/browser.slint";
+import { Choices } from "common/menus.slint";
 
 // The frame every dialog shares.
 export component DialogFrame inherits Rectangle {
@@ -183,60 +184,18 @@ export component DiscardDialog inherits DialogFrame {
     }
 }
 
-// Every keyboard shortcut in one list.
+// Every keyboard shortcut, menu by menu, as Rust's command registry lists them (`Choices.keys`).
 export component ShortcutsDialog inherits DialogFrame {
     callback close();
     VerticalLayout { padding: 20px; spacing: 12px;
         Heading { text: "Keyboard shortcuts"; height: 28px; }
-        HorizontalLayout { spacing: 24px;
-            for column in [
-                [
-                    { key: "Ctrl+O", action: "Open folder" },
-                    { key: "Ctrl+Shift+O", action: "Open a photo in a new window" },
-                    { key: "Ctrl+Shift+A", action: "Add photos" },
-                    { key: "Ctrl+S", action: "Save a copy" },
-                    { key: "Ctrl+Shift+S", action: "Save a smaller copy" },
-                    { key: "F2", action: "Rename" },
-                    { key: "Ctrl+C", action: "Copy the image" },
-                    { key: "Ctrl+Shift+C", action: "Copy file path" },
-                    { key: "Ctrl+Q", action: "Exit" },
-                    { key: "Ctrl+Z", action: "Undo an edit" },
-                    { key: "Ctrl+Y", action: "Redo an edit" },
-                    { key: "Ctrl+E", action: "Edit photo" },
-                    { key: "Ctrl+T", action: "Edit tags" },
-                    { key: "Ctrl+F", action: "Search names and tags" },
-                    { key: "Ctrl+Shift+F", action: "Filter bar" },
-                    { key: "Alt+Enter", action: "Properties of the photo" },
-                    { key: "Ctrl+L, Ctrl+R", action: "Rotate left or right" },
-                    { key: "Ctrl+Shift+X", action: "Crop" },
-                    { key: "Ctrl+Shift+R", action: "Resize" },
-                ],
-                [
-                    { key: "Ctrl+1 … Ctrl+5", action: "Grid, List, Table, Preview, Large" },
-                    { key: "Arrow keys", action: "Previous or next photo" },
-                    { key: "Home, End", action: "First or last photo" },
-                    { key: "Enter", action: "Open the photo in Preview" },
-                    { key: "F, 1", action: "Fit the photo, actual size" },
-                    { key: "Ctrl+=, Ctrl+−", action: "Zoom in or out" },
-                    { key: "F11", action: "Full screen" },
-                    { key: "F5", action: "Slideshow" },
-                    { key: "Space", action: "Pause or play the slideshow" },
-                    { key: "Esc", action: "Leave full screen or the slideshow, else select none" },
-                    { key: "Ctrl+click, Shift+click", action: "Add or take out a photo, select a run" },
-                    { key: "Ctrl+A, Ctrl+Shift+I", action: "Select all photos, invert the selection" },
-                    { key: "F9", action: "Folders panel" },
-                    { key: "Ctrl+I", action: "Details panel" },
-                    { key: "Ctrl+M", action: "Menu bar" },
-                    { key: "Alt+F, E, V, B, I, T, H", action: "Open a menu" },
-                    { key: "Alt+1 … Alt+5", action: "Browse photos, albums, collections, tags, dates" },
-                    { key: "F8", action: "Collections panel" },
-                    { key: ".", action: "Add to favorites or take the star off" },
-                    { key: "F1", action: "Keyboard shortcuts" },
-                ],
-            ]: VerticalLayout { spacing: 2px; alignment: start; horizontal-stretch: 1;
-                for row in column: HorizontalLayout { height: 24px; spacing: 12px;
-                    Text { text: row.key; width: 136px; color: Theme.accent; font-size: 12px; vertical-alignment: center; }
-                    Text { text: row.action; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        ScrollView {
+            height: 420px;
+            VerticalLayout { spacing: 2px; alignment: start;
+                for row in Choices.keys: HorizontalLayout { height: row.heading ? 30px : 22px; spacing: 12px;
+                    if row.heading: Text { text: row.action; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: bottom; }
+                    if !row.heading: Text { text: row.key; width: 200px; color: Theme.accent; font-size: 12px; vertical-alignment: center; }
+                    if !row.heading: Text { text: row.action; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                 }
             }
         }

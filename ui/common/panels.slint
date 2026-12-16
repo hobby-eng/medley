@@ -14,20 +14,11 @@ export global Panels {
     // Find showed the search bar: its field takes the keyboard as it appears.
     in-out property <bool> focus-search;
     // Shows or hides the bar a command names; false when the command names none.
-    // Feature: toggle-search-bar, toggle-toolbar, toggle-filmstrip, toggle-status-bar
-    // Help: View, Search bar, Toolbar, Filmstrip and Status bar show or hide the search field with
-    // its Sort and Group choices, the view buttons below the photos, the thumbnails below the
-    // large photo and the status line at the bottom. Medley remembers them.
     public function toggle(c: Command) -> bool {
         if c == Command.toggle-search-bar { Panels.search = !Panels.search; return true; }
         if c == Command.toggle-toolbar { Panels.toolbar = !Panels.toolbar; return true; }
         if c == Command.toggle-filmstrip { Panels.filmstrip = !Panels.filmstrip; return true; }
         if c == Command.toggle-status-bar { Panels.status = !Panels.status; return true; }
         return false;
-    }
-    // Whether the bar a command names shows.
-    public pure function shown(c: Command) -> bool {
-        return c == Command.toggle-search-bar ? Panels.search : c == Command.toggle-toolbar ? Panels.toolbar
-            : c == Command.toggle-filmstrip ? Panels.filmstrip : c == Command.toggle-status-bar && Panels.status;
     }
 }

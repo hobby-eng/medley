@@ -142,11 +142,6 @@ impl Library {
     }
 
     /// Shows a Browse list, or the photos again.
-    ///
-    /// Feature: browse-photos, browse-albums, browse-collections, browse-tags, browse-dates
-    /// Help: The Browse menu lists the albums, the collections, the tags or the dates of the
-    /// listed photos in place of the photos (Alt+1 to Alt+5). The dates form a tree of years,
-    /// months and days that opens as far as you like. A click on a row shows its photos.
     fn show_pane(&mut self, ui: &Main, pane: Pane) {
         match pane {
             Pane::Albums => {
@@ -160,10 +155,6 @@ impl Library {
         ui.global::<Organizer>().set_browse(pane as i32);
     }
 
-    /// Feature: open-album
-    /// Help: A click on an album, or Open album in its menu, lists its photos wherever they are.
-    /// Photos that are no longer where the album says show as missing.
-    ///
     /// Lists an album's photos, or every favorite, in place of the folder. The worker first finds
     /// out which photos are where the links say; the others show as missing and are not read.
     /// `note` is added to the status line once the photos show.
@@ -350,10 +341,6 @@ impl Library {
     }
 
     /// Stars the photos, or takes their stars off when every one has a star.
-    ///
-    /// Feature: toggle-star
-    /// Help: The star (.) puts the selected photos into Favorites without a category; pressing
-    /// it again takes them out of Favorites. All favorites in Browse shows every starred photo.
     fn toggle_star(&mut self, ui: &Main) {
         let targets = self.targets();
         let starred = !targets.is_empty() && targets.iter().all(|p| self.organizing.is_favorite(p));
@@ -415,10 +402,6 @@ impl Library {
     }
 
     /// Adds the chosen photos to an album; the files stay where they are.
-    ///
-    /// Feature: add-to-album
-    /// Help: Right-click one or several photos and choose Add to album, then a collection and an
-    /// album in it, an album that stands alone, or New album. The photos stay where they are.
     fn add_to_album(&mut self, ui: &Main, album: &Id) {
         let (links, unreadable) = self.links();
         let name = self
@@ -445,9 +428,6 @@ impl Library {
     }
 
     /// Takes the chosen photos out of the album the list shows.
-    ///
-    /// Feature: remove-from-album
-    /// Help: In an album, Remove from album takes the selected photos out of it. The files stay.
     fn remove_from_album(&mut self, ui: &Main) {
         let Some(album) = self.organizing.album().cloned() else {
             return;
@@ -471,11 +451,6 @@ impl Library {
         }
     }
 
-    /// Feature: new-album, album-properties, new-collection, rename-collection
-    /// Help: New album makes an album, from the selected photos when you start it from them.
-    /// Albums carry categories, which work like tags for albums. A collection holds albums, and
-    /// Name and categories or Rename collection change them later.
-    ///
     /// Opens the name dialog: `kind` as `Organizer.dialog` numbers it, 5 for a new category of
     /// Favorites.
     fn ask_names(&mut self, ui: &Main, kind: i32, editing: Option<Id>) {
@@ -556,10 +531,6 @@ impl Library {
     }
 
     /// Asks before an album's or a collection's list is deleted.
-    ///
-    /// Feature: delete-album, delete-collection
-    /// Help: Deleting an album or a collection deletes only its list; the photos stay where they
-    /// are. Favorites cannot be deleted.
     fn ask_delete(&mut self, ui: &Main, plan: Plan) {
         let shelf = &self.organizing.shelf;
         let (title, text, confirm) = match &plan {
@@ -614,10 +585,6 @@ impl Library {
     }
 
     /// Puts the album whose menu is open into the collection the menu chose, or into none.
-    ///
-    /// Feature: place-album
-    /// Help: Collection in an album's menu moves the album into a collection, or out of every
-    /// collection with No collection. Moving an album into Favorites makes it a category there.
     fn place_album(&mut self, ui: &Main) {
         if let Some(album) = self.organizing.menu_album.clone() {
             let into = self.chosen_collection(ui);

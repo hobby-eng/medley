@@ -5,7 +5,7 @@ import { Theme } from "common/theme.slint";
 import { Picker, Cell } from "common/widgets.slint";
 import { Action, Caption, Heading, Rule, Fact } from "common/browser.slint";
 import { Gallery, Filmstrip, PhotoRow, PhotoLine, LineMetrics, FolderRow } from "common/gallery.slint";
-import { MenuPanel, MenuList, MenuEntry, MenuState, MenuLogic, Command } from "common/menus.slint";
+import { MenuPanel, MenuList, MenuRows, MenuState, Choices, Command } from "common/menus.slint";
 import { Filters, FilterBar } from "filters.slint";
 import { Panels } from "common/panels.slint";
 import { Organizer } from "common/organize.slint";
@@ -159,19 +159,12 @@ component Details inherits Rectangle {
     }
 }
 
-// The names of the sort orders, as `MenuLogic.sort-order` numbers them.
-global SortNames {
-    out property <[string]> names: ["Name", "Date taken", "File size", "Format", "Path", "Date modified", "Pixel size", "Orientation", "Aspect ratio"];
-    out property <[Command]> commands: [Command.sort-name, Command.sort-date, Command.sort-size, Command.sort-format, Command.sort-path, Command.sort-modified, Command.sort-pixels, Command.sort-orientation, Command.sort-aspect];
-}
-
 // The Sort button of the search row: it names the order, its direction and the second order, and
 // opens the Sort by menu.
 component SortButton inherits Rectangle {
     in property <MenuState> state;
-    callback pick(Command);
-    property <string> shown: SortNames.names[root.state.sort] + (root.state.descending ? " ↓" : " ↑")
-        + (root.state.then >= 0 ? " · " + SortNames.names[root.state.then] + (root.state.then-descending ? " ↓" : " ↑") : "");
+    property <string> shown: Choices.sorts[root.state.sort] + (root.state.descending ? " ↓" : " ↑")
+        + (root.state.then >= 0 ? " · " + Choices.sorts[root.state.then] + (root.state.then-descending ? " ↓" : " ↑") : "");
     height: Theme.control-height;
     min-width: Math.min(260px, sort-label.preferred-width + sort-value.preferred-width + 52px);
     accessible-role: button;
@@ -189,14 +182,14 @@ component SortButton inherits Rectangle {
             sort-value := Text { text: root.shown; color: Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
             VerticalLayout { alignment: center; Image { width: 14px; height: 14px; source: @image-url("assets/imgIconChevronDown.svg"); } }
         }
-        area := TouchArea { mouse-cursor: pointer; clicked => { menu.show(); } }
+        area := TouchArea { mouse-cursor: pointer; clicked => { MenuRows.open-menu(11); menu.show(); } }
     }
     menu := PopupWindow {
         x: 0;
         y: root.height + 4px;
         width: 240px;
         close-policy: close-on-click-outside;
-        MenuPanel { MenuList { entries: MenuLogic.submenu(2); state: root.state; pick(c) => { menu.close(); root.pick(c); } } }
+        MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { menu.close(); MenuRows.chosen(r); } } }
     }
 }
 
@@ -221,8 +214,6 @@ export component Viewer inherits Rectangle {
     in property <string> selected-tags;
     in property <int> depth;
     in property <MenuState> state;
-    in property <[string]> apps;
-    callback open-app(int);
     in property <bool> folders-visible: true;
     in property <bool> collections-visible: true;
     in property <bool> details-visible: true;
@@ -239,46 +230,14 @@ export component Viewer inherits Rectangle {
     property <bool> bare: root.slideshow || root.fullscreen-photo;
     property <length> menu-x;
     property <length> menu-y;
-    property <[MenuEntry]> context-entries: [
-        { text: "Open in preview", keys: "Enter", command: Command.view-preview },
-        { text: "Full screen", keys: "F11", command: Command.full-screen },
-        { text: "Open with", command: Command.open-with, sub: 8 },
-        { text: "Open containing folder", command: Command.show-in-folder },
-        { text: "Send to", command: Command.send-to, sub: 15 },
-        { text: "Set as desktop background", command: Command.set-background },
-        { text: "Edit photo…", keys: "Ctrl+E", command: Command.edit-photo, rule: true },
-        { text: "Rotate", command: Command.rotate-left, sub: 9 },
-        { text: "Rename…", keys: "F2", command: Command.rename, rule: true },
-        { text: "Tags", command: Command.edit-tags, sub: 10 },
-        { text: "Add to favorites", keys: ".", command: Command.toggle-star },
-        { text: "Add to album", command: Command.add-to-album, sub: 11 },
-        { text: "Remove from album", command: Command.remove-from-album },
-        { text: "Move files to folder…", command: Command.move-files },
-        { text: "Copy image", keys: "Ctrl+C", command: Command.copy-image },
-        { text: "Copy file path", keys: "Ctrl+Shift+C", command: Command.copy-path },
-        { text: "Save a copy…", keys: "Ctrl+S", command: Command.save-copy, rule: true },
-        { text: "Save a smaller copy…", keys: "Ctrl+Shift+S", command: Command.save-smaller },
-        { text: "Convert…", command: Command.convert-one },
-        { text: "Clean metadata…", command: Command.clean },
-        { text: "Properties…", keys: "Alt+Enter", command: Command.properties, rule: true },
-    ];
-    // Keys choose a photo with `select`; clicks with `pick`, which also gets Ctrl and Shift.
-    property <[MenuEntry]> album-entries: [
-        { text: "Open album", command: Command.open-album },
-        { text: "Name and categories…", command: Command.album-properties },
-        { text: "Collection", command: Command.place-album, sub: 13 },
-        { text: "Delete album…", command: Command.delete-album, rule: true },
-    ];
-    property <[MenuEntry]> collection-entries: [
-        { text: "Rename collection…", command: Command.rename-collection },
-        { text: "Delete collection…", command: Command.delete-collection },
-    ];
     // Opens the album menu (1) or the collection menu (2) at a window position.
     function organize-menu(kind: int, x: length, y: length) {
         root.menu-x = Math.max(0px, Math.min(x - root.absolute-position.x, root.width - 284px));
         root.menu-y = Math.max(0px, Math.min(y - root.absolute-position.y, root.height - 160px));
+        MenuRows.open-menu(kind == 1 ? 9 : 10);
         if kind == 1 { album-menu.show(); } else { collection-menu.show(); }
     }
+    // Keys choose a photo with `select`; clicks with `pick`, which also gets Ctrl and Shift.
     callback select(int);
     callback pick(int, bool, bool);
     callback advance(int);
@@ -352,8 +311,8 @@ export component Viewer inherits Rectangle {
                         clear := TouchArea { mouse-cursor: pointer; clicked => { root.query = ""; root.search-changed(); } }
                     }
                 }
-                SortButton { width: root.width < 1200px ? 184px : 264px; height: Theme.control-height + 4px; state: root.state; pick(c) => { root.command(c); } }
-                Picker { width: root.width < 1200px ? 128px : 148px; height: Theme.control-height + 4px; label: "Group"; options: ["None", "Year", "Month", "Day", "Folder"]; current <=> root.group; changed => { root.sort-changed(); } }
+                SortButton { width: root.width < 1200px ? 184px : 264px; height: Theme.control-height + 4px; state: root.state; }
+                Picker { width: root.width < 1200px ? 128px : 148px; height: Theme.control-height + 4px; label: "Group"; options: Choices.groups; current <=> root.group; changed => { root.sort-changed(); } }
             }
             if !root.bare && Organizer.browse == 0 && Filters.visible: FilterBar {
                 searching: root.query != "";
@@ -406,13 +365,14 @@ export component Viewer inherits Rectangle {
                         choose(i, ctrl, shift) => { root.pick(i, ctrl, shift); }
                         open(i) => { root.select(i); root.view = 3; }
                         // A click on the sorted column turns the direction round.
-                        sort-by(key) => { root.command(key == root.sort ? (root.state.descending ? Command.sort-ascending : Command.sort-descending) : SortNames.commands[key]); }
+                        sort-by(key) => { root.command(key == root.sort ? (root.state.descending ? Command.sort-ascending : Command.sort-descending) : Choices.sort-commands[key]); }
                         context(i, x, y) => {
                             // A right click inside the selection keeps it; elsewhere it chooses one photo.
                             if root.rows[i].marked { root.select(i); } else { root.pick(i, false, false); }
                             root.menu-x = Math.max(0px, Math.min(x - root.absolute-position.x, root.width - 284px));
                             // The photo menu is about 520 pixels tall.
                             root.menu-y = Math.max(0px, Math.min(y - root.absolute-position.y, root.height - 520px));
+                            MenuRows.open-menu(8);
                             context-menu.show();
                         }
                     }
@@ -501,28 +461,20 @@ export component Viewer inherits Rectangle {
         y: root.menu-y;
         width: 240px;
         close-policy: close-on-click-outside;
-        MenuPanel { MenuList { entries: root.album-entries; state: root.state; apps: root.apps; pick(c) => { album-menu.close(); root.command(c); } } }
+        MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { album-menu.close(); MenuRows.chosen(r); } } }
     }
     collection-menu := PopupWindow {
         x: root.menu-x;
         y: root.menu-y;
         width: 240px;
         close-policy: close-on-click-outside;
-        MenuPanel { MenuList { entries: root.collection-entries; state: root.state; apps: root.apps; pick(c) => { collection-menu.close(); root.command(c); } } }
+        MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { collection-menu.close(); MenuRows.chosen(r); } } }
     }
     context-menu := PopupWindow {
         x: root.menu-x;
         y: root.menu-y;
         width: 280px;
         close-policy: close-on-click-outside;
-        MenuPanel {
-            MenuList {
-                entries: root.context-entries;
-                state: root.state;
-                apps: root.apps;
-                open-app(i) => { context-menu.close(); root.open-app(i); }
-                pick(c) => { context-menu.close(); root.command(c); }
-            }
-        }
+        MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { context-menu.close(); MenuRows.chosen(r); } } }
     }
 }

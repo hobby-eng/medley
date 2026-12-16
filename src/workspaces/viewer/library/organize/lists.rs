@@ -56,10 +56,6 @@ impl Library {
         self.show_starred(ui);
     }
 
-    /// Feature: album-sort-name, album-sort-date, album-sort-folder, album-sort-category
-    /// Help: Albums sort by name, by the date they were made, by the folder that holds most of
-    /// their photos or by category, from the Albums list or View, Sort albums by.
-    ///
     /// The Albums list: every album, or the albums of one collection; Favorites starts with a
     /// row for every favorite.
     pub(super) fn fill_albums(&mut self, ui: &Main) {

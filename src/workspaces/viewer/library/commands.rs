@@ -187,69 +187,14 @@ fn wire_geometry(ui: &Main) {
             number(height),
         ))
     });
-    ui.on_key_letter(|text| latin(text.as_str()).into());
-}
-
-/// The Latin letter on the same key of a Russian layout, so Ctrl+S works there too.
-pub(in crate::workspaces) fn latin(text: &str) -> String {
-    const PAIRS: [(char, char); 33] = [
-        ('й', 'q'),
-        ('ц', 'w'),
-        ('у', 'e'),
-        ('к', 'r'),
-        ('е', 't'),
-        ('н', 'y'),
-        ('г', 'u'),
-        ('ш', 'i'),
-        ('щ', 'o'),
-        ('з', 'p'),
-        ('х', '['),
-        ('ъ', ']'),
-        ('ф', 'a'),
-        ('ы', 's'),
-        ('в', 'd'),
-        ('а', 'f'),
-        ('п', 'g'),
-        ('р', 'h'),
-        ('о', 'j'),
-        ('л', 'k'),
-        ('д', 'l'),
-        ('ж', ';'),
-        ('э', '\''),
-        ('я', 'z'),
-        ('ч', 'x'),
-        ('с', 'c'),
-        ('м', 'v'),
-        ('и', 'b'),
-        ('т', 'n'),
-        ('ь', 'm'),
-        ('б', ','),
-        ('ю', '.'),
-        ('ё', '`'),
-    ];
-    let lower = text.to_lowercase();
-    let mut chars = lower.chars();
-    match (chars.next(), chars.next()) {
-        (Some(c), None) => PAIRS
-            .iter()
-            .find(|(cyrillic, _)| *cyrillic == c)
-            .map_or(c, |(_, l)| *l)
-            .to_string(),
-        _ => lower,
-    }
+    ui.on_key_letter(|text| crate::workspaces::viewer::latin(text.as_str()).into());
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn shortcut_letters_match_on_latin_and_russian_layouts() {
-        assert_eq!(latin("S"), "s");
-        assert_eq!(latin("ы"), "s");
-        assert_eq!(latin("Щ"), "o");
-        assert_eq!(latin("я"), "z");
-        assert_eq!(latin("1"), "1");
-        assert_eq!(latin(""), "");
+    fn a_negative_number_counts_as_zero() {
         assert_eq!(number(-5), 0);
     }
 }
