@@ -97,6 +97,25 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
     ui.on_edit_apply_replace(on_change(ui, state, session::Change::ApplyReplace));
     ui.on_edit_apply_straighten(on_change(ui, state, session::Change::ApplyStraighten));
     let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_edit_apply_text(move || {
+        if let Some(ui) = weak.upgrade() {
+            // Blank text applies nothing and leaves the live settings as they are.
+            if text_mark(&ui).is_none() {
+                ui.set_browser_status("Type the text to add.".into());
+                return;
+            }
+            send_change(&ui, &library, session::Change::ApplyText);
+            ui.invoke_reset_live();
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_edit_text(move || {
+        if let Some(ui) = weak.upgrade() {
+            let mark = text_mark(&ui);
+            send_change(&ui, &library, session::Change::Text(mark));
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_edit_perspective(move |quad| {
         if let Some(ui) = weak.upgrade() {
             let at = |x: i32, y: i32| {
@@ -219,7 +238,7 @@ fn on_change(
     let (weak, library) = (ui.as_weak(), state.clone());
     move || {
         if let Some(ui) = weak.upgrade() {
-            send_change(&ui, &library, change);
+            send_change(&ui, &library, change.clone());
         }
     }
 }
@@ -514,6 +533,43 @@ fn curve_remove(ui: &Main, x: u8, y: u8) -> bool {
     }
     false
 }
+
+/// The text the Text tool shows, while it is open and has text; a problem goes to the status.
+fn text_mark(ui: &Main) -> Option<std::sync::Arc<crate::media::text::TextMark>> {
+    let settings = ui.get_text_settings();
+    if ui.get_edit_tool() != TOOL_TEXT || settings.text.trim().is_empty() {
+        return None;
+    }
+    let font = match crate::platform::fonts::sans() {
+        Ok(font) => font,
+        Err(error) => {
+            ui.set_browser_status(error.into());
+            return None;
+        }
+    };
+    let colour = parse(&settings.colour).unwrap_or([255, 255, 255]);
+    let place = settings.row.clamp(0, 2) * 3 + settings.column.clamp(0, 2);
+    let mark = crate::media::text::TextMark {
+        text: settings.text.to_string(),
+        // The window keeps percent of the shorter side; the mark thousandths.
+        size: (settings.size * 10.0).round().clamp(10.0, 300.0) as u16,
+        colour,
+        opacity: settings.opacity.round().clamp(1.0, 100.0) as u8,
+        place: u8::try_from(place).unwrap_or(8),
+        shadow: settings.shadow,
+        font,
+    };
+    match mark.checked() {
+        Ok(mark) => Some(std::sync::Arc::new(mark)),
+        Err(error) => {
+            ui.set_browser_status(error.into());
+            None
+        }
+    }
+}
+
+/// The editor's Text tool, as ui/editor.slint numbers it.
+const TOOL_TEXT: i32 = 10;
 
 /// Opens Edit metadata with the photo's fields, or says why it cannot.
 pub(super) fn show_meta(ui: &Main, found: Result<crate::media::annotate::Found, String>) {

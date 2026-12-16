@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -714,6 +714,21 @@ const SCREENS: &[Screen] = &[
                 cy: 2900,
                 dx: 200,
                 dy: 2700,
+            });
+        },
+    },
+    Screen {
+        name: "edit-text",
+        setup: |ui| {
+            editor(ui, 10);
+            ui.set_text_settings(TextSettings {
+                text: "Holiday 2026".into(),
+                size: 6.0,
+                colour: "#FFFFFF".into(),
+                opacity: 100.0,
+                row: 2,
+                column: 1,
+                shadow: true,
             });
         },
     },

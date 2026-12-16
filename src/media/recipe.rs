@@ -6,13 +6,14 @@ use super::edit::{self, Adjust, Area, Axis, Channel, Filter, Levels, Order, Turn
 use super::effects::{self, Effect};
 use super::perspective::{self, Quad};
 use super::replace::{self, Replace};
+use super::text::{self, TextMark};
 use image::{DynamicImage, imageops::FilterType};
 
 /// The most steps one recipe keeps; every render replays them all.
 pub const MAX_STEPS: usize = 200;
 
 /// One edit.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     /// Turn by quarter or half turns.
     Turn(Turn),
@@ -50,6 +51,8 @@ pub enum Step {
     Straighten(i16),
     /// The shape inside four corners stretched into a straight rectangle.
     Perspective(Quad),
+    /// A line of text laid on the photo.
+    Text(std::sync::Arc<TextMark>),
 }
 
 impl Step {
@@ -118,6 +121,7 @@ impl Step {
             Step::Curves(curve) => curves::curves(image, *curve),
             Step::Straighten(tenths) => edit::straighten(image, *tenths),
             Step::Perspective(quad) => perspective::correct(image, *quad),
+            Step::Text(mark) => text::draw(image, mark),
         })
     }
 }

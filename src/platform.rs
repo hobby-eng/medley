@@ -80,6 +80,11 @@ pub mod desktop {
     pub use super::system::desktop::{apps_for, hex_editor, launch, open_web, show_in_folder};
 }
 
+/// The system's fonts, for text drawn on a photo.
+pub mod fonts {
+    pub use super::system::fonts::sans;
+}
+
 /// The desktop's print dialog, which prints a PDF Medley writes.
 pub mod print {
     pub use super::system::print::print;

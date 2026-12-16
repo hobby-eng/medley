@@ -336,6 +336,18 @@ Image menu
 
 Image, Remove red eye… opens the editor's red-eye tool: drag a box over an eye to take the red out of it.
 
+### Add text…
+
+Draw and text submenu
+
+Image, Add text… opens the editor's Text tool: one line in the system's bold sans font, its size a share of the photo's shorter side, its colour, opacity, place (a corner, an edge or the middle) and a shadow, shown on the photo as you type; Apply text makes it a step that Undo takes back. On a photo of more than eight bits a channel, the pixels under the text are written at eight bits.
+
+### Add watermark…
+
+Draw and text submenu
+
+Image, Add watermark… opens the Text tool set for a watermark: small, white at 40 % opacity in the bottom right corner, with © when no text was typed yet; change it and Apply text as with Add text.
+
 ### Auto-crop borders…
 
 Scans submenu

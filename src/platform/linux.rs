@@ -8,6 +8,8 @@ pub mod background;
 pub mod chooser;
 #[path = "linux/desktop.rs"]
 pub mod desktop;
+#[path = "linux/fonts.rs"]
+pub mod fonts;
 #[path = "linux/print.rs"]
 pub mod print;
 #[path = "linux/share.rs"]

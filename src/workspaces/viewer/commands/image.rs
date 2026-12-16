@@ -14,6 +14,7 @@ const TOOL_EFFECTS: i32 = 6;
 const TOOL_LEVELS: i32 = 7;
 const TOOL_REPLACE: i32 = 8;
 const TOOL_PERSPECTIVE: i32 = 9;
+const TOOL_TEXT: i32 = 10;
 
 /// A step of the editor done at once, as `Main.edit-step` numbers its kind and value: 0 a turn
 /// (1 right, 2 half, 3 left), 1 a flip (0 horizontal, 1 vertical), 5 auto level, 6 a filter,
@@ -81,6 +82,29 @@ macro_rules! channel {
 }
 
 pub(super) const ENTRIES: &[Entry] = &[
+    tool!(
+        AddText,
+        "Add text…",
+        TOOL_TEXT,
+        &[],
+        Help::Text(
+            "Image, Add text… opens the editor's Text tool: one line in the system's bold sans \
+             font, its size a share of the photo's shorter side, its colour, opacity, place (a \
+             corner, an edge or the middle) and a shadow, shown on the photo as you type; Apply \
+             text makes it a step that Undo takes back. On a photo of more than eight bits a \
+             channel, the pixels under the text are written at eight bits."
+        )
+    ),
+    Entry {
+        enabled: with_photo,
+        run: |ui, _| ui.invoke_add_watermark(),
+        help: Help::Text(
+            "Image, Add watermark… opens the Text tool set for a watermark: small, white at 40 % \
+             opacity in the bottom right corner, with © when no text was typed yet; change it \
+             and Apply text as with Add text.",
+        ),
+        ..Entry::new(Command::AddWatermark, "Add watermark…")
+    },
     Entry {
         needs: Needs::CHOOSER,
         enabled: with_photo,

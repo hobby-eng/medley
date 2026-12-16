@@ -14,6 +14,7 @@ use crate::media::{
     perspective::Quad,
     recipe::{MAX_STEPS, Recipe, Step},
     replace::{self, Replace},
+    text::{self, TextMark},
 };
 use image::DynamicImage;
 use std::{
@@ -30,7 +31,7 @@ const PREVIEW: (u32, u32) = (1600, 1200);
 const LOOK: (u32, u32) = (120, 90);
 
 /// A change to the edit, as the window asks for it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) enum Change {
     /// A step kind with its four numbers, as in the window's `edit-step` callback.
     Step(i32, [i32; 4]),
@@ -44,6 +45,10 @@ pub(super) enum Change {
     ApplyReplace,
     /// The live straightening becomes a step.
     ApplyStraighten,
+    /// The text the Text tool shows on the preview, or none.
+    Text(Option<std::sync::Arc<TextMark>>),
+    /// The live text becomes a step, after the live colour settings, as the preview shows them.
+    ApplyText,
     /// Four corners, top left, top right, bottom right and bottom left, in pixels of the edited
     /// photo: the shape inside becomes a straight rectangle.
     Perspective([(u32, u32); 4]),
@@ -220,6 +225,8 @@ pub(super) struct Session {
     recipe: Recipe,
     /// The live straightening, in tenths of a degree.
     angle: i16,
+    /// The live text, drawn last.
+    text: Option<std::sync::Arc<TextMark>>,
     tone: Adjust,
     levels: Levels,
     curve: Curve,
@@ -246,6 +253,7 @@ impl Session {
             source,
             recipe: Recipe::default(),
             angle: 0,
+            text: None,
             tone: Adjust::default(),
             levels: Levels::default(),
             curve: Curve::default(),
@@ -317,6 +325,14 @@ impl Session {
                 )?;
                 self.recipe.push(Step::Perspective(quad))?;
                 self.replay()?;
+            }
+            Change::Text(mark) => self.text = mark,
+            Change::ApplyText => {
+                if let Some(mark) = self.text.take() {
+                    self.apply_live(true)?;
+                    self.recipe.push(Step::Text(mark))?;
+                    self.replay()?;
+                }
             }
             Change::ApplyStraighten => {
                 if self.angle != 0 {
@@ -417,6 +433,7 @@ impl Session {
     /// The live settings at rest.
     fn clear_live(&mut self) {
         self.angle = 0;
+        self.text = None;
         self.tone = Adjust::default();
         self.levels = Levels::default();
         self.curve = Curve::default();
@@ -494,6 +511,10 @@ impl Session {
             Some(settings) => replace::replace(&image, settings),
             None => image,
         };
+        let image = match &self.text {
+            Some(mark) => text::draw(&image, mark),
+            None => image,
+        };
         send(
             events,
             Event::Preview(self.generation, pixels(&image, PREVIEW.0, PREVIEW.1), false),
@@ -563,9 +584,13 @@ impl Session {
         }
         let toned = edit::adjust(&full, self.tone);
         let levelled = curves::curves(&edit::levels(&toned, self.levels), self.curve);
-        Ok(match self.replace {
+        let replaced = match self.replace {
             Some(settings) => replace::replace(&levelled, settings),
             None => levelled,
+        };
+        Ok(match &self.text {
+            Some(mark) => text::draw(&replaced, mark),
+            None => replaced,
         })
     }
 
@@ -582,6 +607,7 @@ impl Session {
             "small"
         } else if self.recipe.is_empty()
             && self.angle == 0
+            && self.text.is_none()
             && self.tone.is_neutral()
             && self.levels.is_neutral()
             && self.curve.is_neutral()
@@ -690,6 +716,43 @@ mod tests {
             Rgb([(x % 256) as u8, (y * 2) as u8, 128])
         }));
         Session::new(4, "public.jpg".into(), Arc::new(Vec::new()), image)
+    }
+
+    #[test]
+    fn live_text_shows_on_the_preview_and_becomes_one_step() {
+        let Ok(font) = crate::platform::fonts::sans() else {
+            return;
+        };
+        let mut edit = Session::new(
+            9,
+            "public.png".into(),
+            Arc::new(Vec::new()),
+            DynamicImage::ImageRgb8(RgbImage::from_pixel(300, 200, Rgb([0, 0, 0]))),
+        );
+        let (events, _received) = mpsc::channel();
+        let tone = AtomicU64::new(0);
+        let mark = TextMark {
+            text: "Sea".into(),
+            size: 200,
+            colour: [255, 255, 255],
+            opacity: 100,
+            place: 4,
+            shadow: false,
+            font,
+        };
+        edit.change(Change::Text(Some(Arc::new(mark))), &tone, &events)
+            .unwrap();
+        assert_eq!(edit.status().steps, 0, "live until applied");
+        let lit = |image: &DynamicImage| image.to_rgb8().pixels().filter(|p| p.0[0] > 128).count();
+        assert!(
+            lit(&edit.render().unwrap()) > 0,
+            "a save keeps what the preview shows"
+        );
+        edit.change(Change::ApplyText, &tone, &events).unwrap();
+        assert_eq!(edit.status().steps, 1);
+        assert!(lit(&edit.render().unwrap()) > 0);
+        edit.change(Change::Undo, &tone, &events).unwrap();
+        assert_eq!(lit(&edit.render().unwrap()), 0, "Undo takes the text back");
     }
 
     #[test]

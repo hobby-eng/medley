@@ -13,9 +13,9 @@ import { PixelInfo, PickedColour } from "common/pixels.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
-import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, Quad } from "editor.slint";
+import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings } from "editor.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -240,6 +240,15 @@ export component Main inherits Window {
     callback edit-apply-straighten();
     // Image → Correct perspective…: the four corners in pixels of the edited photo.
     callback edit-perspective(Quad);
+    // Add text… and Add watermark…: the Text tool's settings, its preview and its step.
+    in-out property <TextSettings> text-settings: { size: 6, colour: "#FFFFFF", opacity: 100, row: 2, column: 1, shadow: true };
+    callback edit-text();
+    callback edit-apply-text();
+    public function add-watermark() {
+        root.text-settings = { text: root.text-settings.text == "" ? "©" : root.text-settings.text, size: 4, colour: "#FFFFFF", opacity: 40, row: 2, column: 2, shadow: false };
+        root.open-editor(10);
+        root.edit-text();
+    }
     in-out property <Quad> edit-quad;
     // The editor shows the photo before editing beside the result; saved with the preferences.
     in-out property <bool> edit-compare: true;
@@ -286,7 +295,7 @@ export component Main inherits Window {
     property <int> discard-action;
     property <int> discard-index;
     property <bool> has-photo: root.browser-selected >= 0;
-    property <bool> edits-pending: root.edit-steps > 0 || !Tones.neutral(root.tone) || !Tones.levels-neutral(root.levels) || root.curve-changed || (root.colour-valid(root.replacing.from) && root.colour-valid(root.replacing.to));
+    property <bool> edits-pending: root.edit-steps > 0 || !Tones.neutral(root.tone) || !Tones.levels-neutral(root.levels) || root.curve-changed || (root.colour-valid(root.replacing.from) && root.colour-valid(root.replacing.to)) || root.text-settings.text != "";
     // What the rows of the menus depend on; Rust reads it as a menu opens or a key is pressed.
     out property <MenuState> menu-state: {
         workspace: root.workspace, has-photo: root.has-photo, photos: root.browser-rows.length,
@@ -406,12 +415,13 @@ export component Main inherits Window {
         root.tone = { gamma: 100 };
     }
     // The colour sliders and the levels at rest, as a reset or a discard leaves them.
-    function reset-live() {
+    public function reset-live() {
         // The curve's points go too, without a message: the session has dropped every live
         // setting already.
         root.curve-clear();
         root.reset-tone();
         root.edit-angle = 0;
+        root.text-settings.text = "";
         root.levels = Tones.no-levels;
         root.replacing = { tolerance: 20 };
     }
@@ -657,6 +667,10 @@ export component Main inherits Window {
                 angle <=> root.edit-angle;
                 apply-straighten => { root.edit-apply-straighten(); root.edit-angle = 0; }
                 apply-perspective(q) => { root.edit-perspective(q); }
+                text-values <=> root.text-settings;
+                text-changed => { root.edit-text(); }
+                // Rust applies only real text, then sets the live settings at rest.
+                apply-text => { root.edit-apply-text(); }
                 quad <=> root.edit-quad;
                 level-values <=> root.levels; histogram: root.edit-histogram;
                 curve-points: root.curve-points; curve-path: root.curve-path; curve-changed: root.curve-changed;

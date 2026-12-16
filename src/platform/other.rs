@@ -105,3 +105,11 @@ pub mod print {
         Err(MISSING.into())
     }
 }
+
+pub mod fonts {
+    use super::MISSING;
+
+    pub fn sans() -> Result<std::sync::Arc<Vec<u8>>, String> {
+        Err(MISSING.into())
+    }
+}

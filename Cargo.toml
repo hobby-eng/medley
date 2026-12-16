@@ -33,6 +33,8 @@ image = { version = "=0.25.10", default-features = false, features = [
   "gif",
   "bmp",
 ] }
+# Already in Slint's lockfile through winit; draws the letters of Add text and Add watermark.
+ab_glyph = { version = "=0.2.32", default-features = false, features = ["std"] }
 # Exact duplicates: files with the same SHA-256 hash.
 sha2 = "=0.11.3"
 slint = { version = "=1.19.1", default-features = false, features = [

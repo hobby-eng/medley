@@ -194,9 +194,11 @@ Later editor work:
       written as a new file.
 - [ ] Auto-crop's tolerance slider, while scanning and in Batch; find a page's tilt and corners
       by itself, and straighten each photo a split finds.
+- [x] Add text and Add watermark in the editor: one line in the system's bold sans font, sized,
+      coloured, placed and shadowed, shown live (`ab_glyph`).
 - [ ] Canvas tools: Join images (two or more photos on one canvas, each moved, scaled, cropped and
-      edited with every editor tool, saved as one new file), Draw (pen, line, arrow, shapes), Add
-      text and Add watermark (also a Batch step), on `tiny-skia` and `resvg`.
+      edited with every editor tool, saved as one new file), Draw (pen, line, arrow, shapes), the
+      watermark as a Batch step and an image watermark.
 - [ ] Save a copy can keep the metadata (date taken, camera, lens; GPS on its own switch).
 - [ ] Slideshow settings: random order, repeat or stop at the end, file name shown or hidden.
 - [x] Open in hex editor, in Advanced, for an installed GHex, Okteta, Bless or wxHexEditor on

@@ -14,6 +14,11 @@ import { Panels } from "common/panels.slint";
 // left (d), in pixels of the edited photo.
 export struct Quad { ax: int, ay: int, bx: int, by: int, cx: int, cy: int, dx: int, dy: int }
 
+// Add text and Add watermark: the line, its size in percent of the shorter side, its colour as
+// typed, its opacity in percent, its row and column (0 top or left to 2 bottom or right) and a
+// shadow.
+export struct TextSettings { text: string, size: float, colour: string, opacity: float, row: int, column: int, shadow: bool }
+
 export struct Tone {
     exposure: float, brightness: float, contrast: float, highlights: float, shadows: float,
     temperature: float, tint: float, vibrance: float, saturation: float, gamma: float,
@@ -148,7 +153,7 @@ export component Editor inherits Rectangle {
     property <float> effect-strength: 100;
     // The Effects tool wants its previews of the photo as it is now.
     callback looks-wanted();
-    changed selected => { root.whole-quad(); if root.tool == 6 { root.effect-choice = -1; root.looks-wanted(); } root.histogram-wanted(root.tool == 7); }
+    changed selected => { root.whole-quad(); root.text-changed(); if root.tool == 6 { root.effect-choice = -1; root.looks-wanted(); } root.histogram-wanted(root.tool == 7); }
     // Apply, Undo, Redo and Reset all change the photo the previews show.
     changed steps => { if root.tool == 6 { root.looks-wanted(); } }
     in-out property <bool> before;
@@ -182,6 +187,10 @@ export component Editor inherits Rectangle {
     // Correct perspective…: the corners being dragged, set to the photo's own on opening.
     in-out property <Quad> quad;
     callback apply-perspective(Quad);
+    // Add text…: shown on the preview while the Text tool is open; Rust reads the settings.
+    in-out property <TextSettings> text-values: { size: 6, colour: "#FFFFFF", opacity: 100, row: 2, column: 1, shadow: true };
+    callback text-changed();
+    callback apply-text();
     // The corner nearest a point, 0 to 3, for a drag to move.
     pure function far(x: int, y: int, px: int, py: int) -> int { return (x - px) * (x - px) + (y - py) * (y - py); }
     pure function nearest-corner(px: int, py: int) -> int {
@@ -237,7 +246,7 @@ export component Editor inherits Rectangle {
     }
     changed image-width => { root.whole-crop(); root.reset-resize(); root.whole-quad(); }
     changed image-height => { root.whole-crop(); root.reset-resize(); root.whole-quad(); }
-    changed tool => { root.before = false; if root.tool != 1 && root.angle != 0 { root.angle = 0; root.send-tone(); } if root.tool == 0 { root.whole-crop(); } if root.tool == 9 { root.whole-quad(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } root.histogram-wanted(root.tool == 7); if root.tool != 8 && root.replace-values.mark { root.replace-values.mark = false; root.replace-changed(); } }
+    changed tool => { root.before = false; root.text-changed(); if root.tool != 1 && root.angle != 0 { root.angle = 0; root.send-tone(); } if root.tool == 0 { root.whole-crop(); } if root.tool == 9 { root.whole-quad(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } root.histogram-wanted(root.tool == 7); if root.tool != 8 && root.replace-values.mark { root.replace-values.mark = false; root.replace-changed(); } }
     // The editor opens on its last tool: the previews and the histogram it needs follow.
     init => {
         root.whole-crop(); root.reset-resize();
@@ -257,12 +266,12 @@ export component Editor inherits Rectangle {
                     Heading { text: "Edit photo"; height: 24px; }
                     Caption { text: root.selected >= 0 ? root.rows[root.selected].name : "No photo selected"; height: 20px; }
                     Rule {}
-                    for label[i] in ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Red eye", "Clean metadata", "Effects", "Levels", "Replace colour", "Perspective"]: Rectangle {
+                    for label[i] in ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Red eye", "Clean metadata", "Effects", "Levels", "Replace colour", "Perspective", "Text"]: Rectangle {
                         height: 36px; border-radius: 5px;
                         background: root.tool == i ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
                         accessible-role: button; accessible-label: label;
                         Image { x: 8px; y: 8px; width: 20px; height: 20px; colorize: root.tool == i ? Theme.accent : Theme.soft;
-                            source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : i == 4 ? @image-url("assets/eye.svg") : i == 5 ? @image-url("assets/imgIconClean.svg") : i == 6 ? @image-url("assets/imgIconMagic.svg") : i == 7 ? @image-url("assets/imgIconLevels.svg") : i == 8 ? @image-url("assets/imgIconReplace.svg") : @image-url("assets/imgIconPerspective.svg");
+                            source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : i == 4 ? @image-url("assets/eye.svg") : i == 5 ? @image-url("assets/imgIconClean.svg") : i == 6 ? @image-url("assets/imgIconMagic.svg") : i == 7 ? @image-url("assets/imgIconLevels.svg") : i == 8 ? @image-url("assets/imgIconReplace.svg") : i == 9 ? @image-url("assets/imgIconPerspective.svg") : @image-url("assets/imgIconText.svg");
                         }
                         Caption { x: 36px; width: parent.width - 40px; height: parent.height; text: label; color: root.tool == i ? Theme.accent : Theme.text; }
                         hover := TouchArea { mouse-cursor: pointer; clicked => { root.tool = i; } }
@@ -412,7 +421,7 @@ export component Editor inherits Rectangle {
             Rectangle { width: root.width < 1100px ? 244px : 272px; background: Theme.panel;
                 ScrollView { horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
                     VerticalLayout { padding: 20px; spacing: 12px; alignment: start;
-                        Heading { text: ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Remove red eye", "Clean metadata", "Effects", "Levels", "Replace colour", "Correct perspective"][root.tool]; height: 28px; }
+                        Heading { text: ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Remove red eye", "Clean metadata", "Effects", "Levels", "Replace colour", "Correct perspective", "Add text"][root.tool]; height: 28px; }
                         if root.tool == 0: VerticalLayout { spacing: 12px;
                             Text { text: "Drag on the photo to choose the area. Drag inside the area to move it."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             Caption { text: "Aspect ratio"; height: 16px; font-size: 11px; }
@@ -438,6 +447,21 @@ export component Editor inherits Rectangle {
                             Setting { label: "Straighten"; minimum: -45; maximum: 45; value <=> root.angle; shown: (root.angle > 0 ? "+" : "") + (Math.round(root.angle * 10) / 10).to-fixed(1) + "°"; changed => { root.send-tone(); } }
                             Caption { text: "No corner is left empty."; }
                             Action { text: "Apply straighten"; primary: true; available: root.selected >= 0 && Math.round(root.angle * 10) != 0; clicked => { root.apply-straighten(); } }
+                        }
+                        if root.tool == 10: VerticalLayout { spacing: 10px;
+                            Text { text: "One line on the photo, kept the same size on the photo and its preview."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            LineEdit { placeholder-text: "Text"; text <=> root.text-values.text; edited => { root.text-changed(); } }
+                            Setting { label: "Size"; minimum: 1; maximum: 30; value <=> root.text-values.size; shown: Math.round(root.text-values.size) + " %"; changed => { root.text-changed(); } }
+                            Caption { text: "Colour"; height: 16px; font-size: 11px; }
+                            HorizontalLayout { spacing: 8px; height: Theme.control-height;
+                                Rectangle { width: 28px; border-radius: 4px; border-width: 1px; border-color: Theme.edge; background: root.colour-of(root.text-values.colour); }
+                                LineEdit { placeholder-text: "#RRGGBB"; text <=> root.text-values.colour; edited(text) => { if root.colour-valid(text) { root.text-changed(); } } }
+                            }
+                            Setting { label: "Opacity"; minimum: 1; maximum: 100; value <=> root.text-values.opacity; shown: Math.round(root.text-values.opacity) + " %"; changed => { root.text-changed(); } }
+                            Seg { items: ["Top", "Middle", "Bottom"]; current: root.text-values.row; changed => { root.text-values.row = self.current; root.text-changed(); } }
+                            Seg { items: ["Left", "Centre", "Right"]; current: root.text-values.column; changed => { root.text-values.column = self.current; root.text-changed(); } }
+                            CheckBox { text: "Shadow"; checked <=> root.text-values.shadow; toggled => { root.text-changed(); } }
+                            Action { text: "Apply text"; primary: true; available: root.selected >= 0 && root.text-values.text != ""; clicked => { root.apply-text(); } }
                         }
                         if root.tool == 9: VerticalLayout { spacing: 10px;
                             Text { text: "Drag each corner onto a corner of the page or picture. Apply makes what is inside a straight rectangle."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
