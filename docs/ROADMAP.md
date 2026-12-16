@@ -167,8 +167,8 @@ Next viewer round:
 - [x] Help → Support…: the issue page and the version and system facts to copy, with no
       web page opened and nothing sent.
 - [x] `docs/FEATURES.md`, the manual written from the command registry's texts in StegoCode's
-      layout; a test fails when it is stale, and `MEDLEY_WRITE_FEATURES=1 cargo test
-      features_file` writes it.
+      layout; `cargo xtask features` writes it, and `--check` and the plain test run fail when it
+      is stale.
 - [x] Help → Manual (F1): the same manual in a window; Keyboard shortcuts moved to Ctrl+F1.
 - [ ] Help: Report a bug (the issue page with the version and system filled in, no personal
       data) and Check for updates (on a click only).

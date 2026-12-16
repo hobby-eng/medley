@@ -8,6 +8,11 @@ repository = "https://github.com/hobby-eng/medley"
 license = "MIT OR Apache-2.0"
 publish = false
 
+[workspace]
+# The repository's own tasks (`cargo xtask …`); plain cargo commands build Medley alone.
+members = ["xtask"]
+default-members = ["."]
+
 [dependencies]
 # The complete desktop workspace, including its Slint views and worker protocol. Both come from
 # GitHub at exact commits, so work in progress in their checkouts never reaches Medley; stego-core

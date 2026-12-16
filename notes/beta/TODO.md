@@ -508,6 +508,8 @@ already done in Settings.
      102 aligned with StegoCode: Medley keeps tags as input but writes docs/FEATURES.md in
      StegoCode's layout (## group, ### entry, "place · keys · view · systems", text, "Also shown
      as"), task named `cargo xtask features`; optional `View: advanced` and `Systems: linux` tags.
+     Superseded (2026-12-16): the command registry (src/workspaces/viewer/commands) carries each
+     command's text instead of tags; `cargo xtask features` runs the test that writes the file.
 123. next (round 2, asked). File > Recent ▸: the last ten opened folders and photos, newest
      first, a missing one greyed out with Remove, and Clear list. Kept in Medley's own settings
      folder (0600), a Settings switch "Remember recent files" (on by default) that clears the list

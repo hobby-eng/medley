@@ -290,8 +290,8 @@ fn every_built_command_has_a_row_unless_a_filled_menu_or_a_button_runs_it() {
     }
 }
 
-/// docs/FEATURES.md is the manual the registry gives; `MEDLEY_WRITE_FEATURES=1` writes it. It
-/// describes the default build, with StegoCode.
+/// docs/FEATURES.md is the manual the registry gives; `MEDLEY_WRITE_FEATURES=1` writes it, which
+/// `cargo xtask features` sets. It describes the default build, with StegoCode.
 #[cfg(feature = "stegocode")]
 #[test]
 fn the_features_file_is_current() {
@@ -305,7 +305,7 @@ fn the_features_file_is_current() {
     let written = std::fs::read_to_string(&path).unwrap_or_default();
     assert!(
         written == text,
-        "docs/FEATURES.md is stale: run `MEDLEY_WRITE_FEATURES=1 cargo test features_file`"
+        "docs/FEATURES.md is stale: run `cargo xtask features`"
     );
 }
 

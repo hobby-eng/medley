@@ -1,6 +1,6 @@
 # Features
 
-<!-- Written from the command registry (src/workspaces/viewer/commands); `MEDLEY_WRITE_FEATURES=1 cargo test features_file` writes it anew. Edit the registry, not this file. -->
+<!-- Written from the command registry (src/workspaces/viewer/commands); `cargo xtask features` writes it anew. Edit the registry, not this file. -->
 
 Every command of Medley's viewer and editor: where it is, its keys, the systems it needs, and what it does.
 

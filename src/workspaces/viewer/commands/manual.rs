@@ -1,7 +1,6 @@
 //! The user manual, `docs/FEATURES.md`, written from the registry: each built command with its
 //! places in the menus, its keys, the systems it needs and its text, menu by menu. A test fails
-//! when the file differs from what the registry gives; `MEDLEY_WRITE_FEATURES=1 cargo test
-//! features_file` writes it anew.
+//! when the file differs from what the registry gives; `cargo xtask features` writes it anew.
 use super::{Command, Entry, Help, KEY_SECTIONS, Needs, Slot, entries, entry, home, layout};
 
 /// The manual as the window shows it: each line with its level, 2 for a part, 3 for a command,
@@ -34,8 +33,8 @@ pub(super) fn rows() -> Vec<(i32, String)> {
 pub(super) fn features() -> String {
     let mut text = String::from(
         "# Features\n\n<!-- Written from the command registry (src/workspaces/viewer/commands); \
-         `MEDLEY_WRITE_FEATURES=1 cargo test features_file` writes it anew. Edit the registry, \
-         not this file. -->\n\nEvery command of Medley's viewer and editor: where it is, its \
+         `cargo xtask features` writes it anew. Edit the registry, not this \
+         file. -->\n\nEvery command of Medley's viewer and editor: where it is, its \
          keys, the systems it needs, and what it does.\n\n",
     );
     let mut sections: Vec<(Slot, &str, Vec<&Entry>)> = KEY_SECTIONS
