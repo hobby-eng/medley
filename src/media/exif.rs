@@ -10,15 +10,18 @@ const MAX_LONG_TEXT: usize = 4096;
 const COMMENT_CODE: usize = 8;
 
 mod rewrite;
-pub use rewrite::{Dir, readable, rebuild, tags};
+pub use rewrite::{Dir, EMPTY, readable, rebuild, rebuild_setting, tags};
 
 /// The facts the details panel shows. Missing tags stay `None`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Exif {
     /// 1 to 8; 1 is upright.
     pub orientation: Option<u16>,
-    /// When the photo was taken, as the camera wrote it: `YYYY:MM:DD HH:MM:SS`.
+    /// When the photo was taken, as the camera wrote it: `YYYY:MM:DD HH:MM:SS`; the file's
+    /// last change (DateTime) when the original time is missing.
     pub taken: Option<String>,
+    /// DateTimeOriginal alone, without that fallback.
+    pub original: Option<String>,
     /// Camera maker.
     pub make: Option<String>,
     /// Camera model.
@@ -90,7 +93,10 @@ pub fn parse(block: &[u8]) -> Option<Exif> {
                 0x829D => exif.aperture = tiff.rational(&entry, 0),
                 0x8827 => exif.iso = tiff.short(&entry).map(u32::from),
                 // The original capture time wins over the file's last-change time.
-                0x9003 => exif.taken = tiff.text(&entry).or(exif.taken.take()),
+                0x9003 => {
+                    exif.original = tiff.text(&entry);
+                    exif.taken = exif.original.clone().or(exif.taken.take());
+                }
                 0x9204 => exif.exposure_bias = tiff.signed_rational(&entry),
                 0x9209 => exif.flash = tiff.short(&entry),
                 0x920A => exif.focal = tiff.rational(&entry, 0),

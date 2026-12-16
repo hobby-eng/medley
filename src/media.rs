@@ -1,6 +1,7 @@
 //! Public photo work for the viewer and the editor: pixel edits, edit recipes, metadata reading
 //! and metadata removal. Nothing here sees a password or a recovered secret.
 
+pub mod annotate;
 pub mod clean;
 pub mod coding;
 pub mod colour;

@@ -73,6 +73,8 @@ struct Library {
     tree: tree::Tree,
     open_folder: Option<PathBuf>,
     selected: Option<PathBuf>,
+    /// The photo Edit metadata shows, which its Save writes a copy of.
+    meta_photo: Option<PathBuf>,
     /// The selection was made by a click or a key, not picked for a new listing.
     chosen: bool,
     /// The photo a Shift+click marks the run from: the one clicked before.
@@ -359,6 +361,10 @@ impl Library {
             Event::Looks(g, looks) if g == selection => commands::show_looks(ui, looks),
             Event::Picked(g, rgb) if g == selection => commands::picked(ui, self, rgb),
             Event::Borders(g, area) if g == selection => commands::show_borders(ui, area),
+            Event::Meta(g, photo, found) if g == selection => {
+                self.meta_photo = found.is_ok().then_some(photo);
+                commands::show_meta(ui, found);
+            }
             Event::Histogram(g, channel, counts) if g == selection => {
                 commands::show_histogram(ui, channel, &counts);
             }
@@ -580,6 +586,7 @@ pub(super) fn wire(
         tree: tree::Tree::new(),
         open_folder: None,
         selected: None,
+        meta_photo: None,
         chosen: false,
         shift_from: None,
         showing: true,

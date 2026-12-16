@@ -8,7 +8,7 @@ use crate::media::{
     replace::{Replace, hex, parse},
 };
 use crate::workspaces::viewer::{
-    CleanRow, CurvePoint, EditBox, EffectLook, LevelSettings, ReplaceSettings, Tone,
+    CleanRow, CurvePoint, EditBox, EffectLook, LevelSettings, MetaFields, ReplaceSettings, Tone,
 };
 use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, rc::Rc, sync::atomic::Ordering};
@@ -115,6 +115,32 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     ui.on_edit_find_borders(on_change(ui, state, session::Change::Borders));
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_meta_save(move || {
+        if let Some(ui) = weak.upgrade() {
+            let library = library.borrow();
+            // The photo the dialog was filled from, while it is still the one selected.
+            let Some(photo) = library
+                .meta_photo
+                .clone()
+                .filter(|photo| library.selected.as_ref() == Some(photo))
+            else {
+                ui.set_browser_status(
+                    "Another photo was selected meanwhile. Nothing was written.".into(),
+                );
+                return;
+            };
+            let meta = ui.get_meta();
+            let fields = crate::media::annotate::Fields {
+                description: meta.description.into(),
+                author: meta.author.into(),
+                copyright: meta.copyright.into(),
+                taken: meta.taken.into(),
+                keywords: meta.keywords.into(),
+            };
+            library.send(&ui, Request::WriteMeta(photo, fields));
+        }
+    });
     let byte = |fraction: f32| (fraction * 255.0).round().clamp(0.0, 255.0) as u8;
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_curve_press(move |fx, fy| {
@@ -487,6 +513,25 @@ fn curve_remove(ui: &Main, x: u8, y: u8) -> bool {
         return true;
     }
     false
+}
+
+/// Opens Edit metadata with the photo's fields, or says why it cannot.
+pub(super) fn show_meta(ui: &Main, found: Result<crate::media::annotate::Found, String>) {
+    match found {
+        Ok(found) => {
+            let fields = found.fields;
+            ui.set_meta(MetaFields {
+                description: fields.description.into(),
+                author: fields.author.into(),
+                copyright: fields.copyright.into(),
+                taken: fields.taken.into(),
+                keywords: fields.keywords.into(),
+                has_xmp: found.has_xmp,
+            });
+            ui.invoke_show_metadata();
+        }
+        Err(error) => ui.set_browser_status(error.into()),
+    }
 }
 
 /// Puts the crop box on the area inside the photo's border for a check, or says there is none.

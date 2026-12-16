@@ -44,6 +44,8 @@ const OFFSETS: [u16; 6] = [
 const ENTRY: usize = 12;
 /// The TIFF type LONG, which a pointer to a directory takes.
 const LONG: u16 = 4;
+/// The TIFF type ASCII, of text.
+const ASCII: u16 = 2;
 /// What a rebuilt block may take beyond the original: new pointers and word alignment. A block
 /// whose entries share values would grow past it; it is refused rather than written.
 const GROWTH: usize = 1024;
@@ -216,17 +218,19 @@ fn preview(tiff: &Tiff<'_>, entries: &[Entry]) -> Option<Range<usize>> {
     (end <= tiff.data.len()).then_some(start..end)
 }
 
-/// One entry as written: copied from the block, or a pointer the writer fills in.
+/// One entry as written: copied from the block, a pointer the writer fills in, or a new text.
 enum Out<'a> {
     Copy(&'a Entry),
     Pointer(u16, Dir),
+    /// A tag of type ASCII with its bytes, ending in NUL.
+    Text(u16, Vec<u8>),
 }
 
 impl Out<'_> {
     fn tag(&self) -> u16 {
         match self {
             Out::Copy(entry) => entry.tag,
-            Out::Pointer(tag, _) => *tag,
+            Out::Pointer(tag, _) | Out::Text(tag, _) => *tag,
         }
     }
 }
@@ -235,14 +239,38 @@ impl Out<'_> {
 /// `readable`, or the new block would grow past the old one by more than `GROWTH`. IFD1 and its
 /// preview stay together: `keep(Dir::Thumbnail, PREVIEW_OFFSET)` decides for both.
 pub fn rebuild(block: &[u8], keep: impl Fn(Dir, u16) -> bool) -> Option<Vec<u8>> {
+    rebuild_setting(block, keep, &[])
+}
+
+/// A block of no tags, for `rebuild_setting` when a photo has none.
+pub const EMPTY: &[u8] = b"MM\0\x2A\0\0\0\x08\0\0\0\0\0\0";
+
+/// `rebuild`, with the texts of `set` written into the Main or Exif directory: each replaces a
+/// tag of the same number there, and an empty text removes it. A text is written as the TIFF
+/// type ASCII, in UTF-8 as the Metadata Working Group allows, ending in NUL.
+pub fn rebuild_setting(
+    block: &[u8],
+    keep: impl Fn(Dir, u16) -> bool,
+    set: &[(Dir, u16, &str)],
+) -> Option<Vec<u8>> {
     let tiff = Tiff::new(block)?;
     let found = read(&tiff).filter(|found| found.whole)?;
+    let named = |dir: Dir, tag: u16| set.iter().any(|(d, t, _)| *d == dir && *t == tag);
     let kept = |dir: Dir| -> Vec<Out<'_>> {
-        found
+        let mut entries: Vec<Out<'_>> = found
             .entries(dir)
-            .filter(|e| keep(dir, e.tag))
+            .filter(|e| keep(dir, e.tag) && !named(dir, e.tag))
             .map(Out::Copy)
-            .collect()
+            .collect();
+        for (_, tag, text) in set
+            .iter()
+            .filter(|(d, _, text)| *d == dir && !text.is_empty())
+        {
+            let mut bytes = text.as_bytes().to_vec();
+            bytes.push(0);
+            entries.push(Out::Text(*tag, bytes));
+        }
+        entries
     };
     let mut main = kept(Dir::Main);
     let mut exif = kept(Dir::Exif);
@@ -278,7 +306,9 @@ pub fn rebuild(block: &[u8], keep: impl Fn(Dir, u16) -> bool) -> Option<Vec<u8>>
     .into_iter()
     .filter(|(dir, entries)| *dir == Dir::Main || !entries.is_empty())
     .collect();
-    let limit = block.len().checked_add(GROWTH)?;
+    // The new texts may add their own bytes, an entry each and a NUL and alignment byte.
+    let added: usize = set.iter().map(|(_, _, text)| text.len() + ENTRY + 2).sum();
+    let limit = block.len().checked_add(GROWTH)?.checked_add(added)?;
     write(&tiff, plan, preview.map(|range| &block[range]), limit)
 }
 
@@ -319,6 +349,19 @@ fn write(
                     out.u32(1)?;
                     pointers.push((out.data.len(), *target));
                     out.u32(0)?;
+                }
+                Out::Text(tag, bytes) => {
+                    out.u16(*tag)?;
+                    out.u16(ASCII)?;
+                    out.u32(u32::try_from(bytes.len()).ok()?)?;
+                    if bytes.len() <= 4 {
+                        let mut field = [0_u8; 4];
+                        field[..bytes.len()].copy_from_slice(bytes);
+                        out.put(&field)?;
+                    } else {
+                        values.push((out.data.len(), bytes.as_slice()));
+                        out.u32(0)?;
+                    }
                 }
                 Out::Copy(e) => {
                     out.u16(e.tag)?;

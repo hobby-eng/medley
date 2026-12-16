@@ -225,9 +225,10 @@ moves without a preview and a confirmation.
 - [x] More photo sort orders (path, date modified, pixel size, orientation, aspect ratio);
       albums sorted by name, date, folder and category. GPS position comes with the map.
 - [ ] Map of photos with GPS positions; tiles load from the network in the public viewer only.
-- [ ] Edit metadata in one window with an EXIF tab and an XMP tab (author, copyright, caption,
-      keywords, date, place) written consistently to both; the GPS position as coordinates or a
-      city from a built-in list. Saved as a copy or a sidecar, never over the original.
+- [x] Edit metadata for JPEG: description, author, copyright, date taken and keywords written to
+      EXIF and a new XMP block as a copy, never over the original.
+- [ ] Edit metadata: an XMP reader so existing XMP is updated too, separate EXIF and XMP tabs in
+      Advanced, the place (coordinates or a city), PNG, and a sidecar instead of a copy.
 - [ ] Tags and captions written to XMP: a `photo.jpg.xmp` sidecar by default and the XMP of
       saved copies.
 - [ ] Face grouping and People: YuNet and SFace on `rten`, behind one adapter; models with

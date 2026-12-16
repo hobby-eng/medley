@@ -14,8 +14,8 @@ import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } fro
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, Quad } from "editor.slint";
-import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad }
+import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields } from "dialogs.slint";
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -509,6 +509,10 @@ export component Main inherits Window {
     callback toolbar-toggle(int);
     callback toolbar-reset();
     public function show-customize-toolbar() { toolbar-popup.show(); }
+    // Image → Edit metadata…: Rust fills the fields, then shows the dialog.
+    in-out property <MetaFields> meta;
+    callback meta-save();
+    public function show-metadata() { meta-popup.show(); }
     public function show-batch-clean() { if root.browser-rows.length > 0 { batch-clean-popup.show(); } }
     property <int> dpi-choice: 300;
     public function show-grid-size() { root.grid-choice = PhotoGrid.size; grid-popup.show(); }
@@ -755,6 +759,13 @@ export component Main inherits Window {
             keep-orientation <=> root.batch-clean-orientation;
             cancel => { batch-clean-popup.close(); shortcuts.focus(); }
             clean => { batch-clean-popup.close(); shortcuts.focus(); root.batch-clean(); }
+        }
+    }
+    meta-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 460px) / 2; y: Math.max(16px, (root.height - 560px) / 2); width: 460px;
+        MetaDialog {
+            meta <=> root.meta;
+            cancel => { meta-popup.close(); shortcuts.focus(); }
+            save => { meta-popup.close(); shortcuts.focus(); root.meta-save(); }
         }
     }
     toolbar-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 400px) / 2; y: Math.max(16px, (root.height - 640px) / 2); width: 400px;

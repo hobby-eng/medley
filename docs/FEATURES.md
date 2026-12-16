@@ -142,6 +142,12 @@ Edit, Edit tags… gives the photo words to find it by, or adds them to every se
 
 Also shown as: Tags, Remove tags.
 
+### Edit metadata…
+
+Edit menu, a photo's menu · Linux, with the file chooser
+
+Edit or a photo's menu, Edit metadata… changes a JPEG's description, author, copyright, date taken and keywords and writes them into a new copy where you choose, in the camera data and in XMP as the Metadata Working Group pairs them, the image data byte for byte. XMP the photo already has is kept as it is, and the camera maker's own notes are left out of the copy. The original never changes.
+
 ## View
 
 ### Photos as

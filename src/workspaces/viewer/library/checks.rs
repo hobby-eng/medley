@@ -37,6 +37,7 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         tree: tree::Tree::default(),
         open_folder: None,
         selected: None,
+        meta_photo: None,
         chosen: false,
         shift_from: None,
         showing: true,

@@ -37,7 +37,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(UploadDeviantart, "DeviantArt…", 137),
     planned!(UploadFlickr, "Flickr…", 137),
     // Edit.
-    planned!(EditMetadata, "Edit metadata…", 79),
     // View.
     planned_menu!(SplitView, "Split view", 75),
     planned!(SplitHorizontal, "Horizontally", 75),

@@ -595,6 +595,39 @@ export component DpiDialog inherits DialogFrame {
 }
 
 // Batch actions → Clean metadata…: the groups to take out of every photo, written as new files.
+// Edit metadata: the fields as typed, and whether the photo has XMP that a copy keeps.
+export struct MetaFields { description: string, author: string, copyright: string, taken: string, keywords: string, has-xmp: bool }
+
+// Image → Edit metadata…: the description, author, copyright, date taken and keywords, written
+// into a new copy.
+export component MetaDialog inherits DialogFrame {
+    in-out property <MetaFields> meta;
+    callback cancel();
+    callback save();
+    init => { first.focus-all(); }
+    VerticalLayout { padding: 20px; spacing: 8px;
+        Heading { text: "Edit metadata"; height: 28px; }
+        Caption { text: "Description"; height: 16px; font-size: 11px; }
+        first := LineField { text <=> root.meta.description; accepted => { root.save(); } }
+        Caption { text: "Author (several separated with ;)"; height: 16px; font-size: 11px; }
+        LineField { text <=> root.meta.author; accepted => { root.save(); } }
+        Caption { text: "Copyright"; height: 16px; font-size: 11px; }
+        LineField { text <=> root.meta.copyright; accepted => { root.save(); } }
+        Caption { text: "Date taken (2026-12-16 14:30)"; height: 16px; font-size: 11px; }
+        LineField { text <=> root.meta.taken; accepted => { root.save(); } }
+        if !root.meta.has-xmp: Caption { text: "Keywords (separated with commas)"; height: 16px; font-size: 11px; }
+        if !root.meta.has-xmp: LineField { text <=> root.meta.keywords; accepted => { root.save(); } }
+        Text {
+            text: root.meta.has-xmp
+                ? "This photo has XMP, which the copy keeps as it is; programs that read XMP first may still show its values. The camera maker's own notes are left out of the copy."
+                : "The fields go into the camera data and a new XMP block. The camera maker's own notes are left out of the copy.";
+            color: Theme.soft; wrap: word-wrap; font-size: 12px;
+        }
+        Text { text: "A new JPEG is written where you choose, its image data byte for byte. The original never changes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Buttons { confirm-text: "Save a copy…"; cancel => { root.cancel(); } confirm => { root.save(); } }
+    }
+}
+
 // A button the toolbar can show, by its number in src/workspaces/viewer/toolbar.rs.
 export struct ToolbarRow { id: int, title: string, shown: bool }
 
