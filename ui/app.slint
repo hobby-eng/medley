@@ -13,9 +13,9 @@ import { PixelInfo, PickedColour } from "common/pixels.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
-import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings } from "editor.slint";
+import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint } from "editor.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -199,6 +199,18 @@ export component Main inherits Window {
     in-out property <Tone> tone: { gamma: 100 };
     in-out property <LevelSettings> levels: Tones.no-levels;
     in property <image> edit-histogram;
+    // Curves: the points Rust keeps, the line it draws and whether the curve changes anything.
+    in property <[CurvePoint]> curve-points;
+    in property <string> curve-path;
+    in property <bool> curve-changed;
+    // The Levels tool shows Curves instead.
+    in-out property <bool> edit-curves-shown;
+    callback curve-press(float, float) -> int;
+    callback curve-drag(int, float, float);
+    callback curve-remove(float, float);
+    callback curve-reset();
+    // Puts the curve back to a straight line in the window only.
+    callback curve-clear();
     // Replace colour's settings, live in the preview until applied.
     in-out property <ReplaceSettings> replacing: { tolerance: 20 };
     callback edit-replace();
@@ -250,7 +262,7 @@ export component Main inherits Window {
     property <int> discard-action;
     property <int> discard-index;
     property <bool> has-photo: root.browser-selected >= 0;
-    property <bool> edits-pending: root.edit-steps > 0 || !Tones.neutral(root.tone) || !Tones.levels-neutral(root.levels) || (root.colour-valid(root.replacing.from) && root.colour-valid(root.replacing.to));
+    property <bool> edits-pending: root.edit-steps > 0 || !Tones.neutral(root.tone) || !Tones.levels-neutral(root.levels) || root.curve-changed || (root.colour-valid(root.replacing.from) && root.colour-valid(root.replacing.to));
     // What the rows of the menus depend on; Rust reads it as a menu opens or a key is pressed.
     out property <MenuState> menu-state: {
         workspace: root.workspace, has-photo: root.has-photo, photos: root.browser-rows.length,
@@ -360,6 +372,9 @@ export component Main inherits Window {
     }
     // The colour sliders and the levels at rest, as a reset or a discard leaves them.
     function reset-live() {
+        // The curve's points go too, without a message: the session has dropped every live
+        // setting already.
+        root.curve-clear();
         root.reset-tone();
         root.levels = Tones.no-levels;
         root.replacing = { tolerance: 20 };
@@ -590,6 +605,12 @@ export component Main inherits Window {
                 tone(t) => { root.edit-tone(t); }
                 apply-tone => { root.edit-apply-tone(); root.reset-tone(); }
                 level-values <=> root.levels; histogram: root.edit-histogram;
+                curve-points: root.curve-points; curve-path: root.curve-path; curve-changed: root.curve-changed;
+                curves-shown <=> root.edit-curves-shown;
+                curve-press(x, y) => { return root.curve-press(x, y); }
+                curve-drag(i, x, y) => { root.curve-drag(i, x, y); }
+                curve-remove(x, y) => { root.curve-remove(x, y); }
+                curve-reset => { root.curve-reset(); }
                 levels-changed => { root.edit-levels(); }
                 apply-levels => { root.edit-apply-levels(); root.reset-live(); }
                 histogram-wanted(wanted) => { root.edit-histogram-wanted(wanted); }

@@ -8,6 +8,7 @@ use crate::files;
 use crate::media::{
     clean::{self, Choice},
     container,
+    curves::{self, Curve},
     edit::{self, Adjust, Area, Axis, Channel, Filter, Levels, Order, Rect, Turn},
     effects::{self, Effect},
     recipe::{MAX_STEPS, Recipe, Step},
@@ -55,12 +56,13 @@ pub(super) enum Change {
 }
 
 /// The settings the preview follows before they become steps, in the order it applies them:
-/// the colour sliders, the levels, then a colour replacement, which `mark` shows as a highlight of
+/// the colour sliders, the levels, the curve, then a colour replacement, which `mark` shows as a highlight of
 /// the pixels it would change instead.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Live {
     pub tone: Adjust,
     pub levels: Levels,
+    pub curve: Curve,
     pub replace: Option<Replace>,
     pub mark: bool,
 }
@@ -150,6 +152,7 @@ pub(super) struct Session {
     recipe: Recipe,
     tone: Adjust,
     levels: Levels,
+    curve: Curve,
     replace: Option<Replace>,
     mark: bool,
     /// The Levels tool is open, so each preview sends its histogram.
@@ -174,6 +177,7 @@ impl Session {
             recipe: Recipe::default(),
             tone: Adjust::default(),
             levels: Levels::default(),
+            curve: Curve::default(),
             replace: None,
             mark: false,
             histogram: false,
@@ -223,6 +227,7 @@ impl Session {
                 }
                 self.tone = live.tone.clamped();
                 self.levels = live.levels.clamped();
+                self.curve = live.curve;
                 self.replace = live.replace;
                 self.mark = live.mark;
             }
@@ -294,6 +299,9 @@ impl Session {
         if !self.levels.is_neutral() {
             steps.push(Step::Levels(self.levels));
         }
+        if !self.curve.is_neutral() {
+            steps.push(Step::Curves(self.curve));
+        }
         if replace && let Some(settings) = self.replace {
             steps.push(Step::Replace(settings));
         }
@@ -307,6 +315,7 @@ impl Session {
         }
         self.tone = Adjust::default();
         self.levels = Levels::default();
+        self.curve = Curve::default();
         if replace {
             self.replace = None;
             self.mark = false;
@@ -318,6 +327,7 @@ impl Session {
     fn clear_live(&mut self) {
         self.tone = Adjust::default();
         self.levels = Levels::default();
+        self.curve = Curve::default();
         self.replace = None;
         self.mark = false;
     }
@@ -337,7 +347,8 @@ impl Session {
         };
         let (px, py) = (scale(x, width, shown_w), scale(y, height, shown_h));
         let one = self.shown.crop_imm(px, py, 1, 1);
-        let seen = edit::levels(&edit::adjust(&one, self.tone), self.levels).to_rgb8();
+        let levelled = edit::levels(&edit::adjust(&one, self.tone), self.levels);
+        let seen = curves::curves(&levelled, self.curve).to_rgb8();
         let [r, g, b] = seen.get_pixel(0, 0).0;
         send(events, Event::Picked(self.generation, [r, g, b]))
     }
@@ -353,7 +364,7 @@ impl Session {
         let counts = self
             .histogram
             .then(|| edit::histogram(&image, self.levels.channel));
-        let image = edit::levels(&image, self.levels);
+        let image = curves::curves(&edit::levels(&image, self.levels), self.curve);
         let image = match self.replace {
             Some(settings) if self.mark => replace::highlight(&image, settings),
             Some(settings) => replace::replace(&image, settings),
@@ -423,7 +434,7 @@ impl Session {
     /// The full photo with every step and the live colour settings.
     pub fn render(&self) -> Result<DynamicImage, String> {
         let toned = edit::adjust(&self.recipe.render(&self.source)?, self.tone);
-        let levelled = edit::levels(&toned, self.levels);
+        let levelled = curves::curves(&edit::levels(&toned, self.levels), self.curve);
         Ok(match self.replace {
             Some(settings) => replace::replace(&levelled, settings),
             None => levelled,
@@ -444,6 +455,7 @@ impl Session {
         } else if self.recipe.is_empty()
             && self.tone.is_neutral()
             && self.levels.is_neutral()
+            && self.curve.is_neutral()
             && self.replace.is_none()
         {
             "copy"
@@ -549,6 +561,28 @@ mod tests {
             Rgb([(x % 256) as u8, (y * 2) as u8, 128])
         }));
         Session::new(4, "public.jpg".into(), Arc::new(Vec::new()), image)
+    }
+
+    #[test]
+    fn a_live_curve_shows_and_applies_after_the_levels() {
+        let mut edit = session();
+        let (events, _received) = mpsc::channel();
+        let tone = AtomicU64::new(1);
+        let lift = Live {
+            curve: Curve::new(0, &[(0, 60), (255, 255)]),
+            ..Live::default()
+        };
+        edit.change(Change::Tone(1, lift), &tone, &events).unwrap();
+        let shown = edit.render().unwrap();
+        assert!(
+            shown
+                .to_rgb8()
+                .pixels()
+                .all(|p| p.0.iter().all(|&c| c >= 60))
+        );
+        edit.change(Change::ApplyLevels, &tone, &events).unwrap();
+        assert_eq!(edit.status().steps, 1, "the curve became a step");
+        assert_eq!(edit.render().unwrap(), shown, "and nothing moved");
     }
 
     #[test]

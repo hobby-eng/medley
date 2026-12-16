@@ -1,6 +1,7 @@
 //! A non-destructive edit: steps applied to the untouched source, with undo and redo. The same
 //! steps render the full photo for saving and a reduced copy for the live preview.
 
+use super::curves::{self, Curve};
 use super::edit::{self, Adjust, Area, Axis, Channel, Filter, Levels, Order, Turn};
 use super::effects::{self, Effect};
 use super::replace::{self, Replace};
@@ -42,6 +43,8 @@ pub enum Step {
     Replace(Replace),
     /// The resolution a saved copy records, in dots per inch; the pixels stay as they are.
     Resolution(u16),
+    /// A tone curve for all colour channels or one.
+    Curves(Curve),
 }
 
 impl Step {
@@ -105,6 +108,7 @@ impl Step {
             Step::Levels(settings) => edit::levels(image, *settings),
             Step::Replace(settings) => replace::replace(image, *settings),
             Step::Resolution(_) => image.clone(),
+            Step::Curves(curve) => curves::curves(image, *curve),
         })
     }
 }

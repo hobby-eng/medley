@@ -19,6 +19,9 @@ export struct Tone {
 // Levels: the input range from `black` to `white` becomes the output range from `out-black` to
 // `out-white`, with `gamma` in hundredths between; `channel` 0 for red, green and blue together,
 // 1 to 3 for one of them.
+// A point of the curve: input and output value, 0 to 255.
+export struct CurvePoint { x: int, y: int }
+
 export struct LevelSettings { channel: int, black: float, white: float, gamma: float, out-black: float, out-white: float }
 
 // Replace colour: the colour to replace and the new one as typed (`#RRGGBB` or three numbers),
@@ -123,6 +126,16 @@ export component Editor inherits Rectangle {
     in property <image> histogram;
     callback levels-changed();
     callback apply-levels();
+    // Curves, beside Levels: Rust keeps the points and draws the line as an SVG path over 256².
+    in-out property <bool> curves-shown;
+    in property <[CurvePoint]> curve-points;
+    in property <string> curve-path;
+    in property <bool> curve-changed;
+    // A press at a fraction of the square (y downwards) takes or makes a point; its index.
+    callback curve-press(float, float) -> int;
+    callback curve-drag(int, float, float);
+    callback curve-remove(float, float);
+    callback curve-reset();
     // The Levels tool opened or closed.
     callback histogram-wanted(bool);
     // Effects: the previews Rust made, the effect chosen and its strength.
@@ -441,23 +454,55 @@ export component Editor inherits Rectangle {
                             }
                         }
                         if root.tool == 7: VerticalLayout { spacing: 10px;
+                            Seg { items: ["Levels", "Curves"]; current: root.curves-shown ? 1 : 0; changed => { root.curves-shown = self.current == 1; } }
                             Seg { items: ["RGB", "Red", "Green", "Blue"]; current <=> root.level-values.channel; changed => { root.levels-changed(); } }
-                            Rectangle { height: 84px; background: Theme.panel2; border-radius: 4px;
+                            if root.curves-shown: square := Rectangle {
+                                height: self.width;
+                                background: Theme.panel2;
+                                border-radius: 4px;
+                                Image { x: 0px; y: self.height * 0.6; width: parent.width; height: parent.height * 0.4; source: root.histogram; image-fit: fill; opacity: 0.6; }
+                                for i in 3: Rectangle { x: (i + 1) * parent.width / 4; width: 1px; height: parent.height; background: Theme.line; }
+                                for i in 3: Rectangle { y: (i + 1) * parent.height / 4; height: 1px; width: parent.width; background: Theme.line; }
+                                Path { width: parent.width; height: parent.height; viewbox-width: 255; viewbox-height: 255; commands: root.curve-path; stroke: Theme.accent; stroke-width: 2px; }
+                                for p in root.curve-points: Rectangle {
+                                    x: p.x / 255 * parent.width - 5px; y: (255 - p.y) / 255 * parent.height - 5px;
+                                    width: 10px; height: 10px; border-radius: 5px;
+                                    background: Theme.panel; border-width: 2px; border-color: Theme.accent;
+                                }
+                                curve-touch := TouchArea {
+                                    property <int> held: -1;
+                                    mouse-cursor: crosshair;
+                                    pointer-event(e) => {
+                                        if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                                            self.held = root.curve-press(self.mouse-x / self.width, self.mouse-y / self.height);
+                                        }
+                                        if e.kind == PointerEventKind.up { self.held = -1; }
+                                    }
+                                    moved => { if self.pressed && self.held >= 0 { root.curve-drag(self.held, Math.max(0, Math.min(1, self.mouse-x / self.width)), Math.max(0, Math.min(1, self.mouse-y / self.height))); } }
+                                    double-clicked => { root.curve-remove(self.mouse-x / self.width, self.mouse-y / self.height); }
+                                }
+                            }
+                            if root.curves-shown: HorizontalLayout { spacing: 8px;
+                                Action { text: "Reset curve"; horizontal-stretch: 1; available: root.curve-changed; clicked => { root.curve-reset(); } }
+                                Action { text: "Apply"; primary: true; horizontal-stretch: 1; available: root.curve-changed || !Tones.levels-neutral(root.level-values); clicked => { root.apply-levels(); } }
+                            }
+                            if root.curves-shown: Text { text: "Click to add a point, drag a point to bend the curve, double-click a point to take it out; the ends move up and down. The curve and the levels share the channel, and Apply makes both steps."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            if !root.curves-shown: Rectangle { height: 84px; background: Theme.panel2; border-radius: 4px;
                                 Image { x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px; source: root.histogram; image-fit: fill; }
                                 // Where black and white of the input fall on the histogram.
                                 Rectangle { x: 2px + (parent.width - 4px) * root.level-values.black / 255; y: 0px; width: 1px; height: parent.height; background: Theme.text; }
                                 Rectangle { x: 2px + (parent.width - 4px) * root.level-values.white / 255; y: 0px; width: 1px; height: parent.height; background: Theme.text; }
                             }
-                            Setting { label: "Input black"; minimum: 0; maximum: 254; value <=> root.level-values.black; shown: Math.round(root.level-values.black); changed => { if root.level-values.white <= root.level-values.black { root.level-values.white = root.level-values.black + 1; } root.levels-changed(); } }
-                            Setting { label: "Input white"; minimum: 1; maximum: 255; value <=> root.level-values.white; shown: Math.round(root.level-values.white); changed => { if root.level-values.black >= root.level-values.white { root.level-values.black = root.level-values.white - 1; } root.levels-changed(); } }
-                            Setting { label: "Middle tones"; minimum: 10; maximum: 500; value <=> root.level-values.gamma; shown: (Math.round(root.level-values.gamma) / 100).to-fixed(2); changed => { root.levels-changed(); } }
-                            Setting { label: "Output black"; minimum: 0; maximum: 255; value <=> root.level-values.out-black; shown: Math.round(root.level-values.out-black); changed => { root.levels-changed(); } }
-                            Setting { label: "Output white"; minimum: 0; maximum: 255; value <=> root.level-values.out-white; shown: Math.round(root.level-values.out-white); changed => { root.levels-changed(); } }
-                            HorizontalLayout { spacing: 8px;
+                            if !root.curves-shown: Setting { label: "Input black"; minimum: 0; maximum: 254; value <=> root.level-values.black; shown: Math.round(root.level-values.black); changed => { if root.level-values.white <= root.level-values.black { root.level-values.white = root.level-values.black + 1; } root.levels-changed(); } }
+                            if !root.curves-shown: Setting { label: "Input white"; minimum: 1; maximum: 255; value <=> root.level-values.white; shown: Math.round(root.level-values.white); changed => { if root.level-values.black >= root.level-values.white { root.level-values.black = root.level-values.white - 1; } root.levels-changed(); } }
+                            if !root.curves-shown: Setting { label: "Middle tones"; minimum: 10; maximum: 500; value <=> root.level-values.gamma; shown: (Math.round(root.level-values.gamma) / 100).to-fixed(2); changed => { root.levels-changed(); } }
+                            if !root.curves-shown: Setting { label: "Output black"; minimum: 0; maximum: 255; value <=> root.level-values.out-black; shown: Math.round(root.level-values.out-black); changed => { root.levels-changed(); } }
+                            if !root.curves-shown: Setting { label: "Output white"; minimum: 0; maximum: 255; value <=> root.level-values.out-white; shown: Math.round(root.level-values.out-white); changed => { root.levels-changed(); } }
+                            if !root.curves-shown: HorizontalLayout { spacing: 8px;
                                 Action { text: "Reset"; horizontal-stretch: 1; available: !Tones.levels-neutral(root.level-values); clicked => { root.level-values = Tones.no-levels; root.levels-changed(); } }
                                 Action { text: "Apply"; primary: true; horizontal-stretch: 1; available: !Tones.levels-neutral(root.level-values); clicked => { root.apply-levels(); } }
                             }
-                            Text { text: "Dark values below Input black turn black and bright ones above Input white turn white; Middle tones brightens or darkens what lies between."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            if !root.curves-shown: Text { text: "Dark values below Input black turn black and bright ones above Input white turn white; Middle tones brightens or darkens what lies between."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                         }
                         if root.tool == 6: VerticalLayout { spacing: 10px;
                             Text { text: "Choose an effect, set its strength and apply it; each is one edit step."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }

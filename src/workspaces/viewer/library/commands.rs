@@ -3,10 +3,13 @@
 use super::{Library, Main, Request, session};
 use crate::media::{
     clean::{Choice, Group},
+    curves::{self, Curve},
     edit::{self, Adjust, Levels, Rect},
     replace::{Replace, hex, parse},
 };
-use crate::workspaces::viewer::{EditBox, EffectLook, LevelSettings, ReplaceSettings, Tone};
+use crate::workspaces::viewer::{
+    CurvePoint, EditBox, EffectLook, LevelSettings, ReplaceSettings, Tone,
+};
 use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, rc::Rc, sync::atomic::Ordering};
 
@@ -44,6 +47,7 @@ pub(super) fn forget_edit(ui: &Main) {
     ui.set_tone(neutral_tone());
     ui.set_edit_histogram(slint::Image::default());
     ui.set_replacing(no_replacing());
+    show_curve(ui, Curve::default().points());
     ui.set_levels(LevelSettings {
         white: 255.0,
         gamma: 100.0,
@@ -91,6 +95,44 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
     });
     ui.on_edit_apply_levels(on_change(ui, state, session::Change::ApplyLevels));
     ui.on_edit_apply_replace(on_change(ui, state, session::Change::ApplyReplace));
+    let byte = |fraction: f32| (fraction * 255.0).round().clamp(0.0, 255.0) as u8;
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_curve_press(move |fx, fy| {
+        let Some(ui) = weak.upgrade() else { return -1 };
+        let (index, changed) = curve_press(&ui, byte(fx), byte(1.0 - fy));
+        if changed {
+            send_live(&ui, &library);
+        }
+        index
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_curve_drag(move |index, fx, fy| {
+        if let (Some(ui), Ok(index)) = (weak.upgrade(), usize::try_from(index)) {
+            curve_drag(&ui, index, byte(fx), byte(1.0 - fy));
+            send_live(&ui, &library);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_curve_remove(move |fx, fy| {
+        if let Some(ui) = weak.upgrade()
+            && curve_remove(&ui, byte(fx), byte(1.0 - fy))
+        {
+            send_live(&ui, &library);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_curve_clear(move || {
+        if let Some(ui) = weak.upgrade() {
+            show_curve(&ui, Curve::default().points());
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_curve_reset(move || {
+        if let Some(ui) = weak.upgrade() {
+            show_curve(&ui, Curve::default().points());
+            send_live(&ui, &library);
+        }
+    });
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_edit_replace(move || {
         if let Some(ui) = weak.upgrade() {
@@ -271,9 +313,11 @@ pub(super) fn live_to(ui: &Main, library: &Library) {
         }),
         _ => None,
     };
+    let levels = levels_of(&ui.get_levels());
     let live = session::Live {
         tone: adjust_of(&ui.get_tone()),
-        levels: levels_of(&ui.get_levels()),
+        levels,
+        curve: Curve::new(levels.channel, &curve_points(ui)),
         replace,
         mark: replace.is_some() && replacing.mark,
     };
@@ -281,6 +325,95 @@ pub(super) fn live_to(ui: &Main, library: &Library) {
         ui,
         Request::Edit(library.selection_id(), session::Change::Tone(serial, live)),
     );
+}
+
+/// The curve's points as the window holds them.
+fn curve_points(ui: &Main) -> Vec<(u8, u8)> {
+    let byte = |value: i32| u8::try_from(value.clamp(0, 255)).unwrap_or(0);
+    ui.get_curve_points()
+        .iter()
+        .map(|point| (byte(point.x), byte(point.y)))
+        .collect()
+}
+
+/// Shows the curve's points, its line and whether it changes anything.
+fn show_curve(ui: &Main, points: &[(u8, u8)]) {
+    let curve = Curve::new(0, points);
+    let rows: Vec<CurvePoint> = curve
+        .points()
+        .iter()
+        .map(|&(x, y)| CurvePoint {
+            x: i32::from(x),
+            y: i32::from(y),
+        })
+        .collect();
+    ui.set_curve_points(slint::ModelRc::new(slint::VecModel::from(rows)));
+    ui.set_curve_path(curve.path().into());
+    ui.set_curve_changed(!curve.is_neutral());
+}
+
+/// The point nearest `x`, `y` within a few values, the two ends left out when `inner`.
+fn nearest(points: &[(u8, u8)], x: u8, y: u8, inner: bool) -> Option<usize> {
+    let last = points.len().saturating_sub(1);
+    points
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| !inner || (i != 0 && i != last))
+        .filter(|&(_, &(px, py))| px.abs_diff(x) <= 8 && py.abs_diff(y) <= 12)
+        .min_by_key(|&(_, &(px, py))| {
+            let (dx, dy) = (u32::from(px.abs_diff(x)), u32::from(py.abs_diff(y)));
+            dx * dx + dy * dy
+        })
+        .map(|(i, _)| i)
+}
+
+/// A press on the curve at `x`, `y` (0 to 255, y upwards): the nearest point within a few
+/// values is taken, else a new point is put there. Its index, or -1 when the curve holds no
+/// more, and whether the curve changed.
+fn curve_press(ui: &Main, x: u8, y: u8) -> (i32, bool) {
+    let mut points = Curve::new(0, &curve_points(ui)).points().to_vec();
+    if let Some(index) = nearest(&points, x, y, false) {
+        return (i32::try_from(index).unwrap_or(-1), false);
+    }
+    if points.len() >= curves::MAX_POINTS || points.iter().any(|&(px, _)| px == x) {
+        return (-1, false);
+    }
+    points.push((x, y));
+    points.sort_by_key(|&(px, _)| px);
+    let index = points.iter().position(|&point| point == (x, y));
+    show_curve(ui, &points);
+    (
+        index.and_then(|i| i32::try_from(i).ok()).unwrap_or(-1),
+        true,
+    )
+}
+
+/// Moves point `index` to `x`, `y`: between its neighbours, and the two ends up and down only.
+fn curve_drag(ui: &Main, index: usize, x: u8, y: u8) {
+    let mut points = Curve::new(0, &curve_points(ui)).points().to_vec();
+    let last = points.len().saturating_sub(1);
+    let Some(&(old_x, _)) = points.get(index) else {
+        return;
+    };
+    let x = if index == 0 || index == last {
+        old_x
+    } else {
+        x.clamp(points[index - 1].0 + 1, points[index + 1].0 - 1)
+    };
+    points[index] = (x, y);
+    show_curve(ui, &points);
+}
+
+/// Takes out the inner point nearest `x`, `y`, if one is within reach; the ends stay. True when
+/// one went.
+fn curve_remove(ui: &Main, x: u8, y: u8) -> bool {
+    let mut points = Curve::new(0, &curve_points(ui)).points().to_vec();
+    if let Some(index) = nearest(&points, x, y, true) {
+        points.remove(index);
+        show_curve(ui, &points);
+        return true;
+    }
+    false
 }
 
 /// Takes a colour picked on the photo as the one to replace.

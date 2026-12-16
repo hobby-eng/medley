@@ -106,16 +106,18 @@ pub(super) const ENTRIES: &[Entry] = &[
     ),
     tool!(
         LevelsCurves,
-        "Levels…",
+        "Levels and curves…",
         TOOL_LEVELS,
         &[],
         Help::Text(
-            "Image, Adjust, Levels… opens the editor's levels over the histogram of the \
-             photo: Input black and Input white set the values that become black and white, \
+            "Image, Adjust, Levels and curves… opens the editor's levels over the histogram of \
+             the photo: Input black and Input white set the values that become black and white, \
              Middle tones brightens or darkens what lies between, and Output black and Output \
-             white narrow the result (the other way round, they invert it), for red, green and \
-             blue together or one of them. The preview follows; Apply makes them a step, after \
-             any colour sliders still open."
+             white narrow the result (the other way round, they invert it). Curves bends the \
+             tones through up to sixteen points: a click adds one, a drag moves it, a double \
+             click takes it out. Both work on red, green and blue together or on the one channel \
+             the switch names, live in the preview; Apply, in either view, makes both steps, \
+             after any colour sliders still open."
         )
     ),
     tool!(

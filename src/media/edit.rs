@@ -382,7 +382,10 @@ fn sharpen(image: &DynamicImage, amount: i32) -> DynamicImage {
 
 /// Runs `change` on every pixel's red, green and blue; alpha stays. The result is 8-bit RGB or
 /// RGBA.
-fn map_colour(image: &DynamicImage, change: impl Fn([u8; 3]) -> [u8; 3]) -> DynamicImage {
+pub(super) fn map_colour(
+    image: &DynamicImage,
+    change: impl Fn([u8; 3]) -> [u8; 3],
+) -> DynamicImage {
     if image.has_alpha() {
         let mut pixels = image.to_rgba8();
         for pixel in pixels.pixels_mut() {
