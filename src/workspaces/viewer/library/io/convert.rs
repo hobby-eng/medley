@@ -1,5 +1,6 @@
-//! Converts the photos of the list into new files in a chosen folder, as they are on disk. Each
-//! photo keeps its name with the new extension, or gets a number when that name is taken.
+//! Converts the photos of the list into new files in a chosen folder, each through the batch's
+//! steps (a turn, a flip, auto level, a filter) when any are chosen. Each photo keeps its name
+//! with the new extension, or gets a number when that name is taken.
 use super::{AtomicU64, Event, Ordering, decode_bytes, mpsc, send};
 use crate::files;
 use crate::workspaces::viewer::library::{export, session::SaveRequest};
@@ -51,7 +52,18 @@ pub(super) fn convert(
 fn convert_one(path: &Path, folder: &Path, request: SaveRequest) -> Result<(), String> {
     let bytes = files::read_preview(path)?;
     let output = request.output(bytes.len() as u64, &bytes)?;
-    let (encoded, _) = export::encode_fitting(output.size.apply(decode_bytes(&bytes)?)?, &output)?;
+    let stepped = request.steps.recipe()?.render(&decode_bytes(&bytes)?)?;
+    let output = if request.steps.turn % 2 == 1 {
+        // A quarter turn turns the original's resolution with it. The EXIF orientation, which
+        // the decoding applies, is in `dpi` already.
+        export::Output {
+            dpi: output.dpi.map(|(x, y)| (y, x)),
+            ..output
+        }
+    } else {
+        output
+    };
+    let (encoded, _) = export::encode_fitting(output.size.apply(stepped)?, &output)?;
     let stem = path
         .file_stem()
         .map_or_else(|| "photo".into(), |s| s.to_string_lossy().into_owned());

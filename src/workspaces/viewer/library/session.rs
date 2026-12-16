@@ -96,6 +96,64 @@ pub(super) struct SaveRequest {
     pub side: i32,
     pub percent: i32,
     pub keep_profile: bool,
+    /// Steps each photo of a batch goes through before it is written; none for a single copy.
+    pub steps: BatchSteps,
+}
+
+/// The steps of a batch conversion, in the order they apply: a turn, a flip, auto level, a
+/// filter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct BatchSteps {
+    /// 0 none, 1 right, 2 half, 3 left.
+    pub turn: i32,
+    /// 0 none, 1 horizontal, 2 vertical.
+    pub flip: i32,
+    pub auto_level: bool,
+    /// −1 none, else the filter's index as `Filter::from_index` reads it.
+    pub filter: i32,
+}
+
+impl Default for BatchSteps {
+    /// No step at all.
+    fn default() -> Self {
+        Self {
+            turn: 0,
+            flip: 0,
+            auto_level: false,
+            filter: -1,
+        }
+    }
+}
+
+impl BatchSteps {
+    /// The steps as an edit recipe.
+    pub fn recipe(&self) -> Result<Recipe, String> {
+        let mut recipe = Recipe::default();
+        let turn = match self.turn {
+            1 => Some(Turn::Right),
+            2 => Some(Turn::Half),
+            3 => Some(Turn::Left),
+            _ => None,
+        };
+        if let Some(turn) = turn {
+            recipe.push(Step::Turn(turn))?;
+        }
+        let axis = match self.flip {
+            1 => Some(Axis::Horizontal),
+            2 => Some(Axis::Vertical),
+            _ => None,
+        };
+        if let Some(axis) = axis {
+            recipe.push(Step::Flip(axis))?;
+        }
+        if self.auto_level {
+            recipe.push(Step::AutoLevel)?;
+        }
+        if let Some(filter) = Filter::from_index(self.filter) {
+            recipe.push(Step::Filter(filter))?;
+        }
+        Ok(recipe)
+    }
 }
 
 impl SaveRequest {
@@ -561,6 +619,47 @@ mod tests {
             Rgb([(x % 256) as u8, (y * 2) as u8, 128])
         }));
         Session::new(4, "public.jpg".into(), Arc::new(Vec::new()), image)
+    }
+
+    #[test]
+    fn batch_steps_make_a_recipe_in_their_order() {
+        assert!(
+            BatchSteps::default().recipe().unwrap().is_empty(),
+            "no step chosen"
+        );
+        let steps = BatchSteps {
+            turn: 1,
+            flip: 2,
+            auto_level: true,
+            filter: 0,
+        };
+        let recipe = steps.recipe().unwrap();
+        assert_eq!(recipe.len(), 4);
+        assert_eq!(
+            recipe.size((40, 30)),
+            (30, 40),
+            "a quarter turn swaps the sides"
+        );
+        let grey = recipe
+            .render(&DynamicImage::ImageRgb8(RgbImage::from_pixel(
+                4,
+                3,
+                Rgb([200, 40, 40]),
+            )))
+            .unwrap()
+            .to_rgb8();
+        let [r, g, b] = grey.get_pixel(0, 0).0;
+        assert!(r == g && g == b, "black and white comes last");
+        let odd = BatchSteps {
+            turn: 7,
+            flip: -1,
+            auto_level: false,
+            filter: 99,
+        };
+        assert!(
+            odd.recipe().unwrap().is_empty(),
+            "unknown choices add nothing"
+        );
     }
 
     #[test]

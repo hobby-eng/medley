@@ -193,6 +193,17 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
             side: ui.get_export_side(),
             percent: ui.get_export_percent(),
             keep_profile: ui.get_export_keep_profile(),
+            steps: if purpose == 2 {
+                session::BatchSteps {
+                    turn: ui.get_export_turn(),
+                    flip: ui.get_export_flip(),
+                    auto_level: ui.get_export_auto_level(),
+                    // The window counts "No filter" as 0.
+                    filter: ui.get_export_filter() - 1,
+                }
+            } else {
+                session::BatchSteps::default()
+            },
         };
         let library = library.borrow();
         if purpose == 2 {

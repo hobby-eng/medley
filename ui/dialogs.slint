@@ -78,6 +78,13 @@ export component SaveDialog inherits DialogFrame {
     in-out property <int> side;
     in-out property <int> percent;
     in-out property <bool> keep-profile;
+    // A batch's steps, before the size: 0 no turn, 1 right, 2 half, 3 left; 0 no flip, 1
+    // horizontal, 2 vertical; auto level; 0 no filter, else 1 Black and white, 2 Sepia, 3 Warm,
+    // 4 Cool, 5 Negative.
+    in-out property <int> turn;
+    in-out property <int> flip;
+    in-out property <bool> auto-level;
+    in-out property <int> filter;
     callback cancel();
     callback save();
     VerticalLayout { padding: 20px; spacing: 12px;
@@ -121,6 +128,12 @@ export component SaveDialog inherits DialogFrame {
                 : root.format == 0 ? "Higher quality keeps more detail and makes a larger file." : "Every pixel stays as it is.";
             color: Theme.soft; wrap: word-wrap; font-size: 12px;
         }
+        if root.purpose == 2: Caption { text: "Turn"; height: 16px; font-size: 11px; }
+        if root.purpose == 2: Seg { items: ["None", "Right", "180°", "Left"]; current <=> root.turn; }
+        if root.purpose == 2: Caption { text: "Flip and colour"; height: 16px; font-size: 11px; }
+        if root.purpose == 2: Seg { items: ["No flip", "Horizontal", "Vertical"]; current <=> root.flip; }
+        if root.purpose == 2: Seg { items: ["No filter", "B&W", "Sepia", "Warm", "Cool", "Negative"]; current <=> root.filter; }
+        if root.purpose == 2: CheckBox { text: "Auto level"; checked <=> root.auto-level; }
         Caption { text: "Pixel size"; height: 16px; font-size: 11px; }
         Seg { items: ["Original", "Longest side", "Percent"]; current <=> root.resize; }
         if root.resize == 1: HorizontalLayout { spacing: 12px; height: 32px;

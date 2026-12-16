@@ -356,7 +356,9 @@ Tools, Batch actions applies one action to the selected photos, else to every li
 
 Batch actions submenu · Linux, with the file chooser
 
-Tools, Batch actions, Convert… saves the selected photos, else every listed one, in another format into a folder you choose, with the same choices as Save a copy.
+Tools, Batch actions, Convert… saves the selected photos, else every listed one, into a folder you choose as new files, with the same choices as Save a copy and steps on the way: a turn, a flip, a filter and auto level. Resize… and Rotate… open it with a smaller size or a turn chosen; Combine steps… (Ctrl+B) with none. The originals never change.
+
+Also shown as: Resize…, Rotate…, Combine steps…
 
 ### Rename… (Batch actions submenu)
 

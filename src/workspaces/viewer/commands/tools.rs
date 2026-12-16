@@ -101,10 +101,35 @@ pub(super) const ENTRIES: &[Entry] = &[
         enabled: some_photos,
         run: |ui, _| ui.invoke_show_save(2),
         help: Help::Text(
-            "Tools, Batch actions, Convert… saves the selected photos, else every listed one, in \
-             another format into a folder you choose, with the same choices as Save a copy.",
+            "Tools, Batch actions, Convert… saves the selected photos, else every listed one, \
+             into a folder you choose as new files, with the same choices as Save a copy and \
+             steps on the way: a turn, a flip, a filter and auto level. Resize… and Rotate… \
+             open it with a smaller size or a turn chosen; Combine steps… (Ctrl+B) with none. \
+             The originals never change.",
         ),
         ..Entry::new(Command::ConvertAll, "Convert…")
+    },
+    Entry {
+        needs: Needs::CHOOSER,
+        enabled: some_photos,
+        run: |ui, _| ui.invoke_show_batch(1),
+        help: Help::With(Command::ConvertAll),
+        ..Entry::new(Command::BatchResize, "Resize…")
+    },
+    Entry {
+        needs: Needs::CHOOSER,
+        enabled: some_photos,
+        run: |ui, _| ui.invoke_show_batch(2),
+        help: Help::With(Command::ConvertAll),
+        ..Entry::new(Command::BatchRotate, "Rotate…")
+    },
+    Entry {
+        keys: &[ctrl(Key::Letter('b'))],
+        needs: Needs::CHOOSER,
+        enabled: some_photos,
+        run: |ui, _| ui.invoke_show_batch(0),
+        help: Help::With(Command::ConvertAll),
+        ..Entry::new(Command::Batch, "Combine steps…")
     },
     Entry {
         enabled: some_photos,

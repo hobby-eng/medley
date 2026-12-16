@@ -68,11 +68,8 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(AddText, "Add text…", 114),
     planned!(AddWatermark, "Add watermark…", 114),
     // Tools.
-    planned!(BatchResize, "Resize…", 138),
-    planned!(BatchRotate, "Rotate…", 138),
     planned!(BatchClean, "Clean metadata…", 138),
     planned!(BatchWatermark, "Add watermark…", 138),
-    planned!(Batch, "Combine steps…", 80, &[ctrl(Key::Letter('b'))]),
     planned!(ArrangeCollections, "Arrange files by collections…", 29),
     planned!(JoinImages, "Join images…", 110),
     planned!(Panorama, "Create panorama…", 127),
