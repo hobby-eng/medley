@@ -48,6 +48,12 @@ File menu, a photo's menu · keys `Ctrl+S` · Linux, with the file chooser
 
 File, Save a copy… writes the photo with its edits as a new file in JPEG, PNG, WebP, TIFF, GIF or BMP, with the format's quality, a pixel size and the colour profile kept or not. To make it smaller, choose a size in KB or MB or a percentage smaller: JPEG finds the best quality under the limit; the lossless formats compress harder, then shrink the pixel size until the file fits. The original is never changed, and no file is replaced; the copy may be read by whoever may read the original.
 
+### Print…
+
+File menu, a photo's menu · keys `Ctrl+P`
+
+File or a photo's menu, Print… (Ctrl+P) prints the photo, with the edits made in the editor, through the desktop's own print dialog, where the printer, copies, paper and orientation are chosen; the photo fills the page inside its margins, its shape kept. Medley writes no file for it.
+
 ### Send to
 
 File menu, a photo's menu · Linux, with the programs and places found

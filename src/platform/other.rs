@@ -94,3 +94,14 @@ pub mod background {
         Err(MISSING.into())
     }
 }
+
+pub mod print {
+    use super::MISSING;
+
+    pub fn print(
+        _title: &str,
+        _make: impl FnOnce(crate::media::pdf::Page) -> Option<Vec<u8>>,
+    ) -> Result<String, String> {
+        Err(MISSING.into())
+    }
+}

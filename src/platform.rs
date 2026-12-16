@@ -27,6 +27,8 @@ pub struct Features {
     pub hex: bool,
     /// A web page can be opened in the browser.
     pub web: bool,
+    /// The desktop's print dialog can be asked for.
+    pub print: bool,
 }
 
 /// The features of this system.
@@ -76,6 +78,11 @@ pub mod chooser {
 /// The programs that open a photo, and the file manager.
 pub mod desktop {
     pub use super::system::desktop::{apps_for, hex_editor, launch, open_web, show_in_folder};
+}
+
+/// The desktop's print dialog, which prints a PDF Medley writes.
+pub mod print {
+    pub use super::system::print::print;
 }
 
 /// The trash, from where files can be restored.

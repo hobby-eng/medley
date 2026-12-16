@@ -72,6 +72,8 @@ pub(super) enum Request {
     Background(PathBuf),
     /// Put the selected photo, with its edits, on the clipboard.
     CopyImage(u64),
+    /// Print the selected photo, with its edits, through the desktop's print dialog.
+    Print(u64),
 }
 /// What the list shows and sorts by for one photo, read without decoding it.
 pub(super) struct Facts {
@@ -325,6 +327,11 @@ impl Worker {
                 let events = self.events.clone();
                 let session = self.session(g)?;
                 share::to_clipboard(&events, &files::label(session.path()), &session.render()?)?;
+            }
+            Request::Print(g) => {
+                let events = self.events.clone();
+                let session = self.session(g)?;
+                share::print(&events, files::label(session.path()), session.render()?)?;
             }
             Request::ChooseMoveFolder(paths) => match files::choose(9, 0)?.into_iter().next() {
                 Some(folder) => {

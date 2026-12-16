@@ -8,6 +8,8 @@ pub mod background;
 pub mod chooser;
 #[path = "linux/desktop.rs"]
 pub mod desktop;
+#[path = "linux/print.rs"]
+pub mod print;
 #[path = "linux/share.rs"]
 pub mod share;
 #[path = "linux/trash.rs"]
@@ -24,5 +26,7 @@ pub fn features() -> super::Features {
         background: background::available(),
         hex: desktop::hex_editor().is_some(),
         web: std::path::Path::new("/usr/bin/gio").exists(),
+        // The portal answers on the session bus; a desktop without it says so on the click.
+        print: std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some(),
     }
 }

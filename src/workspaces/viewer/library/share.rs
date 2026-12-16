@@ -32,6 +32,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     system.set_background(features.background);
     system.set_hex(features.hex);
     system.set_web(features.web);
+    system.set_print(features.print);
     let (weak, library) = (ui.as_weak(), state.clone());
     system.on_targets_wanted(move || {
         if let Some(ui) = weak.upgrade() {
@@ -58,6 +59,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         let library = library.borrow();
         let request = match command {
             Command::CopyImage => Request::CopyImage(library.selection_id()),
+            Command::Print => Request::Print(library.selection_id()),
             Command::SendFolder => Request::SendToFolder(library.targets()),
             Command::SetBackground => match library.selected.clone() {
                 Some(photo) => Request::Background(photo),

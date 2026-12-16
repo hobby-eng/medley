@@ -69,6 +69,22 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::SaveCopy, "Save a copy…")
     },
     Entry {
+        keys: &[ctrl(Key::Letter('p'))],
+        needs: Needs {
+            print: true,
+            ..Needs::NOTHING
+        },
+        enabled: with_photo,
+        run: |ui, _| ui.global::<System>().invoke_act(Command::Print),
+        help: Help::Text(
+            "File or a photo's menu, Print… (Ctrl+P) prints the photo, with the edits made in \
+             the editor, through the desktop's own print dialog, where the printer, copies, \
+             paper and orientation are chosen; the photo fills the page inside its margins, its \
+             shape kept. Medley writes no file for it.",
+        ),
+        ..Entry::new(Command::Print, "Print…")
+    },
+    Entry {
         needs: Needs::CHOOSER,
         enabled: with_photo,
         run: |ui, s| ui.invoke_show_save(if s.state.marked > 0 { 2 } else { 3 }),

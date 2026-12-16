@@ -13,6 +13,8 @@ export global System {
     in property <bool> hex: false;
     // A web page can be opened in the browser, only ever on a click.
     in property <bool> web: false;
+    // The desktop's print dialog can be asked for.
+    in property <bool> print: false;
     // The programs, phones and folders Send to found, in menu order, and whether it is looking for
     // them now; the list shows only when the look has ended, so it never changes under the pointer.
     in property <[string]> targets;

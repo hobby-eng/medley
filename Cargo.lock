@@ -2474,6 +2474,7 @@ dependencies = [
  "stegocode",
  "unicode-segmentation",
  "wayland-client",
+ "zbus",
 ]
 
 [[package]]

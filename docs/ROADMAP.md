@@ -123,8 +123,10 @@ Next viewer round:
       exposure bias, artist, copyright, software, comment); Properties.
 - [x] A platform module for system features, Linux first; Send to installed programs and drives;
       Set as desktop background; the image itself on the clipboard (`arboard`).
-- [ ] Print through each system's dialog: the XDG portal (`zbus`), PrintDlgEx with GDI, and
-      NSPrintOperation; Medley writes the PDF itself.
+- [x] Print on Linux through the XDG Print portal (`zbus`), with a one-page PDF Medley writes
+      itself in a memory file.
+- [ ] Print on Windows (PrintDlgEx with GDI) and macOS (NSPrintOperation); more than one photo
+      on a page.
 - [x] Clean metadata by groups (location, camera and lens, dates, author, captions, previews,
       maker notes, XMP, software); a plain JPEG for StegoCode written without re-encoding.
 - [x] An Effects tool with previews and strength: warmer, cooler, darker and blurred edges,

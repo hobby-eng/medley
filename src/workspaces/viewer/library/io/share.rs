@@ -80,6 +80,27 @@ pub(super) fn background(events: &mpsc::Sender<Event>, photo: PathBuf) -> Result
     })
 }
 
+/// Prints the photo, with the editor's edits, through the desktop's print dialog, on a thread of
+/// its own: the dialog may stay open as long as the person likes.
+pub(super) fn print(
+    events: &mpsc::Sender<Event>,
+    name: String,
+    image: DynamicImage,
+) -> Result<(), String> {
+    on_thread(events, "viewer-print", move || {
+        let (width, height) = (image.width(), image.height());
+        // Only the JPEG stays while the dialog is open.
+        let jpeg = crate::media::pdf::jpeg_of(&image);
+        drop(image);
+        let result = jpeg.and_then(|jpeg| {
+            platform::print::print(&name, |page| {
+                crate::media::pdf::photo_page(&jpeg, width, height, page)
+            })
+        });
+        Event::Message(result.unwrap_or_else(|error| error))
+    })
+}
+
 /// Puts the photo, with the editor's edits, on the clipboard.
 pub(super) fn to_clipboard(
     events: &mpsc::Sender<Event>,
