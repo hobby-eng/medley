@@ -160,6 +160,9 @@ Core worker lifecycle:
   no-swap scope and fresh isolated Core worker checks still apply in the new instance.
 - Before a private job, reject a memlock limit smaller than the selected KDF allocation plus
   32 MiB. This lower-bound check does not account for every buffer; SPC still checks allocations.
+  The person may instead continue without locked memory for one StegoCode window, with no
+  password; the other protections stay, the window reports that locked memory is off, and every
+  new window, also inside Medley, requires the lock again.
 - No global configuration, installed policy, setuid bit or file capability is written. The helper
   does not implement authorization itself; a Live system must provide the host authorization and
   no-swap facilities. AppImage packaging and Live Ubuntu need separate runtime verification.

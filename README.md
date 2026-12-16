@@ -191,6 +191,13 @@ installing a separate StegoCode executable.
 
 On Linux, raising the locked-memory limit starts a prepared process. Save any work first.
 The new process starts with an empty viewer and opens StegoCode directly.
+StegoCode's memory dialog can instead continue without locked memory, asking for no password:
+every other protection stays on, the StegoCode window says that locked memory is off, and the next
+StegoCode window asks again.
+
+On Windows and macOS the StegoCode window opens with the system's file dialogs, but secret entry
+stays closed: Secret Protection Core cannot yet keep that window's memory out of swap and dumps
+there, or keep other programs of the user from reading it.
 
 ## Audits
 
