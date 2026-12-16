@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -613,6 +613,36 @@ const SCREENS: &[Screen] = &[
                 gamma: 100.0,
                 ..Default::default()
             });
+        },
+    },
+    Screen {
+        name: "edit-effects",
+        setup: |ui| {
+            editor(ui, 6);
+            let names = [
+                "Warmer",
+                "Cooler",
+                "Darker edges",
+                "Blurred edges",
+                "Vintage",
+                "Lomo",
+                "Infrared",
+                "Film grain",
+                "Fade",
+                "Duotone",
+                "Pencil sketch",
+                "Pixelate",
+                "Tilt-shift",
+            ];
+            let looks: Vec<EffectLook> = names
+                .iter()
+                .enumerate()
+                .map(|(i, name)| EffectLook {
+                    name: (*name).into(),
+                    preview: picture(120, 90, i as u8),
+                })
+                .collect();
+            ui.set_effect_looks(ModelRc::new(VecModel::from(looks)));
         },
     },
     Screen {

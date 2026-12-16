@@ -5,7 +5,7 @@ use crate::media::{
     clean::{Choice, Group},
     edit::{self, Adjust, Rect},
 };
-use crate::workspaces::viewer::{EditBox, Tone};
+use crate::workspaces::viewer::{EditBox, EffectLook, Tone};
 use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, rc::Rc, sync::atomic::Ordering};
 
@@ -17,6 +17,21 @@ pub(super) fn show_status(ui: &Main, status: session::Status) {
     ui.set_edit_can_undo(status.undo);
     ui.set_edit_can_redo(status.redo);
     ui.set_edit_alpha(status.alpha);
+}
+
+/// Shows the effects' previews in the Effects tool.
+pub(super) fn show_looks(
+    ui: &Main,
+    looks: Vec<(&'static str, slint::SharedPixelBuffer<slint::Rgba8Pixel>)>,
+) {
+    let rows: Vec<EffectLook> = looks
+        .into_iter()
+        .map(|(name, pixels)| EffectLook {
+            name: name.into(),
+            preview: slint::Image::from_rgba8(pixels),
+        })
+        .collect();
+    ui.set_effect_looks(slint::ModelRc::new(slint::VecModel::from(rows)));
 }
 
 /// A new selection starts without edits; its size arrives with its preview.
@@ -70,6 +85,7 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     ui.on_edit_apply_tone(on_change(ui, state, session::Change::ApplyTone));
+    ui.on_edit_looks(on_change(ui, state, session::Change::Looks));
     ui.on_edit_undo(on_change(ui, state, session::Change::Undo));
     ui.on_edit_redo(on_change(ui, state, session::Change::Redo));
     ui.on_edit_reset(on_change(ui, state, session::Change::Reset));

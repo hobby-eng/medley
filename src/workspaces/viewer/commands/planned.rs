@@ -62,7 +62,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(HighlightsShadows, "Highlights and shadows…", 139),
     planned!(WhiteBalance, "White balance…", 139),
     planned!(Vibrance, "Vibrance…", 139),
-    planned!(Effects, "Effects…", 68),
     planned!(ReplaceColour, "Replace colour…", 131),
     planned!(SetDpi, "Set DPI…", 114),
     planned_menu!(Selection, "Select", 128),

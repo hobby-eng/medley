@@ -2,6 +2,7 @@
 //! steps render the full photo for saving and a reduced copy for the live preview.
 
 use super::edit::{self, Adjust, Area, Axis, Channel, Filter, Order, Turn};
+use super::effects::{self, Effect};
 use image::{DynamicImage, imageops::FilterType};
 
 /// The most steps one recipe keeps; every render replays them all.
@@ -32,6 +33,8 @@ pub enum Step {
     Extract(Channel),
     /// Transparency laid on a colour, red, green and blue.
     Flatten([u8; 3]),
+    /// An effect at a strength from 1 to 100.
+    Effect(Effect, u8),
 }
 
 impl Step {
@@ -83,6 +86,7 @@ impl Step {
             Step::Swap(order) => edit::swap(image, *order),
             Step::Extract(channel) => edit::extract(image, *channel),
             Step::Flatten(background) => edit::flatten(image, *background),
+            Step::Effect(effect, strength) => effects::apply(image, *effect, *strength),
         })
     }
 }

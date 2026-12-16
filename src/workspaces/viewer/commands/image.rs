@@ -10,6 +10,7 @@ const TOOL_RESIZE: i32 = 2;
 const TOOL_COLOURS: i32 = 3;
 const TOOL_RED_EYE: i32 = 4;
 pub(super) const TOOL_CLEAN: i32 = 5;
+const TOOL_EFFECTS: i32 = 6;
 
 /// A step of the editor done at once, as `Main.edit-step` numbers its kind and value: 0 a turn
 /// (1 right, 2 half, 3 left), 1 a flip (0 horizontal, 1 vertical), 5 auto level, 6 a filter,
@@ -76,6 +77,18 @@ macro_rules! channel {
 }
 
 pub(super) const ENTRIES: &[Entry] = &[
+    tool!(
+        Effects,
+        "Effects…",
+        TOOL_EFFECTS,
+        &[],
+        Help::Text(
+            "Image, Effects… opens the editor's effects with a preview of each on the photo: \
+             Warmer, Cooler, Darker edges, Blurred edges, Vintage, Lomo, Infrared, Film grain, \
+             Fade, Duotone, Pencil sketch, Pixelate and Tilt-shift. Choose one, set its strength \
+             and apply it; each is one step that Undo takes back."
+        )
+    ),
     Entry {
         enabled: with_photo,
         help: CHANNELS,

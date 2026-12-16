@@ -113,6 +113,8 @@ pub(super) enum Event {
     Details(u64, String),
     Inspected(u64, Box<Inspection>),
     Edited(u64, Status),
+    /// The name and small preview of each effect for edit `g`.
+    Looks(u64, Vec<(&'static str, SharedPixelBuffer<Rgba8Pixel>)>),
     Message(String),
     /// The targets Send to found.
     Targets(Vec<crate::platform::Target>),

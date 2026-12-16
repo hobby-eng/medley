@@ -16,6 +16,9 @@ export struct Tone {
     sharpen: float,
 }
 
+// One effect of the Effects tool: its name and a small preview on the photo as edited.
+export struct EffectLook { name: string, preview: image }
+
 export global Tones {
     // Whether the sliders change nothing.
     public pure function neutral(t: Tone) -> bool {
@@ -87,6 +90,15 @@ export component Editor inherits Rectangle {
     in property <bool> can-undo;
     in property <bool> can-redo;
     in-out property <int> tool;
+    // Effects: the previews Rust made, the effect chosen and its strength.
+    in property <[EffectLook]> looks;
+    property <int> effect-choice: -1;
+    property <float> effect-strength: 100;
+    // The Effects tool wants its previews of the photo as it is now.
+    callback looks-wanted();
+    changed selected => { if root.tool == 6 { root.effect-choice = -1; root.looks-wanted(); } }
+    // Apply, Undo, Redo and Reset all change the photo the previews show.
+    changed steps => { if root.tool == 6 { root.looks-wanted(); } }
     in-out property <bool> before;
     // Crop box and its aspect preset: 0 free, 1 square, 2 is 4:3, 3 is 3:2, 4 is 16:9.
     in-out property <int> crop-x;
@@ -150,7 +162,7 @@ export component Editor inherits Rectangle {
     }
     changed image-width => { root.whole-crop(); root.reset-resize(); }
     changed image-height => { root.whole-crop(); root.reset-resize(); }
-    changed tool => { root.before = false; if root.tool == 0 { root.whole-crop(); } if root.tool == 2 { root.reset-resize(); } }
+    changed tool => { root.before = false; if root.tool == 0 { root.whole-crop(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } }
     init => { root.whole-crop(); root.reset-resize(); }
 
     VerticalLayout {
@@ -162,12 +174,12 @@ export component Editor inherits Rectangle {
                     Heading { text: "Edit photo"; height: 24px; }
                     Caption { text: root.selected >= 0 ? root.rows[root.selected].name : "No photo selected"; height: 20px; }
                     Rule {}
-                    for label[i] in ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Red eye", "Clean metadata"]: Rectangle {
+                    for label[i] in ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Red eye", "Clean metadata", "Effects"]: Rectangle {
                         height: 36px; border-radius: 5px;
                         background: root.tool == i ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
                         accessible-role: button; accessible-label: label;
                         Image { x: 8px; y: 8px; width: 20px; height: 20px; colorize: root.tool == i ? Theme.accent : Theme.soft;
-                            source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : i == 4 ? @image-url("assets/eye.svg") : @image-url("assets/imgIconClean.svg");
+                            source: i == 0 ? @image-url("assets/imgIconCrop.svg") : i == 1 ? @image-url("assets/imgIconRotate.svg") : i == 2 ? @image-url("assets/imgIconResize.svg") : i == 3 ? @image-url("assets/imgIconSun.svg") : i == 4 ? @image-url("assets/eye.svg") : i == 5 ? @image-url("assets/imgIconClean.svg") : @image-url("assets/imgIconMagic.svg");
                         }
                         Caption { x: 36px; width: parent.width - 40px; height: parent.height; text: label; color: root.tool == i ? Theme.accent : Theme.text; }
                         hover := TouchArea { mouse-cursor: pointer; clicked => { root.tool = i; } }
@@ -265,7 +277,7 @@ export component Editor inherits Rectangle {
             Rectangle { width: root.width < 1100px ? 244px : 272px; background: Theme.panel;
                 ScrollView { horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
                     VerticalLayout { padding: 20px; spacing: 12px; alignment: start;
-                        Heading { text: ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Remove red eye", "Clean metadata"][root.tool]; height: 28px; }
+                        Heading { text: ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Remove red eye", "Clean metadata", "Effects"][root.tool]; height: 28px; }
                         if root.tool == 0: VerticalLayout { spacing: 12px;
                             Text { text: "Drag on the photo to choose the area. Drag inside the area to move it."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             Caption { text: "Aspect ratio"; height: 16px; font-size: 11px; }
@@ -335,6 +347,41 @@ export component Editor inherits Rectangle {
                         if root.tool == 4: VerticalLayout { spacing: 12px;
                             Text { text: "Drag a small box over each red eye. Strongly red pixels inside the box turn dark grey; other pixels stay as they are."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             Text { text: "Each box is one edit step; Undo takes back the last one."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                        }
+                        if root.tool == 6: VerticalLayout { spacing: 10px;
+                            Text { text: "Choose an effect, set its strength and apply it; each is one edit step."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            // Two columns of previews.
+                            looks := Rectangle {
+                                property <length> cell: (self.width - 8px) / 2;
+                                height: Math.max(20px, Math.ceil(root.looks.length / 2) * (self.cell * 0.75 + 26px));
+                                if root.looks.length == 0: Text { text: "Making previews…"; color: Theme.soft; font-size: 12px; }
+                                for look[i] in root.looks: Rectangle {
+                                    x: Math.mod(i, 2) * (looks.cell + 8px);
+                                    y: Math.floor(i / 2) * (looks.cell * 0.75 + 26px);
+                                    width: looks.cell;
+                                    height: looks.cell * 0.75 + 22px;
+                                    border-radius: 5px;
+                                    background: root.effect-choice == i ? Theme.sel : pick.has-hover || keys.has-focus ? Theme.hover : transparent;
+                                    accessible-role: button; accessible-label: look.name;
+                                    accessible-action-default => { root.effect-choice = i; }
+                                    Image { x: 3px; y: 3px; width: parent.width - 6px; height: looks.cell * 0.75 - 6px; source: look.preview; image-fit: contain; }
+                                    Caption { x: 4px; y: looks.cell * 0.75; width: parent.width - 8px; height: 18px; text: look.name; color: root.effect-choice == i ? Theme.accent : Theme.text; }
+                                    pick := TouchArea { mouse-cursor: pointer; clicked => { root.effect-choice = i; keys.focus(); } }
+                                    keys := FocusScope {
+                                        key-pressed(e) => {
+                                            if e.text == " " || e.text == Key.Return { root.effect-choice = i; return accept; }
+                                            return reject;
+                                        }
+                                    }
+                                }
+                            }
+                            Setting { label: "Strength"; minimum: 1; maximum: 100; value <=> root.effect-strength; shown: Math.round(root.effect-strength) + "%"; }
+                            Action {
+                                text: root.effect-choice >= 0 && root.effect-choice < root.looks.length ? "Apply " + root.looks[root.effect-choice].name : "Apply";
+                                primary: true;
+                                available: root.selected >= 0 && root.effect-choice >= 0;
+                                clicked => { root.step(10, root.effect-choice, Math.round(root.effect-strength), 0, 0); }
+                            }
                         }
                         if root.tool == 5: VerticalLayout { spacing: 12px;
                             Text { text: root.clean-supported ? "Saves a copy of the original file without the groups ticked below. The image data is copied byte for byte, so the quality stays the same." : "Cleaning keeps the image data byte for byte only in JPEG and PNG files. Save a copy instead: copies never include metadata."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }

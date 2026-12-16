@@ -127,10 +127,11 @@ Next viewer round:
       NSPrintOperation; Medley writes the PDF itself.
 - [x] Clean metadata by groups (location, camera and lens, dates, author, captions, previews,
       maker notes, XMP, software); a plain JPEG for StegoCode written without re-encoding.
-- [ ] An Effects tool with previews and strength (warmer, cooler, vignette, blurred edges,
-      vintage, lomography, halftone, infrared, film grain, tilt-shift, fade, duotone, pixelate,
-      oil paint and watercolour, pencil and colour pencil sketch, raindrops); Levels and Curves in
-      one window, for RGB or each channel, with the channel's histogram.
+- [x] An Effects tool with previews and strength: warmer, cooler, darker and blurred edges,
+      vintage, lomo, infrared, film grain, fade, duotone, pencil sketch, pixelate, tilt-shift.
+- [ ] More effects (halftone, coloured vignette, oil paint and watercolour, colour pencil,
+      raindrops); Levels and Curves in one window, for RGB or each channel, with the channel's
+      histogram.
 - [x] Image → Channels: Swap colours, Extract channel and Remove alpha channel.
 - [ ] Image → Set DPI.
 - [x] Pixel info: an eyedropper over the large photo that shows HEX, RGB and HSL and copies the

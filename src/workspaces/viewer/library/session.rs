@@ -9,6 +9,7 @@ use crate::media::{
     clean::{self, Choice},
     container,
     edit::{self, Adjust, Area, Axis, Channel, Filter, Order, Rect, Turn},
+    effects::{self, Effect},
     recipe::{Recipe, Step},
 };
 use image::DynamicImage;
@@ -22,6 +23,8 @@ use std::{
 
 /// The largest preview the editor shows.
 const PREVIEW: (u32, u32) = (1600, 1200);
+/// The size of each effect's preview in the Effects tool.
+const LOOK: (u32, u32) = (120, 90);
 
 /// A change to the edit, as the window asks for it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,6 +41,8 @@ pub(super) enum Change {
     Reset,
     /// Every step and the redo history are dropped.
     Discard,
+    /// Small previews of every effect on the photo as edited, for the Effects tool.
+    Looks,
 }
 
 /// What the window shows about the edit.
@@ -175,6 +180,7 @@ impl Session {
         events: &std::sync::mpsc::Sender<Event>,
     ) -> Result<(), String> {
         match change {
+            Change::Looks => return self.looks(events),
             Change::Step(kind, values) => {
                 let step = self.step(kind, values)?;
                 self.recipe.push(step)?;
@@ -211,6 +217,19 @@ impl Session {
             }
         }
         self.show(events)
+    }
+
+    /// Each effect at full strength on a small copy of the photo as edited, in the tool's order.
+    fn looks(&self, events: &std::sync::mpsc::Sender<Event>) -> Result<(), String> {
+        let small = self.shown.thumbnail(LOOK.0, LOOK.1);
+        let looks = effects::ALL
+            .iter()
+            .map(|&effect| {
+                let done = effects::apply(&small, effect, 100);
+                (effect.name(), pixels(&done, LOOK.0, LOOK.1))
+            })
+            .collect();
+        send(events, Event::Looks(self.generation, looks))
     }
 
     fn replay(&mut self) -> Result<(), String> {
@@ -256,6 +275,10 @@ impl Session {
             (7, n) => Step::Swap(Order::from_index(n).ok_or("This order is not known.")?),
             (8, n) => Step::Extract(Channel::from_index(n).ok_or("This channel is not known.")?),
             (9, _) => Step::Flatten([a, b, c].map(|v| u8::try_from(v.clamp(0, 255)).unwrap_or(0))),
+            (10, n) => Step::Effect(
+                Effect::from_index(n).ok_or("This effect is not known.")?,
+                u8::try_from(b.clamp(1, 100)).unwrap_or(100),
+            ),
             _ => return Err("This edit is not known.".into()),
         })
     }
@@ -385,6 +408,33 @@ mod tests {
     }
 
     #[test]
+    fn effects_are_steps_and_their_previews_come_in_order() {
+        let mut edit = session();
+        let (events, received) = mpsc::channel();
+        let tone = AtomicU64::new(0);
+        edit.change(Change::Looks, &tone, &events).unwrap();
+        match received.try_recv() {
+            Ok(Event::Looks(4, looks)) => {
+                assert_eq!(looks.len(), effects::ALL.len());
+                assert_eq!(looks[0].0, "Warmer");
+                assert!(
+                    looks
+                        .iter()
+                        .all(|(_, p)| p.width() <= LOOK.0 && p.height() <= LOOK.1)
+                );
+            }
+            _ => panic!("expected the previews first"),
+        }
+        edit.change(Change::Step(10, [2, 60, 0, 0]), &tone, &events)
+            .unwrap();
+        assert_eq!(edit.status().steps, 1, "an effect is one step");
+        assert!(
+            edit.change(Change::Step(10, [13, 50, 0, 0]), &tone, &events)
+                .is_err()
+        );
+    }
+
+    #[test]
     fn channel_steps_from_the_window_report_transparency() {
         let image = DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
             4,
@@ -447,7 +497,7 @@ mod tests {
                 .is_err()
         );
         assert!(
-            edit.change(Change::Step(10, [0; 4]), &tone, &events)
+            edit.change(Change::Step(11, [0; 4]), &tone, &events)
                 .is_err()
         );
         edit.change(Change::Undo, &tone, &events).unwrap();

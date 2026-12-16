@@ -294,6 +294,12 @@ Image, Adjust opens the editor's colours with a live preview: exposure in stops,
 
 Also shown as: Brightness and contrast…, Saturation…, Gamma…, Sharpen…, Auto level, Black and white, Sepia, Warm, Cool, Negative.
 
+### Effects…
+
+Image menu
+
+Image, Effects… opens the editor's effects with a preview of each on the photo: Warmer, Cooler, Darker edges, Blurred edges, Vintage, Lomo, Infrared, Film grain, Fade, Duotone, Pencil sketch, Pixelate and Tilt-shift. Choose one, set its strength and apply it; each is one step that Undo takes back.
+
 ### Remove red eye…
 
 Image menu

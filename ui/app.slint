@@ -13,9 +13,9 @@ import { PixelInfo, PickedColour } from "common/pixels.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
-import { Editor, EditBox, CleanRow, Tone, Tones } from "editor.slint";
+import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook } from "editor.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -202,6 +202,9 @@ export component Main inherits Window {
     callback edit-step(int, int, int, int, int);
     callback edit-tone(Tone);
     callback edit-apply-tone();
+    // The Effects tool's previews, which Rust makes on `edit-looks`.
+    in property <[EffectLook]> effect-looks;
+    callback edit-looks();
     callback edit-undo();
     callback edit-redo();
     callback edit-discard();
@@ -553,6 +556,7 @@ export component Main inherits Window {
                 image-width: root.edit-width; image-height: root.edit-height;
                 steps: root.edit-steps; can-undo: root.edit-can-undo; can-redo: root.edit-can-redo;
                 tool <=> root.edit-tool; before <=> root.edit-before;
+                looks: root.effect-looks; looks-wanted => { root.edit-looks(); }
                 crop-x <=> root.crop-x; crop-y <=> root.crop-y; crop-w <=> root.crop-w; crop-h <=> root.crop-h;
                 preset <=> root.crop-preset; portrait <=> root.crop-portrait; eye <=> root.eye-box;
                 colours <=> root.tone;

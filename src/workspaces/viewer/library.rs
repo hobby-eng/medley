@@ -353,6 +353,7 @@ impl Library {
             }
             Event::Inspected(g, inspection) if g == selection => show_inspection(ui, *inspection),
             Event::Edited(g, status) if g == selection => commands::show_status(ui, status),
+            Event::Looks(g, looks) if g == selection => commands::show_looks(ui, looks),
             Event::Message(message) => ui.set_browser_status(message.into()),
             Event::Targets(targets) => self.show_targets(ui, targets),
             // The paths are absolute, so a plan holds whatever the list shows now.

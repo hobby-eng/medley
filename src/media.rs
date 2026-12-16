@@ -5,6 +5,7 @@ pub mod clean;
 pub mod coding;
 pub mod container;
 pub mod edit;
+pub mod effects;
 pub mod exif;
 pub mod header;
 pub mod recipe;
