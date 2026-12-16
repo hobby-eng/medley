@@ -312,6 +312,103 @@ impl Filter {
     }
 }
 
+/// A new order of the red, green and blue channels, named by what each place takes: `Bgr` puts
+/// blue where red was, green stays, red goes where blue was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Order {
+    Rbg,
+    Bgr,
+    Brg,
+    Grb,
+    Gbr,
+}
+
+impl Order {
+    /// The order at the window's index: 0 RBG, 1 BGR, 2 BRG, 3 GRB, 4 GBR.
+    pub fn from_index(index: i32) -> Option<Self> {
+        Some(match index {
+            0 => Self::Rbg,
+            1 => Self::Bgr,
+            2 => Self::Brg,
+            3 => Self::Grb,
+            4 => Self::Gbr,
+            _ => return None,
+        })
+    }
+}
+
+/// Puts the colour channels in a new order; transparency stays as it was.
+pub fn swap(image: &DynamicImage, order: Order) -> DynamicImage {
+    map_colour(image, |[r, g, b]| match order {
+        Order::Rbg => [r, b, g],
+        Order::Bgr => [b, g, r],
+        Order::Brg => [b, r, g],
+        Order::Grb => [g, r, b],
+        Order::Gbr => [g, b, r],
+    })
+}
+
+/// One channel of a photo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Channel {
+    Red,
+    Green,
+    Blue,
+    /// Transparency: fully opaque where the photo has none.
+    Alpha,
+}
+
+impl Channel {
+    /// The channel at the window's index: 0 red, 1 green, 2 blue, 3 alpha.
+    pub fn from_index(index: i32) -> Option<Self> {
+        Some(match index {
+            0 => Self::Red,
+            1 => Self::Green,
+            2 => Self::Blue,
+            3 => Self::Alpha,
+            _ => return None,
+        })
+    }
+}
+
+/// One channel as a grey image: each pixel as bright as that channel was.
+pub fn extract(image: &DynamicImage, channel: Channel) -> DynamicImage {
+    let pixels = image.to_rgba8();
+    let index = match channel {
+        Channel::Red => 0,
+        Channel::Green => 1,
+        Channel::Blue => 2,
+        Channel::Alpha => 3,
+    };
+    let grey = image::GrayImage::from_fn(pixels.width(), pixels.height(), |x, y| {
+        image::Luma([pixels.get_pixel(x, y)[index]])
+    });
+    DynamicImage::ImageLuma8(grey)
+}
+
+/// The photo without transparency, laid on `background`: each pixel mixed with it as far as it
+/// was transparent. A photo without transparency comes back as it was.
+pub fn flatten(image: &DynamicImage, background: [u8; 3]) -> DynamicImage {
+    if !image.has_alpha() {
+        return image.clone();
+    }
+    let pixels = image.to_rgba8();
+    let flat = image::RgbImage::from_fn(pixels.width(), pixels.height(), |x, y| {
+        let [r, g, b, a] = pixels.get_pixel(x, y).0;
+        let mix = |front: u8, back: u8| {
+            let (front, back, a) = (u32::from(front), u32::from(back), u32::from(a));
+            // Rounded, and at most 255: (255 · 255 + 127) / 255 is 255.
+            u8::try_from((front * a + back * (255 - a) + 127) / 255).unwrap_or(u8::MAX)
+        };
+        image::Rgb([
+            mix(r, background[0]),
+            mix(g, background[1]),
+            mix(b, background[2]),
+        ])
+    });
+    DynamicImage::ImageRgb8(flat)
+}
+
 /// Applies a colour filter; transparency stays as it was.
 pub fn filter(image: &DynamicImage, filter: Filter) -> DynamicImage {
     let clamp = |value: f64| value.round().clamp(0.0, 255.0) as u8;
@@ -546,6 +643,57 @@ pub fn typed_box(
 mod tests {
     use super::*;
     use image::{GenericImageView, Rgb, RgbImage};
+
+    #[test]
+    fn channels_swap_split_and_flatten() {
+        let mut pixels = image::RgbaImage::new(2, 1);
+        pixels.put_pixel(0, 0, image::Rgba([10, 20, 30, 255]));
+        pixels.put_pixel(1, 0, image::Rgba([200, 100, 0, 0]));
+        let photo = DynamicImage::ImageRgba8(pixels);
+        let swapped = swap(&photo, Order::Bgr).to_rgba8();
+        assert_eq!(swapped.get_pixel(0, 0).0, [30, 20, 10, 255]);
+        let swapped = swap(&photo, Order::Gbr).to_rgba8();
+        assert_eq!(swapped.get_pixel(0, 0).0, [20, 30, 10, 255]);
+        for (index, order) in [Order::Rbg, Order::Bgr, Order::Brg, Order::Grb, Order::Gbr]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(
+                Order::from_index(i32::try_from(index).unwrap()),
+                Some(order)
+            );
+        }
+        assert_eq!(Order::from_index(5), None);
+        let green = extract(&photo, Channel::Green).to_luma8();
+        assert_eq!(green.as_raw(), &[20, 100]);
+        let alpha = extract(&photo, Channel::Alpha).to_luma8();
+        assert_eq!(alpha.as_raw(), &[255, 0]);
+        let opaque = DynamicImage::ImageRgb8(image::RgbImage::new(1, 1));
+        assert_eq!(extract(&opaque, Channel::Alpha).to_luma8().as_raw(), &[255]);
+        let flat = flatten(&photo, [255, 255, 255]);
+        assert!(!flat.has_alpha());
+        let flat = flat.to_rgb8();
+        assert_eq!(
+            flat.get_pixel(0, 0).0,
+            [10, 20, 30],
+            "an opaque pixel stays"
+        );
+        assert_eq!(
+            flat.get_pixel(1, 0).0,
+            [255, 255, 255],
+            "a clear one takes the background"
+        );
+        let half = DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            1,
+            1,
+            image::Rgba([0, 0, 0, 128]),
+        ));
+        assert_eq!(
+            flatten(&half, [255, 255, 255]).to_rgb8().get_pixel(0, 0).0,
+            [127, 127, 127]
+        );
+        assert_eq!(flatten(&opaque, [9, 9, 9]), opaque, "nothing to flatten");
+    }
 
     fn size(image: &DynamicImage) -> (u32, u32) {
         image.dimensions()

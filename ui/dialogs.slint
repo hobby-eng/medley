@@ -488,3 +488,25 @@ export component GridDialog inherits DialogFrame {
         Buttons { confirm-text: "Show grid"; cancel => { root.cancel(); } confirm => { root.chosen(root.size); } }
     }
 }
+
+// Image → Channels → Remove alpha channel…: the colour transparent parts are laid on.
+export component FlattenDialog inherits DialogFrame {
+    property <int> choice;
+    callback chosen(int, int, int);
+    callback cancel();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Remove alpha channel"; height: 28px; }
+        Caption { text: "Background"; height: 16px; font-size: 11px; }
+        Seg { items: ["White", "Black", "Grey"]; current <=> root.choice; }
+        Text { text: "Transparent and half-transparent parts are laid on this colour; the photo keeps no transparency."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Buttons {
+            confirm-text: "Remove";
+            cancel => { root.cancel(); }
+            confirm => {
+                if root.choice == 0 { root.chosen(255, 255, 255); }
+                else if root.choice == 1 { root.chosen(0, 0, 0); }
+                else { root.chosen(128, 128, 128); }
+            }
+        }
+    }
+}

@@ -16,11 +16,13 @@ pub(super) fn show_status(ui: &Main, status: session::Status) {
     ui.set_edit_steps(i32::try_from(status.steps).unwrap_or(i32::MAX));
     ui.set_edit_can_undo(status.undo);
     ui.set_edit_can_redo(status.redo);
+    ui.set_edit_alpha(status.alpha);
 }
 
 /// A new selection starts without edits; its size arrives with its preview.
 pub(super) fn forget_edit(ui: &Main) {
     ui.set_edit_steps(0);
+    ui.set_edit_alpha(false);
     ui.set_edit_can_undo(false);
     ui.set_edit_can_redo(false);
     ui.set_tone_brightness(0.0);

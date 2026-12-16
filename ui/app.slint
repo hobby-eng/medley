@@ -13,7 +13,7 @@ import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } fro
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox, CleanRow } from "editor.slint";
-import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog } from "dialogs.slint";
+import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog } from "dialogs.slint";
 export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
@@ -177,6 +177,8 @@ export component Main inherits Window {
 
     // Editor state; sizes are those of the edited photo.
     in property <int> edit-width;
+    // The photo as edited has transparency: Remove alpha channel… and Extract channel → Alpha.
+    in property <bool> edit-alpha;
     in property <int> edit-height;
     in property <int> edit-steps;
     in property <bool> edit-can-undo;
@@ -242,6 +244,7 @@ export component Main inherits Window {
         album-sort: Organizer.album-sort, starred: Organizer.starred, collections: root.collections-visible,
         descending: root.browser-descending, then: root.browser-then, then-descending: root.browser-then-descending,
         filter-bar: Filters.visible, filtered: Filters.any || root.query != "",
+        alpha: root.edit-alpha,
     };
     // Rust opens the dialogs that name albums and collections and that confirm a plan.
     public function show-names() { names-popup.show(); }
@@ -417,6 +420,7 @@ export component Main inherits Window {
     public function show-trash() { trash-popup.show(); }
     public function show-shortcuts() { shortcuts-popup.show(); }
     public function show-about() { about-popup.show(); }
+    public function show-flatten() { flatten-popup.show(); }
     public function show-grid-size() { root.grid-choice = PhotoGrid.size; grid-popup.show(); }
     // The size the Custom grid dialog shows, from the grid's own each time it opens.
     property <int> grid-choice;
@@ -629,6 +633,19 @@ export component Main inherits Window {
             preview => { root.rename-preview(); }
             cancel => { rename-all-popup.close(); shortcuts.focus(); }
             rename => { rename-all-popup.close(); shortcuts.focus(); root.rename-all(); }
+        }
+    }
+    flatten-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 360px) / 2; y: Math.max(48px, (root.height - 220px) / 2); width: 360px;
+        FlattenDialog {
+            cancel => { flatten-popup.close(); shortcuts.focus(); }
+            chosen(r, g, b) => {
+                flatten-popup.close();
+                shortcuts.focus();
+                if root.has-photo {
+                    root.open-editor(root.edit-tool);
+                    root.edit-step(9, r, g, b, 0);
+                }
+            }
         }
     }
     grid-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 360px) / 2; y: Math.max(48px, (root.height - 220px) / 2); width: 360px;

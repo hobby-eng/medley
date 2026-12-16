@@ -12,7 +12,8 @@ const TOOL_RED_EYE: i32 = 4;
 pub(super) const TOOL_CLEAN: i32 = 5;
 
 /// A step of the editor done at once, as `Main.edit-step` numbers its kind and value: 0 a turn
-/// (1 right, 2 half, 3 left), 1 a flip (0 horizontal, 1 vertical), 5 auto level, 6 a filter.
+/// (1 right, 2 half, 3 left), 1 a flip (0 horizontal, 1 vertical), 5 auto level, 6 a filter,
+/// 7 a new order of the colours, 8 one channel as grey; 9 lays transparency on a colour.
 macro_rules! quick {
     ($command:ident, $title:literal, $kind:literal, $value:literal, $keys:expr, $help:expr) => {
         Entry {
@@ -48,7 +49,63 @@ const ADJUSTS: Help = Help::Text(
      Cool and Negative.",
 );
 
+const CHANNELS: Help = Help::Text(
+    "Image, Channels works on the photo's colour channels as editor steps, undone like any other. \
+     Swap colours puts red, green and blue in another order, such as RGB to BGR, which mends a \
+     photo whose red and blue were mixed up. Extract channel keeps one channel, red, green, blue \
+     or the transparency, as a grey image. Remove alpha channel… lays a photo with transparency \
+     on white, black or grey. Extract channel → Alpha and Remove alpha channel… are greyed out \
+     when the photo has no transparency.",
+);
+
+/// A step of Channels: `kind` 7 swaps the colours, 8 extracts a channel.
+macro_rules! channel {
+    ($command:ident, $title:literal, $kind:literal, $value:literal) => {
+        quick!(
+            $command,
+            $title,
+            $kind,
+            $value,
+            &[],
+            Help::With(Command::Channels)
+        )
+    };
+}
+
 pub(super) const ENTRIES: &[Entry] = &[
+    Entry {
+        enabled: with_photo,
+        help: CHANNELS,
+        ..Entry::submenu(Command::Channels, "Channels")
+    },
+    Entry {
+        enabled: with_photo,
+        help: Help::With(Command::Channels),
+        ..Entry::submenu(Command::SwapColours, "Swap colours")
+    },
+    channel!(SwapRbg, "RGB to RBG", 7, 0),
+    channel!(SwapBgr, "RGB to BGR", 7, 1),
+    channel!(SwapBrg, "RGB to BRG", 7, 2),
+    channel!(SwapGrb, "RGB to GRB", 7, 3),
+    channel!(SwapGbr, "RGB to GBR", 7, 4),
+    Entry {
+        enabled: with_photo,
+        help: Help::With(Command::Channels),
+        ..Entry::submenu(Command::ExtractChannel, "Extract channel")
+    },
+    channel!(ChannelRed, "Red", 8, 0),
+    channel!(ChannelGreen, "Green", 8, 1),
+    channel!(ChannelBlue, "Blue", 8, 2),
+    Entry {
+        enabled: |s| s.photo() && s.state.alpha,
+        ..channel!(ChannelAlpha, "Alpha", 8, 3)
+    },
+    Entry {
+        enabled: |s| s.photo() && s.state.alpha,
+        run: |ui, _| ui.invoke_show_flatten(),
+        help: Help::With(Command::Channels),
+        ..Entry::new(Command::RemoveAlpha, "Remove alpha channel…")
+    },
     quick!(
         RotateLeft,
         "Rotate left",

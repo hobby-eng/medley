@@ -1,7 +1,7 @@
 //! A non-destructive edit: steps applied to the untouched source, with undo and redo. The same
 //! steps render the full photo for saving and a reduced copy for the live preview.
 
-use super::edit::{self, Adjust, Area, Axis, Filter, Turn};
+use super::edit::{self, Adjust, Area, Axis, Channel, Filter, Order, Turn};
 use image::{DynamicImage, imageops::FilterType};
 
 /// The most steps one recipe keeps; every render replays them all.
@@ -26,6 +26,12 @@ pub enum Step {
     AutoLevel,
     /// A colour filter such as black and white.
     Filter(Filter),
+    /// The colour channels in a new order.
+    Swap(Order),
+    /// One channel as a grey image.
+    Extract(Channel),
+    /// Transparency laid on a colour, red, green and blue.
+    Flatten([u8; 3]),
 }
 
 impl Step {
@@ -74,6 +80,9 @@ impl Step {
             Step::RedEye(area) => edit::red_eye(image, *area),
             Step::AutoLevel => edit::auto_level(image),
             Step::Filter(filter) => edit::filter(image, *filter),
+            Step::Swap(order) => edit::swap(image, *order),
+            Step::Extract(channel) => edit::extract(image, *channel),
+            Step::Flatten(background) => edit::flatten(image, *background),
         })
     }
 }

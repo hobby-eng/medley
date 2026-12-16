@@ -91,6 +91,8 @@ export struct MenuState {
     // The sort's direction, the second order (-1 none) and its direction; the filter bar shows,
     // and a filter or the search text narrows the photos.
     descending: bool, then: int, then-descending: bool, filter-bar: bool, filtered: bool,
+    // The photo as edited has transparency.
+    alpha: bool,
 }
 
 // One row of the keyboard shortcuts: keys and what they do, or a heading.

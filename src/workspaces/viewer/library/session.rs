@@ -8,7 +8,7 @@ use crate::files;
 use crate::media::{
     clean::{self, Choice},
     container,
-    edit::{self, Adjust, Area, Axis, Filter, Rect, Turn},
+    edit::{self, Adjust, Area, Axis, Channel, Filter, Order, Rect, Turn},
     recipe::{Recipe, Step},
 };
 use image::DynamicImage;
@@ -48,6 +48,8 @@ pub(super) struct Status {
     pub steps: usize,
     pub undo: bool,
     pub redo: bool,
+    /// The edited photo has transparency.
+    pub alpha: bool,
 }
 
 /// How to write a new file, as the save dialog chose it.
@@ -160,6 +162,7 @@ impl Session {
             steps: self.recipe.len(),
             undo: !self.recipe.is_empty(),
             redo: self.recipe.can_redo(),
+            alpha: self.shown.has_alpha(),
         }
     }
 
@@ -250,6 +253,9 @@ impl Session {
             (4, _) => Step::RedEye(area()?),
             (5, _) => Step::AutoLevel,
             (6, n) => Step::Filter(Filter::from_index(n).ok_or("This filter is not known.")?),
+            (7, n) => Step::Swap(Order::from_index(n).ok_or("This order is not known.")?),
+            (8, n) => Step::Extract(Channel::from_index(n).ok_or("This channel is not known.")?),
+            (9, _) => Step::Flatten([a, b, c].map(|v| u8::try_from(v.clamp(0, 255)).unwrap_or(0))),
             _ => return Err("This edit is not known.".into()),
         })
     }
@@ -379,6 +385,43 @@ mod tests {
     }
 
     #[test]
+    fn channel_steps_from_the_window_report_transparency() {
+        let image = DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            4,
+            2,
+            image::Rgba([200, 100, 50, 0]),
+        ));
+        let mut edit = Session::new(5, "public.png".into(), Arc::new(Vec::new()), image);
+        let (events, _received) = mpsc::channel();
+        let tone = AtomicU64::new(0);
+        assert!(edit.status().alpha);
+        edit.change(Change::Step(7, [1, 0, 0, 0]), &tone, &events)
+            .unwrap();
+        assert!(edit.status().alpha, "a swap keeps the transparency");
+        edit.change(Change::Step(9, [255, 255, 255, 0]), &tone, &events)
+            .unwrap();
+        let status = edit.status();
+        assert!(!status.alpha && status.steps == 2, "{status:?}");
+        assert_eq!(edit.shown.to_rgb8().get_pixel(0, 0).0, [255, 255, 255]);
+        edit.change(Change::Undo, &tone, &events).unwrap();
+        edit.change(Change::Step(8, [3, 0, 0, 0]), &tone, &events)
+            .unwrap();
+        assert_eq!(
+            edit.shown.to_luma8().get_pixel(0, 0).0,
+            [0],
+            "the alpha as grey"
+        );
+        assert!(
+            edit.change(Change::Step(8, [4, 0, 0, 0]), &tone, &events)
+                .is_err()
+        );
+        assert!(
+            edit.change(Change::Step(7, [9, 0, 0, 0]), &tone, &events)
+                .is_err()
+        );
+    }
+
+    #[test]
     fn steps_from_the_window_change_the_edit_and_report_it() {
         let mut edit = session();
         let (events, received) = mpsc::channel();
@@ -404,7 +447,7 @@ mod tests {
                 .is_err()
         );
         assert!(
-            edit.change(Change::Step(9, [0; 4]), &tone, &events)
+            edit.change(Change::Step(10, [0; 4]), &tone, &events)
                 .is_err()
         );
         edit.change(Change::Undo, &tone, &events).unwrap();
@@ -421,7 +464,8 @@ mod tests {
                 height: 100,
                 steps: 0,
                 undo: false,
-                redo: false
+                redo: false,
+                alpha: false
             }
         );
     }

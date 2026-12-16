@@ -131,7 +131,8 @@ Next viewer round:
       vintage, lomography, halftone, infrared, film grain, tilt-shift, fade, duotone, pixelate,
       oil paint and watercolour, pencil and colour pencil sketch, raindrops); Levels and Curves in
       one window, for RGB or each channel, with the channel's histogram.
-- [ ] Image → Set DPI, Swap colours, Extract channel and Remove alpha channel.
+- [x] Image → Channels: Swap colours, Extract channel and Remove alpha channel.
+- [ ] Image → Set DPI.
 - [ ] Pixel info (an eyedropper that copies RGB, HEX and HSL) and Replace colour with a
       tolerance, keeping the shading or painting flat.
 - [ ] The editor shows the photo before editing and the live result side by side, both large,
