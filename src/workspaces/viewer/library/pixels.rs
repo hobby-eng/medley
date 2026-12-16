@@ -69,6 +69,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     let info = ui.global::<PixelInfo>();
     let picked = Rc::new(VecModel::<PickedColour>::default());
     info.set_picked(picked.clone().into());
+    let kept = picked.clone();
     let reading = {
         let (weak, library) = (ui.as_weak(), state.clone());
         move |fx: f32, fy: f32| {
@@ -122,6 +123,23 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             show(&ui, None);
         }
     });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    info.on_save(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let colours: Vec<[u8; 3]> = kept
+            .iter()
+            .filter_map(|c| crate::media::replace::parse(&c.hex))
+            .collect();
+        let library = library.borrow();
+        let folder = library
+            .selected
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .map(std::path::Path::to_path_buf)
+            .or_else(|| std::env::var_os("HOME").map(std::path::PathBuf::from))
+            .unwrap_or_default();
+        library.send(&ui, super::Request::SaveColours(colours, folder));
+    });
     let weak = ui.as_weak();
     info.on_copy(move |hex| {
         if let Some(ui) = weak.upgrade() {
@@ -133,6 +151,45 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
 /// Clears the reading: the photo or its preview changed under a still pointer.
 pub(super) fn forget(ui: &Main) {
     show(ui, None);
+}
+
+/// Asks for a text file and writes the picked colours to it, one a line with HEX, RGB and HSL;
+/// on the image worker, so the chooser never holds the window.
+pub(super) fn save_colours(
+    events: &std::sync::mpsc::Sender<super::io::Event>,
+    colours: &[[u8; 3]],
+    folder: &std::path::Path,
+) -> Result<(), String> {
+    use super::io::{Event, send};
+    let suggested = crate::files::free_name_in(folder, "colours", "txt");
+    let Some(path) = crate::files::choose_new_kind("txt", "text", &suggested)? else {
+        return Ok(());
+    };
+    let text = colours_text(colours);
+    let message = match crate::files::fresh::new_file(&path, |file| {
+        std::io::Write::write_all(file, text.as_bytes())
+    }) {
+        Ok(()) => format!(
+            "Saved {} colours to {}.",
+            colours.len(),
+            crate::files::label(&path)
+        ),
+        Err(error) => format!("The colours were not saved: {error}"),
+    };
+    send(events, Event::Message(message))
+}
+
+/// The colours as text, newest first as the row shows them.
+fn colours_text(colours: &[[u8; 3]]) -> String {
+    let mut text = String::from("# Colours picked with Medley's Pixel info\n");
+    for &rgb in colours {
+        let [r, g, b] = rgb;
+        let (h, s, l) = hsl(rgb);
+        text.push_str(&format!(
+            "#{r:02X}{g:02X}{b:02X}  RGB {r} {g} {b}  HSL {h}° {s}% {l}%\n"
+        ));
+    }
+    text
 }
 
 /// Shows a reading, or none while the pointer is off the photo.
@@ -163,6 +220,14 @@ fn percent(value: f64) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_colours_are_written_one_a_line() {
+        let text = colours_text(&[[161, 178, 195], [255, 0, 0]]);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[1], "#A1B2C3  RGB 161 178 195  HSL 210° 22% 70%");
+        assert_eq!(lines[2], "#FF0000  RGB 255 0 0  HSL 0° 100% 50%");
+    }
 
     #[test]
     fn colours_read_as_hex_and_hsl() {

@@ -283,7 +283,35 @@ export component Gallery inherits FocusScope {
                                 Rectangle { width: 14px; height: 14px; y: 4px; background: c.colour; border-radius: 3px; border-width: 1px; border-color: Theme.edge; }
                                 Text { text: c.hex; color: Theme.text; font-size: 11px; vertical-alignment: center; }
                             }
-                            chip := TouchArea { clicked => { PixelInfo.copy(c.hex); } }
+                            accessible-role: button; accessible-label: "Copy " + c.hex;
+                            accessible-action-default => { PixelInfo.copy(c.hex); }
+                            border-width: chip-keys.has-focus ? 1px : 0px;
+                            border-color: Theme.accent;
+                            chip-keys := FocusScope {
+                                key-pressed(e) => {
+                                    if e.text == " " || e.text == Key.Return { PixelInfo.copy(c.hex); return accept; }
+                                    return reject;
+                                }
+                            }
+                            chip := TouchArea { clicked => { chip-keys.focus(); PixelInfo.copy(c.hex); } }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Rectangle {
+                            width: save-label.preferred-width + 12px;
+                            border-radius: 4px;
+                            background: save.has-hover ? Theme.panel2 : transparent;
+                            accessible-role: button; accessible-label: "Save the colours";
+                            accessible-action-default => { PixelInfo.save(); }
+                            border-width: save-keys.has-focus ? 1px : 0px;
+                            border-color: Theme.accent;
+                            save-keys := FocusScope {
+                                key-pressed(e) => {
+                                    if e.text == " " || e.text == Key.Return { PixelInfo.save(); return accept; }
+                                    return reject;
+                                }
+                            }
+                            save-label := Text { text: "Save…"; color: Theme.accent; font-size: 11px; vertical-alignment: center; horizontal-alignment: center; }
+                            save := TouchArea { mouse-cursor: pointer; clicked => { save-keys.focus(); PixelInfo.save(); } }
                         }
                     }
                 }

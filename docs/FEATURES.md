@@ -400,7 +400,7 @@ Tools, Open in hex editor shows the photo's file byte by byte in GHex, Okteta, B
 
 Tools menu · keys `P`
 
-Tools, Pixel info (P) turns the pointer into an eyedropper over the large photo and in full screen: it shows the colour under it as HEX, RGB and HSL with its position in the photo's pixels. A click copies the HEX code and keeps the colour in a row below, where a click copies it again; the last seven stay. On a photo larger than 40 megapixels the colour is read from the reduced preview.
+Tools, Pixel info (P) turns the pointer into an eyedropper over the large photo and in full screen: it shows the colour under it as HEX, RGB and HSL with its position in the photo's pixels. A click copies the HEX code and keeps the colour in a row below, where a click copies it again; the last seven stay, and Save… writes them to a text file. On a photo larger than 40 megapixels the colour is read from the reduced preview.
 
 ### StegoCode…
 

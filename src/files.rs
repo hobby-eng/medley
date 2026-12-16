@@ -205,9 +205,18 @@ fn same_type(extension: &str) -> Vec<&str> {
     }
 }
 
-/// Asks for the name of a new file with the extension, starting at `initial`; `None` when
-/// cancelled. A missing extension is added; another file type.s extension is refused.
+/// Asks for the name of a new image file with the extension, starting at `initial`; `None` when
+/// cancelled. A missing extension is added; another file type's extension is refused.
 pub fn choose_new(extension: &str, initial: &Path) -> Result<Option<PathBuf>, String> {
+    choose_new_kind(extension, "image", initial)
+}
+
+/// As `choose_new`, for a file of `kind`, such as "text", which the chooser's filter names.
+pub fn choose_new_kind(
+    extension: &str,
+    kind: &str,
+    initial: &Path,
+) -> Result<Option<PathBuf>, String> {
     let wanted = same_type(extension);
     let patterns = wanted
         .iter()
@@ -215,7 +224,7 @@ pub fn choose_new(extension: &str, initial: &Path) -> Result<Option<PathBuf>, St
         .collect::<Vec<_>>()
         .join(" ");
     let title = format!("Save a new {} file", extension.to_ascii_uppercase());
-    let filter = format!("{} image | {patterns}", extension.to_ascii_uppercase());
+    let filter = format!("{} {kind} | {patterns}", extension.to_ascii_uppercase());
     match crate::platform::chooser::choose_new(&title, initial, &filter)? {
         Some(chosen) => with_extension(&wanted, Path::new(&chosen)).map(Some),
         None => Ok(None),
@@ -227,7 +236,7 @@ fn with_extension(wanted: &[&str], path: &Path) -> Result<PathBuf, String> {
         None | Some("") => Ok(path.with_extension(wanted[0])),
         Some(ext) if wanted.iter().any(|w| ext.eq_ignore_ascii_case(w)) => Ok(path.to_path_buf()),
         Some(_) => Err(format!(
-            "The copy is a {} file. Choose a name ending in .{}.",
+            "The new file is a {} file. Choose a name ending in .{}.",
             wanted[0].to_uppercase(),
             wanted[0]
         )),

@@ -140,8 +140,7 @@ Next viewer round:
       original's otherwise.
 - [ ] The resolution in TIFF and WebP copies.
 - [x] Pixel info: an eyedropper over the large photo that shows HEX, RGB and HSL and copies the
-      HEX code, with a row of picked colours.
-- [ ] Pixel info's picked colours saved as a text file.
+      HEX code, with a row of picked colours that saves as a text file.
 - [x] Replace colour with a tolerance, keeping the shading or painting flat, picked on the photo
       or typed, with the pixels it changes shown on request.
 - [ ] Replace colour inside a selection (once selections exist) and from a palette.

@@ -31,6 +31,9 @@ pub(super) enum Pick {
     Add,
 }
 pub(super) enum Request {
+    /// Writes the colours Pixel info picked to a text file the person names, starting in this
+    /// folder.
+    SaveColours(Vec<[u8; 3]>, PathBuf),
     Files(u64, Vec<PathBuf>),
     Folder(u64, PathBuf),
     Pick(u64, Pick),
@@ -306,6 +309,9 @@ impl Worker {
             Request::Send(target, photos) => share::to_target(&self.events, target, photos)?,
             Request::SendToFolder(photos) => share::to_folder(&self.events, photos)?,
             Request::Background(photo) => share::background(&self.events, photo)?,
+            Request::SaveColours(colours, folder) => {
+                super::pixels::save_colours(&self.events, &colours, &folder)?;
+            }
             Request::CopyImage(g) => {
                 let events = self.events.clone();
                 let session = self.session(g)?;
