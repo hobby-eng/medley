@@ -64,6 +64,12 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
         11 => {
             command.args(["--directory", "--title=Choose the folder for the copies"]);
         }
+        13 => {
+            command.args([
+                "--directory",
+                "--title=Choose the folder to arrange the photos in",
+            ]);
+        }
         12 => {
             command.args([
                 "--directory",

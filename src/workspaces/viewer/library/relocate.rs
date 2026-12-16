@@ -20,6 +20,42 @@ impl Library {
         }
     }
 
+    /// Asks the worker for the folder the albums are laid out in, and for the plan.
+    pub(super) fn choose_arrange_folder(&mut self, ui: &Main) {
+        let placed = self.organizing.arrangement();
+        if placed.is_empty() {
+            ui.set_browser_status("No album lists a photo, so there is nothing to arrange.".into());
+            return;
+        }
+        ui.set_browser_status("Choose the folder to arrange the photos in…".into());
+        self.send(ui, Request::ChooseArrangeFolder(placed));
+    }
+
+    /// Shows where each photo of an arrangement goes and waits for a confirmation.
+    pub(super) fn plan_arrange(
+        &mut self,
+        ui: &Main,
+        base: &std::path::Path,
+        plan: Vec<(PathBuf, moves::Step)>,
+    ) {
+        let going = plan
+            .iter()
+            .filter(|(_, step)| matches!(step, moves::Step::Go(_)))
+            .count();
+        let title = format!(
+            "Arrange {} in {}?",
+            count(going, "photo", "photos"),
+            files::label(base)
+        );
+        let text = "Each photo moves into a folder of its collection and album, made as needed. A \
+                    photo in several albums goes with the first and the others follow it; a name \
+                    taken there is never replaced.";
+        let confirm = if going == 0 { "" } else { "Arrange photos" };
+        let lines = moves::describe_into(&plan, base);
+        let base = Some(base.to_path_buf());
+        self.ask_plan(ui, Plan::Move(plan, base), &title, text, lines, confirm);
+    }
+
     /// Shows where each photo goes and waits for a confirmation.
     pub(super) fn plan_move(
         &mut self,
@@ -40,15 +76,20 @@ impl Library {
                     the folder is never replaced.";
         let confirm = if going == 0 { "" } else { "Move photos" };
         let lines = moves::describe(&plan);
-        self.ask_plan(ui, Plan::Move(plan), &title, text, lines, confirm);
+        self.ask_plan(ui, Plan::Move(plan, None), &title, text, lines, confirm);
     }
 
     /// Hands a confirmed plan to the worker, which reports each photo as it moves and lets the
     /// albums follow them.
-    pub(super) fn start_move(&mut self, ui: &Main, plan: Vec<(PathBuf, moves::Step)>) {
+    pub(super) fn start_move(
+        &mut self,
+        ui: &Main,
+        plan: Vec<(PathBuf, moves::Step)>,
+        base: Option<PathBuf>,
+    ) {
         ui.set_browser_status("Moving the photos…".into());
         let store = self.organizing.store().ok();
-        self.send(ui, Request::Move(plan, store));
+        self.send(ui, Request::Move(plan, store, base));
     }
 
     /// Takes the photos the worker moved, and says why the rest stayed when one could not move.

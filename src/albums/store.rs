@@ -494,6 +494,39 @@ mod tests {
     }
 
     #[test]
+    fn an_arrangement_gives_each_photo_once_a_collection_and_album_folder()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (store, base) = store()?;
+        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+            let trips = store.create_collection("Trips/2026")?;
+            let sea = store.create_album("Sea", "", Some(&trips), "")?;
+            let alps = store.create_album("..Alps", "", Some(&trips), "")?;
+            let loose = store.create_album("Con: <it>?.", "", None, "")?;
+            store.add(&sea, &[link("/p/a.jpg"), link("/p/b.jpg")])?;
+            store.add(&alps, &[link("/p/b.jpg"), link("/p/c.jpg")])?;
+            store.add(&loose, &[link("/p/d.jpg")])?;
+            let placed = store.shelf()?.arrangement();
+            let folder = |a: &str, b: &str| PathBuf::from(a).join(b);
+            assert_eq!(
+                placed,
+                vec![
+                    (PathBuf::from("/p/a.jpg"), folder("Trips-2026", "Sea")),
+                    (PathBuf::from("/p/b.jpg"), folder("Trips-2026", "Sea")),
+                    (PathBuf::from("/p/c.jpg"), folder("Trips-2026", "Alps")),
+                    (
+                        PathBuf::from("/p/d.jpg"),
+                        folder("Albums without a collection", "Con- -it--")
+                    ),
+                ],
+                "a photo once, with its first album; no separator or leading dot in a folder"
+            );
+            Ok(())
+        })();
+        std::fs::remove_dir_all(&base)?;
+        result
+    }
+
+    #[test]
     fn renames_move_the_links_and_broken_files_are_skipped()
     -> Result<(), Box<dyn std::error::Error>> {
         let (store, base) = store()?;

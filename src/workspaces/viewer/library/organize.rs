@@ -36,7 +36,8 @@ enum Opening {
 
 /// A plan waiting for its confirmation in the plan dialog.
 pub(super) enum Plan {
-    Move(Vec<(PathBuf, files::moves::Step)>),
+    /// The moves, and for an arrangement the folder chosen, under which missing folders are made.
+    Move(Vec<(PathBuf, files::moves::Step)>, Option<PathBuf>),
     DeleteAlbum(Id),
     DeleteCollection(Id),
 }
@@ -101,6 +102,11 @@ impl Organizing {
             with_photos: false,
             plan: None,
         }
+    }
+
+    /// Each listed photo with the `Collection/Album` folder Arrange files by collections gives it.
+    pub(super) fn arrangement(&self) -> Vec<(PathBuf, PathBuf)> {
+        self.shelf.arrangement()
     }
 
     /// The store, or why there is none.
@@ -551,7 +557,7 @@ impl Library {
                 "Its albums stay and stand alone; no photo changes.",
                 "Delete collection",
             ),
-            Plan::Move(_) => return,
+            Plan::Move(..) => return,
         };
         self.ask_plan(ui, plan, &title, text, Vec::new(), confirm);
     }
@@ -559,7 +565,7 @@ impl Library {
     /// Carries out the confirmed plan.
     fn confirm_plan(&mut self, ui: &Main) {
         let result = match self.organizing.plan.take() {
-            Some(Plan::Move(plan)) => return self.start_move(ui, plan),
+            Some(Plan::Move(plan, base)) => return self.start_move(ui, plan, base),
             Some(Plan::DeleteAlbum(id)) => {
                 self.organizing.store().and_then(|s| s.delete_album(&id))
             }
@@ -653,6 +659,7 @@ impl Library {
             }
             Command::RemoveFromAlbum => self.remove_from_album(ui),
             Command::MoveFiles => self.choose_move_folder(ui),
+            Command::ArrangeCollections => self.choose_arrange_folder(ui),
             Command::FindMissing => self.choose_search_folder(ui),
             _ => {}
         }

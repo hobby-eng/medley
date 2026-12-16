@@ -100,6 +100,20 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         needs: Needs::CHOOSER,
+        enabled: in_viewer,
+        run: |ui, _| organize(ui, Command::ArrangeCollections),
+        help: Help::Text(
+            "Tools, Arrange files by collections… moves the photos albums list into folders \
+             that follow them under a folder you choose, a folder for each collection with one \
+             for each of its albums, and Albums without a collection for the rest; Favorites \
+             are left where they are. A list of every move comes first. A photo in several \
+             albums goes with the first and the others follow it; a name taken there is never \
+             replaced.",
+        ),
+        ..Entry::new(Command::ArrangeCollections, "Arrange files by collections…")
+    },
+    Entry {
+        needs: Needs::CHOOSER,
         enabled: |s| s.viewer() && s.state.in_album && s.state.missing > 0,
         run: |ui, _| organize(ui, Command::FindMissing),
         help: Help::Text(

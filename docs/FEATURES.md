@@ -428,6 +428,12 @@ Tools menu · Linux, with the file chooser
 
 Find missing photos looks in a folder you choose, and in the folders below it, for the album's photos that were moved outside Medley, by their name and size.
 
+### Arrange files by collections…
+
+Tools menu · Linux, with the file chooser
+
+Tools, Arrange files by collections… moves the photos albums list into folders that follow them under a folder you choose, a folder for each collection with one for each of its albums, and Albums without a collection for the rest; Favorites are left where they are. A list of every move comes first. A photo in several albums goes with the first and the others follow it; a name taken there is never replaced.
+
 ### Clean metadata… (Tools menu)
 
 Tools menu, a photo's menu · Linux, with the file chooser

@@ -372,6 +372,7 @@ impl Library {
             Event::Targets(targets) => self.show_targets(ui, targets),
             // The paths are absolute, so a plan holds whatever the list shows now.
             Event::MovePlan(folder, plan) => self.plan_move(ui, &folder, plan),
+            Event::ArrangePlan(base, plan) => self.plan_arrange(ui, &base, plan),
             // Files already moved are reported even when another folder opened meanwhile.
             Event::Moved(done, problem, relink) => self.finish_move(ui, &done, problem, relink),
             Event::Links(g, links) => self.show_links(ui, g, &links),

@@ -62,7 +62,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(AddWatermark, "Add watermark…", 114),
     // Tools.
     planned!(BatchWatermark, "Add watermark…", 138),
-    planned!(ArrangeCollections, "Arrange files by collections…", 29),
     planned!(JoinImages, "Join images…", 110),
     planned!(Panorama, "Create panorama…", 127),
     planned!(RecognizeText, "Recognize text…", 134),

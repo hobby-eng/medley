@@ -445,6 +445,33 @@ impl Shelf {
             .collect()
     }
 
+    /// Tools → Arrange files by collections…: each listed photo once, with the folders it goes
+    /// into, `Collection/Album`: the collections in their order, Favorites left out, then the
+    /// albums no collection holds under "Albums without a collection". A photo in several albums
+    /// goes with the first and stays listed by the others, which follow it.
+    pub fn arrangement(&self) -> Vec<(PathBuf, PathBuf)> {
+        let favorites = Id::favorites();
+        let mut seen = HashSet::new();
+        let mut placed = Vec::new();
+        let mut place = |collection: &str, album: &Album| {
+            let folder = PathBuf::from(folder_name(collection)).join(folder_name(album.name()));
+            for link in &album.photos {
+                if seen.insert(link.path().to_path_buf()) {
+                    placed.push((link.path().to_path_buf(), folder.clone()));
+                }
+            }
+        };
+        for collection in self.collections.iter().filter(|c| c.id != favorites) {
+            for album in self.albums_of(collection) {
+                place(collection.name(), album);
+            }
+        }
+        for album in self.standalone() {
+            place("Albums without a collection", album);
+        }
+        placed
+    }
+
     /// The Favorites collection; every store has one once it was read.
     pub fn favorites(&self) -> Option<&Collection> {
         self.collection(&Id::favorites())
@@ -596,6 +623,40 @@ pub fn parse_categories(text: &str) -> Result<Vec<String>, Error> {
         return Err(Error::TooManyCategories);
     }
     Ok(categories)
+}
+
+/// A name as one folder on any system: separators and the characters Windows and FAT refuse
+/// become `-`, no leading dot, no trailing dot or space, at most 200 bytes, a name Windows
+/// keeps for a device (`con`, `nul`, `com1` …) gets a `-` after it, and an empty one a name of
+/// its own.
+fn folder_name(name: &str) -> String {
+    let mut clean = String::new();
+    for c in name.chars() {
+        let c = if c.is_control() || "/\\:*?\"<>|".contains(c) {
+            '-'
+        } else {
+            c
+        };
+        if clean.len() + c.len_utf8() > 200 {
+            break;
+        }
+        clean.push(c);
+    }
+    let clean = clean
+        .trim()
+        .trim_start_matches('.')
+        .trim_end_matches(['.', ' '])
+        .trim()
+        .to_owned();
+    if clean.is_empty() {
+        return "Untitled".into();
+    }
+    let stem = clean.split('.').next().unwrap_or("").to_ascii_lowercase();
+    let device = matches!(stem.as_str(), "con" | "prn" | "aux" | "nul")
+        || (stem.len() == 4
+            && (stem.starts_with("com") || stem.starts_with("lpt"))
+            && stem.as_bytes()[3].is_ascii_digit());
+    if device { format!("{clean}-") } else { clean }
 }
 
 #[cfg(test)]

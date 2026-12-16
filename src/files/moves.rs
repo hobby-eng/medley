@@ -18,10 +18,21 @@ pub enum Step {
 
 /// The plan for moving these photos into `folder`, in their order.
 pub fn plan(paths: &[PathBuf], folder: &Path) -> Vec<(PathBuf, Step)> {
-    let mut claimed = HashSet::new();
-    paths
+    let pairs: Vec<(PathBuf, PathBuf)> = paths
         .iter()
-        .map(|path| {
+        .map(|path| (path.clone(), folder.to_path_buf()))
+        .collect();
+    plan_each(&pairs)
+}
+
+/// The plan for moving each photo into its own folder, in their order; a folder that is not
+/// there yet is made when the move starts.
+pub fn plan_each(pairs: &[(PathBuf, PathBuf)]) -> Vec<(PathBuf, Step)> {
+    let mut claimed = HashSet::new();
+    pairs
+        .iter()
+        .map(|(path, folder)| {
+            let folder = folder.as_path();
             let step = match path.file_name() {
                 _ if path.symlink_metadata().is_err() => Step::Missing,
                 _ if path.parent() == Some(folder) => Step::Here,
@@ -36,6 +47,23 @@ pub fn plan(paths: &[PathBuf], folder: &Path) -> Vec<(PathBuf, Step)> {
                 None => Step::Taken,
             };
             (path.clone(), step)
+        })
+        .collect()
+}
+
+/// One line per photo for the preview of an arrangement under `base`: where each photo goes.
+pub fn describe_into(plan: &[(PathBuf, Step)], base: &Path) -> Vec<String> {
+    plan.iter()
+        .zip(describe(plan))
+        .map(|((from, step), line)| match step {
+            Step::Go(to) => {
+                let place = to
+                    .parent()
+                    .and_then(|folder| folder.strip_prefix(base).ok())
+                    .map_or_else(String::new, |folder| folder.to_string_lossy().into_owned());
+                format!("{}  →  {place}", super::label(from))
+            }
+            _ => line,
         })
         .collect()
 }
@@ -59,12 +87,24 @@ pub fn describe(plan: &[(PathBuf, Step)]) -> Vec<String> {
         .collect()
 }
 
+/// Moves the photos the plan sends, as `apply_under` without a folder: a missing folder fails.
+#[cfg(test)]
+fn apply(
+    plan: &[(PathBuf, Step)],
+    progress: &mut dyn FnMut(usize, usize, &Path) -> bool,
+) -> Result<super::batch::Renames, (super::batch::Renames, String)> {
+    apply_under(plan, None, progress)
+}
+
 /// Moves the photos the plan sends and returns the pairs moved; `progress` hears of each photo
 /// before it moves, with its number and the number of photos that move, and stops the move by
 /// returning false. A failure stops the move and says which photos moved before it; a name taken
-/// meanwhile is refused, never replaced.
-pub fn apply(
+/// meanwhile is refused, never replaced. A target's missing folders are made only when they lie
+/// below `base`, which must be there, as an arrangement's are; without `base` a missing folder
+/// fails the move, so a drive taken out after the preview is never made again on the local disk.
+pub fn apply_under(
     plan: &[(PathBuf, Step)],
+    base: Option<&Path>,
     progress: &mut dyn FnMut(usize, usize, &Path) -> bool,
 ) -> Result<super::batch::Renames, (super::batch::Renames, String)> {
     let going = plan
@@ -76,6 +116,19 @@ pub fn apply(
         if let Step::Go(to) = step {
             if !progress(done.len() + 1, going, from) {
                 return Err((done, "The move was stopped.".into()));
+            }
+            // Folders of an arrangement are made as the first photo goes into them.
+            if let (Some(base), Some(folder)) = (base, to.parent())
+                && !folder.is_dir()
+            {
+                let made = if base.is_dir() && folder.starts_with(base) {
+                    std::fs::create_dir_all(folder).map_err(|e| e.to_string())
+                } else {
+                    Err("the chosen folder is no longer there".into())
+                };
+                if let Err(error) = made {
+                    return Err((done, format!("{}: {error}", super::label(folder))));
+                }
             }
             match super::rename_to(from, to) {
                 Ok(()) => done.push((from.clone(), to.clone())),
@@ -89,6 +142,48 @@ pub fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn photos_go_into_folders_of_their_own_made_as_needed() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut nonce = [0_u8; 8];
+        getrandom::fill(&mut nonce)?;
+        let base =
+            std::env::temp_dir().join(format!("medley-arrange-{:x}", u64::from_le_bytes(nonce)));
+        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+            let from = base.join("from");
+            std::fs::create_dir_all(&from)?;
+            std::fs::write(from.join("a.jpg"), b"a")?;
+            std::fs::write(from.join("b.jpg"), b"b")?;
+            let into = base.join("into");
+            let pairs = [
+                (from.join("a.jpg"), into.join("Trips").join("Sea")),
+                (from.join("b.jpg"), into.join("Trips").join("Alps")),
+            ];
+            let planned = plan_each(&pairs);
+            assert_eq!(
+                describe_into(&planned, &into),
+                [
+                    format!("a.jpg  →  {}", Path::new("Trips").join("Sea").display()),
+                    format!("b.jpg  →  {}", Path::new("Trips").join("Alps").display()),
+                ]
+            );
+            assert!(
+                apply(&planned, &mut |_, _, _| true).is_err(),
+                "a plain move makes no folder"
+            );
+            let moved =
+                apply_under(&planned, Some(&base), &mut |_, _, _| true).map_err(|(_, e)| e)?;
+            assert_eq!(moved.len(), 2);
+            assert_eq!(
+                std::fs::read(into.join("Trips").join("Alps").join("b.jpg"))?,
+                b"b"
+            );
+            Ok(())
+        })();
+        std::fs::remove_dir_all(&base)?;
+        result
+    }
 
     #[test]
     fn a_move_previews_each_photo_and_never_replaces() -> Result<(), Box<dyn std::error::Error>> {

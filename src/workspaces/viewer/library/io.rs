@@ -56,8 +56,16 @@ pub(super) enum Request {
     /// Ask for the folder these photos move into and plan the move; the window shows the plan
     /// before anything moves.
     ChooseMoveFolder(Vec<PathBuf>),
-    /// Move the photos of a confirmed plan; the albums of the store follow them.
-    Move(Vec<(PathBuf, files::moves::Step)>, Option<albums::Store>),
+    /// Ask for the folder the albums are laid out in, and plan each photo's move into its
+    /// `Collection/Album` folder there.
+    ChooseArrangeFolder(Vec<(PathBuf, PathBuf)>),
+    /// Move the photos of a confirmed plan; the albums of the store follow them. With a folder,
+    /// as an arrangement has, missing folders below it are made.
+    Move(
+        Vec<(PathBuf, files::moves::Step)>,
+        Option<albums::Store>,
+        Option<PathBuf>,
+    ),
     /// Find out which links of an album or of Favorites point at a file.
     CheckLinks(u64, Vec<albums::Link>),
     /// Ask for a folder and look there for the photos of these links that are missing.
@@ -170,6 +178,8 @@ pub(super) enum Event {
     Targets(Vec<crate::platform::Target>),
     /// The folder chosen for a move and where each photo goes.
     MovePlan(PathBuf, Vec<(PathBuf, files::moves::Step)>),
+    /// The plan of an arrangement under this folder, for a preview.
+    ArrangePlan(PathBuf, Vec<(PathBuf, files::moves::Step)>),
     /// Photos moved, why the rest stayed when one could not move, and why the albums could not
     /// follow them.
     Moved(Vec<(PathBuf, PathBuf)>, Option<String>, Option<String>),
@@ -381,6 +391,20 @@ impl Worker {
                 let session = self.session(g)?;
                 share::print(&events, files::label(session.path()), session.render()?)?;
             }
+            Request::ChooseArrangeFolder(placed) => {
+                match files::choose(13, 0)?.into_iter().next() {
+                    Some(base) => {
+                        let base = PathBuf::from(base);
+                        let pairs: Vec<(PathBuf, PathBuf)> = placed
+                            .into_iter()
+                            .map(|(photo, folder)| (photo, base.join(folder)))
+                            .collect();
+                        let plan = files::moves::plan_each(&pairs);
+                        send(&self.events, Event::ArrangePlan(base, plan))?;
+                    }
+                    None => send(&self.events, Event::Message("Nothing was moved.".into()))?,
+                }
+            }
             Request::ChooseMoveFolder(paths) => match files::choose(9, 0)?.into_iter().next() {
                 Some(folder) => {
                     let folder = PathBuf::from(folder);
@@ -390,11 +414,11 @@ impl Worker {
                 None => send(&self.events, Event::Message("Nothing was moved.".into()))?,
             },
             // A long copy to another drive keeps this worker free for previews and listings.
-            Request::Move(plan, store) => {
+            Request::Move(plan, store, base) => {
                 let events = self.events.clone();
                 std::thread::Builder::new()
                     .name("viewer-move".into())
-                    .spawn(move || move_photos(&plan, store.as_ref(), &events))
+                    .spawn(move || move_photos(&plan, store.as_ref(), base.as_deref(), &events))
                     .map_err(|e| e.to_string())?;
             }
             // A newer listing stops the check; the window starts it again when a folder choice
@@ -596,6 +620,7 @@ pub(super) fn pixels(
 fn move_photos(
     plan: &[(PathBuf, files::moves::Step)],
     store: Option<&albums::Store>,
+    base: Option<&std::path::Path>,
     events: &mpsc::Sender<Event>,
 ) {
     let mut progress = |n: usize, total: usize, path: &std::path::Path| {
@@ -604,7 +629,7 @@ fn move_photos(
             .send(Event::Message(format!("Moving {n} of {total}: {name}…")))
             .is_ok()
     };
-    let (done, problem) = match files::moves::apply(plan, &mut progress) {
+    let (done, problem) = match files::moves::apply_under(plan, base, &mut progress) {
         Ok(done) => (done, None),
         Err((done, problem)) => (done, Some(problem)),
     };

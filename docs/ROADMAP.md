@@ -215,8 +215,8 @@ moves without a preview and a confirmation.
       again by name and size.
 - [x] Add to album from the context menu (collection, then album); Move files to folder on
       request, with a preview of every move; a Collections panel (F8).
-- [ ] Arrange files by collections (collection folders with album folders inside), with a preview
-      of every move, no replaced files and updated links.
+- [x] Arrange files by collections (collection folders with album folders inside), with a preview
+      of every move, no replaced files and albums that follow.
 - [x] Browse menu: Photos, Albums, Collections, Tags, Dates (years, months, days).
 - [ ] Map and People in Browse, with the map and face grouping.
 - [x] Favorites: a star on photos, a built-in Favorites collection first in Browse with the
