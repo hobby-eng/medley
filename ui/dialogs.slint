@@ -380,6 +380,8 @@ export component SettingsDialog inherits DialogFrame {
     in-out property <int> slide-seconds;
     in-out property <bool> thumbnail-cache;
     callback cache-switched();
+    // StegoCode is built in: the key sequence that opens it shows.
+    in property <bool> stegocode: true;
     in-out property <string> keys;
     in property <string> default-keys;
     in-out property <string> problem;
@@ -417,11 +419,14 @@ export component SettingsDialog inherits DialogFrame {
             changed => { root.thumbnail-cache = self.current == 0; root.cache-switched(); }
         }
         Text { text: "The shared cache, ~/.cache/thumbnails, keeps thumbnails for Medley and other photo programs; its files name the photos shown. Off makes them anew each time."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-        Rule {}
-        Heading { text: "StegoCode shortcut"; height: 24px; font-size: 13px; }
-        Text { text: "The keys that open StegoCode from the viewer or the editor: one to three steps, the first with Ctrl or Alt, each next one within two seconds."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        // The rows below show only with StegoCode; the recorder stays an element, since the
+        // dialog's function focuses it, and takes no height without it.
+        if root.stegocode: Rule {}
+        if root.stegocode: Heading { text: "StegoCode shortcut"; height: 24px; font-size: 13px; }
+        if root.stegocode: Text { text: "The keys that open StegoCode from the viewer or the editor: one to three steps, the first with Ctrl or Alt, each next one within two seconds."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         recorder := FocusScope {
-            height: 44px;
+            visible: root.stegocode;
+            height: root.stegocode ? 44px : 0px;
             key-pressed(e) => {
                 if !root.recording { return reject; }
                 if e.text == Key.Escape { root.recording = false; root.problem = root.check(root.keys); return accept; }
@@ -447,7 +452,7 @@ export component SettingsDialog inherits DialogFrame {
                 }
             }
         }
-        HorizontalLayout { spacing: 8px; height: Theme.control-height;
+        if root.stegocode: HorizontalLayout { spacing: 8px; height: Theme.control-height;
             Action { text: root.recording ? "Stop" : "Record new keys"; clicked => { if root.recording { root.recording = false; root.problem = root.check(root.keys); } else { root.start(); } } }
             Action { text: "Use " + root.default-keys; available: !root.recording; clicked => { root.keys = root.default-keys; root.problem = ""; } }
             Rectangle { horizontal-stretch: 1; }

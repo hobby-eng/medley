@@ -70,23 +70,6 @@ pub(in crate::workspaces) fn show(
     mut desktop: Desktop,
     windows: Windows,
 ) -> Result<(), PlatformError> {
-    let weak = ui.as_weak();
-    ui.on_quit_viewer(move || {
-        if let Some(ui) = weak.upgrade()
-            && let Err(error) = ui.hide()
-        {
-            ui.set_browser_status(error.to_string().into());
-        }
-    });
-    let weak = ui.as_weak();
-    ui.window().on_close_requested(move || {
-        if let Some(ui) = weak.upgrade()
-            && ui.window().is_visible()
-        {
-            ui.invoke_request_exit();
-        }
-        slint::CloseRequestResponse::KeepWindowShown
-    });
     let active = Rc::new(RefCell::new(None));
     if desktop.prepared() {
         enter(ui, &mut desktop, &active, &windows)?;

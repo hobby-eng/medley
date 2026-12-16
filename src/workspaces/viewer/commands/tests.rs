@@ -273,11 +273,15 @@ fn every_menu_of_the_menu_bar_fits_a_window_of_the_usual_height() {
 fn every_built_command_has_a_row_unless_a_filled_menu_or_a_button_runs_it() {
     // Another folder… closes Send to's filled rows; New album… closes Add to album's; New
     // collection… is the Collections list's button.
-    let elsewhere = [
+    let mut elsewhere = vec![
         Command::SendFolder,
         Command::NewAlbum,
         Command::NewCollection,
     ];
+    // A build without StegoCode shows no row for it.
+    if cfg!(not(feature = "stegocode")) {
+        elsewhere.push(Command::Stegocode);
+    }
     for e in entries().filter(|e| e.ready() && !elsewhere.contains(&e.command)) {
         let listed = layout::LAYOUT.iter().any(|list| holds(list, e.command));
         assert!(listed, "{:?} has no row", e.command);

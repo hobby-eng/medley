@@ -114,6 +114,7 @@ impl Windows {
     }
 
     /// Hides every extra window while the StegoCode window is open.
+    #[cfg(feature = "stegocode")]
     pub fn hide_all(&self) {
         for extra in &self.0.borrow().open {
             let _ = extra.ui.hide();
@@ -121,6 +122,7 @@ impl Windows {
     }
 
     /// Shows the extra windows again after StegoCode closes.
+    #[cfg(feature = "stegocode")]
     pub fn show_all(&self) {
         for extra in &self.0.borrow().open {
             let _ = extra.ui.show();

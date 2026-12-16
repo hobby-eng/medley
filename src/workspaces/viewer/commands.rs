@@ -591,6 +591,7 @@ fn model(items: Vec<MenuItem>) -> ModelRc<MenuItem> {
 /// Connects the window's menus to the registry: a menu, a submenu or a last level asks for its
 /// rows as it opens, and a chosen row comes back here.
 pub(crate) fn wire(ui: &Main) {
+    ui.set_stegocode_built(cfg!(feature = "stegocode"));
     fill_choices(ui);
     let menus = ui.global::<MenuRows>();
     let weak = ui.as_weak();

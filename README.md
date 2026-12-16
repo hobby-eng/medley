@@ -39,6 +39,13 @@ cd medley
 cargo run --locked --release
 ```
 
+A build without StegoCode leaves out StegoCode, Stego Core and Secret Protection Core and every
+row and key that would open StegoCode; it is a viewer and editor alone:
+
+```sh
+cargo run --locked --release --no-default-features
+```
+
 Paths given after `--` open in the viewer. File dialogs need Zenity. Open with, Open containing
 folder and moving copies to the trash need `gio` and `gdbus` from GLib, which every GNOME and KDE
 desktop has. Medley compiles for Windows and macOS, where the system features (file dialogs,

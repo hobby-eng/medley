@@ -507,6 +507,7 @@ fn clean_rows(survey: &crate::media::clean::Survey) -> ModelRc<super::CleanRow> 
     ModelRc::new(VecModel::from(rows))
 }
 /// Holds the thumbnail work of every viewer window while StegoCode is open, or releases it.
+#[cfg(feature = "stegocode")]
 pub(in crate::workspaces) fn hold_all_thumbnails(held: bool) {
     io::thumbnails::hold_all(held);
 }

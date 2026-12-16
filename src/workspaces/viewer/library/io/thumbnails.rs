@@ -36,6 +36,7 @@ static HELD: AtomicBool = AtomicBool::new(false);
 
 /// Holds or releases the thumbnail work of every window. Each window resumes its own work when
 /// it shows again.
+#[cfg(feature = "stegocode")]
 pub(in super::super) fn hold_all(held: bool) {
     HELD.store(held, Ordering::Relaxed);
 }

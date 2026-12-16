@@ -120,6 +120,8 @@ export component Main inherits Window {
     in property <[Cell]> browser-facts;
     in property <string> browser-path;
     in property <string> stegocode-keys: "Ctrl+F5";
+    // StegoCode is built in; without it nothing in the window offers it.
+    in property <bool> stegocode-built: true;
     in property <string> default-stegocode-keys: "Ctrl+F5";
     // Key presses for the StegoCode sequence: 1 not part of it, 2 a step so far, 3 complete;
     // 0 when no recogniser is connected, as in previews.
@@ -431,7 +433,7 @@ export component Main inherits Window {
             let step = root.shortcut-step(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift);
             if step == 3 { root.run(Command.stegocode); return accept; }
             if step == 2 { return accept; }
-            if step == 0 && e.modifiers.control && e.text == Key.F5 { root.run(Command.stegocode); return accept; }
+            if step == 0 && root.stegocode-built && e.modifiers.control && e.text == Key.F5 { root.run(Command.stegocode); return accept; }
             if root.navigate(e) { return accept; }
             return root.command-key(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift, e.modifiers.meta) ? accept : reject;
         }
@@ -540,7 +542,7 @@ export component Main inherits Window {
                 clean-save => { root.clean-metadata(); }
                 clean-plain => { root.clean-plain(); }
                 clean-rows <=> root.clean-rows; clean-orientation: root.clean-orientation; clean-supported: root.clean-supported;
-                clean-plain-offered: root.clean-jpeg && root.depth == 1;
+                clean-plain-offered: root.clean-jpeg && root.depth == 1 && root.stegocode-built;
                 keep-orientation <=> root.keep-orientation;
                 drag-box(ax, ay, bx, by) => { return root.crop-drag(ax, ay, bx, by, root.crop-preset, root.crop-portrait, root.edit-width, root.edit-height); }
                 typed-box(b, height-leads) => { return root.crop-typed(b, root.crop-preset, root.crop-portrait, root.edit-width, root.edit-height, height-leads); }
@@ -612,6 +614,7 @@ export component Main inherits Window {
     settings-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(48px, (root.height - 600px) / 2); width: 520px;
         SettingsDialog {
             theme: Theme.v; depth <=> root.depth; slide-seconds <=> root.slide-seconds; thumbnail-cache <=> root.thumbnail-cache;
+            stegocode: root.stegocode-built;
             cache-switched => { root.thumbnail-cache-switched(); root.preferences-changed(); }
             keys <=> root.settings-keys; problem <=> root.settings-problem; default-keys: root.default-stegocode-keys;
             changed theme => { Theme.v = self.theme; }

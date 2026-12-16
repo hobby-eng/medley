@@ -21,6 +21,7 @@ impl Drop for Open {
 }
 
 /// Whether a file chooser is open.
+#[cfg(feature = "stegocode")]
 pub fn any_open() -> bool {
     OPEN.load(Ordering::SeqCst) > 0
 }

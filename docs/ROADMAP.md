@@ -61,11 +61,11 @@ details match the selected file. Integrate the visual concept before restyling i
 
 Build options remove whole parts from the binary and their entries from the menus:
 
-- [ ] `stegocode` (on by default). A build without it is a plain viewer without stegocode,
-      stego-core or SPC: Medley gets its own small file module for writing a new file and
-      renaming without replacing anything (renameat2 `RENAME_NOREPLACE`, renamex_np
-      `RENAME_EXCL`, MoveFileEx without `REPLACE_EXISTING`), tested against SPC's behaviour, and
-      installs SPC's allocator only with StegoCode.
+- [x] `stegocode` (on by default). A build without it is a plain viewer without stegocode,
+      stego-core or SPC: Medley has its own small file module for writing a new file and
+      renaming without replacing anything (renameat2 `RENAME_NOREPLACE`, renameatx_np
+      `RENAME_EXCL`, a hard link elsewhere), tested against SPC's behaviour, and installs SPC's
+      allocator only with StegoCode.
 - [ ] `ai-chat`, `mcp`, `audio`, `medical` and `network`; a build without `network` never goes
       online and installs plugins from files.
 

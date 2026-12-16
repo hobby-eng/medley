@@ -139,6 +139,7 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::OpenHex),
                 row(C::PixelInfo),
             ],
+            #[cfg(feature = "stegocode")]
             &[row(C::Stegocode)],
             &[row(C::Plugins), row(C::FileAssociations), row(C::Settings)],
         ],

@@ -64,7 +64,9 @@ pub fn mime(path: &Path) -> Option<&'static str> {
 /// The file chooser: `choose` for photos and folders by role, `choose_new` for a new file's name,
 /// and `any_open`, which StegoCode checks before it opens.
 pub mod chooser {
-    pub use super::system::chooser::{any_open, choose, choose_new};
+    #[cfg(feature = "stegocode")]
+    pub use super::system::chooser::any_open;
+    pub use super::system::chooser::{choose, choose_new};
 }
 
 /// The programs that open a photo, and the file manager.

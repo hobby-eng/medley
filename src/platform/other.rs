@@ -17,6 +17,7 @@ pub mod chooser {
     use std::path::Path;
 
     /// No chooser is ever open here.
+    #[cfg(feature = "stegocode")]
     pub fn any_open() -> bool {
         false
     }

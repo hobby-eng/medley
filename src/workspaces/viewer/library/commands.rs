@@ -202,7 +202,7 @@ fn wire_geometry(ui: &Main) {
             number(height),
         ))
     });
-    ui.on_key_letter(|text| crate::workspaces::viewer::latin(text.as_str()).into());
+    ui.on_key_letter(|text| super::super::commands::latin(text.as_str()).into());
 }
 
 #[cfg(test)]

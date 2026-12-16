@@ -591,7 +591,7 @@ fn plain_refusal(marker: u8, payload: &[u8]) -> Option<&'static str> {
              re-encoding gives: save a copy as JPEG first.",
         ),
         0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCC | 0xCD..=0xCF => Some(
-            "This JPEG uses a coding StegoCode does not take (lossless, hierarchical or arithmetic).",
+            "A plain JPEG is baseline coded; this one is lossless, hierarchical or arithmetic.",
         ),
         0xC0 | 0xC1 if payload.first() != Some(&8) => {
             Some("A plain JPEG has 8-bit samples; this one has another precision.")
@@ -873,17 +873,19 @@ mod tests {
             image::load_from_memory(&plain).unwrap(),
             image::load_from_memory(&file).unwrap()
         );
-        // StegoCode's own reading of the result: nothing but the plain segments, nothing after.
-        let inspection = stego_core::inspect(&plain);
-        assert_eq!(inspection.trailing_bytes, 0);
-        let names: Vec<&str> = inspection.segments.iter().map(|s| s.name).collect();
-        assert!(
-            names
-                .iter()
-                .all(|name| ["SOI", "APP0", "DQT", "SOF0", "DHT", "SOS", "EOI"].contains(name)),
-            "{names:?}"
-        );
         assert!(survey(&plain).unwrap().groups.is_empty());
+        // StegoCode's own reading of the result: nothing but the plain segments, nothing after.
+        #[cfg(feature = "stegocode")]
+        {
+            let inspection = stego_core::inspect(&plain);
+            assert_eq!(inspection.trailing_bytes, 0);
+            let names: Vec<&str> = inspection.segments.iter().map(|s| s.name).collect();
+            let plain_names = ["SOI", "APP0", "DQT", "SOF0", "DHT", "SOS", "EOI"];
+            assert!(
+                names.iter().all(|name| plain_names.contains(name)),
+                "{names:?}"
+            );
+        }
     }
 
     #[test]

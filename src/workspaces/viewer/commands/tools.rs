@@ -8,8 +8,30 @@ fn some_photos(s: &Situation) -> bool {
     s.viewer() && s.state.photos > 0
 }
 
+/// The manual's text of Clean metadata; the plain JPEG is offered only where StegoCode is built.
+const CLEAN_HELP: &str = if cfg!(feature = "stegocode") {
+    "Tools, Clean metadata… lists what the photo carries besides its pixels, by group: the place, \
+     the camera, the dates, the author, captions, previews and more. It saves a copy without the \
+     groups you tick, the image data byte for byte, so the quality stays the same. In Advanced it \
+     also saves a plain JPEG for StegoCode."
+} else {
+    "Tools, Clean metadata… lists what the photo carries besides its pixels, by group: the place, \
+     the camera, the dates, the author, captions, previews and more. It saves a copy without the \
+     groups you tick, the image data byte for byte, so the quality stays the same."
+};
+
+/// The manual's text of Settings; the key sequence is there only where StegoCode is built.
+const SETTINGS_HELP: &str = if cfg!(feature = "stegocode") {
+    "Tools, Settings… sets the theme, the detail level, the seconds of the slideshow, the shared \
+     thumbnail cache and the key sequence that opens StegoCode."
+} else {
+    "Tools, Settings… sets the theme, the detail level, the seconds of the slideshow and the \
+     shared thumbnail cache."
+};
+
 pub(super) const ENTRIES: &[Entry] = &[
     Entry {
+        enabled: |_| cfg!(feature = "stegocode"),
         run: |ui, _| ui.invoke_open_stegocode(),
         help: Help::Text(
             "Tools, StegoCode… opens the StegoCode workspace, which hides text or files in JPEG \
@@ -22,12 +44,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         needs: Needs::CHOOSER,
         enabled: with_photo,
         run: |ui, _| ui.invoke_open_editor(TOOL_CLEAN),
-        help: Help::Text(
-            "Tools, Clean metadata… lists what the photo carries besides its pixels, by group: \
-             the place, the camera, the dates, the author, captions, previews and more. It saves \
-             a copy without the groups you tick, the image data byte for byte, so the quality \
-             stays the same. In Advanced it also saves a plain JPEG for StegoCode.",
-        ),
+        help: Help::Text(CLEAN_HELP),
         ..Entry::new(Command::Clean, "Clean metadata…")
     },
     Entry {
@@ -94,10 +111,7 @@ pub(super) const ENTRIES: &[Entry] = &[
     Entry {
         keys: &[ctrl(Key::Symbol(','))],
         run: |ui, _| ui.invoke_show_settings(),
-        help: Help::Text(
-            "Tools, Settings… sets the theme, the detail level, the seconds of the slideshow, the \
-             shared thumbnail cache and the key sequence that opens StegoCode.",
-        ),
+        help: Help::Text(SETTINGS_HELP),
         ..Entry::new(Command::Settings, "Settings…")
     },
 ];

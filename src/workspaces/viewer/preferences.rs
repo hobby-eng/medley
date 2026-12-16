@@ -1,15 +1,26 @@
 //! Preferences of a viewer window: the theme, the detail level, the menu bar and the StegoCode
 //! key sequence. The main window reads them at start; every window writes them when they change.
+//! A build without StegoCode keeps the saved sequence as it found it and offers no keys for it.
 use super::{Main, Panels, Theme};
 use crate::settings::{Bars, Settings};
+#[cfg(feature = "stegocode")]
 use crate::workspaces::stegocode::shortcut;
 use slint::ComponentHandle;
-use std::{cell::RefCell, rc::Rc};
+use std::cell::RefCell;
+
+/// The sequence a build starts with: StegoCode's default, or none without StegoCode.
+fn built_in() -> &'static str {
+    #[cfg(feature = "stegocode")]
+    let keys = shortcut::built_in();
+    #[cfg(not(feature = "stegocode"))]
+    let keys = "";
+    keys
+}
 
 thread_local! {
     /// The StegoCode sequence of this process, shared by every window: a sequence saved in one
     /// window works in all of them, and no window writes back an older one.
-    static KEYS: RefCell<String> = RefCell::new(shortcut::built_in().to_owned());
+    static KEYS: RefCell<String> = RefCell::new(built_in().to_owned());
 }
 
 fn shared_keys() -> String {
@@ -18,7 +29,7 @@ fn shared_keys() -> String {
 
 /// Applies the saved preferences to the main window.
 pub(super) fn load(ui: &Main) {
-    let settings = Settings::load(Settings::new(shortcut::built_in()));
+    let settings = Settings::load(Settings::new(built_in()));
     ui.global::<Theme>().set_v(settings.theme);
     ui.set_depth(settings.depth);
     ui.set_menu_visible(settings.menu_visible);
@@ -30,14 +41,22 @@ pub(super) fn load(ui: &Main) {
     panels.set_toolbar(settings.bars.toolbar);
     panels.set_filmstrip(settings.bars.filmstrip);
     panels.set_status(settings.bars.status);
-    // A saved sequence that a newer Medley uses for itself falls back to the default, and says so.
-    let keys = shortcut::check(&settings.stegocode_keys).unwrap_or_else(|problem| {
+    load_keys(ui, &settings.stegocode_keys);
+}
+
+/// Takes the saved sequence: checked and shown with StegoCode, kept as it is without it.
+fn load_keys(ui: &Main, saved: &str) {
+    #[cfg(feature = "stegocode")]
+    let keys = shortcut::check(saved).unwrap_or_else(|problem| {
+        // A saved sequence that a newer Medley uses for itself falls back to the default.
         ui.set_browser_status(
             format!("The saved StegoCode keys are not used: {problem} Settings records new ones.")
                 .into(),
         );
         shortcut::built_in().into()
     });
+    #[cfg(not(feature = "stegocode"))]
+    let keys = saved.to_owned();
     KEYS.with(|shared| *shared.borrow_mut() = keys.clone());
     ui.set_stegocode_keys(keys.into());
 }
@@ -71,6 +90,22 @@ fn current(ui: &Main) -> Settings {
 
 /// Connects key recognition, the settings dialog and saving to a window.
 pub(super) fn wire(ui: &Main) {
+    #[cfg(feature = "stegocode")]
+    wire_keys(ui);
+    let weak = ui.as_weak();
+    ui.on_preferences_changed(move || {
+        if let Some(ui) = weak.upgrade()
+            && let Err(error) = current(&ui).save()
+        {
+            ui.set_browser_status(format!("Settings were not saved: {error}").into());
+        }
+    });
+}
+
+/// Recognises the StegoCode sequence and lets Settings record and save a new one.
+#[cfg(feature = "stegocode")]
+fn wire_keys(ui: &Main) {
+    use std::rc::Rc;
     let matcher = Rc::new(RefCell::new((
         shared_keys(),
         shortcut::Matcher::new(&shared_keys()),
@@ -119,12 +154,4 @@ pub(super) fn wire(ui: &Main) {
         }
     });
     ui.set_default_stegocode_keys(shortcut::built_in().into());
-    let weak = ui.as_weak();
-    ui.on_preferences_changed(move || {
-        if let Some(ui) = weak.upgrade()
-            && let Err(error) = current(&ui).save()
-        {
-            ui.set_browser_status(format!("Settings were not saved: {error}").into());
-        }
-    });
 }

@@ -1,6 +1,7 @@
 //! Public viewer and editor files. The shared StegoCode library owns all private operations.
 
-use secret_protection_core::{PublishError, displayable_os, publish_new_file};
+use display::displayable_os;
+use fresh::{NewFileError, new_file};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -15,6 +16,10 @@ pub mod batch;
 pub mod copies;
 #[path = "files/details.rs"]
 pub mod details;
+#[path = "files/display.rs"]
+pub mod display;
+#[path = "files/fresh.rs"]
+pub mod fresh;
 #[path = "files/moves.rs"]
 pub mod moves;
 #[path = "files/owner.rs"]
@@ -73,7 +78,7 @@ fn regular(path: &Path, limit: u64) -> io::Result<(File, u64)> {
 }
 
 fn read_photo(path: &Path, reserved: &mut u64, budget: u64) -> Result<Vec<u8>, String> {
-    let label = secret_protection_core::displayable_os(path.as_os_str());
+    let label = displayable_os(path.as_os_str());
     let (file, expected) =
         regular(path, MAX_PHOTO_BYTES).map_err(|error| format!("{label}: {error}"))?;
     *reserved = reserved
@@ -96,7 +101,8 @@ fn read_photo(path: &Path, reserved: &mut u64, budget: u64) -> Result<Vec<u8>, S
     Ok(bytes)
 }
 
-/// Whether a file chooser is open now.
+/// Whether a file chooser is open now; StegoCode waits for it to close.
+#[cfg(feature = "stegocode")]
 pub fn chooser_open() -> bool {
     crate::platform::chooser::any_open()
 }
@@ -244,9 +250,9 @@ pub fn publish_copy(path: &Path, bytes: &[u8], source: &Path) -> Result<(), Stri
     if same {
         return Err("Medley never overwrites the original. Choose another name.".into());
     }
-    match publish_new_file(path, |file| file.write_all(bytes)) {
-        Ok(()) | Err(PublishError::LeftStagingLink { .. }) => Ok(()),
-        Err(PublishError::Taken(_)) => Err(
+    match new_file(path, |file| file.write_all(bytes)) {
+        Ok(()) => Ok(()),
+        Err(NewFileError::Taken(_)) => Err(
             "A file with that name already exists. Nothing was saved; choose another name.".into(),
         ),
         Err(error) => Err(error.to_string()),
@@ -298,7 +304,7 @@ fn rename_to(from: &Path, to: &Path) -> Result<(), String> {
     let taken = || format!("{} already exists.", label(to));
     // The kernel refuses a taken name in the same call (RENAME_NOREPLACE); where the file system
     // cannot, a hard link refuses it instead. With neither, nothing is renamed.
-    match secret_protection_core::rename_new(from, to) {
+    match fresh::rename_new(from, to) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(taken()),
         // Another drive: the file is copied there as a new file, then the original goes.
@@ -336,7 +342,7 @@ fn copy_across(from: &Path, to: &Path) -> Result<(), String> {
     };
     #[cfg(not(unix))]
     let mode = info.permissions();
-    let copied = publish_new_file(to, |file| {
+    let copied = new_file(to, |file| {
         if io::copy(&mut source, file)? != length {
             return Err(io::Error::other("the file changed while it was copied"));
         }
@@ -345,8 +351,8 @@ fn copy_across(from: &Path, to: &Path) -> Result<(), String> {
         file.sync_all()
     });
     match copied {
-        Ok(()) | Err(PublishError::LeftStagingLink { .. }) => {}
-        Err(PublishError::Taken(_)) => return Err(format!("{} already exists.", label(to))),
+        Ok(()) => {}
+        Err(NewFileError::Taken(_)) => return Err(format!("{} already exists.", label(to))),
         Err(error) => return Err(format!("{}: {error}", label(from))),
     }
     std::fs::remove_file(from).map_err(|e| {

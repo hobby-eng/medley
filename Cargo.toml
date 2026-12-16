@@ -12,9 +12,10 @@ publish = false
 # The complete desktop workspace, including its Slint views and worker protocol. Both come from
 # GitHub at exact commits, so work in progress in their checkouts never reaches Medley; stego-core
 # must name the same commit as stegocode's own dependency, or Cargo builds two copies of it.
-stegocode = { git = "https://github.com/hobby-eng/stegocode", rev = "5ffeb8a45dd479e1ac61f4c567e91a4498a9dbd7" }
-stego-core = { git = "https://github.com/hobby-eng/stego-core", rev = "36c96f79413c68cd19d9b9b5b8433ddfeb21ecf9" }
-secret-protection-core = "=0.4.1"
+stegocode = { git = "https://github.com/hobby-eng/stegocode", rev = "5ffeb8a45dd479e1ac61f4c567e91a4498a9dbd7", optional = true }
+stego-core = { git = "https://github.com/hobby-eng/stego-core", rev = "36c96f79413c68cd19d9b9b5b8433ddfeb21ecf9", optional = true }
+# The zeroing allocator for StegoCode's secrets; Medley's own files need none of it.
+secret-protection-core = { version = "=0.4.1", optional = true }
 getrandom = "=0.4.4"
 # Already in Slint's lockfile; editing must not split combining characters.
 unicode-segmentation = "=1.13.3"
@@ -38,6 +39,13 @@ slint = { version = "=1.19.1", default-features = false, features = [
 ] }
 # Already in Slint's lockfile for text; puts the photo itself on the clipboard of each system.
 arboard = { version = "=3.7.0", default-features = false, features = ["image-data"] }
+
+[features]
+default = ["stegocode"]
+# The StegoCode workspace (Tools → StegoCode…, its key sequence, the plain JPEG for it) with
+# stego-core and Secret Protection Core. Without it Medley is a viewer and editor that holds none
+# of them.
+stegocode = ["dep:stegocode", "dep:stego-core", "dep:secret-protection-core"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"
