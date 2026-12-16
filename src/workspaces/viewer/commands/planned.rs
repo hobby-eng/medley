@@ -41,7 +41,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned_menu!(SplitView, "Split view", 75),
     planned!(SplitHorizontal, "Horizontally", 75),
     planned!(SplitVertical, "Vertically", 75),
-    planned!(Compare, "Compare", 116),
     // Browse.
     planned!(BrowseMap, "Map", 15, &[alt(Key::Symbol('6'))]),
     planned!(BrowsePeople, "People", 31, &[alt(Key::Symbol('7'))]),
@@ -49,14 +48,12 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(BrowseBooks, "Books", 143, &[alt(Key::Symbol('9'))]),
     // Image.
     planned!(RotateAuto, "Auto by content", 23),
-    planned_menu!(Scans, "Scans", 129),
     planned_menu!(Selection, "Select", 128),
     planned!(SelectRectangle, "Rectangle", 128),
     planned!(SelectEllipse, "Ellipse", 128),
     planned!(SelectLasso, "Freehand lasso", 128),
     planned!(SelectPolygon, "Polygon", 128),
     planned!(CutOut, "Cut out…", 111),
-    planned_menu!(Drawing, "Draw and text", 114),
     // Tools.
     planned!(BatchWatermark, "Add watermark…", 138),
     planned!(JoinImages, "Join images…", 110),

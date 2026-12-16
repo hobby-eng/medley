@@ -35,8 +35,8 @@ small: everything heavy is a plugin ([section 9](#9-plugins)).
 - [x] View → Toolbars and panels → Customize toolbar chooses and orders the toolbar's buttons.
 - [ ] Split view: the work area splits into two independent galleries, side by side or one above
       the other, each with its own folder, view and selection.
-- [ ] Compare two or more photos: side by side or stacked, zoom and pan linked, a before/after
-      slider and a difference overlay.
+- [x] Compare two to four photos: side by side or stacked, zoom and pan linked, a before/after
+      slider and a difference with the share of changed pixels.
 
 Acceptance: browsing works with the filmstrip hidden; view changes retain selection; preview and
 details match the selected file. Integrate the visual concept before restyling it.
@@ -203,7 +203,7 @@ Later editor work:
 - [ ] Save a copy can keep the metadata (date taken, camera, lens; GPS on its own switch).
 - [ ] Slideshow settings: random order, repeat or stop at the end, file name shown or hidden.
 - [x] Open in hex editor, in Advanced, for an installed GHex, Okteta, Bless or wxHexEditor on
-      Linux, on a read-only copy in the private runtime folder, so the photo itself never changes.
+      Linux, on the photo itself: the editor's Save replaces it, Save As writes a copy.
 - [ ] A read-only hex view in Advanced inside File structure (click a segment to see its bytes),
       and Open in hex editor for HxD on Windows and Hex Fiend on macOS.
 

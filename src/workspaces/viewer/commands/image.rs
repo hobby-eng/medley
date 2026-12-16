@@ -260,11 +260,11 @@ pub(super) const ENTRIES: &[Entry] = &[
     channel!(ChannelGreen, "Green", 8, 1),
     channel!(ChannelBlue, "Blue", 8, 2),
     Entry {
-        enabled: |s| s.photo() && s.state.alpha,
+        enabled: |s| with_photo(s) && s.state.alpha,
         ..channel!(ChannelAlpha, "Alpha", 8, 3)
     },
     Entry {
-        enabled: |s| s.photo() && s.state.alpha,
+        enabled: |s| with_photo(s) && s.state.alpha,
         run: |ui, _| ui.invoke_show_flatten(),
         help: Help::With(Command::Channels),
         ..Entry::new(Command::RemoveAlpha, "Remove alpha channel…")
@@ -309,6 +309,14 @@ pub(super) const ENTRIES: &[Entry] = &[
         &[],
         Help::With(Command::RotateLeft)
     ),
+    Entry {
+        help: Help::With(Command::Perspective),
+        ..Entry::submenu(Command::Scans, "Scans")
+    },
+    Entry {
+        help: Help::With(Command::Draw),
+        ..Entry::submenu(Command::Drawing, "Draw and text")
+    },
     Entry {
         help: Help::With(Command::RotateLeft),
         ..Entry::submenu(Command::Rotate, "Rotate and flip")

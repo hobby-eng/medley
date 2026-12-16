@@ -79,8 +79,7 @@ const HEX_EDITORS: [&str; 7] = [
     "wxHexEditor.desktop",
 ];
 
-/// The first hex editor installed, which Tools → Open in hex editor starts on a read-only copy
-/// of the photo (`files::handoff`).
+/// The first hex editor installed, which Tools → Open in hex editor starts on the photo.
 pub fn hex_editor() -> Option<App> {
     HEX_EDITORS.iter().find_map(|id| find(id))
 }

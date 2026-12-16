@@ -14,15 +14,28 @@ import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } fro
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings } from "editor.slint";
+import { Compare, ComparePhoto } from "compare.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
     no-frame: true;
     resize-border-width: root.full-photo ? 0px : 6px;
     callback window-control(int);
-    changed workspace => { root.slideshow = false; root.photo-full = false; }
+    changed workspace => {
+        root.slideshow = false;
+        root.photo-full = false;
+        // Compare's photos go as it closes, however it closes, and a comparison still reading
+        // stops.
+        if root.comparing && root.workspace != 2 {
+            root.compare-photos = [];
+            root.compare-difference = @image-url("");
+            root.compare-left();
+        }
+        root.comparing = root.workspace == 2;
+    }
+    property <bool> comparing;
     changed browser-native-preview => { if !self.browser-native-preview { root.photo-zoom = 0; } }
     preferred-width: 1060px;
     min-width: 960px;
@@ -33,6 +46,28 @@ export component Main inherits Window {
     default-font-size: 13px;
     in-out property <int> depth: 0;
     in-out property <int> workspace: 0;
+    // View → Compare (workspace 2): the photos, where the second differs from the first, how
+    // much changed, and what shows while they load or why they could not be read.
+    in-out property <[ComparePhoto]> compare-photos;
+    in-out property <image> compare-difference;
+    in property <string> compare-changed;
+    in property <string> compare-note;
+    in-out property <int> compare-mode;
+    // Compare closed: Rust stops a comparison still reading.
+    callback compare-left();
+    public function leave-compare() {
+        root.workspace = 0;
+        root.refocus();
+    }
+    // Gives the keys back to the window, or to Compare while it is open, as a dialog closes.
+    property <int> compare-focus;
+    function refocus() {
+        if root.workspace == 2 {
+            root.compare-focus += 1;
+        } else {
+            shortcuts.focus();
+        }
+    }
     in-out property <bool> menu-visible: true;
     in-out property <string> query;
     in-out property <int> browser-view: 2;
@@ -325,7 +360,7 @@ export component Main inherits Window {
     function set-full-screen(active: bool) {
         root.full-photo = active;
         root.browser-fullscreen(active);
-        shortcuts.focus();
+        root.refocus();
     }
     public function toggle-photo-full() {
         if root.workspace == 0 && (root.photo-full || root.has-photo) {
@@ -492,17 +527,17 @@ export component Main inherits Window {
         }
     }
     // A field of a hidden bar may have held the keyboard; the window takes it back.
-    public function toggle-bar(c: Command) { if Panels.toggle(c) { shortcuts.focus(); root.preferences-changed(); } }
+    public function toggle-bar(c: Command) { if Panels.toggle(c) { root.refocus(); root.preferences-changed(); } }
     public function show-properties() { info.show-properties(); }
     // A field of the bar may hold the keyboard; the window takes it back when the bar goes.
-    public function toggle-filter-bar() { Filters.visible = !Filters.visible; if !Filters.visible { shortcuts.focus(); } }
+    public function toggle-filter-bar() { Filters.visible = !Filters.visible; if !Filters.visible { root.refocus(); } }
     // Shows every bar and panel; with `filter-bar` false, as Medley starts, the filter bar goes.
     public function show-bars(filter-bar: bool) {
         Panels.search = true; Panels.toolbar = true; Panels.filmstrip = true; Panels.status = true;
         root.folders-visible = true; root.collections-visible = true; root.details-visible = true;
         root.menu-visible = true;
         Filters.visible = filter-bar;
-        shortcuts.focus();
+        root.refocus();
         root.preferences-changed();
     }
     public function clear-filters() { Filters.clear(); root.query = ""; root.browser-filter(); }
@@ -649,6 +684,16 @@ export component Main inherits Window {
                 command(c) => { root.run(c); }
                 stop-slideshow => { root.stop-slideshow(); }
             }
+            if root.workspace == 2: Compare {
+                vertical-stretch: 1;
+                photos: root.compare-photos;
+                difference: root.compare-difference;
+                changed: root.compare-changed;
+                note: root.compare-note;
+                mode <=> root.compare-mode;
+                focus-request: root.compare-focus;
+                back => { root.leave-compare(); }
+            }
             if root.workspace == 1: Editor {
                 vertical-stretch: 1;
                 rows: root.browser-rows; selected: root.browser-selected;
@@ -727,30 +772,30 @@ export component Main inherits Window {
             compression <=> root.export-compression; resize <=> root.export-resize; side <=> root.export-side; percent <=> root.export-percent;
             keep-profile <=> root.export-keep-profile;
             turn <=> root.export-turn; flip <=> root.export-flip; auto-level <=> root.export-auto-level; filter <=> root.export-filter;
-            cancel => { save-popup.close(); shortcuts.focus(); }
-            save => { save-popup.close(); shortcuts.focus(); root.edit-save(); }
+            cancel => { save-popup.close(); root.refocus(); }
+            save => { save-popup.close(); root.refocus(); root.edit-save(); }
         }
     }
     rename-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 420px) / 2; y: Math.max(72px, root.height / 3); width: 420px;
         RenameDialog {
             name <=> root.new-name; error: root.rename-error;
-            cancel => { rename-popup.close(); shortcuts.focus(); }
-            rename => { root.rename-error = root.rename-file(root.new-name); if root.rename-error == "" { rename-popup.close(); shortcuts.focus(); } }
+            cancel => { rename-popup.close(); root.refocus(); }
+            rename => { root.rename-error = root.rename-file(root.new-name); if root.rename-error == "" { rename-popup.close(); root.refocus(); } }
         }
     }
     tags-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 420px) / 2; y: Math.max(72px, root.height / 3); width: 420px;
         TagsDialog {
             tags <=> root.tag-text; adding: root.has-selection; photos: root.browser-marked;
-            cancel => { tags-popup.close(); shortcuts.focus(); }
-            apply => { root.tags-save(root.tag-text); tags-popup.close(); shortcuts.focus(); }
+            cancel => { tags-popup.close(); root.refocus(); }
+            apply => { root.tags-save(root.tag-text); tags-popup.close(); root.refocus(); }
         }
     }
     discard-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 440px) / 2; y: Math.max(72px, root.height / 3); width: 440px;
         DiscardDialog {
             name: root.has-photo ? root.browser-rows[root.browser-selected].name : "";
             steps: root.edit-steps;
-            keep => { discard-popup.close(); root.discard-action = 0; shortcuts.focus(); }
-            discard => { discard-popup.close(); shortcuts.focus(); root.discard-confirmed(); }
+            keep => { discard-popup.close(); root.discard-action = 0; root.refocus(); }
+            discard => { discard-popup.close(); root.refocus(); root.discard-confirmed(); }
         }
     }
     structure-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 640px) / 2; y: Math.max(72px, (root.height - 560px) / 2); width: 640px; height: Math.min(560px, root.height - 96px);
@@ -758,7 +803,7 @@ export component Main inherits Window {
             name: root.has-photo ? root.browser-rows[root.browser-selected].name : "";
             structure: root.browser-structure;
             copy => { root.copy-text(root.browser-structure); }
-            close => { structure-popup.close(); shortcuts.focus(); }
+            close => { structure-popup.close(); root.refocus(); }
         }
     }
     rename-all-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 560px) / 2; y: Math.max(48px, (root.height - 600px) / 2); width: 560px;
@@ -767,8 +812,8 @@ export component Main inherits Window {
             template <=> root.rename-template; first-number <=> root.rename-start; digits <=> root.rename-digits;
             lines: root.rename-lines; problem: root.rename-problem;
             preview => { root.rename-preview(); }
-            cancel => { rename-all-popup.close(); shortcuts.focus(); }
-            rename => { rename-all-popup.close(); shortcuts.focus(); root.rename-all(); }
+            cancel => { rename-all-popup.close(); root.refocus(); }
+            rename => { rename-all-popup.close(); root.refocus(); root.rename-all(); }
         }
     }
     batch-clean-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 460px) / 2; y: Math.max(16px, (root.height - 600px) / 2); width: 460px;
@@ -776,15 +821,15 @@ export component Main inherits Window {
             photos: root.batch-photos;
             rows <=> root.batch-clean-rows;
             keep-orientation <=> root.batch-clean-orientation;
-            cancel => { batch-clean-popup.close(); shortcuts.focus(); }
-            clean => { batch-clean-popup.close(); shortcuts.focus(); root.batch-clean(); }
+            cancel => { batch-clean-popup.close(); root.refocus(); }
+            clean => { batch-clean-popup.close(); root.refocus(); root.batch-clean(); }
         }
     }
     meta-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 460px) / 2; y: Math.max(16px, (root.height - 560px) / 2); width: 460px;
         MetaDialog {
             meta <=> root.meta;
-            cancel => { meta-popup.close(); shortcuts.focus(); }
-            save => { meta-popup.close(); shortcuts.focus(); root.meta-save(); }
+            cancel => { meta-popup.close(); root.refocus(); }
+            save => { meta-popup.close(); root.refocus(); root.meta-save(); }
         }
     }
     toolbar-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 400px) / 2; y: Math.max(16px, (root.height - 640px) / 2); width: 400px;
@@ -793,26 +838,26 @@ export component Main inherits Window {
             move(row, up) => { root.toolbar-move(row, up); }
             toggle(row) => { root.toolbar-toggle(row); }
             reset => { root.toolbar-reset(); }
-            close => { toolbar-popup.close(); shortcuts.focus(); }
+            close => { toolbar-popup.close(); root.refocus(); }
         }
     }
     dpi-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 360px) / 2; y: Math.max(48px, (root.height - 220px) / 2); width: 360px;
         DpiDialog {
             dpi <=> root.dpi-choice;
-            cancel => { dpi-popup.close(); shortcuts.focus(); }
+            cancel => { dpi-popup.close(); root.refocus(); }
             chosen(dpi) => {
                 dpi-popup.close();
-                shortcuts.focus();
+                root.refocus();
                 root.quick-edit(11, Math.max(1, Math.min(10000, dpi)));
             }
         }
     }
     flatten-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 360px) / 2; y: Math.max(48px, (root.height - 220px) / 2); width: 360px;
         FlattenDialog {
-            cancel => { flatten-popup.close(); shortcuts.focus(); }
+            cancel => { flatten-popup.close(); root.refocus(); }
             chosen(r, g, b) => {
                 flatten-popup.close();
-                shortcuts.focus();
+                root.refocus();
                 if root.has-photo {
                     root.open-editor(root.edit-tool);
                     root.edit-step(9, r, g, b, 0);
@@ -823,10 +868,10 @@ export component Main inherits Window {
     grid-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 360px) / 2; y: Math.max(48px, (root.height - 220px) / 2); width: 360px;
         GridDialog {
             size <=> root.grid-choice;
-            cancel => { grid-popup.close(); shortcuts.focus(); }
+            cancel => { grid-popup.close(); root.refocus(); }
             chosen(size) => {
                 grid-popup.close();
-                shortcuts.focus();
+                root.refocus();
                 PhotoGrid.size = Math.max(PhotoGrid.smallest, Math.min(PhotoGrid.largest, size));
                 PhotoGrid.shown = true;
                 root.preferences-changed();
@@ -845,7 +890,7 @@ export component Main inherits Window {
             describe(text, ctrl, alt, shift) => { return root.describe-key(text, ctrl, alt, shift); }
             check(keys) => { return root.check-shortcut(keys); }
             save-keys(keys) => { return root.save-shortcut(keys); }
-            close => { settings-popup.close(); shortcuts.focus(); }
+            close => { settings-popup.close(); root.refocus(); }
         }
     }
     trash-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(72px, (root.height - 440px) / 2); width: 520px;
@@ -854,30 +899,30 @@ export component Main inherits Window {
             text: "One file of each set of identical files stays: the one with the shortest name. The others go to the system trash, where you can restore them.";
             lines: root.duplicate-plan;
             confirm-text: "Move to trash";
-            cancel => { trash-popup.close(); shortcuts.focus(); }
-            confirm => { trash-popup.close(); shortcuts.focus(); root.trash-copies(); }
+            cancel => { trash-popup.close(); root.refocus(); }
+            confirm => { trash-popup.close(); root.refocus(); root.trash-copies(); }
         }
     }
     plan-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 560px) / 2; y: Math.max(72px, (root.height - 440px) / 2); width: 560px;
         PlanDialog {
             title: Organizer.plan-title; text: Organizer.plan-text; lines: Organizer.plan-lines; confirm-text: Organizer.plan-confirm;
-            cancel => { plan-popup.close(); shortcuts.focus(); }
-            confirm => { plan-popup.close(); shortcuts.focus(); Organizer.confirm-plan(); }
+            cancel => { plan-popup.close(); root.refocus(); }
+            confirm => { plan-popup.close(); root.refocus(); Organizer.confirm-plan(); }
         }
     }
     names-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 440px) / 2; y: Math.max(72px, root.height / 3 - 40px); width: 440px;
         NameDialog {
             kind: Organizer.dialog;
             name <=> Organizer.name; categories <=> Organizer.categories; problem: Organizer.problem;
-            cancel => { names-popup.close(); shortcuts.focus(); }
-            save => { Organizer.problem = Organizer.save-names(); if Organizer.problem == "" { names-popup.close(); shortcuts.focus(); } }
+            cancel => { names-popup.close(); root.refocus(); }
+            save => { Organizer.problem = Organizer.save-names(); if Organizer.problem == "" { names-popup.close(); root.refocus(); } }
         }
     }
     manual-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 760px) / 2; y: Math.max(48px, (root.height - 600px) / 2); width: 760px;
-        ManualDialog { close => { manual-popup.close(); shortcuts.focus(); } }
+        ManualDialog { close => { manual-popup.close(); root.refocus(); } }
     }
     shortcuts-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 820px) / 2; y: Math.max(48px, (root.height - 560px) / 2); width: 820px;
-        ShortcutsDialog { close => { shortcuts-popup.close(); shortcuts.focus(); } }
+        ShortcutsDialog { close => { shortcuts-popup.close(); root.refocus(); } }
     }
     support-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 480px) / 2; y: Math.max(48px, (root.height - 380px) / 2); width: 480px;
         SupportDialog {
@@ -885,7 +930,7 @@ export component Main inherits Window {
             page: root.issue-page;
             copy-link => { root.copy-text(root.issue-page); }
             copy-facts => { root.copy-text(root.support-facts); }
-            close => { support-popup.close(); shortcuts.focus(); }
+            close => { support-popup.close(); root.refocus(); }
         }
     }
     about-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 460px) / 2; y: Math.max(48px, (root.height - 540px) / 2); width: 460px;
@@ -893,7 +938,7 @@ export component Main inherits Window {
             version: root.app-version;
             page: root.project-page;
             copy-link => { root.copy-text(root.project-page); }
-            close => { about-popup.close(); shortcuts.focus(); }
+            close => { about-popup.close(); root.refocus(); }
         }
     }
     info := InfoWindows {
@@ -901,6 +946,6 @@ export component Main inherits Window {
         height: root.height;
         name: root.has-photo ? root.browser-rows[root.browser-selected].name : "";
         structure: root.browser-structure;
-        closed => { shortcuts.focus(); }
+        closed => { root.refocus(); }
     }
 }

@@ -1,5 +1,6 @@
 //! Bounded public-image work, serialized off the UI thread. Thumbnails and the facts of listed
 //! photos come from the threads in `thumbnails`.
+pub(super) mod compare;
 mod convert;
 mod details;
 mod duplicates;
@@ -82,8 +83,11 @@ pub(super) enum Request {
     CopyImage(u64),
     /// Print the selected photo, with its edits, through the desktop's print dialog.
     Print(u64),
-    /// Open a read-only copy of this photo in the hex editor installed.
+    /// Open this photo in the hex editor installed.
     OpenHex(PathBuf),
+    /// Read these photos for comparison `g` and find where the second differs from the first;
+    /// the counter moving past `g` stops it.
+    Compare(u64, Vec<PathBuf>, Arc<AtomicU64>),
     /// Find the photos on the selected scan, with its edits, and write each to a folder chosen.
     SplitScans(u64),
     /// Read the description, author, copyright, date and keywords of photo `g` at this path.
@@ -143,6 +147,8 @@ pub(super) struct Inspection {
 pub(super) enum Event {
     /// A photo to show in a window of its own.
     Open(PathBuf),
+    /// The photos of comparison `g`, or why they could not be read.
+    Compared(u64, Result<Box<compare::Compared>, String>),
     /// The fields of photo `g` for Edit metadata, or why they cannot be edited.
     Meta(u64, PathBuf, Result<crate::media::annotate::Found, String>),
     /// Files moved to the trash, and why the rest stayed when one could not be moved.
@@ -389,6 +395,7 @@ impl Worker {
                 convert::split_scan(&events, session.path(), &session.render()?)?;
             }
             Request::OpenHex(photo) => share::open_hex(&self.events, photo)?,
+            Request::Compare(g, paths, current) => compare::start(&self.events, g, paths, current),
             Request::Print(g) => {
                 let events = self.events.clone();
                 let session = self.session(g)?;

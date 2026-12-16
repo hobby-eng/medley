@@ -5,6 +5,7 @@ pub mod annotate;
 pub mod clean;
 pub mod coding;
 pub mod colour;
+pub mod compare;
 pub mod container;
 pub mod curves;
 pub mod draw;

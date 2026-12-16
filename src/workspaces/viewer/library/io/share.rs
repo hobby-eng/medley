@@ -84,17 +84,14 @@ pub(super) fn background(events: &mpsc::Sender<Event>, photo: PathBuf) -> Result
     })
 }
 
-/// Opens a read-only copy of the photo in the hex editor installed, on a thread of its own, as
-/// a copy of a large file takes a moment. The editor never gets the original, so a save there
-/// cannot change it.
+/// Opens the photo itself in the hex editor installed. Medley writes nothing: the editor's own
+/// Save replaces the file and its Save As writes a copy, as the person chooses there.
 pub(super) fn open_hex(events: &mpsc::Sender<Event>, photo: PathBuf) -> Result<(), String> {
     on_thread(events, "viewer-hex", move || {
         Event::Message(match platform::desktop::hex_editor() {
-            Some(app) => match files::handoff::copy(&photo)
-                .and_then(|copy| platform::desktop::launch(&app, &copy))
-            {
+            Some(app) => match platform::desktop::launch(&app, &photo) {
                 Ok(()) => format!(
-                    "Started {} with a read-only copy of {}; the photo itself is not changed.",
+                    "Started {} with {}. Save there replaces the file; Save As keeps it.",
                     app.name,
                     files::label(&photo)
                 ),

@@ -425,6 +425,30 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::Slideshow, "Slideshow")
     },
     Entry {
+        // Two to four marked photos open it; in Compare the row is ticked and goes back.
+        enabled: |s| s.state.workspace == 2 || (s.viewer() && (2..=4).contains(&s.state.marked)),
+        checked: |s| s.state.workspace == 2,
+        run: |ui, s| {
+            if s.state.workspace == 2 {
+                ui.invoke_leave_compare();
+            } else {
+                ui.global::<super::System>().invoke_act(Command::Compare);
+            }
+        },
+        help: Help::Text(
+            "View or a photo's menu, Compare shows two to four selected photos side by side, \
+             one above the other or, for the first two, under a slider or as their difference. \
+             The wheel zooms and dragging moves every photo together, so the same part of each \
+             shows; a double click fits them again. Difference shows where the second photo \
+             differs from the first, brightened, and how much of it changed; a smaller or \
+             recompressed copy is scaled to the first photo's size, and a photo of another \
+             shape is stretched to it, which the line below says. Compare works on previews up \
+             to 2560 pixels a side. Keys 1 to 4 choose the layout, + and − zoom, 0 fits, ← and \
+             → move the slider, Esc goes back.",
+        ),
+        ..Entry::new(Command::Compare, "Compare")
+    },
+    Entry {
         help: Help::Text(
             "View, Toolbars and panels shows or hides each bar and panel with its key. Show all \
              shows every one; Reset to default shows every one but the filter bar, as Medley \

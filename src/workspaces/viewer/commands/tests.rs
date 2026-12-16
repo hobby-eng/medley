@@ -175,6 +175,7 @@ fn the_file_menu_and_a_photos_menu_keep_their_rows_and_order() {
             "Move files to folder…",
             "Save a copy…",
             "Convert…",
+            "Compare",
             "Join images…",
             "Find photos with this face",
             "Clean metadata…",
@@ -287,6 +288,33 @@ fn every_built_command_has_a_row_unless_a_filled_menu_or_a_button_runs_it() {
     for e in entries().filter(|e| e.ready() && !elsewhere.contains(&e.command)) {
         let listed = layout::LAYOUT.iter().any(|list| holds(list, e.command));
         assert!(listed, "{:?} has no row", e.command);
+    }
+}
+
+/// Whether a row of `command` can open: in a menu, or in a submenu whose own row is built and
+/// can open in turn.
+fn reachable(command: Command, depth: usize) -> bool {
+    depth < 8
+        && layout::LAYOUT
+            .iter()
+            .filter(|list| holds(list, command))
+            .any(|list| match list.slot {
+                Slot::Sub(parent) => {
+                    entry(parent).is_some_and(Entry::ready) && reachable(parent, depth + 1)
+                }
+                _ => true,
+            })
+}
+
+#[test]
+fn every_built_row_sits_where_it_can_be_opened() {
+    for e in entries().filter(|e| e.ready()) {
+        let listed = layout::LAYOUT.iter().any(|list| holds(list, e.command));
+        assert!(
+            !listed || reachable(e.command, 0),
+            "{:?} shows only inside a planned submenu",
+            e.command
+        );
     }
 }
 

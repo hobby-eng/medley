@@ -429,6 +429,39 @@ fn check_selection(ui: &Main) -> Outcome {
     Ok(())
 }
 
+/// View → Compare opens on two marked photos and reads them with their difference; Esc and the
+/// ticked row go back.
+fn check_compare(ui: &Main) -> Outcome {
+    ui.invoke_browser_pick(0, false, false);
+    ui.invoke_run(Command::Compare);
+    assert_eq!(ui.get_workspace(), 0, "one photo is not compared");
+    ui.invoke_browser_pick(1, true, false);
+    ui.invoke_run(Command::Compare);
+    assert_eq!(ui.get_workspace(), 2);
+    wait(ui, "the compared photos", |ui| {
+        ui.get_compare_photos().row_count() == 2
+    })?;
+    let photos = global_rows(ui.get_compare_photos());
+    assert_eq!(photos[0].name, "pick-01.jpg");
+    assert!(
+        photos[0].info.starts_with("64 × 48 · "),
+        "{}",
+        photos[0].info
+    );
+    assert_eq!(ui.get_compare_difference().size().width, 64);
+    ui.set_compare_mode(3);
+    ui.window().set_size(PhysicalSize::new(1060, 800));
+    render(ui)?;
+    press(ui, &[], Key::Escape);
+    assert_eq!(ui.get_workspace(), 0, "Esc leaves Compare");
+    ui.invoke_run(Command::Compare);
+    assert_eq!(ui.get_workspace(), 2);
+    ui.invoke_run(Command::Compare);
+    assert_eq!(ui.get_workspace(), 0, "the ticked row goes back");
+    ui.invoke_run(Command::SelectNone);
+    Ok(())
+}
+
 fn global_rows<T: Clone + 'static>(model: slint::ModelRc<T>) -> Vec<T> {
     (0..model.row_count())
         .filter_map(|i| model.row_data(i))
@@ -823,6 +856,7 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         check_rename(&ui, &base)?;
         details::check_properties_after_rename(&ui)?;
         check_selection(&ui)?;
+        check_compare(&ui)?;
         check_favorites_and_browse(&ui)?;
         check_albums(&ui, &base, &store)?;
         details::check_properties_key(&ui)?;

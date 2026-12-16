@@ -23,8 +23,8 @@ mod session;
 mod share;
 mod tree;
 use super::{
-    Cell, Command, Filters, FolderRow, Info, LineMetrics, Main, Organizer, PhotoGroup, PhotoLine,
-    PhotoRow, PropertyRow, System,
+    Cell, Command, ComparePhoto, Filters, FolderRow, Info, LineMetrics, Main, Organizer,
+    PhotoGroup, PhotoLine, PhotoRow, PropertyRow, System,
 };
 use crate::files;
 use catalogue::Catalogue;
@@ -75,6 +75,9 @@ struct Library {
     selected: Option<PathBuf>,
     /// The photo Edit metadata shows, which its Save writes a copy of.
     meta_photo: Option<PathBuf>,
+    /// The comparison View → Compare shows; older ones stop and are dropped, and leaving
+    /// Compare moves it on.
+    comparison: Arc<AtomicU64>,
     /// The selection was made by a click or a key, not picked for a new listing.
     chosen: bool,
     /// The photo a Shift+click marks the run from: the one clicked before.
@@ -321,6 +324,9 @@ impl Library {
                 self.resume_opening(ui, message);
             }
             Event::Open(path) => self.open_photo(path),
+            Event::Compared(g, result) if g == self.comparison.load(Ordering::Relaxed) => {
+                share::show_comparison(ui, result);
+            }
             // Files already moved are reported even when another folder opened meanwhile.
             Event::Trashed(moved, error) => self.trashed(ui, &moved, error),
             Event::Listed(g, paths) if g == self.scan_id() => self.add_listed(ui, paths),
@@ -588,6 +594,7 @@ pub(super) fn wire(
         open_folder: None,
         selected: None,
         meta_photo: None,
+        comparison: Arc::default(),
         chosen: false,
         shift_from: None,
         showing: true,

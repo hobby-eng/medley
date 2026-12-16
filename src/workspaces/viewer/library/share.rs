@@ -1,9 +1,9 @@
 //! The window's part of handing photos to the desktop: which system features show, the targets of
 //! Send to, and the commands that send, copy or set the background.
-use super::{Command, Library, Main, Request, System};
+use super::{Command, ComparePhoto, Library, Main, Request, System};
 use crate::platform::{self, Target};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::{cell::RefCell, rc::Rc};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use std::{cell::RefCell, rc::Rc, sync::atomic::Ordering};
 
 impl Library {
     /// Keeps the targets Send to found and lists their names.
@@ -53,6 +53,13 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             library.send(&ui, Request::Send(target, library.targets()));
         }
     });
+    // Leaving Compare stops a comparison still reading its photos.
+    let library = state.clone();
+    ui.on_compare_left(move || {
+        if let Ok(library) = library.try_borrow() {
+            library.comparison.fetch_add(1, Ordering::Relaxed);
+        }
+    });
     let (weak, library) = (ui.as_weak(), state.clone());
     system.on_act(move |command| {
         let Some(ui) = weak.upgrade() else { return };
@@ -82,6 +89,18 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                 ui.set_browser_status(message.into());
                 return;
             }
+            Command::Compare => {
+                let photos = library.targets();
+                if !(2..=4).contains(&photos.len()) {
+                    ui.set_browser_status("Select two to four photos to compare.".into());
+                    return;
+                }
+                let g = library.comparison.fetch_add(1, Ordering::Relaxed) + 1;
+                ui.set_compare_photos(ModelRc::default());
+                ui.set_compare_note(format!("Reading {} photos…", photos.len()).into());
+                ui.set_workspace(2);
+                Request::Compare(g, photos, library.comparison.clone())
+            }
             Command::OpenHex => match library.selected.clone() {
                 Some(photo) => Request::OpenHex(photo),
                 None => {
@@ -93,4 +112,47 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         };
         library.send(&ui, request);
     });
+}
+
+/// Shows the photos of a comparison, or why they could not be read, while Compare is open.
+pub(super) fn show_comparison(
+    ui: &Main,
+    result: Result<Box<super::io::compare::Compared>, String>,
+) {
+    if ui.get_workspace() != 2 {
+        return;
+    }
+    match result {
+        Ok(compared) => {
+            let photos: Vec<ComparePhoto> = compared
+                .photos
+                .into_iter()
+                .map(|photo| ComparePhoto {
+                    image: Image::from_rgba8(photo.pixels),
+                    name: photo.name.into(),
+                    info: photo.info.into(),
+                })
+                .collect();
+            ui.set_compare_difference(Image::from_rgba8(compared.difference));
+            let mut changed = changed_text(compared.changed);
+            if compared.stretched {
+                changed.push_str("; the second photo was stretched to the first one's shape");
+            }
+            ui.set_compare_changed(changed.into());
+            ui.set_compare_photos(ModelRc::new(VecModel::from(photos)));
+        }
+        Err(error) => ui.set_compare_note(error.into()),
+    }
+}
+
+/// How much of the photo changed, as Compare's Difference says it.
+fn changed_text(share: f64) -> String {
+    let percent = share * 100.0;
+    if share <= 0.0 {
+        "No pixel differs noticeably".into()
+    } else if percent < 0.1 {
+        "Under 0.1 % of the pixels differ noticeably".into()
+    } else {
+        format!("{percent:.1} % of the pixels differ noticeably")
+    }
 }

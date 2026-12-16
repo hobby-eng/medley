@@ -20,8 +20,6 @@ pub mod details;
 pub mod display;
 #[path = "files/fresh.rs"]
 pub mod fresh;
-#[path = "files/handoff.rs"]
-pub mod handoff;
 #[path = "files/moves.rs"]
 pub mod moves;
 #[path = "files/owner.rs"]

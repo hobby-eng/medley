@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -86,6 +86,24 @@ impl Platform for SnapshotPlatform {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
         Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
     }
+}
+
+/// View → Compare with three photos in layout `mode`.
+fn compare(ui: &Main, mode: i32) {
+    let photos: Vec<ComparePhoto> = [(4000, 3000, 3), (4000, 3000, 7), (3000, 4000, 11)]
+        .iter()
+        .enumerate()
+        .map(|(i, &(w, h, seed))| ComparePhoto {
+            image: picture(w / 10, h / 10, seed),
+            name: format!("IMG_20{}.jpg", 40 + i).into(),
+            info: format!("{w} × {h} · 3.{i} MB").into(),
+        })
+        .collect();
+    ui.set_compare_photos(ModelRc::new(VecModel::from(photos)));
+    ui.set_compare_difference(picture(400, 300, 1));
+    ui.set_compare_changed("12.5 % of the pixels differ noticeably".into());
+    ui.set_compare_mode(mode);
+    ui.set_workspace(2);
 }
 
 /// A smooth synthetic picture; `seed` changes its colours.
@@ -689,6 +707,22 @@ const SCREENS: &[Screen] = &[
     Screen {
         name: "dialog-about",
         setup: |ui| ui.invoke_run(Command::About),
+    },
+    Screen {
+        name: "compare-side",
+        setup: |ui| compare(ui, 0),
+    },
+    Screen {
+        name: "compare-above",
+        setup: |ui| compare(ui, 1),
+    },
+    Screen {
+        name: "compare-slider",
+        setup: |ui| compare(ui, 2),
+    },
+    Screen {
+        name: "compare-difference",
+        setup: |ui| compare(ui, 3),
     },
     Screen {
         name: "edit-crop",

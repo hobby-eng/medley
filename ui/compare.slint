@@ -1,0 +1,244 @@
+// View → Compare: two to four photos side by side, one above the other, the first two under a
+// slider or as their difference. Zoom and pan are shared, so the same part of each photo shows.
+import { Seg } from "common/widgets.slint";
+import { Theme } from "common/theme.slint";
+import { Action, Caption, Heading, Rule } from "common/browser.slint";
+
+// A photo to compare: its preview, its file name and its size in pixels and bytes.
+export struct ComparePhoto { image: image, name: string, info: string }
+
+// The photo fitted into its pane, zoomed by `zoom` (1 fits) around the point `cx`, `cy`, in
+// fractions of the photo, which shows at the pane's centre.
+component Fitted inherits Rectangle {
+    in property <image> source;
+    in property <float> zoom: 1;
+    in property <float> cx: 0.5;
+    in property <float> cy: 0.5;
+    property <float> fit: root.source.width > 0 && root.source.height > 0 ? Math.min(root.width / (root.source.width * 1px), root.height / (root.source.height * 1px)) : 1;
+    out property <length> shown-width: root.source.width * 1px * root.fit * root.zoom;
+    out property <length> shown-height: root.source.height * 1px * root.fit * root.zoom;
+    Image {
+        source: root.source;
+        x: root.width / 2 - root.cx * root.shown-width;
+        y: root.height / 2 - root.cy * root.shown-height;
+        width: root.shown-width;
+        height: root.shown-height;
+        // Pixels show as squares once each is larger than a screen pixel.
+        image-rendering: root.fit * root.zoom > 2 ? pixelated : smooth;
+    }
+}
+
+// Drag pans, the wheel zooms around the pointer and a double click fits; every pane shares the
+// zoom and the point.
+component PanZoom inherits TouchArea {
+    in property <length> shown-width;
+    in property <length> shown-height;
+    in-out property <float> zoom;
+    in-out property <float> cx;
+    in-out property <float> cy;
+    property <float> start-x;
+    property <float> start-y;
+    // The point at the centre keeps the photo over the whole pane where it is larger than the
+    // pane, and centred where it is not.
+    pure function limit(value: float, pane: length, shown: length) -> float {
+        return shown <= pane ? 0.5 : Math.clamp(value, pane / 2 / shown, 1 - pane / 2 / shown);
+    }
+    mouse-cursor: root.zoom > 1 ? (self.pressed ? MouseCursor.grabbing : MouseCursor.grab) : MouseCursor.default;
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down {
+            self.start-x = root.cx;
+            self.start-y = root.cy;
+        }
+    }
+    moved => {
+        if self.pressed && root.shown-width > 0 && root.shown-height > 0 {
+            root.cx = self.limit(self.start-x - (self.mouse-x - self.pressed-x) / root.shown-width, self.width, root.shown-width);
+            root.cy = self.limit(self.start-y - (self.mouse-y - self.pressed-y) / root.shown-height, self.height, root.shown-height);
+        }
+    }
+    double-clicked => {
+        root.zoom = 1;
+        root.cx = 0.5;
+        root.cy = 0.5;
+    }
+    scroll-event(e) => {
+        if e.delta-y == 0 || root.shown-width <= 0 || root.shown-height <= 0 {
+            return reject;
+        }
+        // A wheel notch, 60 pixels, zooms by a quarter; a touchpad's small steps by as much less.
+        let next = Math.clamp(root.zoom * Math.pow(1.25, e.delta-y / 60px), 1, 64);
+        // The point under the pointer stays there.
+        let px = root.cx + (self.mouse-x - self.width / 2) / root.shown-width;
+        let py = root.cy + (self.mouse-y - self.height / 2) / root.shown-height;
+        let scale = next / root.zoom;
+        root.zoom = next;
+        root.cx = self.limit(px - (self.mouse-x - self.width / 2) / (root.shown-width * scale), self.width, root.shown-width * scale);
+        root.cy = self.limit(py - (self.mouse-y - self.height / 2) / (root.shown-height * scale), self.height, root.shown-height * scale);
+        return accept;
+    }
+}
+
+// One photo with its name and size below.
+component Pane inherits VerticalLayout {
+    in property <ComparePhoto> photo;
+    in-out property <float> zoom;
+    in-out property <float> cx;
+    in-out property <float> cy;
+    spacing: 6px;
+    Rectangle {
+        vertical-stretch: 1;
+        background: Theme.bg;
+        border-radius: 6px;
+        clip: true;
+        fitted := Fitted { source: root.photo.image; zoom: root.zoom; cx: root.cx; cy: root.cy; }
+        PanZoom { shown-width: fitted.shown-width; shown-height: fitted.shown-height; zoom <=> root.zoom; cx <=> root.cx; cy <=> root.cy; }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Caption { text: root.photo.name; color: Theme.text; horizontal-stretch: 1; }
+        Caption { text: root.photo.info; horizontal-stretch: 0; }
+    }
+}
+
+export component Compare inherits Rectangle {
+    in property <[ComparePhoto]> photos;
+    // Where the second photo differs from the first, brightened, and how much of it changed.
+    in property <image> difference;
+    in property <string> changed;
+    // Waiting for the photos, or why they could not be read.
+    in property <string> note;
+    // 0 side by side, 1 one above the other, 2 a slider, 3 the difference.
+    in-out property <int> mode;
+    in-out property <float> zoom: 1;
+    in-out property <float> cx: 0.5;
+    in-out property <float> cy: 0.5;
+    // Where the slider divides the first photo, on the left, from the second.
+    in-out property <float> split: 0.5;
+    // Changes whenever Compare should take the keys back.
+    in property <int> focus-request;
+    callback back();
+    background: Theme.panel2;
+    function zoom-by(factor: float) {
+        root.zoom = Math.clamp(root.zoom * factor, 1, 64);
+        if root.zoom == 1 { root.cx = 0.5; root.cy = 0.5; }
+    }
+    function fit() {
+        root.zoom = 1;
+        root.cx = 0.5;
+        root.cy = 0.5;
+    }
+    function key(e: KeyEvent) -> bool {
+        if e.modifiers.control || e.modifiers.alt || e.modifiers.meta { return false; }
+        if e.text == Key.Escape { root.back(); return true; }
+        if e.text == "+" || e.text == "=" { root.zoom-by(1.25); return true; }
+        if e.text == "-" { root.zoom-by(1 / 1.25); return true; }
+        if e.text == "0" { root.fit(); return true; }
+        if e.text == "1" { root.mode = 0; return true; }
+        if e.text == "2" { root.mode = 1; return true; }
+        if e.text == "3" { root.mode = 2; return true; }
+        if e.text == "4" { root.mode = 3; return true; }
+        // The slider's divider moves by a twentieth.
+        if root.mode == 2 && e.text == Key.LeftArrow { root.split = Math.max(0, root.split - 0.05); return true; }
+        if root.mode == 2 && e.text == Key.RightArrow { root.split = Math.min(1, root.split + 0.05); return true; }
+        return false;
+    }
+    FocusScope {
+        property <int> request: root.focus-request;
+        changed request => { self.focus(); }
+        init => { self.focus(); }
+        key-pressed(e) => { return root.key(e) ? accept : reject; }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            HorizontalLayout {
+                height: Theme.control-height + 4px;
+                spacing: 8px;
+                Action { text: "Back"; width: 76px; focus-on-click: false; clicked => { root.back(); } }
+                Heading { text: "Compare"; horizontal-stretch: 0; }
+                Seg {
+                    width: 440px;
+                    items: ["Side by side", "Above and below", "Slider", "Difference"];
+                    current <=> root.mode;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Caption { text: Math.round(root.zoom * 100) + " % of fit"; horizontal-stretch: 0; }
+                Action { text: "−"; width: 32px; focus-on-click: false; accessible-role: button; accessible-label: "Zoom out"; available: root.zoom > 1; clicked => { root.zoom-by(1 / 1.25); } }
+                Action { text: "+"; width: 32px; focus-on-click: false; accessible-role: button; accessible-label: "Zoom in"; clicked => { root.zoom-by(1.25); } }
+                Action { text: "Fit"; width: 56px; focus-on-click: false; active: root.zoom == 1; clicked => { root.fit(); } }
+            }
+            Rule {}
+            if root.photos.length < 2: Rectangle {
+                vertical-stretch: 1;
+                Caption { text: root.note; horizontal-alignment: center; wrap: word-wrap; width: Math.min(parent.width, 480px); }
+            }
+            if root.photos.length >= 2 && root.mode == 0: HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 12px;
+                for photo in root.photos: Pane { photo: photo; zoom <=> root.zoom; cx <=> root.cx; cy <=> root.cy; }
+            }
+            if root.photos.length >= 2 && root.mode == 1: VerticalLayout {
+                vertical-stretch: 1;
+                spacing: 12px;
+                for photo in root.photos: Pane { photo: photo; zoom <=> root.zoom; cx <=> root.cx; cy <=> root.cy; }
+            }
+            if root.photos.length >= 2 && root.mode == 2: VerticalLayout {
+                vertical-stretch: 1;
+                spacing: 6px;
+                area := Rectangle {
+                    vertical-stretch: 1;
+                    background: Theme.bg;
+                    border-radius: 6px;
+                    clip: true;
+                    second := Fitted { source: root.photos[1].image; zoom: root.zoom; cx: root.cx; cy: root.cy; }
+                    Rectangle {
+                        x: 0;
+                        width: area.width * root.split;
+                        clip: true;
+                        Fitted { x: 0; width: area.width; height: area.height; source: root.photos[0].image; zoom: root.zoom; cx: root.cx; cy: root.cy; }
+                    }
+                    PanZoom { shown-width: second.shown-width; shown-height: second.shown-height; zoom <=> root.zoom; cx <=> root.cx; cy <=> root.cy; }
+                    Rectangle {
+                        x: area.width * root.split - 1px;
+                        width: 2px;
+                        background: Theme.accent;
+                    }
+                    Rectangle {
+                        x: area.width * root.split - 14px;
+                        y: (area.height - 28px) / 2;
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 14px;
+                        background: Theme.accent;
+                        Text { text: "↔"; color: Theme.accent-ink; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    // The handle: the line and a band either side of it.
+                    TouchArea {
+                        x: area.width * root.split - 12px;
+                        width: 24px;
+                        mouse-cursor: MouseCursor.col-resize;
+                        accessible-role: slider;
+                        accessible-label: "Divider between the photos";
+                        accessible-value: Math.round(root.split * 100) + " %";
+                        moved => {
+                            if self.pressed {
+                                root.split = Math.clamp((self.x + self.mouse-x) / area.width, 0, 1);
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Caption { text: "◀ " + root.photos[0].name; color: Theme.text; horizontal-stretch: 1; }
+                    Caption { text: root.photos[1].name + " ▶"; color: Theme.text; horizontal-stretch: 1; horizontal-alignment: right; }
+                }
+            }
+            if root.photos.length >= 2 && root.mode == 3: Pane {
+                vertical-stretch: 1;
+                photo: { image: root.difference, name: "Where " + root.photos[1].name + " differs from " + root.photos[0].name, info: root.changed };
+                zoom <=> root.zoom;
+                cx <=> root.cx;
+                cy <=> root.cy;
+            }
+        }
+    }
+}

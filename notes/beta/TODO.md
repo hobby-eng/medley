@@ -455,6 +455,9 @@ already done in Settings.
      116 decided (owner): the medical fields (patient, study type or modality, series, body part)
      are extra criteria for sorting, filtering and grouping photos and albums, hidden by default;
      in Advanced mode they can be switched on in the view settings, next to the other sort orders.
+     Compare done (2026-12-16) for photos, on its own rather than on split view: View → Compare
+     on two to four selected photos, side by side or one above the other, the first two under a
+     slider or as a brightened difference with the share of changed pixels; zoom and pan linked.
 117. decided (owner, 2026-12-13): medical additions, all in Advanced, no heavy crates: - hospital discs: open a CD, DVD or USB stick with DICOMDIR and import it into the catalogue; - anonymise and share: remove patient data and save as JPEG/PNG, a series or ultrasound as
      MP4; also a Batch window step; - measurements in millimetres from the pixel spacing (ruler, angle, area with mean value)
      and window presets for CT (bone, lung, brain, soft tissue); - series playback: multi-frame images and ultrasound loops play like video, CT/MRI slices

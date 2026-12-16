@@ -23,8 +23,8 @@ use std::path::PathBuf;
 
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings } from "../../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto } from "../../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto }
 }
 
 /// The main window with its library, opened on `paths`, and what keeps them working.
@@ -43,7 +43,6 @@ struct Opened {
 }
 
 fn open(paths: Vec<PathBuf>) -> Result<Opened, slint::PlatformError> {
-    crate::files::handoff::clear_stale();
     // The font Add text uses is found on a thread of its own, so its first use never waits.
     let _ = std::thread::Builder::new()
         .name("viewer-fonts".into())
@@ -95,9 +94,7 @@ fn wire_exit(ui: &Main) {
 #[cfg(feature = "stegocode")]
 pub fn run(mut desktop: ::stegocode::Desktop) -> Result<(), slint::PlatformError> {
     let opened = open(desktop.take_paths())?;
-    let shown = super::stegocode::show(&opened.ui, desktop, opened.windows);
-    crate::files::handoff::clear_own();
-    shown
+    super::stegocode::show(&opened.ui, desktop, opened.windows)
 }
 
 /// Runs the viewer alone, on the paths of the command line.
@@ -105,9 +102,7 @@ pub fn run(mut desktop: ::stegocode::Desktop) -> Result<(), slint::PlatformError
 pub fn run(paths: Vec<PathBuf>) -> Result<(), slint::PlatformError> {
     let opened = open(paths)?;
     opened.ui.show()?;
-    let ran = slint::run_event_loop();
-    crate::files::handoff::clear_own();
-    ran
+    slint::run_event_loop()
 }
 
 fn names(items: impl Iterator<Item = String>) -> ModelRc<SharedString> {

@@ -89,7 +89,7 @@ pub(super) const LAYOUT: &[Layout] = &[
         &[
             &[row(C::PhotosAs), row(C::Zoom)],
             &[row(C::SortBy), row(C::GroupBy), row(C::SortAlbumsBy)],
-            &[row(C::FullScreen), row(C::Slideshow)],
+            &[row(C::FullScreen), row(C::Slideshow), row(C::Compare)],
             &[row(C::GridSize), row(C::SplitView)],
             &[row(C::ToolbarsPanels), row(C::ClearFilters)],
             &[row(C::Theme), row(C::DetailLevel)],
@@ -177,7 +177,7 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::SaveCopy),
                 row(C::ConvertOne),
             ],
-            &[row(C::JoinImages), row(C::FindFace)],
+            &[row(C::Compare), row(C::JoinImages), row(C::FindFace)],
             &[row(C::Clean), row(C::EditMetadata)],
             &[row(C::ImageInfo), row(C::Properties)],
         ],
@@ -313,10 +313,7 @@ pub(super) const LAYOUT: &[Layout] = &[
     ),
     list(
         Slot::Sub(C::SplitView),
-        &[
-            &[row(C::SplitHorizontal), row(C::SplitVertical)],
-            &[row(C::Compare)],
-        ],
+        &[&[row(C::SplitHorizontal), row(C::SplitVertical)]],
     ),
     list(
         Slot::Sub(C::Drawing),

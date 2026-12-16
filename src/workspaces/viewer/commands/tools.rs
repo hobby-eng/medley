@@ -86,15 +86,15 @@ pub(super) const ENTRIES: &[Entry] = &[
             hex: true,
             ..Needs::NOTHING
         },
-        enabled: |s| s.photo() && s.state.depth == 1,
+        enabled: |s| with_photo(s) && s.state.depth == 1,
         run: |ui, _| ui.global::<System>().invoke_act(Command::OpenHex),
         help: Help::Text(
             "Tools, Open in hex editor shows the photo's file byte by byte in GHex, Okteta, \
              Bless or wxHexEditor, whichever is installed; the row shows only when one is, and \
-             works in Advanced. The editor gets a read-only copy, never the photo itself, so \
-             to keep a change save it into another folder. The copy sits in the session's \
-             private runtime folder, up to 512 MiB; the newest three stay, and go when Medley \
-             ends.",
+             works in Advanced. The editor opens the photo itself; Medley writes nothing. \
+             There, Save replaces the photo with the changed bytes and Save As writes them to \
+             another file, which keeps the photo as it was. Open the folder again to see a \
+             saved change in Medley.",
         ),
         ..Entry::new(Command::OpenHex, "Open in hex editor")
     },

@@ -4,7 +4,7 @@ use super::{Command, Entry, Help, Situation, System, in_viewer, viewer_photo, wi
 use slint::ComponentHandle;
 
 fn editing(s: &Situation) -> bool {
-    !s.viewer()
+    s.state.workspace == 1
 }
 fn some_photos(s: &Situation) -> bool {
     s.viewer() && s.state.photos > 0

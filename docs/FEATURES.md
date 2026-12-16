@@ -202,6 +202,12 @@ View menu · keys `F5`
 
 View, Slideshow (F5) shows the photos one after another on the whole screen, with Previous, Pause and Next; Space pauses, Esc ends it. Settings sets the seconds between photos.
 
+### Compare
+
+View menu, a photo's menu
+
+View or a photo's menu, Compare shows two to four selected photos side by side, one above the other or, for the first two, under a slider or as their difference. The wheel zooms and dragging moves every photo together, so the same part of each shows; a double click fits them again. Difference shows where the second photo differs from the first, brightened, and how much of it changed; a smaller or recompressed copy is scaled to the first photo's size, and a photo of another shape is stretched to it, which the line below says. Compare works on previews up to 2560 pixels a side. Keys 1 to 4 choose the layout, + and − zoom, 0 fits, ← and → move the slider, Esc goes back.
+
 ### Grid
 
 View menu
@@ -342,6 +348,8 @@ Draw and text submenu
 
 Image, Draw opens the editor's Draw tool: drag on the photo with a pen, or draw a line, an arrow, a box or an ellipse, in a colour, width and opacity you choose. Each stroke is a step that Undo takes back.
 
+Also shown as: Draw and text.
+
 ### Add text…
 
 Draw and text submenu
@@ -371,6 +379,8 @@ Image, Scans, Straighten… opens the editor's Rotate tool, where the Straighten
 Scans submenu
 
 Image, Scans, Correct perspective… opens the editor's Perspective tool: drag each of the four corners onto a corner of a page or picture shot at a slant, and Apply perspective makes what is inside a straight rectangle, as long as its longer sides. Undo takes it back.
+
+Also shown as: Scans.
 
 ### Split scanned photos…
 
@@ -468,7 +478,7 @@ Tools, File structure… lists the parts of the photo's file in order, such as t
 
 Tools menu · Linux, with an installed hex editor
 
-Tools, Open in hex editor shows the photo's file byte by byte in GHex, Okteta, Bless or wxHexEditor, whichever is installed; the row shows only when one is, and works in Advanced. The editor gets a read-only copy, never the photo itself, so to keep a change save it into another folder. The copy sits in the session's private runtime folder, up to 512 MiB; the newest three stay, and go when Medley ends.
+Tools, Open in hex editor shows the photo's file byte by byte in GHex, Okteta, Bless or wxHexEditor, whichever is installed; the row shows only when one is, and works in Advanced. The editor opens the photo itself; Medley writes nothing. There, Save replaces the photo with the changed bytes and Save As writes them to another file, which keeps the photo as it was. Open the folder again to see a saved change in Medley.
 
 ### Pixel info
 
