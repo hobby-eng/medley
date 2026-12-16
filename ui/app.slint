@@ -3,7 +3,7 @@ import { Theme } from "common/theme.slint";
 import { Cell } from "common/widgets.slint";
 import { Action, Rule } from "common/browser.slint";
 import { PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow } from "common/gallery.slint";
-import { MenuPanel, MenuList, MenuState, MenuItem, MenuRows, Choices, KeyRow, Command } from "common/menus.slint";
+import { MenuPanel, MenuList, MenuState, MenuItem, MenuRows, Choices, KeyRow, ManualRow, Command } from "common/menus.slint";
 import { Filters } from "filters.slint";
 import { Panels } from "common/panels.slint";
 import { Info, InfoWindows, PropertyRow } from "info.slint";
@@ -14,8 +14,8 @@ import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } fro
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint } from "editor.slint";
-import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint }
+import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, ManualDialog } from "dialogs.slint";
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -460,6 +460,7 @@ export component Main inherits Window {
     public function show-structure() { structure-popup.show(); }
     public function show-trash() { trash-popup.show(); }
     public function show-shortcuts() { shortcuts-popup.show(); }
+    public function show-manual() { manual-popup.show(); }
     public function show-about() { about-popup.show(); }
     public function show-support() { support-popup.show(); }
     public function show-flatten() { flatten-popup.show(); }
@@ -772,6 +773,9 @@ export component Main inherits Window {
             cancel => { names-popup.close(); shortcuts.focus(); }
             save => { Organizer.problem = Organizer.save-names(); if Organizer.problem == "" { names-popup.close(); shortcuts.focus(); } }
         }
+    }
+    manual-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 760px) / 2; y: Math.max(48px, (root.height - 600px) / 2); width: 760px;
+        ManualDialog { close => { manual-popup.close(); shortcuts.focus(); } }
     }
     shortcuts-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 820px) / 2; y: Math.max(48px, (root.height - 560px) / 2); width: 820px;
         ShortcutsDialog { close => { shortcuts-popup.close(); shortcuts.focus(); } }

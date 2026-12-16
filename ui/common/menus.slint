@@ -95,6 +95,9 @@ export struct MenuState {
     alpha: bool,
 }
 
+// One row of Help → Manual: 2 a part, 3 a command, 1 its places and keys, 0 text.
+export struct ManualRow { level: int, text: string }
+
 // One row of the keyboard shortcuts: keys and what they do, or a heading.
 export struct KeyRow { key: string, action: string, heading: bool }
 
@@ -107,6 +110,8 @@ export global Choices {
     in property <[string]> groups;
     in property <[string]> album-sorts;
     in property <[KeyRow]> keys;
+    // Help → Manual, from the registry as docs/FEATURES.md is.
+    in property <[ManualRow]> manual;
 }
 
 // One row as Rust built it: a command, its title and keys, whether it can run now and is ticked,

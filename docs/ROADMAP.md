@@ -166,8 +166,9 @@ Next viewer round:
 - [x] `docs/FEATURES.md`, the manual written from the command registry's texts in StegoCode's
       layout; a test fails when it is stale, and `MEDLEY_WRITE_FEATURES=1 cargo test
       features_file` writes it.
-- [ ] Help: the manual in a window (F1), Report a bug (the issue page with the version and system
-      filled in, no personal data) and Check for updates (on a click only).
+- [x] Help → Manual (F1): the same manual in a window; Keyboard shortcuts moved to Ctrl+F1.
+- [ ] Help: Report a bug (the issue page with the version and system filled in, no personal
+      data) and Check for updates (on a click only).
 
 Later editor work:
 

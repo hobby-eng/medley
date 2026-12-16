@@ -1,12 +1,21 @@
-//! Help: the keyboard shortcuts, Support and About.
-use super::keys::{Key, plain};
+//! Help: the manual, the keyboard shortcuts, Support and About.
+use super::keys::{Key, ctrl, plain};
 use super::{Command, Entry, Help};
 
 pub(super) const ENTRIES: &[Entry] = &[
     Entry {
         keys: &[plain(Key::F(1))],
+        run: |ui, _| ui.invoke_show_manual(),
+        help: Help::Text(
+            "Help, Manual (F1) shows every command with where it is, its keys and what it does, \
+             menu by menu.",
+        ),
+        ..Entry::new(Command::Manual, "Manual")
+    },
+    Entry {
+        keys: &[ctrl(Key::F(1))],
         run: |ui, _| ui.invoke_show_shortcuts(),
-        help: Help::Text("Help, Keyboard shortcuts (F1) lists the keys of Medley's commands."),
+        help: Help::Text("Help, Keyboard shortcuts (Ctrl+F1) lists the keys of Medley's commands."),
         ..Entry::new(Command::Shortcuts, "Keyboard shortcuts")
     },
     Entry {

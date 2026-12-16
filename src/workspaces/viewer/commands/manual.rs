@@ -4,6 +4,32 @@
 //! features_file` writes it anew.
 use super::{Command, Entry, Help, KEY_SECTIONS, Needs, Slot, entries, entry, home, layout};
 
+/// The manual as the window shows it: each line with its level, 2 for a part, 3 for a command,
+/// 1 for the line of places and keys under it, 0 for the text; the table of contents and the
+/// note on how the file is written are left out.
+pub(super) fn rows() -> Vec<(i32, String)> {
+    let text = features();
+    let mut rows = Vec::new();
+    for line in text.lines() {
+        let line = line.trim_end();
+        if line.is_empty() || line.starts_with("- [") || line.starts_with("<!--") {
+            continue;
+        }
+        if let Some(part) = line.strip_prefix("## ") {
+            rows.push((2, part.to_owned()));
+        } else if let Some(command) = line.strip_prefix("### ") {
+            rows.push((3, command.to_owned()));
+        } else if line.starts_with("# ") {
+            continue;
+        } else if rows.last().is_some_and(|(level, _)| *level == 3) {
+            rows.push((1, line.replace('`', "")));
+        } else {
+            rows.push((0, line.to_owned()));
+        }
+    }
+    rows
+}
+
 /// The whole file.
 pub(super) fn features() -> String {
     let mut text = String::from(

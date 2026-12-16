@@ -7,8 +7,8 @@
 //! action calls the window's public functions and callbacks, so this module needs nothing of the
 //! photo library and the layout check of `examples/check_layout.rs` builds the same menus.
 use super::{
-    Choices, Command, KeyRow, Main, MenuItem, MenuRows, MenuState, Organizer, Panels, PhotoGrid,
-    PixelInfo, System, Theme,
+    Choices, Command, KeyRow, Main, ManualRow, MenuItem, MenuRows, MenuState, Organizer, Panels,
+    PhotoGrid, PixelInfo, System, Theme,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -27,8 +27,6 @@ mod image;
 mod keys;
 #[path = "commands/layout.rs"]
 mod layout;
-// The manual is written by a test for now; Help → Manual will show it in the window.
-#[cfg(test)]
 #[path = "commands/manual.rs"]
 mod manual;
 #[path = "commands/planned.rs"]
@@ -265,13 +263,7 @@ struct Entry {
     checked: Rule,
     run: Action,
     status: Status,
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the manual of DECISIONS 102 reads it; the tests check it now"
-        )
-    )]
+    /// The command's text in Help → Manual and docs/FEATURES.md.
     help: Help,
 }
 
@@ -817,6 +809,14 @@ fn fill_choices(ui: &Main) {
     choices.set_groups(ModelRc::new(VecModel::from(groups)));
     choices.set_album_sorts(titles(&view::ALBUM_SORTS));
     choices.set_keys(ModelRc::new(VecModel::from(key_rows())));
+    let manual: Vec<ManualRow> = manual::rows()
+        .into_iter()
+        .map(|(level, text)| ManualRow {
+            level,
+            text: text.into(),
+        })
+        .collect();
+    choices.set_manual(ModelRc::new(VecModel::from(manual)));
 }
 
 /// Send to's targets changed: the open Send to submenu shows them.

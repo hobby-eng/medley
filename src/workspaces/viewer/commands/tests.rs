@@ -347,3 +347,29 @@ fn the_manual_names_every_built_command() {
         }
     }
 }
+
+/// Help → Manual shows the manual's parts, commands and texts, without its table of contents.
+#[test]
+fn the_manual_window_shows_parts_commands_and_texts() {
+    let rows = super::manual::rows();
+    assert!(
+        rows[0].1.starts_with("Every command"),
+        "it starts with what it holds"
+    );
+    assert_eq!(rows[1].0, 2, "then the first part");
+    assert!(
+        rows.iter()
+            .any(|(level, text)| *level == 3 && text == "Manual")
+    );
+    assert!(
+        !rows
+            .iter()
+            .any(|(_, text)| text.starts_with("- [") || text.contains("<!--"))
+    );
+    let places = rows
+        .iter()
+        .position(|(level, _)| *level == 1)
+        .expect("a places line");
+    assert_eq!(rows[places - 1].0, 3, "places follow their command");
+    assert!(!rows[places].1.contains('`'), "keys read plain");
+}

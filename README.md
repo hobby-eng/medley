@@ -74,7 +74,8 @@ The large photo fits the window or shows every pixel (**F**, **1**, **Ctrl+=**, 
 Photos up to 40 megapixels show at full resolution, larger ones at 4K size. **F11** shows the photo
 full screen and **F5** starts a slideshow; **Space** pauses it and the arrow keys move through the
 photos. **Open file…** shows a single photo in a window of its own and leaves the open folder as
-it is. **F1** lists every key; the menus show the keys of their commands.
+it is. **F1** opens the manual and **Ctrl+F1** lists every key; the menus show the keys of their
+commands.
 
 Medley reads JPEG, PNG, WebP, TIFF, GIF and BMP. A folder may hold any number of photos: only
 the photos in view are drawn, their thumbnails are made first on several threads, and thumbnails

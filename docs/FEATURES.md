@@ -416,11 +416,17 @@ Tools, Settings… sets the theme, the detail level, the seconds of the slidesho
 
 ## Help
 
-### Keyboard shortcuts
+### Manual
 
 Help menu · keys `F1`
 
-Help, Keyboard shortcuts (F1) lists the keys of Medley's commands.
+Help, Manual (F1) shows every command with where it is, its keys and what it does, menu by menu.
+
+### Keyboard shortcuts
+
+Help menu · keys `Ctrl+F1`
+
+Help, Keyboard shortcuts (Ctrl+F1) lists the keys of Medley's commands.
 
 ### Support…
 
