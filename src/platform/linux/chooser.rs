@@ -64,6 +64,12 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
         11 => {
             command.args(["--directory", "--title=Choose the folder for the copies"]);
         }
+        12 => {
+            command.args([
+                "--directory",
+                "--title=Choose the folder for the separated photos",
+            ]);
+        }
         6 => {
             command.arg("--title=Open a photo");
             command.arg(format!("--file-filter=Photos | {}", photo_patterns()));

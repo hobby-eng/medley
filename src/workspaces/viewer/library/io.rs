@@ -74,6 +74,8 @@ pub(super) enum Request {
     CopyImage(u64),
     /// Print the selected photo, with its edits, through the desktop's print dialog.
     Print(u64),
+    /// Find the photos on the selected scan, with its edits, and write each to a folder chosen.
+    SplitScans(u64),
 }
 /// What the list shows and sorts by for one photo, read without decoding it.
 pub(super) struct Facts {
@@ -327,6 +329,11 @@ impl Worker {
                 let events = self.events.clone();
                 let session = self.session(g)?;
                 share::to_clipboard(&events, &files::label(session.path()), &session.render()?)?;
+            }
+            Request::SplitScans(g) => {
+                let events = self.events.clone();
+                let session = self.session(g)?;
+                convert::split_scan(&events, session.path(), &session.render()?)?;
             }
             Request::Print(g) => {
                 let events = self.events.clone();

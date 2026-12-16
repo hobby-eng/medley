@@ -695,20 +695,7 @@ pub fn inside_border(image: &DynamicImage, tolerance: u8) -> Option<Rect> {
     if width < 3 || height < 3 {
         return None;
     }
-    // The border's colour: of the four corners, per channel the middle two's mean, so one corner
-    // with dust or the photo itself in it does not decide.
-    let corners = [
-        pixels.get_pixel(0, 0).0,
-        pixels.get_pixel(width - 1, 0).0,
-        pixels.get_pixel(0, height - 1).0,
-        pixels.get_pixel(width - 1, height - 1).0,
-    ];
-    let corner = [0, 1, 2].map(|i| {
-        let mut values = corners.map(|c| u16::from(c[i]));
-        values.sort_unstable();
-        // The mean of two bytes is a byte.
-        u8::try_from((values[1] + values[2]) / 2).unwrap_or(u8::MAX)
-    });
+    let corner = border_colour(&pixels);
     let near = |x: u32, y: u32| {
         let p = pixels.get_pixel(x, y).0;
         (0..3).all(|i| p[i].abs_diff(corner[i]) <= tolerance)
@@ -733,6 +720,26 @@ pub fn inside_border(image: &DynamicImage, tolerance: u8) -> Option<Rect> {
         h: bottom - top,
     };
     (found.w < width || found.h < height).then_some(found)
+}
+
+/// The colour of an even border or a scanner's lid around a photo: of the four corners, per
+/// channel the middle two's mean, so one corner with dust or the photo itself in it does not
+/// decide. The image is at least 1 × 1.
+pub(crate) fn border_colour(pixels: &image::RgbImage) -> [u8; 3] {
+    let (width, height) = pixels.dimensions();
+    let (right, bottom) = (width.saturating_sub(1), height.saturating_sub(1));
+    let corners = [
+        pixels.get_pixel(0, 0).0,
+        pixels.get_pixel(right, 0).0,
+        pixels.get_pixel(0, bottom).0,
+        pixels.get_pixel(right, bottom).0,
+    ];
+    [0, 1, 2].map(|i| {
+        let mut values = corners.map(|c| u16::from(c[i]));
+        values.sort_unstable();
+        // The mean of two bytes is a byte.
+        u8::try_from((values[1] + values[2]) / 2).unwrap_or(u8::MAX)
+    })
 }
 
 /// Applies levels to the channels they name; transparency stays.

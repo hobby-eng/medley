@@ -348,6 +348,12 @@ Scans submenu
 
 Image, Scans, Correct perspective… opens the editor's Perspective tool: drag each of the four corners onto a corner of a page or picture shot at a slant, and Apply perspective makes what is inside a straight rectangle, as long as its longer sides. Undo takes it back.
 
+### Split scanned photos…
+
+Scans submenu · Linux, with the file chooser
+
+Image, Scans, Split scanned photos… finds the photos laid on a scanner at once, as the areas that differ from the lid's even colour, and writes each, with the editor's edits, into a folder you choose as a new file named after the scan with -part-1 and on; marks under 6 % of the scan's width or height count as dust. The photos need space between them (photos laid edge to edge closer than 1.5 % of the scan count as one) and must leave the scan's corners free; a photo crossed by a band of the lid's colour may come out in pieces. The scan itself is not changed.
+
 ### Channels
 
 Image menu

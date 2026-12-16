@@ -76,6 +76,73 @@ const CLEAN: Words = Words {
     whole: "Cleaning",
 };
 
+/// Finds the photos on a scan and writes each into a folder the person chooses, named after
+/// the scan with `-part-1` and on: JPEG at quality 95, or PNG when the scan has transparency.
+pub(super) fn split_scan(
+    events: &mpsc::Sender<Event>,
+    path: &Path,
+    scan: &image::DynamicImage,
+) -> Result<(), String> {
+    let areas = crate::media::scans::find_photos(scan, 24);
+    if areas.is_empty() {
+        return send(
+            events,
+            Event::Message(
+                "No separate photos were found: lay them on an even background with space \
+                 between them, leaving the scan's corners free."
+                    .into(),
+            ),
+        );
+    }
+    let Some(folder) = files::choose(12, 0)?.into_iter().next().map(PathBuf::from) else {
+        return send(events, Event::Message("Splitting cancelled.".into()));
+    };
+    let stem = path
+        .file_stem()
+        .map_or_else(|| "scan".into(), |s| s.to_string_lossy().into_owned());
+    let (extension, png) = if scan.color().has_alpha() {
+        ("png", true)
+    } else {
+        ("jpg", false)
+    };
+    let total = areas.len();
+    for (n, area) in areas.into_iter().enumerate() {
+        let piece = scan.crop_imm(area.x, area.y, area.w, area.h);
+        let mut bytes = Vec::new();
+        let encoded = if png {
+            piece.write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Png,
+            )
+        } else {
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 95)
+                .encode_image(&piece.to_rgb8())
+        };
+        let target = files::free_name_in(&folder, &format!("{stem}-part-{}", n + 1), extension);
+        let written = encoded
+            .map_err(|e| e.to_string())
+            .and_then(|()| files::publish_copy(&target, &bytes, path));
+        if let Err(error) = written {
+            return send(
+                events,
+                Event::Message(format!(
+                    "Wrote {n} of {total} photos into {}; photo {} failed: {error}",
+                    folder.to_string_lossy(),
+                    n + 1
+                )),
+            );
+        }
+    }
+    send(
+        events,
+        Event::Message(format!(
+            "Wrote {total} photos from {} into {}. The scan is unchanged.",
+            files::label(path),
+            folder.to_string_lossy()
+        )),
+    )
+}
+
 /// Asks for a folder, then runs `one` for each photo with it, reporting as it goes; one photo
 /// that fails is counted and the rest go on. Stops when another folder opens.
 fn into_folder(

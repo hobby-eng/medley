@@ -60,6 +60,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         let request = match command {
             Command::CopyImage => Request::CopyImage(library.selection_id()),
             Command::Print => Request::Print(library.selection_id()),
+            Command::SplitScans => Request::SplitScans(library.selection_id()),
             Command::SendFolder => Request::SendToFolder(library.targets()),
             Command::SetBackground => match library.selected.clone() {
                 Some(photo) => Request::Background(photo),

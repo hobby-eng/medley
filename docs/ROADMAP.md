@@ -190,8 +190,10 @@ Later editor work:
       the largest area inside.
 - [x] Correct perspective in the editor: four corners dragged onto a page, stretched into a
       straight rectangle.
+- [x] Split scanned photos: the photos on one scan found against the lid's even colour and each
+      written as a new file.
 - [ ] Auto-crop's tolerance slider, while scanning and in Batch; find a page's tilt and corners
-      by itself, and split several photos scanned at once into separate files.
+      by itself, and straighten each photo a split finds.
 - [ ] Canvas tools: Join images (two or more photos on one canvas, each moved, scaled, cropped and
       edited with every editor tool, saved as one new file), Draw (pen, line, arrow, shapes), Add
       text and Add watermark (also a Batch step), on `tiny-skia` and `resvg`.
