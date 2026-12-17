@@ -16,6 +16,8 @@ export global Panels {
     in-out property <bool> filmstrip: true;
     // The line at the bottom of the window that tells what Medley did.
     in-out property <bool> status: true;
+    // The Shelves panel at the bottom of the sidebar: photos, video, music and books.
+    in-out property <bool> shelves: true;
     // Find showed the search bar: its field takes the keyboard as it appears.
     in-out property <bool> focus-search;
     // Shows or hides the bar a command names; false when the command names none.
@@ -24,6 +26,7 @@ export global Panels {
         if c == Command.toggle-toolbar { Panels.toolbar = !Panels.toolbar; return true; }
         if c == Command.toggle-filmstrip { Panels.filmstrip = !Panels.filmstrip; return true; }
         if c == Command.toggle-status-bar { Panels.status = !Panels.status; return true; }
+        if c == Command.toggle-shelves { Panels.shelves = !Panels.shelves; return true; }
         return false;
     }
 }

@@ -344,6 +344,7 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::ToggleToolbar),
                 row(C::ToggleFilmstrip),
                 row(C::ToggleStatusBar),
+                row(C::ToggleShelves),
                 row(C::ToggleMenu),
                 row(C::FilterBar),
             ],

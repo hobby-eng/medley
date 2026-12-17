@@ -98,6 +98,23 @@ component Sidebar inherits Rectangle {
                 }
             }
         }
+        // The shelves: each kind of file with how many files its collections hold; a click
+        // shows that shelf's collections.
+        if Panels.shelves: Rule {}
+        if Panels.shelves: Caption { text: "Shelves"; height: 20px; font-size: 11px; }
+        if Panels.shelves: VerticalLayout {
+            spacing: 2px;
+            for shelf[i] in Organizer.shelves: Rectangle {
+                height: 28px;
+                border-radius: 5px;
+                background: Organizer.media == i ? Theme.sel : shelf-hover.has-hover ? Theme.hover : transparent;
+                accessible-role: button;
+                accessible-label: shelf.name + ", " + shelf.count + " files";
+                Caption { x: 10px; width: parent.width - 70px; height: parent.height; text: shelf.name; color: Organizer.media == i ? Theme.text : Theme.soft; }
+                Caption { x: parent.width - 64px; width: 56px; height: parent.height; text: shelf.count; horizontal-alignment: right; color: Theme.muted; }
+                shelf-hover := TouchArea { mouse-cursor: pointer; clicked => { Organizer.open-media(i); Organizer.act(Command.browse-collections); } }
+            }
+        }
     }
 }
 
@@ -261,7 +278,7 @@ export component Viewer inherits Rectangle {
         y: 0px;
         width: root.width;
         height: root.height;
-        if (root.folders-visible || root.collections-visible) && !root.bare: Sidebar {
+        if (root.folders-visible || root.collections-visible || Panels.shelves) && !root.bare: Sidebar {
             width: root.width < 1200px ? 184px : 208px;
             folders: root.folders;
             folders-shown: root.folders-visible;
@@ -320,7 +337,7 @@ export component Viewer inherits Rectangle {
             if !root.bare && Organizer.browse == 0 && Filters.visible: FilterBar {
                 searching: root.query != "";
                 // The middle column without its padding, from the panels beside it.
-                narrow: root.width - 32px - ((root.folders-visible || root.collections-visible) ? (root.width < 1200px ? 184px : 208px) : 0px) - (root.details-visible ? (root.width < 1200px ? 244px : 272px) : 0px) < 880px;
+                narrow: root.width - 32px - ((root.folders-visible || root.collections-visible || Panels.shelves) ? (root.width < 1200px ? 184px : 208px) : 0px) - (root.details-visible ? (root.width < 1200px ? 244px : 272px) : 0px) < 880px;
                 changed => { root.search-changed(); }
                 clear => { root.command(Command.clear-filters); }
             }

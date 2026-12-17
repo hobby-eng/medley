@@ -3,6 +3,7 @@
 //! The album files belong to `crate::albums`; moving files and finding missing photos live in
 //! `relocate`. The lists that show albums, collections, tags and dates are filled in `lists`.
 mod lists;
+mod shelves;
 
 use super::{Library, Main, Organizer, Request, browse, order::Narrow};
 use crate::albums::{self, Id, Link, Shelf, Store};
@@ -61,6 +62,8 @@ pub(super) struct Organizing {
     collection: Option<Id>,
     /// The Add to album menu: each collection with its album ids, then the loose albums.
     picks: Vec<(Id, Vec<Id>)>,
+    /// The Place menu of the album whose menu opened: the collections of its own shelf.
+    places: Vec<Id>,
     loose: Vec<Id>,
     /// What the photo list shows instead of a folder: an album, or every favorite.
     shown: Option<Opening>,
@@ -80,6 +83,8 @@ pub(super) struct Organizing {
     into: Option<Id>,
     with_photos: bool,
     pub plan: Option<Plan>,
+    /// The shelf whose collections the lists show.
+    pub(super) media: albums::Media,
 }
 
 impl Organizing {
@@ -93,6 +98,7 @@ impl Organizing {
             shelf_rows: Vec::new(),
             collection: None,
             picks: Vec::new(),
+            places: Vec::new(),
             loose: Vec::new(),
             shown: None,
             pending: None,
@@ -105,6 +111,7 @@ impl Organizing {
             into: None,
             with_photos: false,
             plan: None,
+            media: albums::Media::Photos,
         }
     }
 
@@ -193,6 +200,8 @@ impl Library {
                 "All favorites".to_owned(),
                 self.organizing.shelf.all_favorites(),
             ),
+            // An album of music or books opens in its own pane.
+            Opening::Album(id) if self.open_on_shelf(ui, id) => return,
             Opening::Album(id) => match self.organizing.store().and_then(|store| store.album(id)) {
                 Ok(album) => (album.name().to_owned(), album.photos().to_vec()),
                 Err(error) => {
@@ -510,11 +519,19 @@ impl Library {
         match (global.get_dialog(), self.organizing.editing.clone()) {
             (1 | 5, _) => {
                 let created = files::utc_text(std::time::SystemTime::now()).unwrap_or_default();
-                let id = store.create_album(
+                // An album made from the photo list holds photos; one made in Browse stands on
+                // the shelf shown.
+                let media = if self.organizing.with_photos {
+                    albums::Media::Photos
+                } else {
+                    self.organizing.media
+                };
+                let id = store.create_album_on(
                     &name,
                     &categories,
                     self.organizing.into.as_ref(),
                     &created,
+                    media,
                 )?;
                 self.reload_albums(ui);
                 if self.organizing.with_photos {
@@ -525,7 +542,7 @@ impl Library {
             }
             (2, Some(id)) => store.describe(&id, &name, &categories)?,
             (3, _) => {
-                store.create_collection(&name)?;
+                store.create_collection_on(&name, self.organizing.media)?;
             }
             (4, Some(id)) => store.rename_collection(&id, &name)?,
             _ => return Err(albums::Error::Gone),
@@ -610,12 +627,17 @@ impl Library {
     /// Puts the album whose menu is open into the collection the menu chose, or into none.
     fn place_album(&mut self, ui: &Main) {
         if let Some(album) = self.organizing.menu_album.clone() {
-            let into = self.chosen_collection(ui);
-            if let Err(error) = self
-                .organizing
-                .store()
-                .and_then(|s| s.place(&album, into.as_ref()))
-            {
+            let into = usize::try_from(ui.global::<Organizer>().get_choice_collection())
+                .ok()
+                .and_then(|i| self.organizing.places.get(i).cloned());
+            // The album keeps its shelf, in a collection of it or in none.
+            let media = self.organizing.shelf.media_of(&album);
+            if let Err(error) = self.organizing.store().and_then(|s| {
+                if media != albums::Media::Photos {
+                    s.set_media(&album, media)?;
+                }
+                s.place(&album, into.as_ref())
+            }) {
                 ui.set_browser_status(error.to_string().into());
             }
             self.reload_albums(ui);
@@ -733,6 +755,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     global.on_open_album(on(|s, ui, row| s.open_row(ui, List::Albums, row)));
     global.on_open_collection(on(|s, ui, row| s.open_row(ui, List::Collections, row)));
     global.on_open_shelf(on(|s, ui, row| s.open_row(ui, List::Shelf, row)));
+    global.on_open_media(on(|s, ui, row| s.open_media(ui, row)));
     global.on_open_tag(on(|s, ui, row| {
         let tag = usize::try_from(row)
             .ok()
@@ -767,7 +790,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             library.borrow_mut().fill_albums(&ui);
         }
     });
-    let library = state.clone();
+    let (weak, library) = (ui.as_weak(), state.clone());
     global.on_album_menu(move |list, row| {
         let mut s = library.borrow_mut();
         let o = &mut s.organizing;
@@ -780,6 +803,15 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             Some(Opening::Album(id)) => Some(id.clone()),
             _ => None,
         };
+        // Its Place menu offers the collections of the album's own shelf.
+        if let (Some(album), Some(ui)) = (o.menu_album.clone(), weak.upgrade()) {
+            let media = o.shelf.media_of(&album);
+            let on_shelf = o.shelf.collections_on(media);
+            o.places = on_shelf.iter().map(|c| c.id().clone()).collect();
+            let names: Vec<String> = on_shelf.iter().map(|c| c.name().to_owned()).collect();
+            ui.global::<Organizer>()
+                .set_places(super::super::names(names.into_iter()));
+        }
         o.menu_album.is_some()
     });
     let library = state.clone();

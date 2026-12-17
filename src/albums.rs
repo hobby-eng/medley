@@ -165,6 +165,9 @@ pub struct Album {
     created: String,
     categories: Vec<String>,
     photos: Vec<Link>,
+    /// The shelf the album was made on; an album from before shelves says photos and stands
+    /// with its collection.
+    media: Media,
     /// Lines Medley does not read, such as broken ones or ones past the limits, written back as
     /// they were so that a save never loses them.
     kept: Vec<String>,
@@ -220,6 +223,9 @@ impl Album {
         for category in &self.categories {
             out.push_str(&format!("category = {category}\n"));
         }
+        if self.media != Media::Photos {
+            out.push_str(&format!("media = {}\n", self.media.key()));
+        }
         for link in &self.photos {
             out.push_str(&format!(
                 "photo = {} {}\n",
@@ -239,6 +245,7 @@ impl Album {
             created: String::new(),
             categories: Vec::new(),
             photos: Vec::new(),
+            media: Media::Photos,
             kept: Vec::new(),
         };
         for (pair, line) in text::entries(source) {
@@ -247,6 +254,13 @@ impl Album {
                     album.name = clean_name(value).ok()?;
                     true
                 }
+                Some(("media", value)) => match Media::ALL.iter().find(|m| m.key() == value) {
+                    Some(media) => {
+                        album.media = *media;
+                        true
+                    }
+                    None => false,
+                },
                 Some(("created", value))
                     if value
                         .bytes()
@@ -316,11 +330,54 @@ impl Album {
     }
 }
 
-/// A named list of albums.
+/// The shelves the collections stand on, one for each kind of file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Media {
+    #[default]
+    Photos,
+    Video,
+    Music,
+    Books,
+}
+
+impl Media {
+    pub const ALL: [Self; 4] = [Self::Photos, Self::Video, Self::Music, Self::Books];
+
+    /// The word of the collection file's `media` line.
+    fn key(self) -> &'static str {
+        match self {
+            Self::Photos => "photos",
+            Self::Video => "video",
+            Self::Music => "music",
+            Self::Books => "books",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Photos => "Photos",
+            Self::Video => "Video",
+            Self::Music => "Music",
+            Self::Books => "Books",
+        }
+    }
+
+    /// The shelf's place in `ALL`, as the window numbers it.
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|m| *m == self).unwrap_or(0)
+    }
+
+    pub fn from_index(index: usize) -> Self {
+        Self::ALL.get(index).copied().unwrap_or_default()
+    }
+}
+
+/// A named list of albums, on one shelf.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Collection {
     id: Id,
     name: String,
+    media: Media,
     albums: Vec<Id>,
     /// Lines Medley does not read, written back as they were.
     kept: Vec<String>,
@@ -342,6 +399,10 @@ impl Collection {
             "# Medley collection. Each album line names a file in the albums folder.\nname = {}\n",
             self.name
         );
+        // A collection of photos writes no line, as before shelves were.
+        if self.media != Media::Photos {
+            out.push_str(&format!("media = {}\n", self.media.key()));
+        }
         for album in &self.albums {
             out.push_str(&format!("album = {}\n", album.as_str()));
         }
@@ -353,6 +414,7 @@ impl Collection {
         let mut collection = Self {
             id,
             name: String::new(),
+            media: Media::Photos,
             albums: Vec::new(),
             kept: Vec::new(),
         };
@@ -362,6 +424,13 @@ impl Collection {
                     collection.name = clean_name(value).ok()?;
                     true
                 }
+                Some(("media", value)) => match Media::ALL.iter().find(|m| m.key() == value) {
+                    Some(media) => {
+                        collection.media = *media;
+                        true
+                    }
+                    None => false,
+                },
                 Some(("album", value)) if collection.albums.len() < MAX_ALBUMS => {
                     match Id::parse(value) {
                         Some(album) if collection.albums.contains(&album) => true,
@@ -377,6 +446,10 @@ impl Collection {
             if !read {
                 collection.kept.push(line.to_owned());
             }
+        }
+        // Favorites stands with the photos, whatever its file says.
+        if collection.id == Id::favorites() {
+            collection.media = Media::Photos;
         }
         (!collection.name.is_empty()).then_some(collection)
     }
@@ -399,6 +472,7 @@ impl Shelf {
     }
 
     /// Every collection, in the order of their ids.
+    #[cfg(test)]
     pub fn collections(&self) -> &[Collection] {
         &self.collections
     }
@@ -426,6 +500,73 @@ impl Shelf {
             .iter()
             .filter_map(|id| self.album(id))
             .collect()
+    }
+
+    /// The shelf an album stands on: the one it was made on, else, for an album from before
+    /// shelves, that of the first collection holding it, else the photos'.
+    pub fn media_of(&self, album: &Id) -> Media {
+        match self.album(album).map(|a| a.media) {
+            Some(media) if media != Media::Photos => media,
+            _ => self
+                .collections
+                .iter()
+                .find(|c| c.albums.contains(album))
+                .map_or(Media::Photos, |c| c.media),
+        }
+    }
+
+    /// Every album's shelf at once, for lists of many albums.
+    pub fn media_map(&self) -> HashMap<&Id, Media> {
+        let mut first: HashMap<&Id, Media> = HashMap::new();
+        for collection in &self.collections {
+            for album in &collection.albums {
+                first.entry(album).or_insert(collection.media);
+            }
+        }
+        self.albums
+            .iter()
+            .map(|album| {
+                let media = if album.media == Media::Photos {
+                    first.get(&album.id).copied().unwrap_or(Media::Photos)
+                } else {
+                    album.media
+                };
+                (&album.id, media)
+            })
+            .collect()
+    }
+
+    /// The collections on a shelf.
+    pub fn collections_on(&self, media: Media) -> Vec<&Collection> {
+        self.collections
+            .iter()
+            .filter(|c| c.media == media)
+            .collect()
+    }
+
+    /// The albums that no collection holds, on one shelf.
+    pub fn standalone_on(&self, media: Media) -> Vec<&Album> {
+        let shelves = self.media_map();
+        self.standalone()
+            .into_iter()
+            .filter(|album| shelves.get(&album.id) == Some(&media))
+            .collect()
+    }
+
+    /// How many different files a shelf's albums hold; the photos' shelf counts the favorites
+    /// and the albums no collection holds too.
+    pub fn count_on(&self, media: Media) -> usize {
+        let mut seen: HashSet<&Path> = HashSet::new();
+        let shelves = self.media_map();
+        for album in &self.albums {
+            if shelves.get(&album.id) == Some(&media) {
+                seen.extend(album.photos.iter().map(|link| link.path.as_path()));
+            }
+        }
+        if media == Media::Photos {
+            seen.extend(self.starred.iter().map(|link| link.path.as_path()));
+        }
+        seen.len()
     }
 
     /// The albums that no collection holds.
@@ -461,12 +602,19 @@ impl Shelf {
                 }
             }
         };
-        for collection in self.collections.iter().filter(|c| c.id != favorites) {
-            for album in self.albums_of(collection) {
+        // Only photos are arranged: music and books keep their own places.
+        let shelves = self.media_map();
+        let photos = |album: &Album| shelves.get(&album.id) == Some(&Media::Photos);
+        for collection in self
+            .collections
+            .iter()
+            .filter(|c| c.id != favorites && c.media == Media::Photos)
+        {
+            for album in self.albums_of(collection).into_iter().filter(|a| photos(a)) {
                 place(collection.name(), album);
             }
         }
-        for album in self.standalone() {
+        for album in self.standalone().into_iter().filter(|a| photos(a)) {
             place("Albums without a collection", album);
         }
         placed
@@ -673,7 +821,28 @@ mod tests {
                 .iter()
                 .map(|p| Link::new(PathBuf::from(p), 1))
                 .collect(),
+            media: Media::Photos,
             kept: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_collection_keeps_its_shelf_and_an_old_one_holds_photos() {
+        let id = Id::random().unwrap_or_else(|_| Id::favorites());
+        let old = Collection::parse(id.clone(), "name = Trips\n");
+        assert_eq!(old.map(|c| c.media), Some(Media::Photos));
+        let music = Collection::parse(id.clone(), "name = Jazz\nmedia = music\n");
+        let music = music.as_ref();
+        assert_eq!(music.map(|c| c.media), Some(Media::Music));
+        assert!(music.is_some_and(|c| c.text().contains("media = music\n")));
+        let unknown = Collection::parse(id, "name = X\nmedia = sculptures\n");
+        assert_eq!(unknown.as_ref().map(|c| c.media), Some(Media::Photos));
+        assert!(
+            unknown.is_some_and(|c| c.text().contains("media = sculptures")),
+            "kept as it was"
+        );
+        for media in Media::ALL {
+            assert_eq!(Media::from_index(media.index()), media);
         }
     }
 

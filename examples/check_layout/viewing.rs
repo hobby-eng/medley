@@ -133,6 +133,12 @@ fn music(ui: &Main) {
     music.set_source("Harbour Lights".into());
     music.set_selected(2);
     music.set_playing(2);
+    music.set_active(true);
+    music.set_albums(ModelRc::new(VecModel::from(vec![
+        slint::SharedString::from("New album"),
+        "Harbour Lights".into(),
+    ])));
+    music.set_album_choice(1);
     music.set_now_title("Lanterns on the Quay".into());
     music.set_now_artist("The Public Band — Harbour Lights".into());
     music.set_progress(0.35);

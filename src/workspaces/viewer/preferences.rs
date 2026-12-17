@@ -68,6 +68,7 @@ pub(super) fn load(ui: &Main) {
     panels.set_toolbar(settings.bars.toolbar);
     panels.set_filmstrip(settings.bars.filmstrip);
     panels.set_status(settings.bars.status);
+    panels.set_shelves(settings.bars.shelves);
     super::toolbar::show(
         ui,
         &super::toolbar::Layout::parse(&settings.toolbar_buttons),
@@ -108,6 +109,7 @@ pub(super) fn copy_bars(from: &Main, to: &Main) {
     to.set_toolbar(from.get_toolbar());
     to.set_filmstrip(from.get_filmstrip());
     to.set_status(from.get_status());
+    to.set_shelves(from.get_shelves());
 }
 
 fn current(ui: &Main) -> Settings {
@@ -129,6 +131,7 @@ fn current(ui: &Main) -> Settings {
             toolbar: ui.global::<Panels>().get_toolbar(),
             filmstrip: ui.global::<Panels>().get_filmstrip(),
             status: ui.global::<Panels>().get_status(),
+            shelves: ui.global::<Panels>().get_shelves(),
         },
     }
 }

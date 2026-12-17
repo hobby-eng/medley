@@ -12,6 +12,8 @@ mod map;
 mod menus;
 #[cfg(feature = "music")]
 mod music;
+#[cfg(all(feature = "music", feature = "books"))]
+mod shelves;
 mod split;
 use super::{Command, Filters, Main, MenuRows, Organizer, PhotoGrid, PixelInfo, Theme, library};
 use slint::{

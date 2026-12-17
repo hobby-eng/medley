@@ -3,6 +3,7 @@
 // thread and keeps the last page, the bookmarks and the notes in Medley's own data.
 import { ListView, LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
+import { Picker } from "common/widgets.slint";
 import { Action, Caption, Heading, Rule } from "common/browser.slint";
 
 // One book of the list; `place` says where reading goes on.
@@ -38,16 +39,27 @@ export global Books {
     callback remove-mark(int);
     callback export-notes();
     callback open-folder();
+    // The albums of the Books shelf; Add to album puts the selected book into the chosen one, or
+    // into a new album when the first, New album, is chosen.
+    in property <[string]> albums;
+    in-out property <int> album-choice;
+    in-out property <int> selected: -1;
+    callback add-to-album(int);
+    // The list shows an album of the Books shelf, which the selected book can leave.
+    in property <bool> in-album;
+    callback remove-from-album(int);
     // The page area's width, which pages are drawn for.
     callback resized(length);
 }
 
 component BookLine inherits Rectangle {
     in property <BookRow> book;
+    in property <bool> chosen;
+    callback clicked();
     callback double-clicked();
     height: 36px;
     border-radius: 4px;
-    background: touch.has-hover ? Theme.hover : transparent;
+    background: root.chosen ? Theme.sel : touch.has-hover ? Theme.hover : transparent;
     accessible-role: list-item;
     accessible-label: root.book.name;
     HorizontalLayout {
@@ -58,7 +70,7 @@ component BookLine inherits Rectangle {
         Text { text: root.book.kind; color: Theme.muted; width: 56px; vertical-alignment: center; }
         Text { text: root.book.place; color: Theme.accent; width: 150px; horizontal-alignment: right; vertical-alignment: center; }
     }
-    touch := TouchArea { double-clicked => { root.double-clicked(); } }
+    touch := TouchArea { clicked => { root.clicked(); } double-clicked => { root.double-clicked(); } }
 }
 
 export component BooksPane inherits VerticalLayout {
@@ -71,6 +83,9 @@ export component BooksPane inherits VerticalLayout {
             spacing: 8px;
             Caption { text: Books.source != "" ? Books.source : "No books listed"; horizontal-stretch: 1; font-size: 12px; }
             Action { text: "Folder…"; compact: true; clicked => { Books.open-folder(); } }
+            if Books.in-album: Action { text: "Remove from album"; compact: true; available: Books.selected >= 0; clicked => { Books.remove-from-album(Books.selected); } }
+            if !Books.in-album: Picker { width: 170px; label: "Album"; options: Books.albums; current <=> Books.album-choice; }
+            if !Books.in-album: Action { text: "Add to album"; compact: true; available: Books.selected >= 0; clicked => { Books.add-to-album(Books.selected); } }
         }
         Rule {}
         Rectangle {
@@ -78,6 +93,8 @@ export component BooksPane inherits VerticalLayout {
             ListView {
                 for book[i] in Books.rows: BookLine {
                     book: book;
+                    chosen: Books.selected == i;
+                    clicked => { Books.selected = i; }
                     double-clicked => { Books.open(i); }
                 }
             }

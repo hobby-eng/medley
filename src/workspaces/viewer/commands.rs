@@ -178,6 +178,7 @@ struct Situation {
     toolbar: bool,
     filmstrip: bool,
     status_bar: bool,
+    shelves: bool,
     system: Needs,
     /// File → Recent has something to show.
     recent: bool,
@@ -204,6 +205,7 @@ impl Situation {
             toolbar: panels.get_toolbar(),
             filmstrip: panels.get_filmstrip(),
             status_bar: panels.get_status(),
+            shelves: panels.get_shelves(),
             system: Needs {
                 chooser: system.get_chooser(),
                 open_with: system.get_open_with(),
@@ -458,10 +460,10 @@ fn filled(ui: &Main, fill: Fill, a: i32) -> Vec<MenuItem> {
         Fill::PlaceAlbum => {
             let organizer = ui.global::<Organizer>();
             let mut items: Vec<_> = organizer
-                .get_picks()
+                .get_places()
                 .iter()
                 .enumerate()
-                .map(|(k, p)| pick(Command::PlaceAlbum, p.name, index(k), -1, false))
+                .map(|(k, name)| pick(Command::PlaceAlbum, name, index(k), -1, false))
                 .collect();
             let mut none = pick(Command::PlaceAlbum, "No collection".into(), -1, -1, false);
             none.rule = true;

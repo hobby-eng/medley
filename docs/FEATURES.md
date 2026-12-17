@@ -260,6 +260,12 @@ View, Toolbars and panels: Search bar, Toolbar, Filmstrip and Status bar show or
 
 Also shown as: Toolbar, Filmstrip, Status bar.
 
+### Shelves panel
+
+Toolbars and panels submenu
+
+View, Toolbars and panels: Shelves panel shows or hides the shelves at the bottom of the sidebar: Photos, Video, Music and Books, each with how many files its albums hold (Photos counts the favorites too). A click on a shelf shows its collections in Browse, and a new collection goes onto the shelf shown; an album of music opens in Music and one of books in Books.
+
 ### Filter bar
 
 Toolbars and panels submenu · keys `Ctrl+Shift+F`

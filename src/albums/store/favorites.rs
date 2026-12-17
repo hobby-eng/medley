@@ -23,6 +23,7 @@ impl Store {
                     created: String::new(),
                     categories: Vec::new(),
                     photos: Vec::new(),
+                    media: super::super::Media::Photos,
                     kept: Vec::new(),
                 })
             })
@@ -32,6 +33,7 @@ impl Store {
         self.save_collection(&Collection {
             id: Id::favorites(),
             name: FAVORITES.to_owned(),
+            media: super::super::Media::Photos,
             albums: categories.iter().map(|a| a.id.clone()).collect(),
             kept: Vec::new(),
         })?;
@@ -92,6 +94,7 @@ impl Store {
                 created: String::new(),
                 categories: Vec::new(),
                 photos: Vec::new(),
+                media: super::super::Media::Photos,
                 kept: Vec::new(),
             }),
             other => other,

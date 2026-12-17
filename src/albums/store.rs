@@ -77,15 +77,28 @@ impl Store {
         Album::parse(id.clone(), &source).ok_or_else(|| Error::Broken(files::label(&path)))
     }
 
-    /// Makes an empty album, in a collection when one is given. `categories` are typed with
-    /// commas between them; `created` is the date to show, `YYYY-MM-DD HH:MM`. When the album
-    /// cannot join its collection, its new file is removed again.
+    /// Makes an empty album of photos.
+    #[cfg(test)]
     pub fn create_album(
         &self,
         name: &str,
         categories: &str,
         collection: Option<&Id>,
         created: &str,
+    ) -> Result<Id, Error> {
+        self.create_album_on(name, categories, collection, created, super::Media::Photos)
+    }
+
+    /// Makes an empty album, in a collection when one is given. `categories` are typed with
+    /// commas between them; `created` is the date to show, `YYYY-MM-DD HH:MM`. When the album
+    /// cannot join its collection, its new file is removed again.
+    pub fn create_album_on(
+        &self,
+        name: &str,
+        categories: &str,
+        collection: Option<&Id>,
+        created: &str,
+        media: super::Media,
     ) -> Result<Id, Error> {
         let name = clean_name(name)?;
         let categories = parse_categories(categories)?;
@@ -105,6 +118,7 @@ impl Store {
             created: created.to_owned(),
             categories,
             photos: Vec::new(),
+            media,
             kept: Vec::new(),
         };
         self.save_album(&album)?;
@@ -187,8 +201,25 @@ impl Store {
         remove(&self.file("albums", album))
     }
 
-    /// Makes an empty collection.
+    /// Puts an album on a shelf of its own, so it stays there out of any collection.
+    pub fn set_media(&self, album: &Id, media: super::Media) -> Result<(), Error> {
+        built_in(album)?;
+        let mut held = self.album(album)?;
+        if held.media != media {
+            held.media = media;
+            self.save_album(&held)?;
+        }
+        Ok(())
+    }
+
+    /// Makes an empty collection of photos.
+    #[cfg(test)]
     pub fn create_collection(&self, name: &str) -> Result<Id, Error> {
+        self.create_collection_on(name, super::Media::Photos)
+    }
+
+    /// Makes an empty collection on a shelf.
+    pub fn create_collection_on(&self, name: &str, media: super::Media) -> Result<Id, Error> {
         let name = clean_name(name)?;
         let shelf = self.shelf()?;
         if shelf.collection_named(&name, None) {
@@ -200,6 +231,7 @@ impl Store {
         let collection = Collection {
             id: Id::random()?,
             name,
+            media,
             albums: Vec::new(),
             kept: Vec::new(),
         };

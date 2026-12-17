@@ -54,6 +54,14 @@ export global Music {
     callback save-tags();
     callback open-folder();
     callback open-playlist();
+    // The albums of the Music shelf; Add to album puts the selected track into the chosen one,
+    // or into a new album when the first, New album, is chosen.
+    in property <[string]> albums;
+    in-out property <int> album-choice;
+    callback add-to-album();
+    // The list shows an album of the Music shelf, which the selected track can leave.
+    in property <bool> in-album;
+    callback remove-from-album();
     callback save-playlist();
 }
 
@@ -93,19 +101,22 @@ export component MusicPane inherits VerticalLayout {
         padding-right: 16px;
         spacing: 8px;
         Caption { text: Music.source != "" ? Music.source : "No music listed"; horizontal-stretch: 1; min-width: 40px; font-size: 12px; }
-        Picker { width: 150px; label: "Sort"; options: ["Album", "Title", "Artist", "Year", "Genre", "File name"]; current <=> Music.sort; changed => { Music.order-changed(); } }
-        Action { text: Music.descending ? "↓" : "↑"; compact: true; width: 32px; accessible-role: button; accessible-label: Music.descending ? "Sort ascending" : "Sort descending"; clicked => { Music.descending = !Music.descending; Music.order-changed(); } }
+        if Music.in-album: Action { text: "Remove from album"; compact: true; available: Music.selected >= 0; clicked => { Music.remove-from-album(); } }
+        if !Music.in-album: Picker { width: 170px; label: "Album"; options: Music.albums; current <=> Music.album-choice; }
+        if !Music.in-album: Action { text: "Add to album"; compact: true; available: Music.selected >= 0; clicked => { Music.add-to-album(); } }
     }
     HorizontalLayout {
         height: Theme.control-height + 8px;
         padding-left: 16px;
         padding-right: 16px;
         spacing: 6px;
-        alignment: start;
         Action { text: "Folder…"; compact: true; clicked => { Music.open-folder(); } }
         Action { text: "Open playlist…"; compact: true; clicked => { Music.open-playlist(); } }
         Action { text: "Save playlist…"; compact: true; available: Music.tracks.length > 0; clicked => { Music.save-playlist(); } }
         Action { text: "Edit tags…"; compact: true; available: Music.selected >= 0; clicked => { Music.edit-tags(); } }
+        Rectangle { horizontal-stretch: 1; }
+        Picker { width: 150px; label: "Sort"; options: ["Album", "Title", "Artist", "Year", "Genre", "File name"]; current <=> Music.sort; changed => { Music.order-changed(); } }
+        Action { text: Music.descending ? "↓" : "↑"; compact: true; width: 32px; accessible-role: button; accessible-label: Music.descending ? "Sort ascending" : "Sort descending"; clicked => { Music.descending = !Music.descending; Music.order-changed(); } }
     }
     Rule {}
     Rectangle {

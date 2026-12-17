@@ -58,6 +58,9 @@ pub(super) struct State {
     books: Vec<PathBuf>,
     listed_from: Option<PathBuf>,
     follows_main: bool,
+    /// The album of the Books shelf the list shows, and how many of its books are missing.
+    album: Option<crate::albums::Id>,
+    missing: usize,
     open: Option<Open>,
     /// The book asked to open last, whose opening is still under way.
     opening: Option<PathBuf>,
@@ -82,6 +85,8 @@ impl State {
             books: Vec::new(),
             listed_from: None,
             follows_main: true,
+            album: None,
+            missing: 0,
             open: None,
             opening: None,
             kept_problem: None,
@@ -160,6 +165,15 @@ impl State {
     }
 }
 
+/// "1 book" or "3 books".
+fn count_of(n: usize) -> String {
+    if n == 1 {
+        "1 book".into()
+    } else {
+        format!("{n} books")
+    }
+}
+
 /// Waits while StegoCode is open, so nothing is read meanwhile.
 fn wait_while_held() {
     while thumbnails::held() {
@@ -209,6 +223,9 @@ impl Library {
 
     fn list_books(&mut self, ui: &Main, folder: PathBuf) {
         self.books.listed_from = Some(folder.clone());
+        self.books.album = None;
+        self.books.missing = 0;
+        ui.global::<Books>().set_in_album(false);
         let news = self.books.news.clone();
         ui.global::<Books>()
             .set_note(format!("Reading {}…", files::label(&folder)).into());
@@ -219,6 +236,67 @@ impl Library {
                 let listed = read_folder(&folder);
                 let _ = news.send(News::Listed(folder.clone(), files::label(&folder), listed));
             });
+    }
+
+    /// Lists the books of an album of the Books shelf; the list then stays with the album.
+    pub(in super::super) fn list_books_paths(
+        &mut self,
+        ui: &Main,
+        album: &crate::albums::Id,
+        name: &str,
+        paths: Vec<PathBuf>,
+    ) {
+        let from = PathBuf::from(format!("album:{}", album.as_str()));
+        self.books.listed_from = Some(from.clone());
+        self.books.follows_main = false;
+        self.books.album = Some(album.clone());
+        // Only files no longer where the album says count as missing.
+        let (books, missing): (Vec<PathBuf>, Vec<PathBuf>) =
+            paths.into_iter().partition(|path| path.is_file());
+        self.books.missing = missing.len();
+        let books: Vec<PathBuf> = books
+            .into_iter()
+            .filter(|path| book::Kind::of(path).is_some())
+            .collect();
+        let _ = self
+            .books
+            .news
+            .send(News::Listed(from, name.to_owned(), Ok(books)));
+        let ui_books = ui.global::<Books>();
+        ui_books.set_in_album(true);
+        ui_books.set_reading(false);
+    }
+
+    /// Remove from album: the selected book leaves the album the list shows.
+    fn book_out_of_album(&mut self, ui: &Main, index: usize) {
+        let (Some(album), Some(path)) = (
+            self.books.album.clone(),
+            self.books.books.get(index).cloned(),
+        ) else {
+            return;
+        };
+        let said = self.remove_from_shelf(ui, &album, &path);
+        ui.set_browser_status(said.into());
+    }
+
+    /// Add to album: the selected book goes into the chosen album of the Books shelf, or into a
+    /// new album named after the list.
+    fn book_to_album(&mut self, ui: &Main, index: usize) {
+        let Some(path) = self.books.books.get(index).cloned() else {
+            return;
+        };
+        let books = ui.global::<Books>();
+        let albums = self.albums_on(crate::albums::Media::Books);
+        let choice = usize::try_from(books.get_album_choice()).unwrap_or(0);
+        let album = choice
+            .checked_sub(1)
+            .and_then(|i| albums.get(i))
+            .map(|(id, _)| id.clone());
+        let name = Some(books.get_source().to_string())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "Books".into());
+        let said = self.add_to_shelf(ui, crate::albums::Media::Books, album, &name, &[path]);
+        ui.set_browser_status(said.into());
     }
 
     /// Browse → Books opened: it lists the main side's folder, unless another was chosen.
@@ -406,7 +484,17 @@ impl Library {
                             books.set_note(error.into());
                         }
                     }
+                    if self.books.missing > 0 && self.books.album.is_some() {
+                        books.set_note(
+                            format!(
+                                "{} of the album could not be found where it says.",
+                                count_of(self.books.missing)
+                            )
+                            .into(),
+                        );
+                    }
                     books.set_source(name.into());
+                    books.set_selected(-1);
                     self.book_rows(ui);
                 }
                 News::Listed(..) => {}
@@ -569,6 +657,16 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     on!(on_export_notes, |library, ui| library.export_notes(&ui));
+    on!(on_remove_from_album, |library, ui, index| {
+        if let Ok(index) = usize::try_from(index) {
+            library.book_out_of_album(&ui, index);
+        }
+    });
+    on!(on_add_to_album, |library, ui, index| {
+        if let Ok(index) = usize::try_from(index) {
+            library.book_to_album(&ui, index);
+        }
+    });
     on!(on_open_folder, |library, ui| {
         let _ = ui;
         let news = library.books.news.clone();

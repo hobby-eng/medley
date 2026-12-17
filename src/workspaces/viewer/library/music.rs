@@ -57,6 +57,9 @@ pub(super) struct State {
     /// follows until another folder or a playlist is chosen.
     listed_from: Option<PathBuf>,
     follows_main: bool,
+    /// The album of the Music shelf the list shows, and how many of its tracks are missing.
+    album: Option<crate::albums::Id>,
+    missing: usize,
     /// The track playing or paused, with its length, and tracks that failed one after another.
     playing: Option<PathBuf>,
     length: Option<u64>,
@@ -79,6 +82,8 @@ impl State {
             tracks: Vec::new(),
             listed_from: None,
             follows_main: true,
+            album: None,
+            missing: 0,
             playing: None,
             length: None,
             paused: false,
@@ -112,6 +117,15 @@ impl State {
 
     fn index_of(&self, path: &Path) -> Option<usize> {
         self.tracks.iter().position(|track| track.path == path)
+    }
+}
+
+/// "1 track" or "3 tracks".
+fn count_of(n: usize, one: &str, many: &str) -> String {
+    if n == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{n} {many}")
     }
 }
 
@@ -370,6 +384,9 @@ impl Library {
     /// Lists `from`, a folder or a playlist, on a thread.
     fn list_music(&mut self, ui: &Main, from: PathBuf) {
         let g = self.music.listing.fetch_add(1, Ordering::Relaxed) + 1;
+        self.music.album = None;
+        self.music.missing = 0;
+        ui.global::<Music>().set_in_album(false);
         self.music.listed_from = Some(from.clone());
         let news = self.music.news.clone();
         ui.global::<Music>()
@@ -394,6 +411,84 @@ impl Library {
         if let Err(error) = spawned {
             ui.global::<Music>().set_note(error.to_string().into());
         }
+    }
+
+    /// Lists the tracks of an album of the Music shelf; the list then stays with the album.
+    pub(in super::super) fn list_music_paths(
+        &mut self,
+        ui: &Main,
+        album: &crate::albums::Id,
+        name: &str,
+        paths: Vec<PathBuf>,
+    ) {
+        let g = self.music.listing.fetch_add(1, Ordering::Relaxed) + 1;
+        self.music.listed_from = None;
+        self.music.follows_main = false;
+        self.music.album = Some(album.clone());
+        // Only files no longer where the album says count as missing.
+        let (paths, missing): (Vec<PathBuf>, Vec<PathBuf>) =
+            paths.into_iter().partition(|path| path.is_file());
+        self.music.missing = missing.len();
+        let paths: Vec<PathBuf> = paths
+            .into_iter()
+            .filter(|path| audio::is_music(path))
+            .take(MOST)
+            .collect();
+        let (news, name) = (self.music.news.clone(), name.to_owned());
+        let music = ui.global::<Music>();
+        music.set_in_album(true);
+        music.set_note(format!("Reading {name}…").into());
+        let spawned = std::thread::Builder::new()
+            .name("viewer-music-list".into())
+            .spawn(move || {
+                wait_while_held();
+                let listed = std::panic::catch_unwind(|| with_facts(paths))
+                    .map_err(|_| format!("{name} could not be read."));
+                let _ = news.send(News::Listed(g, name, listed));
+            });
+        if let Err(error) = spawned {
+            music.set_note(error.to_string().into());
+        }
+    }
+
+    /// Remove from album: the selected track leaves the album the list shows.
+    fn music_out_of_album(&mut self, ui: &Main) {
+        let Some(album) = self.music.album.clone() else {
+            return;
+        };
+        let Some(track) = usize::try_from(ui.global::<Music>().get_selected())
+            .ok()
+            .and_then(|i| self.music.tracks.get(i))
+            .map(|track| track.path.clone())
+        else {
+            return;
+        };
+        let said = self.remove_from_shelf(ui, &album, &track);
+        ui.set_browser_status(said.into());
+    }
+
+    /// Add to album: the selected track goes into the chosen album of the Music shelf, or into
+    /// a new album named after the list.
+    fn music_to_album(&mut self, ui: &Main) {
+        let music = ui.global::<Music>();
+        let Some(track) = usize::try_from(music.get_selected())
+            .ok()
+            .and_then(|i| self.music.tracks.get(i))
+            .map(|track| track.path.clone())
+        else {
+            return;
+        };
+        let albums = self.albums_on(crate::albums::Media::Music);
+        let choice = usize::try_from(music.get_album_choice()).unwrap_or(0);
+        let album = choice
+            .checked_sub(1)
+            .and_then(|i| albums.get(i))
+            .map(|(id, _)| id.clone());
+        let name = Some(music.get_source().to_string())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "Music".into());
+        let said = self.add_to_shelf(ui, crate::albums::Media::Music, album, &name, &[track]);
+        ui.set_browser_status(said.into());
     }
 
     /// Browse → Music opened: it lists the main side's folder, unless another folder or a
@@ -623,6 +718,16 @@ impl Library {
                         music.set_note(error.into());
                     }
                 }
+                // Tracks of an album that are no longer where it says are counted.
+                if self.music.missing > 0 && self.music.album.is_some() {
+                    music.set_note(
+                        format!(
+                            "{} of the album could not be found where it says.",
+                            count_of(self.music.missing, "track", "tracks")
+                        )
+                        .into(),
+                    );
+                }
                 music.set_source(name.into());
                 self.order_music(ui);
             }
@@ -821,6 +926,9 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     on!(on_order_changed, |library, ui| library.order_music(&ui));
+    on!(on_add_to_album, |library, ui| library.music_to_album(&ui));
+    on!(on_remove_from_album, |library, ui| library
+        .music_out_of_album(&ui));
     on!(on_edit_tags, |library, ui| library.edit_tags(&ui));
     on!(on_save_tags, |library, ui| library.save_tags(&ui));
     on!(on_open_folder, |library, ui| {

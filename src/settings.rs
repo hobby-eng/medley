@@ -45,6 +45,8 @@ pub struct Bars {
     pub toolbar: bool,
     pub filmstrip: bool,
     pub status: bool,
+    /// The Shelves panel at the bottom of the sidebar.
+    pub shelves: bool,
 }
 
 impl Default for Bars {
@@ -54,6 +56,7 @@ impl Default for Bars {
             toolbar: true,
             filmstrip: true,
             status: true,
+            shelves: true,
         }
     }
 }
@@ -118,6 +121,7 @@ impl Settings {
                 "thumbnail-cache" => settings.thumbnail_cache = value == "shared",
                 "recent" => settings.remember_recent = value != "off",
                 "grid" => settings.grid = value == "shown",
+                "shelves-panel" => settings.bars.shelves = value != "hidden",
                 "map-tiles" => settings.map_tiles = value == "openstreetmap",
                 "editor-view" => settings.compare = value != "single",
                 // Names of letters, digits and dashes only, so no line can be split by it.
@@ -178,7 +182,7 @@ impl Settings {
             format!("toolbar-buttons = {}\n", self.toolbar_buttons)
         };
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\n{keys}thumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}map-tiles = {}\n",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\n{keys}thumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\n",
             self.theme,
             if self.depth == 1 {
                 "advanced"
@@ -200,6 +204,7 @@ impl Settings {
             } else {
                 "single"
             },
+            shown(self.bars.shelves),
             if self.map_tiles {
                 "openstreetmap"
             } else {

@@ -617,6 +617,25 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::ToggleStatusBar, "Status bar")
     },
     Entry {
+        enabled: panel,
+        checked: |s| s.shelves,
+        run: |ui, s| {
+            ui.invoke_toggle_bar(Command::ToggleShelves);
+            // With the panel hidden, the lists show the photos' collections again.
+            if s.shelves {
+                ui.global::<Organizer>().invoke_open_media(0);
+            }
+        },
+        help: Help::Text(
+            "View, Toolbars and panels: Shelves panel shows or hides the shelves at the bottom of \
+             the sidebar: Photos, Video, Music and Books, each with how many files its albums \
+             hold (Photos counts the favorites too). A click on a shelf shows its collections in Browse, and a new \
+             collection goes onto the shelf shown; an album of music opens in Music and one of \
+             books in Books.",
+        ),
+        ..Entry::new(Command::ToggleShelves, "Shelves panel")
+    },
+    Entry {
         keys: &[ctrl(Key::Letter('m'))],
         checked: |s| s.state.menu,
         run: |ui, _| ui.set_menu_visible(!ui.get_menu_visible()),

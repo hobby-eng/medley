@@ -228,6 +228,9 @@ moves without a preview and a confirmation.
 - [x] Arrange files by collections (collection folders with album folders inside), with a preview
       of every move, no replaced files and albums that follow.
 - [x] Browse menu: Photos, Albums, Collections, Tags, Dates (years, months, days).
+- [x] Shelves for Photos, Video, Music and Books, each with how many files its albums hold, in a
+      panel of their own; a collection and its albums stand on one shelf, and an album of music
+      or books opens in Music or Books. The Video shelf fills once video plays.
 - [x] Map and People in Browse, with the map and face grouping.
 - [x] Favorites: a star on photos, a built-in Favorites collection first in Browse with the
       categories Travel, Family, Nature and New category…; stored only in Medley's lists.
@@ -391,7 +394,7 @@ before claiming it.
 - [x] Tags and covers read (ID3v1/ID3v2, Vorbis comments, MP4 tags) with `lofty`; edited tags go
       into a copy of the track.
 - [x] Browse → Music sorts by album, title, artist, year, genre or file name.
-- [ ] Music in Medley's collections and albums beside photos and video.
+- [x] Music in Medley's collections and albums, on a Music shelf beside the photos.
 - [x] Playlists with M3U import and export.
 - [ ] Sort files into folders by their tags, with a preview of the moves before anything changes.
 

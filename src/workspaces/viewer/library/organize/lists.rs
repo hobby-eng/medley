@@ -3,7 +3,9 @@
 use super::{Library, Main, Opening, Organizer, browse, count};
 use crate::albums::{self, Id, Order, Store};
 use crate::files;
-use crate::workspaces::viewer::{AlbumPick, AlbumRow, CollectionRow, CountRow, ShelfRow};
+use crate::workspaces::viewer::{
+    AlbumPick, AlbumRow, CollectionRow, CountRow, ShelfCount, ShelfRow,
+};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 fn names<'a>(items: impl Iterator<Item = &'a str>) -> ModelRc<SharedString> {
@@ -30,9 +32,10 @@ impl Library {
                 format!("{files} could not be read and stay as they are.").into(),
             );
         }
+        // The Add to album menu of a photo offers the photos' collections.
         let mut picks = Vec::new();
         o.picks.clear();
-        for collection in o.shelf.collections() {
+        for collection in o.shelf.collections_on(albums::Media::Photos) {
             let albums = o.shelf.albums_of(collection);
             picks.push(AlbumPick {
                 name: collection.name().into(),
@@ -44,7 +47,7 @@ impl Library {
                 albums.iter().map(|a| a.id().clone()).collect(),
             ));
         }
-        let loose = o.shelf.standalone();
+        let loose = o.shelf.standalone_on(albums::Media::Photos);
         o.loose = loose.iter().map(|a| a.id().clone()).collect();
         let global = ui.global::<Organizer>();
         global.set_picks(ModelRc::new(VecModel::from(picks)));
@@ -52,6 +55,7 @@ impl Library {
         self.fill_albums(ui);
         self.fill_collections(ui);
         self.fill_shelf(ui);
+        self.fill_shelves(ui);
         self.show_favorites();
         self.show_starred(ui);
     }
@@ -64,9 +68,16 @@ impl Library {
         let order = Order::from_index(global.get_album_sort());
         let collection = o.collection.as_ref().and_then(|c| o.shelf.collection(c));
         let in_favorites = collection.is_some_and(|c| *c.id() == Id::favorites());
+        let media = o.media;
+        let shelves = o.shelf.media_map();
         let mut albums: Vec<&albums::Album> = match collection {
             Some(collection) => o.shelf.albums_of(collection),
-            None => o.shelf.albums().iter().collect(),
+            None => o
+                .shelf
+                .albums()
+                .iter()
+                .filter(|album| shelves.get(album.id()) == Some(&media))
+                .collect(),
         };
         order.sort(&mut albums);
         let mut rows = Vec::new();
@@ -112,9 +123,8 @@ impl Library {
     /// The Collections list, Favorites first.
     fn fill_collections(&mut self, ui: &Main) {
         let o = &mut self.organizing;
-        let rows: Vec<CollectionRow> = o
-            .shelf
-            .collections()
+        let on_shelf = o.shelf.collections_on(o.media);
+        let rows: Vec<CollectionRow> = on_shelf
             .iter()
             .map(|c| {
                 let albums = o.shelf.albums_of(c);
@@ -143,12 +153,7 @@ impl Library {
                 }
             })
             .collect();
-        o.collection_rows = o
-            .shelf
-            .collections()
-            .iter()
-            .map(|c| c.id().clone())
-            .collect();
+        o.collection_rows = on_shelf.iter().map(|c| c.id().clone()).collect();
         ui.global::<Organizer>()
             .set_collections(ModelRc::new(VecModel::from(rows)));
     }
@@ -161,7 +166,7 @@ impl Library {
         o.shelf_rows.clear();
         let shown = o.shown.clone();
         let current = |opening: &Opening| shown.as_ref() == Some(opening);
-        for collection in o.shelf.collections() {
+        for collection in o.shelf.collections_on(o.media) {
             let opening = if *collection.id() == Id::favorites() {
                 Opening::AllFavorites
             } else {
@@ -185,7 +190,7 @@ impl Library {
                 o.shelf_rows.push(opening);
             }
         }
-        for album in o.shelf.standalone() {
+        for album in o.shelf.standalone_on(o.media) {
             let opening = Opening::Album(album.id().clone());
             rows.push(ShelfRow {
                 name: album.name().into(),
@@ -197,6 +202,34 @@ impl Library {
         }
         ui.global::<Organizer>()
             .set_shelf(ModelRc::new(VecModel::from(rows)));
+    }
+
+    /// The Shelves panel: each shelf with how many files its collections hold.
+    pub(super) fn fill_shelves(&mut self, ui: &Main) {
+        let o = &self.organizing;
+        let rows: Vec<ShelfCount> = albums::Media::ALL
+            .iter()
+            .map(|media| ShelfCount {
+                name: media.name().into(),
+                count: i32::try_from(o.shelf.count_on(*media)).unwrap_or(i32::MAX),
+            })
+            .collect();
+        let global = ui.global::<Organizer>();
+        global.set_shelves(ModelRc::new(VecModel::from(rows)));
+        global.set_media(i32::try_from(o.media.index()).unwrap_or(0));
+        // The Add to album choices of Music and Books: New album, then the shelf's albums.
+        let choices = |media: albums::Media| {
+            let names = std::iter::once("New album".to_owned())
+                .chain(self.albums_on(media).into_iter().map(|(_, name)| name));
+            super::super::super::names(names)
+        };
+        #[cfg(feature = "music")]
+        ui.global::<crate::workspaces::viewer::Music>()
+            .set_albums(choices(albums::Media::Music));
+        #[cfg(feature = "books")]
+        ui.global::<crate::workspaces::viewer::Books>()
+            .set_albums(choices(albums::Media::Books));
+        let _ = choices;
     }
 
     /// Fills the Tags and Dates lists from the listed photos.
