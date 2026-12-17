@@ -19,7 +19,7 @@ export struct AlbumPick { name: string, albums: [string], favorites: bool }
 export struct ShelfRow { name: string, depth: int, album: bool, current: bool }
 
 export global Organizer {
-    // What the main area lists: 0 photos, 1 albums, 2 collections, 3 tags, 4 dates.
+    // What the main area lists: 0 photos, 1 albums, 2 collections, 3 tags, 4 dates, 5 people.
     in-out property <int> browse;
     in property <[AlbumRow]> albums;
     // The collection whose albums the Albums list shows; empty when it shows every album.
@@ -29,6 +29,9 @@ export global Organizer {
     in property <[CollectionRow]> collections;
     in property <[CountRow]> tags;
     in property <[CountRow]> dates;
+    // The people the faces of the listed photos make, and how far the search for them is.
+    in property <[CountRow]> people;
+    in property <string> people-note;
     in property <[ShelfRow]> shelf;
     // 0 name, 1 date made, 2 folder, 3 category.
     in-out property <int> album-sort;
@@ -56,6 +59,7 @@ export global Organizer {
     in property <[string]> plan-lines;
     in property <string> plan-confirm;
     callback act(Command);
+    callback open-person(int);
     callback open-album(int);
     callback open-collection(int);
     callback open-tag(int);

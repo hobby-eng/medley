@@ -4,6 +4,8 @@ pub(super) mod compare;
 mod convert;
 mod details;
 mod duplicates;
+#[cfg(feature = "faces")]
+pub(super) mod faces;
 mod inspect;
 pub(super) mod properties;
 pub(super) mod scan;
@@ -224,6 +226,9 @@ pub(super) enum Event {
     Links(u64, Vec<(PathBuf, bool)>),
     /// Missing photos found again.
     Found(u64, albums::Found),
+    /// News from the faces thread.
+    #[cfg(feature = "faces")]
+    Faces(faces::Said),
 }
 /// The counters the window and the worker share.
 pub(super) struct Counters {

@@ -81,6 +81,28 @@ pub(super) const ENTRIES: &[Entry] = &[
         ),
         ..Entry::new(Command::PixelInfo, "Pixel info")
     },
+    #[cfg(feature = "faces")]
+    Entry {
+        enabled: viewer_photo,
+        run: |ui, _| ui.invoke_face_act(Command::FindFace),
+        help: Help::Text(
+            "A photo's menu, Find photos with this face shows the listed photos in which the \
+             photo's largest face appears, found on this computer by the face models; Show all \
+             photos returns to the whole list.",
+        ),
+        ..Entry::new(Command::FindFace, "Find photos with this face")
+    },
+    #[cfg(feature = "faces")]
+    Entry {
+        run: |ui, _| ui.invoke_show_face_models(),
+        help: Help::Text(
+            "Tools, Face models… shows the two files the face features use, YuNet (MIT) and \
+             SFace (Apache-2.0) from the OpenCV Zoo, and fetches them on a click, checking each \
+             file before it is kept in ~/.local/share/medley/models. Nothing about the faces \
+             leaves the computer.",
+        ),
+        ..Entry::new(Command::FaceModels, "Face models…")
+    },
     Entry {
         needs: Needs {
             hex: true,

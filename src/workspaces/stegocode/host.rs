@@ -39,6 +39,9 @@ fn enter(
     let extra = windows.clone();
     // No thumbnail work of any viewer window runs or touches the cache while StegoCode is open.
     hold_all_thumbnails(true);
+    // Nothing goes online while StegoCode is open; a fetch under way stops.
+    #[cfg(feature = "network")]
+    crate::network::hold(true);
     windows.hide_all();
     let opened = desktop.open(ui.window(), appearance(ui), move |style| {
         let viewer = weak
@@ -47,6 +50,8 @@ fn enter(
         restore(&viewer, style)?;
         extra.show_all();
         hold_all_thumbnails(false);
+        #[cfg(feature = "network")]
+        crate::network::hold(false);
         if let Some(active) = session.upgrade() {
             active.borrow_mut().take();
         }
@@ -58,6 +63,8 @@ fn enter(
             // Nothing opened: the viewer windows come back as they were.
             windows.show_all();
             hold_all_thumbnails(false);
+            #[cfg(feature = "network")]
+            crate::network::hold(false);
             return Err(error);
         }
     };

@@ -3,6 +3,8 @@
 //! and the editor's steps undo, redo and reset. A folder of thousands of photos keeps the window's
 //! elements and thumbnails bounded. Only synthetic public photos are used.
 mod details;
+#[cfg(feature = "faces")]
+mod faces;
 mod lists;
 mod menus;
 use super::{Command, Filters, Main, MenuRows, Organizer, PhotoGrid, PixelInfo, Theme, library};

@@ -141,7 +141,12 @@ pub(super) const LAYOUT: &[Layout] = &[
             ],
             #[cfg(feature = "stegocode")]
             &[row(C::Stegocode)],
-            &[row(C::Plugins), row(C::FileAssociations), row(C::Settings)],
+            &[
+                row(C::Plugins),
+                row(C::FaceModels),
+                row(C::FileAssociations),
+                row(C::Settings),
+            ],
         ],
     ),
     list(

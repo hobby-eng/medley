@@ -4,6 +4,8 @@
 mod albums;
 mod files;
 mod media;
+#[cfg(feature = "network")]
+mod network;
 mod platform;
 mod recent;
 mod settings;

@@ -24,6 +24,7 @@ pub(super) enum Pane {
     Collections = 2,
     Tags = 3,
     Dates = 4,
+    People = 5,
 }
 
 /// What a row of the Albums list or the Collections panel opens.
@@ -156,6 +157,10 @@ impl Library {
             }
             Pane::Collections => self.reload_albums(ui),
             Pane::Tags | Pane::Dates => self.fill_counts(ui),
+            #[cfg(feature = "faces")]
+            Pane::People => self.show_people(ui),
+            #[cfg(not(feature = "faces"))]
+            Pane::People => {}
             Pane::Photos => {}
         }
         ui.global::<Organizer>().set_browse(pane as i32);
@@ -613,6 +618,7 @@ impl Library {
             Command::BrowseCollections => self.show_pane(ui, Pane::Collections),
             Command::BrowseTags => self.show_pane(ui, Pane::Tags),
             Command::BrowseDates => self.show_pane(ui, Pane::Dates),
+            Command::BrowsePeople => self.show_pane(ui, Pane::People),
             Command::ToggleStar => self.toggle_star(ui),
             Command::AddToAlbum => {
                 if let Some(album) = self.chosen_album(ui) {

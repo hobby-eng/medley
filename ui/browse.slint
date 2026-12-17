@@ -181,6 +181,18 @@ export component BrowsePane inherits Rectangle {
                 toggle(i) => { Organizer.toggle-date(i); }
             }
         }
+        if Organizer.browse == 5: VerticalLayout {
+            PaneHead {
+                Heading { text: "People"; horizontal-stretch: 1; }
+                Caption { text: "faces found on this computer"; font-size: 12px; }
+            }
+            if Organizer.people.length == 0: Hint { text: Organizer.people-note != "" ? Organizer.people-note : "Open a folder or an album to find the people in its photos."; vertical-stretch: 1; }
+            if Organizer.people.length > 0: VerticalLayout {
+                vertical-stretch: 1;
+                HorizontalLayout { padding-left: 20px; padding-right: 20px; height: 20px; Caption { text: Organizer.people-note; font-size: 12px; } }
+                CountList { vertical-stretch: 1; rows: Organizer.people; open(i) => { Organizer.open-person(i); } }
+            }
+        }
     }
 }
 

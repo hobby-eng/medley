@@ -329,6 +329,17 @@ pub(super) const ENTRIES: &[Entry] = &[
         &[ctrl(Key::Letter('r'))],
         Help::With(Command::RotateLeft)
     ),
+    #[cfg(feature = "faces")]
+    Entry {
+        enabled: viewer_photo,
+        run: |ui, _| ui.invoke_face_act(Command::RotateAuto),
+        help: Help::Text(
+            "Image, Rotate, Auto by content turns the photo so the faces in it stand upright, \
+             judged on this computer by the face models (Tools, Face models…); a photo without \
+             a face stays as it is. Save to keep the turn.",
+        ),
+        ..Entry::new(Command::RotateAuto, "Auto by content")
+    },
     quick!(
         RotateHalf,
         "Rotate 180°",

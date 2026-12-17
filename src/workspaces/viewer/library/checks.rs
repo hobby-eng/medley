@@ -56,6 +56,8 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         targets: Vec::new(),
         counters,
         requests,
+        #[cfg(feature = "faces")]
+        faces: super::faces::State::new(std::sync::mpsc::channel().0),
     }
 }
 

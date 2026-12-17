@@ -42,10 +42,12 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(SplitVertical, "Vertically", 75),
     // Browse.
     planned!(BrowseMap, "Map", 15, &[alt(Key::Symbol('6'))]),
+    #[cfg(not(feature = "faces"))]
     planned!(BrowsePeople, "People", 31, &[alt(Key::Symbol('7'))]),
     planned!(BrowseMusic, "Music", 95, &[alt(Key::Symbol('8'))]),
     planned!(BrowseBooks, "Books", 143, &[alt(Key::Symbol('9'))]),
     // Image.
+    #[cfg(not(feature = "faces"))]
     planned!(RotateAuto, "Auto by content", 23),
     // Tools.
     planned!(RecognizeText, "Recognize text…", 134),
@@ -54,5 +56,8 @@ pub(super) const ENTRIES: &[Entry] = &[
     // Help.
     planned!(CheckUpdates, "Check for updates…", 101),
     // A photo's menu.
+    #[cfg(not(feature = "faces"))]
     planned!(FindFace, "Find photos with this face", 23),
+    #[cfg(not(feature = "faces"))]
+    planned!(FaceModels, "Face models…", 70),
 ];

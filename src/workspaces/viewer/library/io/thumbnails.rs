@@ -41,6 +41,12 @@ pub(in super::super) fn hold_all(held: bool) {
     HELD.store(held, Ordering::Relaxed);
 }
 
+/// Whether StegoCode is open, so that no viewer work reads or writes photos.
+#[cfg(feature = "faces")]
+pub(in super::super) fn held() -> bool {
+    HELD.load(Ordering::Relaxed)
+}
+
 /// A thumbnail the window wants.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(in super::super) struct Job {

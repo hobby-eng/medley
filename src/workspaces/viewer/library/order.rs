@@ -141,6 +141,9 @@ pub(super) enum Narrow {
     Tag(String),
     /// Photos of a year, month or day: a key of `browse::dates`.
     Date(String),
+    /// The photos of a person, or with a face, under a name for the heading.
+    #[cfg(feature = "faces")]
+    Person(String, std::collections::BTreeSet<std::path::PathBuf>),
 }
 
 impl Narrow {
@@ -148,6 +151,8 @@ impl Narrow {
         match self {
             Self::Tag(tag) => item.tags.contains(tag),
             Self::Date(key) => browse::under(&item.date, key),
+            #[cfg(feature = "faces")]
+            Self::Person(_, photos) => photos.contains(item.path()),
         }
     }
 
@@ -156,6 +161,8 @@ impl Narrow {
         match self {
             Self::Tag(tag) => format!("Tagged {tag}"),
             Self::Date(key) => format!("Photos of {}", browse::title(key)),
+            #[cfg(feature = "faces")]
+            Self::Person(name, _) => name.clone(),
         }
     }
 }

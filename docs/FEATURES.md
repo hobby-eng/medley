@@ -288,6 +288,12 @@ The Browse menu lists the albums, the collections, the tags or the dates of the 
 
 Also shown as: Albums, Collections, Tags, Dates.
 
+### People
+
+Browse menu · keys `Alt+7`
+
+Browse, People (Alt+7) finds the faces in the listed photos on this computer and groups them into people, the person with the most photos first; a click on a person shows their photos. The first time, Tools, Face models… fetches the two model files it needs. What Medley learns of each face stays in ~/.local/share/medley/faces.txt for this account alone, so a photo is read once while it stays the same; Forget faces in Tools, Face models… deletes it.
+
 ## Image
 
 ### Edit photo…
@@ -303,6 +309,12 @@ Rotate and flip submenu · keys `Ctrl+L`
 Image or a photo's menu, Rotate and flip turns the photo left, right or by 180° or mirrors it (Ctrl+L, Ctrl+R) in the editor; the original changes only through Save a copy.
 
 Also shown as: Rotate right, Rotate 180°, Flip horizontal, Flip vertical, Rotate and flip.
+
+### Auto by content
+
+Rotate and flip submenu
+
+Image, Rotate, Auto by content turns the photo so the faces in it stand upright, judged on this computer by the face models (Tools, Face models…); a photo without a face stays as it is. Save to keep the turn.
 
 ### Crop…
 
@@ -530,6 +542,12 @@ Tools menu
 
 Tools, StegoCode… opens the StegoCode workspace, which hides text or files in JPEG photos and recovers them. Its key sequence is Ctrl+F5 unless Settings records another one. Closing it returns to the photos as they were.
 
+### Face models…
+
+Tools menu
+
+Tools, Face models… shows the two files the face features use, YuNet (MIT) and SFace (Apache-2.0) from the OpenCV Zoo, and fetches them on a click, checking each file before it is kept in ~/.local/share/medley/models. Nothing about the faces leaves the computer.
+
 ### File associations…
 
 Tools menu
@@ -599,6 +617,12 @@ In an album, Remove from album takes the selected photos out of it. The files st
 A photo's menu · Linux, with the file chooser
 
 A photo's menu, Convert… saves it, or the selected photos, in another format beside the originals.
+
+### Find photos with this face
+
+A photo's menu
+
+A photo's menu, Find photos with this face shows the listed photos in which the photo's largest face appears, found on this computer by the face models; Show all photos returns to the whole list.
 
 ## Other commands
 

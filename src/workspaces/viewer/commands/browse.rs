@@ -55,6 +55,22 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::With(Command::BrowsePhotos),
         ..Entry::new(Command::BrowseDates, "Dates")
     },
+    #[cfg(feature = "faces")]
+    Entry {
+        keys: &[alt(Key::Symbol('7'))],
+        enabled: in_viewer,
+        checked: |s| s.viewer() && s.state.browse == 5,
+        run: |ui, _| organize(ui, Command::BrowsePeople),
+        help: Help::Text(
+            "Browse, People (Alt+7) finds the faces in the listed photos on this computer and \
+             groups them into people, the person with the most photos first; a click on a \
+             person shows their photos. The first time, Tools, Face models… fetches the two \
+             model files it needs. What Medley learns of each face stays in \
+             ~/.local/share/medley/faces.txt for this account alone, so a photo is read once \
+             while it stays the same; Forget faces in Tools, Face models… deletes it.",
+        ),
+        ..Entry::new(Command::BrowsePeople, "People")
+    },
     Entry {
         keys: &[plain(Key::Letter('.'))],
         enabled: viewer_photo,

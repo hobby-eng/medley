@@ -8,6 +8,8 @@ mod commands;
 #[cfg(test)]
 pub(super) use commands::{adjust_of, levels_of};
 mod export;
+#[cfg(feature = "faces")]
+mod faces;
 mod filters;
 mod gallery;
 mod info;
@@ -108,6 +110,9 @@ struct Library {
     targets: Vec<crate::platform::Target>,
     counters: Counters,
     requests: mpsc::Sender<Request>,
+    /// People, faces and their models.
+    #[cfg(feature = "faces")]
+    faces: faces::State,
 }
 impl Library {
     fn send(&self, ui: &Main, request: Request) {
@@ -398,6 +403,8 @@ impl Library {
             Event::Moved(done, problem, relink) => self.finish_move(ui, &done, problem, relink),
             Event::Links(g, links) => self.show_links(ui, g, &links),
             Event::Found(g, found) if g == self.scan_id() => self.found(ui, &found),
+            #[cfg(feature = "faces")]
+            Event::Faces(said) => self.heard_faces(ui, said),
             _ => {}
         }
     }
@@ -588,6 +595,8 @@ pub(super) fn wire(
     };
     let thumbnails =
         Thumbnails::start(&events, counters.scan.clone()).map_err(|e| e.to_string())?;
+    #[cfg(feature = "faces")]
+    let face_events = events.clone();
     let requests = io::start(events, &counters).map_err(|e| e.to_string())?;
     let state = Rc::new(RefCell::new(Library {
         rows: Rc::new(VecModel::default()),
@@ -627,6 +636,8 @@ pub(super) fn wire(
         targets: Vec::new(),
         counters,
         requests,
+        #[cfg(feature = "faces")]
+        faces: faces::State::new(face_events),
     }));
     state.borrow_mut().show_tree(ui);
     ui.set_browser_lines(ModelRc::from(state.borrow().lines.clone()));
@@ -638,6 +649,8 @@ pub(super) fn wire(
     selection::wire(ui, &state);
     info::wire(ui);
     share::wire(ui, &state);
+    #[cfg(feature = "faces")]
+    faces::wire(ui, &state);
     pixels::wire(ui, &state);
     organize::wire(ui, &state);
     state.borrow_mut().start_albums(ui);

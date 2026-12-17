@@ -58,7 +58,8 @@ details match the selected file. Integrate the visual concept before restyling i
 - [ ] Move to StegoCode's Windows and macOS release (4e22bc2) in a commit of its own.
 - [ ] One downloads module for everything that goes online (update check, plugins, models, map
       tiles): HTTPS only, short timeouts, size caps, signature or checksum checks, a download
-      only on a click, and no network at all while StegoCode is open.
+      only on a click, and no network at all while StegoCode is open. In part: `src/network.rs`
+      fetches the face models this way.
 
 Build options remove whole parts from the binary and their entries from the menus:
 
@@ -240,7 +241,9 @@ moves without a preview and a confirmation.
       Advanced, the place (coordinates or a city), PNG, and a sidecar instead of a copy.
 - [ ] Tags and captions written to XMP: a `photo.jpg.xmp` sidecar by default and the XMP of
       saved copies.
-- [ ] Face grouping and People: YuNet and SFace on `rten`, behind one adapter; models with
+- [x] Face grouping and People: YuNet and SFace on `rten`, behind one adapter
+      (`src/media/faces.rs`), fetched on a click from the OpenCV Zoo and checked by SHA-256;
+      Browse, People; Find photos with this face; Rotate, Auto by content. Models with
       non-commercial weights only as optional downloads under their own licences.
 - [x] Import from a scanner on Linux through SANE: one page after another or the whole feeder,
       both sides where it can; 150, 300 or 600 dpi, colour, grey or black and white, JPEG or PNG,

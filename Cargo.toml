@@ -46,13 +46,27 @@ slint = { version = "=1.19.1", default-features = false, features = [
 ] }
 # Already in Slint's lockfile for text; puts the photo itself on the clipboard of each system.
 arboard = { version = "=3.7.0", default-features = false, features = ["image-data"] }
+# Runs the face models (YuNet and SFace) on the computer; `random` only for SFace's Dropout layer,
+# which does nothing when a model runs.
+rten = { version = "=0.28.0", optional = true, default-features = false, features = [
+  "onnx_format",
+  "random",
+] }
+rten-tensor = { version = "=0.28.0", optional = true }
+# Fetches files the person asks for with a click (the face models) over HTTPS, nothing else.
+ureq = { version = "=3.5.0", optional = true, default-features = false, features = ["rustls"] }
 
 [features]
-default = ["stegocode"]
+default = ["stegocode", "faces", "network"]
 # The StegoCode workspace (Tools → StegoCode…, its key sequence, the plain JPEG for it) with
 # stego-core and Secret Protection Core. Without it Medley is a viewer and editor that holds none
 # of them.
 stegocode = ["dep:stegocode", "dep:stego-core", "dep:secret-protection-core"]
+# Faces on the computer: People in Browse, Find photos with this face and Rotate, Auto by
+# content, with models the person fetches on a click. Without it Medley holds no face code.
+faces = ["dep:rten", "dep:rten-tensor"]
+# Fetching on a click: the face models. A build without it never goes online.
+network = ["dep:ureq"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"
@@ -94,4 +108,17 @@ opt-level = 3
 [profile.dev.package.fdeflate]
 opt-level = 3
 [profile.dev.package.miniz_oxide]
+opt-level = 3
+# The face models run tens of times slower unoptimized.
+[profile.dev.package.rten]
+opt-level = 3
+[profile.dev.package.rten-gemm]
+opt-level = 3
+[profile.dev.package.rten-simd]
+opt-level = 3
+[profile.dev.package.rten-vecmath]
+opt-level = 3
+[profile.dev.package.rten-tensor]
+opt-level = 3
+[profile.dev.package.rten-base]
 opt-level = 3
