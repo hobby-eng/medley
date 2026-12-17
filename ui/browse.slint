@@ -8,6 +8,7 @@ import { Choices } from "common/menus.slint";
 import { Action, Caption, Heading } from "common/browser.slint";
 import { Organizer, CountRow, ShelfRow } from "common/organize.slint";
 import { Command } from "common/commands.slint";
+import { MapPane } from "map.slint";
 
 // A row with a title, a line under it and a note on the right.
 component ListRow inherits Rectangle {
@@ -192,6 +193,13 @@ export component BrowsePane inherits Rectangle {
                 HorizontalLayout { padding-left: 20px; padding-right: 20px; height: 20px; Caption { text: Organizer.people-note; font-size: 12px; } }
                 CountList { vertical-stretch: 1; rows: Organizer.people; open(i) => { Organizer.open-person(i); } }
             }
+        }
+        if Organizer.browse == 6: VerticalLayout {
+            PaneHead {
+                Heading { text: "Map"; horizontal-stretch: 1; }
+                Caption { text: "photos with a GPS position; a mark opens its photos"; font-size: 12px; }
+            }
+            MapPane { vertical-stretch: 1; }
         }
     }
 }

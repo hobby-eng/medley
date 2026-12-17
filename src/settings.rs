@@ -31,6 +31,9 @@ pub struct Settings {
     /// The toolbar's buttons in their order, as names (`grid list … slideshow`); empty for the
     /// default, `none` for no button. The viewer checks the names.
     pub toolbar_buttons: String,
+    /// Browse → Map loads its background from OpenStreetMap's tile servers. Off until the person
+    /// allows it in the map or in Settings.
+    pub map_tiles: bool,
 }
 
 /// The bars of the viewer that View shows or hides; all show on a first run.
@@ -78,6 +81,7 @@ impl Settings {
             grid_size: 32,
             compare: true,
             toolbar_buttons: String::new(),
+            map_tiles: false,
         }
     }
 
@@ -114,6 +118,7 @@ impl Settings {
                 "thumbnail-cache" => settings.thumbnail_cache = value == "shared",
                 "recent" => settings.remember_recent = value != "off",
                 "grid" => settings.grid = value == "shown",
+                "map-tiles" => settings.map_tiles = value == "openstreetmap",
                 "editor-view" => settings.compare = value != "single",
                 // Names of letters, digits and dashes only, so no line can be split by it.
                 "toolbar-buttons"
@@ -173,7 +178,7 @@ impl Settings {
             format!("toolbar-buttons = {}\n", self.toolbar_buttons)
         };
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\n{keys}thumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\n{keys}thumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}map-tiles = {}\n",
             self.theme,
             if self.depth == 1 {
                 "advanced"
@@ -194,6 +199,11 @@ impl Settings {
                 "before-and-after"
             } else {
                 "single"
+            },
+            if self.map_tiles {
+                "openstreetmap"
+            } else {
+                "off"
             }
         )
     }
@@ -243,8 +253,14 @@ mod tests {
         settings.grid_size = 48;
         settings.compare = false;
         settings.toolbar_buttons = "list grid space slideshow".into();
+        settings.map_tiles = true;
         let text = settings.text();
         assert!(text.contains("toolbar-buttons = list grid space slideshow\n"));
+        assert!(text.contains("map-tiles = openstreetmap\n"));
+        assert!(
+            !Settings::new("").map_tiles,
+            "the map stays offline until allowed"
+        );
         let read = Settings::parse(&text, Settings::new(""));
         assert_eq!(read.toolbar_buttons, "list grid space slideshow");
         let planted = Settings::parse("toolbar-buttons = grid\rtheme = 1", Settings::new(""));

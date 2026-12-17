@@ -6,6 +6,7 @@ mod details;
 #[cfg(feature = "faces")]
 mod faces;
 mod lists;
+mod map;
 mod menus;
 mod split;
 use super::{Command, Filters, Main, MenuRows, Organizer, PhotoGrid, PixelInfo, Theme, library};

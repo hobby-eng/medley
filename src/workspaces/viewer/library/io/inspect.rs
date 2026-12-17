@@ -32,6 +32,7 @@ pub(super) fn facts(path: PathBuf) -> Facts {
             path,
             bytes: None,
             dims: None,
+            position: None,
         };
     };
     let bytes = file.metadata().ok().map(|info| info.len());
@@ -44,6 +45,7 @@ pub(super) fn facts(path: PathBuf) -> Facts {
         .and_then(|e| e.orientation)
         .is_some_and(|o| (5..=8).contains(&o));
     Facts {
+        position: camera.as_ref().and_then(|e| e.position),
         date: camera
             .and_then(|e| e.taken)
             .map(|taken| exif::date(&taken))

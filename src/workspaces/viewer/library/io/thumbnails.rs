@@ -42,7 +42,6 @@ pub(in super::super) fn hold_all(held: bool) {
 }
 
 /// Whether StegoCode is open, so that no viewer work reads or writes photos.
-#[cfg(feature = "faces")]
 pub(in super::super) fn held() -> bool {
     HELD.load(Ordering::Relaxed)
 }
@@ -240,6 +239,7 @@ fn read_facts(
                 date: String::new(),
                 modified: String::new(),
                 dims: None,
+                position: None,
             }),
         }
     }

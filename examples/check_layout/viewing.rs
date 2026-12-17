@@ -1,6 +1,9 @@
 //! Screens of the photo list: the filter bar, the Sort menu with its second order, the groups by
 //! year, and Split view side by side and top and bottom.
-use super::{Command, Filters, Main, PhotoGroup, Screen, SideTile, Split};
+use super::{
+    Command, Filters, Main, MapMark, MapTile, MapView, Organizer, PhotoGroup, Screen, SideTile,
+    Split,
+};
 use slint::{
     ComponentHandle, LogicalPosition, Model, ModelRc, VecModel,
     platform::{PointerEventButton, WindowEvent},
@@ -56,7 +59,68 @@ fn split(ui: &Main, mode: i32) {
     side.set_mode(mode);
 }
 
+/// Browse → Map with tiles in two shades and three marks; `online` shows the source line, else
+/// the card that offers OpenStreetMap.
+fn map(ui: &Main, online: bool) {
+    let tile = |shade: u8| {
+        let mut pixels = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(256, 256);
+        for (i, pixel) in pixels.make_mut_slice().iter_mut().enumerate() {
+            let water = (i % 256) + (i / 256) < 200;
+            *pixel = if water {
+                slint::Rgba8Pixel::new(170, 211, 223, 255)
+            } else {
+                slint::Rgba8Pixel::new(shade, shade, 230, 255)
+            };
+        }
+        slint::Image::from_rgba8(pixels)
+    };
+    let tiles: Vec<MapTile> = (0..20)
+        .map(|i| MapTile {
+            x: (i % 5) as f32 * 256.0 - 60.0,
+            y: (i / 5) as f32 * 256.0 - 40.0,
+            size: 256.0,
+            image: if online {
+                tile(if i % 2 == 0 { 242 } else { 236 })
+            } else {
+                slint::Image::default()
+            },
+        })
+        .collect();
+    let marks = vec![
+        MapMark {
+            x: 220.0,
+            y: 180.0,
+            count: 14,
+        },
+        MapMark {
+            x: 260.0,
+            y: 210.0,
+            count: 3,
+        },
+        MapMark {
+            x: 470.0,
+            y: 330.0,
+            count: 128,
+        },
+    ];
+    let view = ui.global::<MapView>();
+    view.set_tiles(ModelRc::new(VecModel::from(tiles)));
+    view.set_marks(ModelRc::new(VecModel::from(marks)));
+    view.set_can_go_online(true);
+    view.set_online(online);
+    view.set_note("145 of 212 photos have a GPS position.".into());
+    ui.global::<Organizer>().set_browse(6);
+}
+
 pub(super) const SCREENS: &[Screen] = &[
+    Screen {
+        name: "map-online",
+        setup: |ui| map(ui, true),
+    },
+    Screen {
+        name: "map-offline",
+        setup: |ui| map(ui, false),
+    },
     Screen {
         name: "split-side-by-side",
         setup: |ui| split(ui, 1),

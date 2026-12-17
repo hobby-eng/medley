@@ -15,6 +15,7 @@ mod gallery;
 mod info;
 mod io;
 mod lines;
+mod map;
 mod order;
 mod organize;
 mod pixels;
@@ -27,7 +28,8 @@ mod split;
 mod tree;
 use super::{
     AssociationRow, Cell, Command, ComparePhoto, Filters, FolderRow, Info, LineMetrics, Main,
-    Organizer, PhotoGroup, PhotoLine, PhotoRow, PropertyRow, SideTile, Split, System,
+    MapMark, MapTile, MapView, Organizer, PhotoGroup, PhotoLine, PhotoRow, PropertyRow, SideTile,
+    Split, System,
 };
 use crate::files;
 use catalogue::Catalogue;
@@ -116,6 +118,8 @@ struct Library {
     faces: faces::State,
     /// The second gallery of Split view.
     side: split::Side,
+    /// Browse → Map.
+    map: map::Map,
 }
 impl Library {
     fn send(&self, ui: &Main, request: Request) {
@@ -642,6 +646,7 @@ pub(super) fn wire(
         #[cfg(feature = "faces")]
         faces: faces::State::new(face_events),
         side: split::Side::new(),
+        map: map::Map::new(),
     }));
     state.borrow_mut().show_tree(ui);
     ui.set_browser_lines(ModelRc::from(state.borrow().lines.clone()));
@@ -658,6 +663,7 @@ pub(super) fn wire(
     pixels::wire(ui, &state);
     organize::wire(ui, &state);
     split::wire(ui, &state);
+    map::wire(ui, &state);
     state.borrow_mut().start_albums(ui);
     if !paths.is_empty() {
         state.borrow().send(ui, Request::Files(1, paths));
@@ -677,6 +683,7 @@ pub(super) fn wire(
         let mut library = state.borrow_mut();
         library.follow_window(&ui);
         library.side_tick(&ui);
+        library.map_tick(&ui);
         library.settle(&ui);
     });
     Ok(timer)

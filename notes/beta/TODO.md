@@ -41,7 +41,7 @@ Every request from the owner in the beta session of 2026-12-12, in the order giv
     ~/.local/share/medley.
 14. done (351f412). Multiple selection (Ctrl+click, Shift+click, Ctrl+A) for the context menu and
     batch commands.
-15. next (decided). Map view of photos with GPS positions, as in digiKam. Decided: the public
+15. done. Map view of photos with GPS positions, as in digiKam. Decided: the public
     viewer may load map tiles from the network (OpenStreetMap or similar); StegoCode never uses
     the network. ARCHITECTURE.md and ROADMAP.md change accordingly. An HTTP client crate needs
     consent when the map is built.

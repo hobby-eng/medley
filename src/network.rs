@@ -1,7 +1,10 @@
 //! The one place Medley goes online: fetching a file the person asked for with a click, such as
-//! the face models. Each file comes over HTTPS from an address written in Medley, must have the
-//! size and SHA-256 written beside it, and is written only once it checks; a part never stays.
-//! Nothing goes online while StegoCode is open, and a fetch under way stops when it opens.
+//! the face models, and the map's tiles once the person allowed them. Each file comes over HTTPS
+//! from an address written in Medley; a file must have the size and SHA-256 written beside it and
+//! is written only once it checks, and a part never stays. A tile is a small picture read into
+//! memory, at most a set size, which its caller decodes before it keeps it; at most two tiles
+//! come at a time in the whole program, over one pool of connections. Nothing goes online while
+//! StegoCode is open, and a fetch under way stops when it opens.
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::Path;
@@ -17,7 +20,6 @@ pub fn hold(held: bool) {
     HELD.store(held, Ordering::SeqCst);
 }
 
-#[cfg_attr(not(feature = "faces"), allow(dead_code))]
 fn held() -> bool {
     HELD.load(Ordering::SeqCst)
 }
@@ -116,6 +118,105 @@ pub fn fetch(
     written
 }
 
+/// How Medley names itself to a server: its name, version and where it lives, so the server's
+/// people can reach the project. Nothing about the person or the computer.
+const USER_AGENT: &str = concat!(
+    "Medley/",
+    env!("CARGO_PKG_VERSION"),
+    " (+",
+    env!("CARGO_PKG_REPOSITORY"),
+    ")"
+);
+
+/// The most small fetches under way at once in the whole program: the tile server's rules ask
+/// for two at most.
+const SMALL_AT_ONCE: usize = 2;
+static SMALL_BUSY: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+static SMALL_FREE: std::sync::Condvar = std::sync::Condvar::new();
+
+/// A place among the small fetches under way, given back when it drops.
+struct Slot;
+
+impl Slot {
+    fn take() -> Self {
+        let mut busy = SMALL_BUSY
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        while *busy >= SMALL_AT_ONCE {
+            busy = SMALL_FREE
+                .wait(busy)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+        *busy += 1;
+        Self
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let mut busy = SMALL_BUSY
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *busy = busy.saturating_sub(1);
+        SMALL_FREE.notify_one();
+    }
+}
+
+/// One pool of connections for every small fetch, so a server is not greeted anew each time.
+fn small_agent() -> &'static ureq::Agent {
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    AGENT.get_or_init(|| {
+        ureq::Agent::config_builder()
+            .https_only(true)
+            .timeout_connect(Some(Duration::from_secs(10)))
+            .timeout_recv_response(Some(Duration::from_secs(15)))
+            .timeout_per_read(Some(Duration::from_secs(10)))
+            .timeout_global(Some(Duration::from_secs(30)))
+            .user_agent(USER_AGENT)
+            .build()
+            .into()
+    })
+}
+
+/// Fetches a small public picture, such as a map tile, into memory: over HTTPS, at most `limit`
+/// bytes, within short deadlines; it stops between reads when StegoCode opens.
+pub fn fetch_small(address: &str, limit: u64) -> Result<Vec<u8>, String> {
+    if !address.starts_with("https://") {
+        return Err("Medley fetches only over HTTPS.".into());
+    }
+    if held() {
+        return Err("Nothing is fetched while StegoCode is open.".into());
+    }
+    let _slot = Slot::take();
+    if held() {
+        return Err("Nothing is fetched while StegoCode is open.".into());
+    }
+    let response = small_agent()
+        .get(address)
+        .call()
+        .map_err(|e| format!("Could not fetch: {e}"))?;
+    let mut body = response.into_body();
+    let mut reader = body.with_config().limit(limit).reader();
+    let mut bytes = Vec::new();
+    let mut buffer = [0_u8; 16 * 1024];
+    loop {
+        if held() {
+            return Err("The fetch stopped because StegoCode opened.".into());
+        }
+        let n = reader
+            .read(&mut buffer)
+            .map_err(|e| format!("Could not fetch: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&buffer[..n]);
+    }
+    if held() {
+        return Err("Nothing is kept while StegoCode is open.".into());
+    }
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,7 +237,13 @@ mod tests {
             ..plain
         };
         let refused = fetch(&secure, &into, &stop, |_| {});
+        let small = fetch_small("https://example.org/tile.png", 1024);
         hold(false);
+        assert!(small.is_err_and(|e| e.contains("StegoCode")));
+        assert!(
+            fetch_small("http://example.org/tile.png", 1024).is_err_and(|e| e.contains("HTTPS"))
+        );
+        assert!(USER_AGENT.starts_with("Medley/") && USER_AGENT.contains("https://"));
         assert!(refused.is_err_and(|e| e.contains("StegoCode")));
         assert!(!into.exists());
     }

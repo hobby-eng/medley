@@ -38,7 +38,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     // Edit.
     // View.
     // Browse.
-    planned!(BrowseMap, "Map", 15, &[alt(Key::Symbol('6'))]),
     #[cfg(not(feature = "faces"))]
     planned!(BrowsePeople, "People", 31, &[alt(Key::Symbol('7'))]),
     planned!(BrowseMusic, "Music", 95, &[alt(Key::Symbol('8'))]),

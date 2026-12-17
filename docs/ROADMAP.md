@@ -59,7 +59,7 @@ details match the selected file. Integrate the visual concept before restyling i
 - [ ] One downloads module for everything that goes online (update check, plugins, models, map
       tiles): HTTPS only, short timeouts, size caps, signature or checksum checks, a download
       only on a click, and no network at all while StegoCode is open. In part: `src/network.rs`
-      fetches the face models this way.
+      fetches the face models this way, and the map's tiles once the map is allowed online.
 
 Build options remove whole parts from the binary and their entries from the menus:
 
@@ -228,13 +228,14 @@ moves without a preview and a confirmation.
 - [x] Arrange files by collections (collection folders with album folders inside), with a preview
       of every move, no replaced files and albums that follow.
 - [x] Browse menu: Photos, Albums, Collections, Tags, Dates (years, months, days).
-- [ ] Map and People in Browse, with the map and face grouping.
+- [x] Map and People in Browse, with the map and face grouping.
 - [x] Favorites: a star on photos, a built-in Favorites collection first in Browse with the
       categories Travel, Family, Nature and New category…; stored only in Medley's lists.
 - [x] Selection rows in Edit: Select all, Select none, Invert selection.
 - [x] More photo sort orders (path, date modified, pixel size, orientation, aspect ratio);
-      albums sorted by name, date, folder and category. GPS position comes with the map.
-- [ ] Map of photos with GPS positions; tiles load from the network in the public viewer only.
+      albums sorted by name, date, folder and category.
+- [x] Map of photos with GPS positions; tiles load from the network in the public viewer only,
+      once allowed, and stay a week in the cache.
 - [x] Edit metadata for JPEG: description, author, copyright, date taken and keywords written to
       EXIF and a new XMP block as a copy, never over the original.
 - [ ] Edit metadata: an XMP reader so existing XMP is updated too, separate EXIF and XMP tabs in

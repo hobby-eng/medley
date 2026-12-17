@@ -31,6 +31,8 @@ pub(super) struct Item {
     pub thumb: Option<Size>,
     /// No thumbnail could be made; it is not asked for again.
     pub failed: bool,
+    /// Where it was taken, from its GPS data: latitude and longitude in degrees.
+    pub position: Option<(f64, f64)>,
 }
 
 impl Item {
@@ -61,6 +63,7 @@ impl Item {
             known: false,
             thumb: None,
             failed: false,
+            position: None,
         }
     }
 

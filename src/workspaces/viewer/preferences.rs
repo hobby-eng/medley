@@ -1,12 +1,26 @@
 //! Preferences of a viewer window: the theme, the detail level, the menu bar and the StegoCode
 //! key sequence. The main window reads them at start; every window writes them when they change.
 //! A build without StegoCode keeps the saved sequence as it found it and offers no keys for it.
-use super::{Main, Panels, PhotoGrid, Theme};
+use super::{Main, MapView, Panels, PhotoGrid, Theme};
 use crate::settings::{Bars, Settings};
 #[cfg(feature = "stegocode")]
 use crate::workspaces::stegocode::shortcut;
 use slint::ComponentHandle;
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Browse → Map may show OpenStreetMap: one choice for every window, as saved. A build without
+/// the network keeps the saved choice as it found it and never goes online.
+static MAP_ALLOWED: AtomicBool = AtomicBool::new(false);
+
+/// Records the choice of OpenStreetMap for every window; each window's map follows it.
+pub(super) fn allow_map(allowed: bool) {
+    MAP_ALLOWED.store(allowed, Ordering::Relaxed);
+}
+
+pub(super) fn map_allowed() -> bool {
+    MAP_ALLOWED.load(Ordering::Relaxed)
+}
 
 /// The sequence a build starts with: StegoCode's default, or none without StegoCode.
 fn built_in() -> &'static str {
@@ -45,6 +59,10 @@ pub(super) fn load(ui: &Main) {
     grid.set_shown(settings.grid);
     grid.set_size(settings.grid_size);
     ui.set_edit_compare(settings.compare);
+    allow_map(settings.map_tiles);
+    let map = ui.global::<MapView>();
+    map.set_can_go_online(cfg!(feature = "network"));
+    map.set_online(settings.map_tiles && cfg!(feature = "network"));
     let panels = ui.global::<Panels>();
     panels.set_search(settings.bars.search);
     panels.set_toolbar(settings.bars.toolbar);
@@ -79,6 +97,9 @@ fn load_keys(ui: &Main, saved: &str) {
 pub(super) fn copy_bars(from: &Main, to: &Main) {
     super::toolbar::show(to, &super::toolbar::current(from));
     to.set_edit_compare(from.get_edit_compare());
+    let (map, new_map) = (from.global::<MapView>(), to.global::<MapView>());
+    new_map.set_can_go_online(map.get_can_go_online());
+    new_map.set_online(map.get_online());
     let (grid, new_grid) = (from.global::<PhotoGrid>(), to.global::<PhotoGrid>());
     new_grid.set_shown(grid.get_shown());
     new_grid.set_size(grid.get_size());
@@ -102,6 +123,7 @@ fn current(ui: &Main) -> Settings {
         grid_size: ui.global::<PhotoGrid>().get_size(),
         compare: ui.get_edit_compare(),
         toolbar_buttons: super::toolbar::current(ui).text(),
+        map_tiles: map_allowed(),
         bars: Bars {
             search: ui.global::<Panels>().get_search(),
             toolbar: ui.global::<Panels>().get_toolbar(),
@@ -123,6 +145,12 @@ pub(super) fn wire(ui: &Main) {
             && let Err(error) = super::recent::remember(ui.get_remember_recent())
         {
             ui.set_browser_status(error.into());
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_map_switched(move || {
+        if let Some(ui) = weak.upgrade() {
+            allow_map(ui.global::<MapView>().get_online());
         }
     });
     let weak = ui.as_weak();

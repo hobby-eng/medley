@@ -1,0 +1,153 @@
+// Browse → Map: the listed photos that carry a GPS position, as numbered marks on a map. Rust
+// (library/map.rs) places the tiles and the marks in this pane's own pixels; dragging moves the
+// map, the wheel and the buttons zoom, and a mark opens its photos. The background comes from
+// OpenStreetMap only once the person allowed it; without it the map is a plain grid.
+import { Theme } from "common/theme.slint";
+import { Action, Caption, Heading } from "common/browser.slint";
+
+// One square of the map at a place in the pane; `image` is empty until the tile arrives.
+export struct MapTile { x: length, y: length, size: length, image: image }
+// A mark: the photos taken near one place, centred at a place in the pane.
+export struct MapMark { x: length, y: length, count: int }
+
+export global MapView {
+    in property <[MapTile]> tiles;
+    in property <[MapMark]> marks;
+    // The background comes from OpenStreetMap; this Medley can go online for it.
+    in-out property <bool> online;
+    in property <bool> can-go-online;
+    // How many listed photos carry a position, of how many.
+    in property <string> note;
+    // Why tiles did not come, when they did not.
+    in property <string> problem;
+    in property <int> zoom;
+    // Squares of OpenStreetMap show, so its credit line does.
+    in property <bool> attribution;
+    // The offer of OpenStreetMap was put aside in this window.
+    in-out property <bool> grid-kept;
+    callback resized(length, length);
+    callback dragged(length, length);
+    // Steps in (positive) or out, around a place in the pane.
+    callback zoomed(int, length, length);
+    callback fit();
+    callback open(int);
+    // The person allowed the background from OpenStreetMap.
+    callback allow();
+}
+
+export component MapPane inherits Rectangle {
+    background: Theme.panel;
+    clip: true;
+    changed width => { MapView.resized(self.width, self.height); }
+    changed height => { MapView.resized(self.width, self.height); }
+    init => { MapView.resized(self.width, self.height); }
+    for tile in MapView.tiles: Rectangle {
+        x: tile.x;
+        y: tile.y;
+        width: tile.size;
+        height: tile.size;
+        border-width: 1px;
+        border-color: Theme.line;
+        Image { width: parent.width; height: parent.height; source: tile.image; }
+    }
+    drag := TouchArea {
+        mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+        property <length> last-x;
+        property <length> last-y;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                self.last-x = self.mouse-x;
+                self.last-y = self.mouse-y;
+            }
+        }
+        moved => {
+            if self.pressed {
+                MapView.dragged(self.mouse-x - self.last-x, self.mouse-y - self.last-y);
+                self.last-x = self.mouse-x;
+                self.last-y = self.mouse-y;
+            }
+        }
+        double-clicked => { MapView.zoomed(1, self.mouse-x, self.mouse-y); }
+        // A wheel notch is one step; a touchpad's small moves add up to one.
+        property <length> wheel;
+        scroll-event(e) => {
+            self.wheel += e.delta-y;
+            if self.wheel >= 60px { self.wheel = Math.min(self.wheel - 60px, 60px); MapView.zoomed(1, self.mouse-x, self.mouse-y); }
+            if self.wheel <= -60px { self.wheel = Math.max(self.wheel + 60px, -60px); MapView.zoomed(-1, self.mouse-x, self.mouse-y); }
+            return accept;
+        }
+    }
+    for mark[i] in MapView.marks: Rectangle {
+        property <length> side: mark.count >= 100 ? 40px : mark.count >= 10 ? 34px : 28px;
+        x: mark.x - self.side / 2;
+        y: mark.y - self.side / 2;
+        width: self.side;
+        height: self.side;
+        border-radius: self.side / 2;
+        background: open.has-hover ? Theme.primary-hover : Theme.accent;
+        border-width: 2px;
+        border-color: Theme.panel;
+        accessible-role: button;
+        accessible-label: mark.count == 1 ? "1 photo" : mark.count + " photos";
+        Text { text: mark.count; color: Theme.accent-ink; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+        open := TouchArea { mouse-cursor: pointer; clicked => { MapView.open(i); } }
+    }
+    // Zoom and fit, at the top right.
+    VerticalLayout {
+        x: parent.width - 52px;
+        y: 12px;
+        width: 40px;
+        spacing: 4px;
+        Action { text: "+"; compact: true; accessible-role: button; accessible-label: "Zoom in"; clicked => { MapView.zoomed(1, root.width / 2, root.height / 2); } }
+        Action { text: "−"; compact: true; accessible-role: button; accessible-label: "Zoom out"; clicked => { MapView.zoomed(-1, root.width / 2, root.height / 2); } }
+        Action { text: "⤢"; compact: true; accessible-role: button; accessible-label: "Fit every photo"; clicked => { MapView.fit(); } }
+    }
+    // What the map shows, at the bottom left, and the map's source, at the bottom right.
+    Rectangle {
+        x: 8px;
+        y: parent.height - 30px;
+        width: note-text.preferred-width + 16px;
+        height: 22px;
+        border-radius: 4px;
+        background: Theme.panel2;
+        note-text := Caption { text: MapView.problem != "" ? MapView.problem : MapView.note; font-size: 11px; }
+    }
+    if MapView.attribution: Rectangle {
+        x: parent.width - self.width - 8px;
+        y: parent.height - 30px;
+        width: source.preferred-width + 16px;
+        height: 22px;
+        border-radius: 4px;
+        background: Theme.panel2;
+        source := Caption { text: "© OpenStreetMap contributors"; font-size: 11px; }
+    }
+    if !MapView.online && !MapView.grid-kept: Rectangle {
+        x: 12px;
+        y: 12px;
+        width: Math.min(460px, parent.width - 76px);
+        height: card.preferred-height;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Theme.edge;
+        background: Theme.panel2;
+        card := VerticalLayout {
+            padding: 14px;
+            spacing: 8px;
+            Heading { text: "A plain map"; font-size: 13px; }
+            Text {
+                text: MapView.can-go-online
+                    ? "The photos with a GPS position show on a grid. The streets and coast lines can come from OpenStreetMap's servers on the internet: Medley then asks them for the squares of the map in view, so they learn which part of the world is shown, as with any online map, and keeps the squares in ~/.cache/medley/map-tiles. Nothing else about the photos is sent."
+                    : "The photos with a GPS position show on a grid. This Medley was built without network access, so the map has no streets or coast lines.";
+                color: Theme.soft;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                if MapView.can-go-online: Action { text: "Use OpenStreetMap"; primary: true; clicked => { MapView.allow(); } }
+                Action { text: MapView.can-go-online ? "Keep the grid" : "Close"; clicked => { MapView.grid-kept = true; } }
+            }
+        }
+    }
+}

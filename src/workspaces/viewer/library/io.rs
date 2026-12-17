@@ -156,6 +156,8 @@ pub(super) struct Facts {
     pub modified: String,
     /// The upright pixel size, when the header gives it.
     pub dims: Option<(u32, u32)>,
+    /// Where the photo was taken, as its GPS data says: latitude and longitude in degrees.
+    pub position: Option<(f64, f64)>,
 }
 /// What the details panel and the clean dialog show about the selected photo.
 pub(super) struct Inspection {

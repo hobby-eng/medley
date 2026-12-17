@@ -19,7 +19,7 @@ export struct AlbumPick { name: string, albums: [string], favorites: bool }
 export struct ShelfRow { name: string, depth: int, album: bool, current: bool }
 
 export global Organizer {
-    // What the main area lists: 0 photos, 1 albums, 2 collections, 3 tags, 4 dates, 5 people.
+    // What the main area lists: 0 photos, 1 albums, 2 collections, 3 tags, 4 dates, 5 people, 6 map.
     in-out property <int> browse;
     in property <[AlbumRow]> albums;
     // The collection whose albums the Albums list shows; empty when it shows every album.

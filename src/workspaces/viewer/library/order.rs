@@ -144,6 +144,8 @@ pub(super) enum Narrow {
     /// The photos of a person, or with a face, under a name for the heading.
     #[cfg(feature = "faces")]
     Person(String, std::collections::BTreeSet<std::path::PathBuf>),
+    /// The photos of one mark of the map.
+    Place(std::collections::BTreeSet<std::path::PathBuf>),
 }
 
 impl Narrow {
@@ -153,6 +155,7 @@ impl Narrow {
             Self::Date(key) => browse::under(&item.date, key),
             #[cfg(feature = "faces")]
             Self::Person(_, photos) => photos.contains(item.path()),
+            Self::Place(photos) => photos.contains(item.path()),
         }
     }
 
@@ -163,6 +166,7 @@ impl Narrow {
             Self::Date(key) => format!("Photos of {}", browse::title(key)),
             #[cfg(feature = "faces")]
             Self::Person(name, _) => name.clone(),
+            Self::Place(_) => "Photos taken at this place".into(),
         }
     }
 }

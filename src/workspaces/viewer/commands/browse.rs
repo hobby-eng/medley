@@ -72,6 +72,22 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::BrowsePeople, "People")
     },
     Entry {
+        keys: &[alt(Key::Symbol('6'))],
+        enabled: in_viewer,
+        checked: |s| s.viewer() && s.state.browse == 6,
+        run: |ui, _| organize(ui, Command::BrowseMap),
+        help: Help::Text(
+            "Browse, Map (Alt+6) shows where the listed photos were taken, from their GPS \
+             positions, as numbered marks; marks close together join, and a click on one shows \
+             its photos; it follows the search and filters. Drag to move, the wheel or the + and \
+             − buttons to zoom, and ⤢ fits every photo. The map is a plain grid until you allow \
+             its streets and coast lines from OpenStreetMap's servers, in the map or in \
+             Settings; those servers then learn which part of the world is shown, and the \
+             squares are kept a week in ~/.cache/medley/map-tiles.",
+        ),
+        ..Entry::new(Command::BrowseMap, "Map")
+    },
+    Entry {
         keys: &[plain(Key::Letter('.'))],
         enabled: viewer_photo,
         run: |ui, _| organize(ui, Command::ToggleStar),

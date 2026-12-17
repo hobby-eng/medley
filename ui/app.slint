@@ -12,12 +12,13 @@ import { PhotoGrid } from "common/grid.slint";
 import { PixelInfo, PickedColour } from "common/pixels.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow } from "common/organize.slint";
 import { Split, SideTile } from "common/split.slint";
+import { MapView, MapTile, MapMark } from "map.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings, SelectSettings } from "editor.slint";
 import { Compare, ComparePhoto } from "compare.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, FaceModelsDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -99,6 +100,8 @@ export component Main inherits Window {
     // File → Recent keeps the folders and photos opened; off empties it.
     in-out property <bool> remember-recent: true;
     callback remember-recent-switched();
+    // Settings chose OpenStreetMap for Browse → Map, or the plain grid.
+    callback map-switched();
     in property <[FolderRow]> folders;
     in property <[string]> tags;
     in property <int> browser-selected: -1;
@@ -991,6 +994,9 @@ export component Main inherits Window {
             cache-switched => { root.thumbnail-cache-switched(); root.preferences-changed(); }
             remember-recent <=> root.remember-recent;
             recent-switched => { root.remember-recent-switched(); root.preferences-changed(); }
+            map-tiles <=> MapView.online;
+            map-online-built: MapView.can-go-online;
+            map-switched => { root.map-switched(); root.preferences-changed(); }
             keys <=> root.settings-keys; problem <=> root.settings-problem; default-keys: root.default-stegocode-keys;
             changed theme => { Theme.v = self.theme; }
             describe(text, ctrl, alt, shift) => { return root.describe-key(text, ctrl, alt, shift); }

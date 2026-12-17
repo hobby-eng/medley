@@ -59,6 +59,7 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         #[cfg(feature = "faces")]
         faces: super::faces::State::new(std::sync::mpsc::channel().0),
         side: super::split::Side::new(),
+        map: super::map::Map::new(),
     }
 }
 
@@ -103,6 +104,7 @@ fn facts(g: u64, path: &str, date: &str, bytes: u64) -> Event {
             date: date.into(),
             modified: date.into(),
             dims: Some((9, 9)),
+            position: None,
         }],
     )
 }

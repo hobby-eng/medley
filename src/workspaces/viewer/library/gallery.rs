@@ -207,6 +207,7 @@ impl Library {
             entry.row.date = fact.date.as_str().into();
             entry.date = fact.date;
             entry.modified = fact.modified;
+            entry.position = fact.position;
             if let Some(dims) = fact.dims
                 && !entry.failed
             {

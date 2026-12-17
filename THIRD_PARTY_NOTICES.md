@@ -28,6 +28,14 @@ OpenCV Zoo (https://github.com/opencv/opencv_zoo) and checks their SHA-256 befor
 YuNet `face_detection_yunet_2023mar.onnx` under the MIT licence, and SFace
 `face_recognition_sface_2021dec.onnx` under the Apache License 2.0.
 
+## Map tiles
+
+Medley does not ship map data. Once allowed, Browse → Map shows tiles from OpenStreetMap's tile
+server (https://tile.openstreetmap.org), under its tile usage policy, and keeps them a week in
+`~/.cache/medley/map-tiles`, deleting them after. Map data © OpenStreetMap contributors,
+available under the Open Database License (https://www.openstreetmap.org/copyright); the map
+shows this line while tiles show.
+
 ## EFF large wordlist
 
 EFF large wordlist by Joseph Bonneau and the Electronic Frontier Foundation.
