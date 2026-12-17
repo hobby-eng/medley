@@ -76,6 +76,30 @@ fn press(ui: &Main, modifiers: &[Key], text: impl Into<slint::SharedString>) {
     }
 }
 
+/// The wheel turned once over the middle of the window, `up` away from the person, with
+/// modifier keys held.
+fn wheel(ui: &Main, modifiers: &[Key], up: bool) {
+    let size = ui.window().size().to_logical(ui.window().scale_factor());
+    let position = slint::LogicalPosition::new(size.width / 2.0, size.height / 2.0);
+    for key in modifiers {
+        ui.window().dispatch_event(WindowEvent::KeyPressed {
+            text: (*key).into(),
+        });
+    }
+    ui.window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    ui.window().dispatch_event(WindowEvent::PointerScrolled {
+        position,
+        delta_x: 0.0,
+        delta_y: if up { 120.0 } else { -120.0 },
+    });
+    for key in modifiers.iter().rev() {
+        ui.window().dispatch_event(WindowEvent::KeyReleased {
+            text: (*key).into(),
+        });
+    }
+}
+
 /// A new folder of three small JPEG photos, two of them identical, and a subfolder.
 fn folder() -> Result<PathBuf, Box<dyn Error>> {
     let mut nonce = [0_u8; 8];
@@ -183,6 +207,21 @@ fn check_keys(ui: &Main) -> Outcome {
     assert_eq!(ui.get_photo_zoom(), 1.5);
     press(ui, &[], "f");
     assert_eq!(ui.get_photo_zoom(), 0.0, "F fits the photo again");
+    wheel(ui, &[Key::Control], true);
+    assert!(ui.get_photo_zoom() > 0.0, "Ctrl and the wheel zoom in");
+    press(ui, &[], "f");
+    let grid = ui.global::<PhotoGrid>();
+    grid.set_shown(true);
+    let size = grid.get_size();
+    wheel(ui, &[Key::Alt], true);
+    assert_eq!(
+        grid.get_size(),
+        size * 2,
+        "Alt and the wheel make the grid larger"
+    );
+    wheel(ui, &[Key::Alt], false);
+    assert_eq!(grid.get_size(), size);
+    grid.set_shown(false);
     press(ui, &[], Key::Home);
     assert_eq!(ui.get_browser_selected(), 0);
     press(ui, &[], Key::RightArrow);
@@ -343,6 +382,15 @@ fn check_editing(ui: &Main) -> Outcome {
     wait(ui, "the flip", |ui| ui.get_edit_steps() == 1)?;
     ui.invoke_run(Command::FilterSepia);
     wait(ui, "the sepia filter", |ui| ui.get_edit_steps() == 2)?;
+    // Ctrl and the wheel zoom the photo being edited; holding \ shows it before editing.
+    wheel(ui, &[Key::Control], true);
+    assert!(ui.get_edit_zoom() > 1.0, "the editor zooms");
+    ui.window()
+        .dispatch_event(WindowEvent::KeyPressed { text: "\\".into() });
+    assert!(ui.get_edit_peek(), "held, the photo before editing shows");
+    ui.window()
+        .dispatch_event(WindowEvent::KeyReleased { text: "\\".into() });
+    assert!(!ui.get_edit_peek(), "let go, the result shows again");
     ui.invoke_run(Command::Clean);
     assert_eq!(
         ui.get_edit_tool(),
@@ -893,6 +941,8 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
     let seen = opened.clone();
     let result = (|| -> Outcome {
         let ui = Main::new()?;
+        // Laid out at a desk size, so the wheel finds the photo under the pointer.
+        ui.window().set_size(slint::LogicalSize::new(1200.0, 800.0));
         ui.set_thumbnail_cache(false);
         // A hidden window pauses its thumbnail and facts threads.
         ui.show()?;

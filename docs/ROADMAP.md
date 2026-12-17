@@ -29,7 +29,7 @@ small: everything heavy is a plugin ([section 9](#9-plugins)).
       list, Clear list; a Settings switch to stop remembering; nothing from StegoCode is recorded.
 - [x] View → Show grid over the photo in preview, full screen and the editor, with Grid size
       (8 to 128 image pixels or custom), a key to toggle it and keys to resize it.
-- [ ] The grid resized by the mouse wheel with a modifier.
+- [x] The grid resized by the mouse wheel with a modifier (Alt), and the photo zoomed by Ctrl and the wheel.
 - [x] View → Toolbars and panels: every panel switch in one submenu with check marks, Show all
       and Reset to default.
 - [x] View → Toolbars and panels → Customize toolbar chooses and orders the toolbar's buttons.
@@ -149,7 +149,7 @@ Next viewer round:
 - [ ] Replace colour inside a selection (once selections exist) and from a palette.
 - [x] The editor shows the photo before editing and the live result side by side, or one above
       the other for a wide photo; Before and after switches to the single view with Show original.
-- [ ] Zoom and pan in the editor, linked between before and after; hold to compare.
+- [x] Zoom and pan in the editor, linked between before and after; hold \\ to compare.
 - [x] Batch actions: Convert…, Resize…, Rotate… and Combine steps… (Ctrl+B) write the selection
       or the list as new files into a folder, through a turn, a flip, a filter and auto level;
       Clean metadata… writes them without the groups ticked, the image data byte for byte.

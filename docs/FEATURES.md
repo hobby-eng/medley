@@ -218,7 +218,7 @@ View or a photo's menu, Compare shows two to four selected photos side by side, 
 
 View menu
 
-View, Grid shows lines over the photo every so many of its own pixels, in the preview, full screen and the editor, as a guide for straight lines and even spacing. Show grid (Ctrl+') turns it on and off; 8 to 128 px or Custom… set the spacing, and Smaller grid (Ctrl+[) and Larger grid (Ctrl+]) halve and double it. Each line is dark and light side by side, so it shows on any photo. The grid is remembered.
+View, Grid shows lines over the photo every so many of its own pixels, in the preview, full screen and the editor, as a guide for straight lines and even spacing. Show grid (Ctrl+') turns it on and off; 8 to 128 px or Custom… set the spacing, and Smaller grid (Ctrl+[) and Larger grid (Ctrl+]), or Alt and the mouse wheel over the photo in the preview and full screen, halve and double it; there Ctrl and the wheel zoom the photo. Each line is dark and light side by side, so it shows on any photo. The grid is remembered.
 
 Also shown as: Show grid, 8 px, 16 px, 32 px, 64 px, 128 px, Custom…, Smaller grid, Larger grid.
 
@@ -332,7 +332,7 @@ Browse, Books (Alt+9) lists the PDF, DjVu, comic (CBZ, CBR) and EPUB books of th
 
 Image menu, a photo's menu · keys `Ctrl+E`
 
-Image, Edit photo… opens the editor: crop, turns and flips, resize, colours, filters, effects, red eye and metadata cleaning, each step undoable. It shows the photo before editing beside the result, or one above the other where that shows both larger; Before and after switches to the result alone, where Show original compares. The original never changes; Save a copy writes the result.
+Image, Edit photo… opens the editor: crop, turns and flips, resize, colours, filters, effects, red eye and metadata cleaning, each step undoable. It shows the photo before editing beside the result, or one above the other where that shows both larger; Before and after switches to the result alone, where Show original compares, and holding \ shows the photo before editing over the result until it is let go, the tool in use left as it is. Ctrl and the mouse wheel zoom at the pointer, and the buttons at the lower right zoom out, back to the whole photo and in; a large photo zooms as far as the reduced copy the editor works on shows sharply, a smaller one up to 16 times. Zoomed, the wheel, the middle button or a drag where no tool draws moves the photo, and the photo before editing follows; a double click where no tool draws fits it again. The original never changes; Save a copy writes the result at full size.
 
 ### Rotate left
 

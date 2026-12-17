@@ -42,8 +42,15 @@ pub(super) const ENTRIES: &[Entry] = &[
             "Image, Edit photo… opens the editor: crop, turns and flips, resize, colours, filters, \
              effects, red eye and metadata cleaning, each step undoable. It shows the photo before \
              editing beside the result, or one above the other where that shows both larger; \
-             Before and after switches to the result alone, where Show original compares. The \
-             original never changes; Save a copy writes the result.",
+             Before and after switches to the result alone, where Show original compares, and \
+             holding \\ shows the photo before editing over the result until it is let go, the \
+             tool in use left as it is. Ctrl and the mouse wheel zoom at the pointer, and the \
+             buttons at the lower right zoom out, back to the whole photo and in; a large photo \
+             zooms as far as the reduced copy the editor works on shows sharply, a smaller one \
+             up to 16 times. Zoomed, the wheel, the middle button or a drag where no tool draws \
+             moves the photo, and the photo before editing follows; a double click where no tool \
+             draws fits it again. The original never changes; Save a copy writes the result at \
+             full size.",
         ),
         ..Entry::new(Command::EditPhoto, "Edit photo…")
     },

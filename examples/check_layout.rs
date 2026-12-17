@@ -790,6 +790,13 @@ const SCREENS: &[Screen] = &[
         setup: |ui| editor(ui, 0),
     },
     Screen {
+        name: "edit-crop-zoomed",
+        setup: |ui| {
+            editor(ui, 0);
+            ui.set_edit_zoom(3.0);
+        },
+    },
+    Screen {
         name: "edit-rotate",
         setup: |ui| {
             editor(ui, 1);

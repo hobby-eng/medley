@@ -4,7 +4,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Caption } from "browser.slint";
-import { GridLines } from "grid.slint";
+import { GridLines, PhotoGrid } from "grid.slint";
 import { PixelInfo, PixelProbe } from "pixels.slint";
 
 // One listed photo. `date` is when it was taken, else when the file last changed. `thumb` is
@@ -25,8 +25,28 @@ export struct FolderRow { name: string, path: string, depth: int, selected: bool
 
 // The whole of a shown photo: a right click there opens the photo's menu, as it does on a tile,
 // and a click lets the keys move through the photos.
+// With Ctrl the wheel zooms the photo, with Alt it changes the grid over it; otherwise it scrolls
+// a zoomed photo as before.
 component PhotoArea inherits TouchArea {
     callback context(length, length);
+    callback zoom-wheel(bool);
+    callback grid-wheel(bool);
+    // The wheel turned so far: a step each notch, 60 px, so the many small turns of a touchpad
+    // or a fine wheel make one step, not one each.
+    property <length> turned;
+    scroll-event(e) => {
+        let zoom = e.modifiers.control && !e.modifiers.alt;
+        let grid = e.modifiers.alt && !e.modifiers.control && PhotoGrid.shown;
+        if e.delta-y == 0 || !(zoom || grid) { return reject; }
+        if (self.turned > 0px && e.delta-y < 0px) || (self.turned < 0px && e.delta-y > 0px) { self.turned = 0px; }
+        self.turned += e.delta-y;
+        if Math.abs(self.turned) >= 60px {
+            let up = self.turned > 0px;
+            self.turned = 0px;
+            if zoom { root.zoom-wheel(up); } else { root.grid-wheel(up); }
+        }
+        return accept;
+    }
     pointer-event(e) => {
         if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
             root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
@@ -187,6 +207,9 @@ export component Gallery inherits FocusScope {
     callback open(int);
     callback sort-by(int);
     callback context(int, length, length);
+    // The wheel over the shown photo with Ctrl (zoom) or Alt (grid); `true` larger.
+    callback zoom-wheel(bool);
+    callback grid-wheel(bool);
     // The view's line sizes, how far it is scrolled and its visible height, whenever one changes.
     callback lines-wanted(LineMetrics, length, length);
     // Moves the selection by lines and by pages of lines, keeping its column.
@@ -242,6 +265,8 @@ export component Gallery inherits FocusScope {
             PhotoArea {
                 clicked => { root.focus(); }
                 context(x, y) => { root.context(root.selected, x, y); }
+                zoom-wheel(up) => { root.zoom-wheel(up); }
+                grid-wheel(up) => { root.grid-wheel(up); }
             }
             if root.zoom == 0: Image { x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; source: root.preview; image-fit: contain; }
             // The fitted photo's place, as `contain` puts it, for the grid.
@@ -273,6 +298,8 @@ export component Gallery inherits FocusScope {
                     PhotoArea {
                         clicked => { root.focus(); }
                         context(x, y) => { root.context(root.selected, x, y); }
+                        zoom-wheel(up) => { root.zoom-wheel(up); }
+                        grid-wheel(up) => { root.grid-wheel(up); }
                     }
                     GridLines {
                         width: parent.width;

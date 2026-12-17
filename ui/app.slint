@@ -175,6 +175,9 @@ export component Main inherits Window {
     callback enter-private();
     in-out property <int> edit-tool;
     in-out property <bool> edit-before;
+    in-out property <float> edit-zoom: 1;
+    // \ held in the editor.
+    in-out property <bool> edit-peek;
 
     // Viewer state that menus and keys change.
     in property <string> app-version;
@@ -532,6 +535,7 @@ export component Main inherits Window {
         root.replacing = { tolerance: 20 };
     }
     function leave-editor() {
+        root.edit-peek = false;
         if root.edits-pending {
             root.discard-action = 1;
             discard-popup.show();
@@ -713,7 +717,15 @@ export component Main inherits Window {
     shortcuts := FocusScope {
         width: root.width;
         height: root.height;
+        // In the editor, holding \ shows the photo before editing over the result until it is
+        // let go; the tool in use is left as it is. AltGr, which some layouts need for it, may
+        // come as Ctrl and Alt together.
+        key-released(e) => {
+            if root.edit-peek && (e.text == "\\" || e.text == "|") { root.edit-peek = false; return accept; }
+            return reject;
+        }
         key-pressed(e) => {
+            if root.workspace == 1 && e.text == "\\" && e.modifiers.control == e.modifiers.alt && root.has-photo { root.edit-peek = true; return accept; }
             let step = root.shortcut-step(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift);
             if step == 3 { root.run(Command.stegocode); return accept; }
             if step == 2 { return accept; }
@@ -819,7 +831,7 @@ export component Main inherits Window {
                 preview: root.edit-preview; original: root.browser-preview;
                 image-width: root.edit-width; image-height: root.edit-height;
                 steps: root.edit-steps; can-undo: root.edit-can-undo; can-redo: root.edit-can-redo;
-                tool <=> root.edit-tool; before <=> root.edit-before;
+                tool <=> root.edit-tool; before <=> root.edit-before; view-zoom <=> root.edit-zoom; peek: root.edit-peek;
                 compare <=> root.edit-compare; compare-changed => { root.preferences-changed(); }
                 looks: root.effect-looks; looks-wanted => { root.edit-looks(); }
                 crop-x <=> root.crop-x; crop-y <=> root.crop-y; crop-w <=> root.crop-w; crop-h <=> root.crop-h;

@@ -402,6 +402,8 @@ export component Viewer inherits Rectangle {
                         // A click on the sorted column turns the direction round.
                         sort-by(key) => { root.command(key == root.sort ? (root.state.descending ? Command.sort-ascending : Command.sort-descending) : Choices.sort-commands[key]); }
                         context(i, x, y) => { root.photo-menu(i, x, y); }
+                        zoom-wheel(up) => { root.command(up ? Command.zoom-in : Command.zoom-out); }
+                        grid-wheel(up) => { root.command(up ? Command.grid-larger : Command.grid-smaller); }
                     }
                     if split-area.split: SidePane {
                         x: Split.mode == 1 ? (split-area.width + split-area.gap) / 2 : 0px;

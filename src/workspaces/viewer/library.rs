@@ -211,6 +211,9 @@ impl Library {
         ui.set_photo_width(0);
         ui.set_edit_preview(Image::default());
         ui.set_edit_before(false);
+        // Another photo opens fitted in the editor, however the last one was zoomed.
+        ui.set_edit_zoom(1.0);
+        ui.set_edit_peek(false);
         forget_selection(ui);
         if let Some(path) = &self.selected {
             let shown = path.to_string_lossy().into_owned();

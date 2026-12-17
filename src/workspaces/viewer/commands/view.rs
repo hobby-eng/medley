@@ -220,7 +220,9 @@ pub(super) const ENTRIES: &[Entry] = &[
             "View, Grid shows lines over the photo every so many of its own pixels, in the \
              preview, full screen and the editor, as a guide for straight lines and even spacing. \
              Show grid (Ctrl+') turns it on and off; 8 to 128 px or Custom… set the spacing, and \
-             Smaller grid (Ctrl+[) and Larger grid (Ctrl+]) halve and double it. Each line is \
+             Smaller grid (Ctrl+[) and Larger grid (Ctrl+]), or Alt and the mouse wheel over the \
+             photo in the preview and full screen, halve and double it; there Ctrl and the wheel \
+             zoom the photo. Each line is \
              dark and light side by side, so it shows on any photo. The grid is remembered.",
         ),
         ..Entry::submenu(Command::GridSize, "Grid")

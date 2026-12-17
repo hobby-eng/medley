@@ -163,10 +163,14 @@ export component Editor inherits Rectangle {
     property <float> effect-size: 50;
     // The Effects tool wants its previews of the photo as it is now.
     callback looks-wanted();
-    changed selected => { root.whole-quad(); root.clear-outline(); root.text-changed(); if root.tool == 6 { root.effect-choice = -1; root.looks-wanted(); } root.histogram-wanted(root.tool == 7); }
+    changed selected => { stage.fit(); root.whole-quad(); root.clear-outline(); root.text-changed(); if root.tool == 6 { root.effect-choice = -1; root.looks-wanted(); } root.histogram-wanted(root.tool == 7); }
     // Apply, Undo, Redo and Reset all change the photo the previews show.
     changed steps => { if root.tool == 6 { root.looks-wanted(); } }
     in-out property <bool> before;
+    // The photo's zoom over its fitted size, 1 to 16.
+    in-out property <float> view-zoom: 1;
+    // \\ held: the photo before editing shows over the result.
+    in property <bool> peek;
     // Crop box and its aspect preset: 0 free, 1 square, 2 is 4:3, 3 is 3:2, 4 is 16:9.
     in-out property <int> crop-x;
     in-out property <int> crop-y;
@@ -393,31 +397,97 @@ export component Editor inherits Rectangle {
                     property <length> area-y: self.stacked ? self.height / 2 : 0px;
                     property <length> area-w: self.split && !self.stacked ? self.width / 2 : self.width;
                     property <length> area-h: self.stacked ? self.height / 2 : self.height;
-                    // Length of one photo pixel on screen; the photo fits with a 20 px margin.
-                    property <length> k: Math.max(0.0001px, Math.min((self.area-w - 40px) / self.iw, (self.area-h - 40px) / self.ih));
+                    // Length of one photo pixel on screen: the photo fits with a 20 px margin, times
+                    // the zoom; the pan moves a photo larger than its area, within it. Every tool
+                    // works through k, ox and oy, so it works zoomed as well. The pan is kept as a
+                    // share of the photo, so it means the same place when the area changes size.
+                    property <length> fit-k: Math.max(0.0001px, Math.min((self.area-w - 40px) / self.iw, (self.area-h - 40px) / self.ih));
+                    in-out property <float> zoom <=> root.view-zoom;
+                    // The editor works on a reduced copy of a large photo: zoomed further than one
+                    // of its pixels to a screen pixel, it would only show a blur, so the zoom stops
+                    // there; a photo small enough to be edited whole zooms up to 16 times.
+                    property <float> most: root.preview.width > 0 && root.preview.width < root.image-width
+                        ? Math.clamp(root.preview.width * 1px / self.iw / self.fit-k, 1, 16) : 16;
+                    in-out property <float> pan-u;
+                    in-out property <float> pan-v;
+                    // The zoom shown: the one chosen, within what the area allows now, which a
+                    // smaller area or the split lowers.
+                    property <float> shown-zoom: Math.min(self.zoom, self.most);
+                    property <length> k: self.fit-k * self.shown-zoom;
                     property <length> shown-w: self.iw * self.k;
                     property <length> shown-h: self.ih * self.k;
-                    property <length> ox: self.area-x + (self.area-w - self.shown-w) / 2;
-                    property <length> oy: self.area-y + (self.area-h - self.shown-h) / 2;
+                    // The pan on screen, kept so the photo never leaves its area by more than the
+                    // margin; a photo that fits does not move.
+                    pure function room(shown: length, area: length) -> length { return Math.max(0px, (shown - area) / 2 + 20px); }
+                    property <length> pan-x: self.shown-w > self.area-w - 40px ? Math.clamp(self.pan-u * self.shown-w, -self.room(self.shown-w, self.area-w), self.room(self.shown-w, self.area-w)) : 0px;
+                    property <length> pan-y: self.shown-h > self.area-h - 40px ? Math.clamp(self.pan-v * self.shown-h, -self.room(self.shown-h, self.area-h), self.room(self.shown-h, self.area-h)) : 0px;
+                    property <length> ox: self.area-x + (self.area-w - self.shown-w) / 2 + self.pan-x;
+                    property <length> oy: self.area-y + (self.area-h - self.shown-h) / 2 + self.pan-y;
+                    // A new photo, or one a crop or turn reshaped, fits again; Rust sets the zoom
+                    // back to 1 when another photo is chosen anywhere.
+                    changed iw => { self.fit(); }
+                    changed ih => { self.fit(); }
+                    function fit() { self.zoom = 1; self.pan-u = 0; self.pan-v = 0; }
+                    // Sets the pan from screen lengths at the zoom now shown, within its room.
+                    function set-pan(x: length, y: length) {
+                        let lx = self.room(self.shown-w, self.area-w);
+                        let ly = self.room(self.shown-h, self.area-h);
+                        self.pan-u = Math.clamp(x, -lx, lx) / Math.max(1px, self.shown-w);
+                        self.pan-v = Math.clamp(y, -ly, ly) / Math.max(1px, self.shown-h);
+                    }
+                    // Zooms to `z` keeping the photo's point under (mx, my), in the stage's own
+                    // coordinates, where it is. A point in the half before editing stands for the
+                    // same place of the result.
+                    function zoom-at(z: float, x: length, y: length) {
+                        let before = self.split && (self.stacked ? y < self.area-y : x < self.area-x);
+                        let mx = before && !self.stacked ? x + self.area-x : x;
+                        let my = before && self.stacked ? y + self.area-y : y;
+                        let next = Math.clamp(z, 1, self.most);
+                        let u = (mx - self.ox) / self.k;
+                        let v = (my - self.oy) / self.k;
+                        let k2 = self.fit-k * next;
+                        self.zoom = next;
+                        self.set-pan(mx - u * k2 - self.area-x - (self.area-w - self.iw * k2) / 2, my - v * k2 - self.area-y - (self.area-h - self.ih * k2) / 2);
+                    }
+                    // The wheel: with Ctrl it zooms at the pointer, a notch a quarter; zoomed in, it
+                    // moves the photo, Shift sideways.
+                    function wheel(mx: length, my: length, e: PointerScrollEvent) -> EventResult {
+                        if root.selected < 0 { return reject; }
+                        if e.modifiers.control {
+                            if e.delta-y != 0 { self.zoom-at(self.shown-zoom * Math.pow(1.25, e.delta-y / 60px), mx, my); }
+                            return accept;
+                        }
+                        if self.shown-zoom <= 1 { return reject; }
+                        if e.modifiers.shift {
+                            self.set-pan(self.pan-x + (e.delta-x != 0 ? e.delta-x : e.delta-y), self.pan-y);
+                        } else {
+                            self.set-pan(self.pan-x + e.delta-x, self.pan-y + e.delta-y);
+                        }
+                        return accept;
+                    }
+                    // The photo before editing, shown alone, beside the result or over it while
+                    // \\ is held, follows the same zoom and the same place.
+                    property <float> ow: Math.max(1, root.original.width);
+                    property <float> oh: Math.max(1, root.original.height);
+                    property <length> before-w: self.split && !self.stacked ? self.width / 2 : self.width;
+                    property <length> before-h: self.stacked ? self.height / 2 : self.height;
+                    property <length> bk: Math.max(0.0001px, Math.min((self.area-w - 40px) / self.ow, (self.area-h - 40px) / self.oh)) * self.shown-zoom;
+                    property <length> before-shown-w: self.ow * self.bk;
+                    property <length> before-shown-h: self.oh * self.bk;
+                    property <length> before-x: (self.area-w - self.before-shown-w) / 2 + (self.before-shown-w > self.area-w - 40px ? Math.clamp(self.pan-u * self.before-shown-w, -self.room(self.before-shown-w, self.area-w), self.room(self.before-shown-w, self.area-w)) : 0px);
+                    property <length> before-y: (self.area-h - self.before-shown-h) / 2 + (self.before-shown-h > self.area-h - 40px ? Math.clamp(self.pan-v * self.before-shown-h, -self.room(self.before-shown-h, self.area-h), self.room(self.before-shown-h, self.area-h)) : 0px);
                     if root.selected < 0: Text { text: "Select a photo to edit"; color: Theme.muted; horizontal-alignment: center; vertical-alignment: center; }
-                    if (root.before || root.tool == 5) && root.selected >= 0: Image { x: 20px; y: 20px; width: parent.width - 40px; height: parent.height - 40px; source: root.original; image-fit: contain; }
-                    if stage.split: Image {
-                        x: 20px; y: 20px;
-                        width: (stage.stacked ? stage.width : stage.width / 2) - 40px;
-                        height: (stage.stacked ? stage.height / 2 : stage.height) - 40px;
-                        source: root.original; image-fit: contain;
+                    if (root.before || root.tool == 5) && root.selected >= 0 && !stage.split: Image {
+                        x: stage.before-x; y: stage.before-y;
+                        width: stage.before-shown-w; height: stage.before-shown-h;
+                        source: root.original; image-fit: fill;
                     }
-                    if stage.split: Rectangle {
-                        x: stage.stacked ? 0px : stage.width / 2;
-                        y: stage.stacked ? stage.height / 2 : 0px;
-                        width: stage.stacked ? stage.width : 1px;
-                        height: stage.stacked ? 1px : stage.height;
-                        background: Theme.line;
-                    }
-                    if stage.split: Caption { x: 12px; y: 4px; height: 16px; text: "Before"; }
-                    if stage.split: Caption { x: stage.area-x + 12px; y: stage.area-y + 4px; height: 16px; text: "After"; }
                     if !root.before && root.tool != 5 && root.selected >= 0: Image { x: stage.ox; y: stage.oy; width: stage.shown-w; height: stage.shown-h; source: root.preview; image-fit: fill;
-                        GridLines { width: parent.width; height: parent.height; photo-width: root.image-width; }
+                        GridLines {
+                            width: parent.width; height: parent.height; photo-width: root.image-width;
+                            view-x: stage.area-x - stage.ox; view-y: stage.area-y - stage.oy;
+                            view-w: stage.area-w; view-h: stage.area-h;
+                        }
                     }
                     if root.tool == 0 && !root.before && root.selected >= 0: Rectangle {
                         x: stage.ox; y: stage.oy; width: stage.shown-w; height: stage.shown-h;
@@ -497,6 +567,67 @@ export component Editor inherits Rectangle {
                             border-radius: 7px; background: Theme.accent; border-width: 2px; border-color: #ffffff;
                         }
                     }
+                    // Before and after: the photo before editing in its own half, drawn over the result
+                    // so a zoomed result never reaches into it, then the line and the captions.
+                    if stage.split: Rectangle {
+                        width: stage.before-w; height: stage.before-h;
+                        x: 0px; y: 0px;
+                        clip: true;
+                        background: Theme.panel2;
+                        Image {
+                            x: stage.before-x; y: stage.before-y;
+                            width: stage.before-shown-w; height: stage.before-shown-h;
+                            source: root.original; image-fit: fill;
+                        }
+                    }
+                    // Held \\: the photo before editing over the result, the tool left as it is.
+                    if root.peek && root.selected >= 0 && !root.before && root.tool != 5: Rectangle {
+                        x: stage.area-x; y: stage.area-y; width: stage.area-w; height: stage.area-h;
+                        clip: true;
+                        background: Theme.panel2;
+                        Image {
+                            x: stage.before-x; y: stage.before-y;
+                            width: stage.before-shown-w; height: stage.before-shown-h;
+                            source: root.original; image-fit: fill;
+                        }
+                    }
+                    if stage.split: Rectangle {
+                        x: stage.stacked ? 0px : stage.width / 2;
+                        y: stage.stacked ? stage.height / 2 : 0px;
+                        width: stage.stacked ? stage.width : 1px;
+                        height: stage.stacked ? 1px : stage.height;
+                        background: Theme.line;
+                    }
+                    if stage.split: Caption { x: 12px; y: 4px; height: 16px; text: "Before"; }
+                    if stage.split || root.peek: Caption { x: stage.area-x + 12px; y: stage.area-y + 4px; height: 16px; text: root.peek ? "Before" : "After"; }
+                    // Moving a zoomed photo: a drag with the left button where no tool draws, or with
+                    // the middle one; the wheel everywhere on the stage. A double click fits the
+                    // photo again.
+                    TouchArea {
+                        enabled: root.selected >= 0;
+                        mouse-cursor: stage.shown-zoom > 1 ? (self.moving ? MouseCursor.grabbing : MouseCursor.grab) : MouseCursor.default;
+                        property <length> from-x;
+                        property <length> from-y;
+                        property <length> start-x;
+                        property <length> start-y;
+                        property <bool> moving;
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down && (e.button == PointerEventButton.left || e.button == PointerEventButton.middle) {
+                                self.moving = true;
+                                self.from-x = self.mouse-x; self.from-y = self.mouse-y;
+                                self.start-x = stage.pan-x; self.start-y = stage.pan-y;
+                            } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                                self.moving = false;
+                            }
+                        }
+                        moved => {
+                            if self.moving && stage.shown-zoom > 1 {
+                                stage.set-pan(self.start-x + self.mouse-x - self.from-x, self.start-y + self.mouse-y - self.from-y);
+                            }
+                        }
+                        double-clicked => { stage.fit(); }
+                        scroll-event(e) => { return stage.wheel(self.mouse-x, self.mouse-y, e); }
+                    }
                     // Over the result only: a drag on the photo before editing changes nothing.
                     drag := TouchArea {
                         x: stage.area-x; y: stage.area-y; width: stage.area-w; height: stage.area-h;
@@ -520,7 +651,25 @@ export component Editor inherits Rectangle {
                         property <int> grab;
                         mouse-cursor: root.tool == 0 && self.over-box ? move : crosshair;
                         double-clicked => { if root.tool == 12 && root.polygon-open { root.close-polygon(); } }
+                        scroll-event(e) => { return stage.wheel(self.x + self.mouse-x, self.y + self.mouse-y, e); }
+                        // The middle button moves a zoomed photo whatever the tool.
+                        property <bool> panning;
+                        property <length> pan-from-x;
+                        property <length> pan-from-y;
+                        property <length> pan-start-x;
+                        property <length> pan-start-y;
                         pointer-event(e) => {
+                            if e.kind == PointerEventKind.cancel { self.panning = false; }
+                            if e.button == PointerEventButton.middle {
+                                if e.kind == PointerEventKind.down {
+                                    self.panning = true;
+                                    self.pan-from-x = self.mouse-x; self.pan-from-y = self.mouse-y;
+                                    self.pan-start-x = stage.pan-x; self.pan-start-y = stage.pan-y;
+                                } else if e.kind == PointerEventKind.up {
+                                    self.panning = false;
+                                }
+                                return;
+                            }
                             if e.button != PointerEventButton.left { return; }
                             if e.kind == PointerEventKind.down && root.tool == 8 { root.pick(self.px, self.py); return; }
                             if e.kind == PointerEventKind.down && root.tool == 11 {
@@ -611,6 +760,10 @@ export component Editor inherits Rectangle {
                             }
                         }
                         moved => {
+                            if self.panning {
+                                stage.set-pan(self.pan-start-x + self.mouse-x - self.pan-from-x, self.pan-start-y + self.mouse-y - self.pan-from-y);
+                                return;
+                            }
                             if !self.pressed { return; }
                             if root.tool == 12 {
                                 // A lasso keeps a point each time it has moved two photo pixels,
@@ -644,6 +797,16 @@ export component Editor inherits Rectangle {
                                 root.set-crop(root.drag-box(self.start-x, self.start-y, self.px, self.py));
                             }
                         }
+                    }
+                    // The zoom: smaller, back to the fitted photo, larger.
+                    if root.selected >= 0: HorizontalLayout {
+                        x: stage.width - self.preferred-width - 12px;
+                        y: stage.height - 44px;
+                        height: 32px;
+                        spacing: 4px;
+                        Action { text: "−"; compact: true; width: 32px; available: stage.shown-zoom > 1; clicked => { stage.zoom-at(stage.shown-zoom / 1.5, stage.area-x + stage.area-w / 2, stage.area-y + stage.area-h / 2); } }
+                        Action { text: stage.shown-zoom > 1 ? Math.round(stage.shown-zoom * 100) + "%" : "Fit"; compact: true; width: 64px; available: stage.shown-zoom > 1; clicked => { stage.fit(); } }
+                        Action { text: "+"; compact: true; width: 32px; available: stage.shown-zoom < stage.most; clicked => { stage.zoom-at(stage.shown-zoom * 1.5, stage.area-x + stage.area-w / 2, stage.area-y + stage.area-h / 2); } }
                     }
                 }
                 if Panels.filmstrip: Filmstrip { rows: root.rows; selected: root.selected; select(i) => { root.select(i); } shown(first, count) => { root.strip-shown(first, count); } }
