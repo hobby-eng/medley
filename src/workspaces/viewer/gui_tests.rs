@@ -8,6 +8,8 @@ mod faces;
 mod lists;
 mod map;
 mod menus;
+#[cfg(feature = "music")]
+mod music;
 mod split;
 use super::{Command, Filters, Main, MenuRows, Organizer, PhotoGrid, PixelInfo, Theme, library};
 use slint::{

@@ -219,3 +219,12 @@ pub mod associations {
         None
     }
 }
+
+#[cfg(feature = "music")]
+pub mod audio {
+    use super::MISSING;
+
+    pub fn open(_rate: u32, _channels: u16) -> Result<std::process::Child, String> {
+        Err(MISSING.into())
+    }
+}

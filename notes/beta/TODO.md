@@ -315,7 +315,7 @@ already done in Settings.
     pack with royalty-free codecs only (AV1, VP8/VP9, WebM, MKV, Opus, Vorbis, FLAC), downloaded
     on request from the project's GitHub Releases, signature-checked, run as the sandboxed media
     helper; H.264, HEVC and AAC always come from the system. Packs built by CI for three systems.
-95. decided. Music stage: playback (MP3, AAC, FLAC, OGG, Opus, WAV) with pause, seek, volume,
+95. done. Music stage: playback (MP3, AAC, FLAC, OGG, Opus, WAV) with pause, seek, volume,
     next track; tags and covers read and edited (ID3 and others); browsing and sorting by artist,
     album, genre, year, and music in Medley's collections and albums beside photos and video;
     playlists with M3U import and export. Crates to choose then (symphonia, lofty: not cached).

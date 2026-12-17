@@ -1,0 +1,243 @@
+// Browse → Music: the music of the open folder, or of a playlist, with its tags, in a sortable
+// list, and a player below it. Rust (library/music.rs) lists and plays; a double click plays a
+// track, the player goes on to the next one, and edited tags go into a copy of the track.
+import { ListView, Slider, LineEdit } from "std-widgets.slint";
+import { Theme } from "common/theme.slint";
+import { Picker } from "common/widgets.slint";
+import { Action, Caption, Heading, Rule } from "common/browser.slint";
+
+// One track of the list.
+export struct TrackRow { title: string, artist: string, album: string, year: string, length: string }
+
+export global Music {
+    in property <[TrackRow]> tracks;
+    // What the list shows: the folder's or the playlist's name.
+    in property <string> source;
+    in property <string> note;
+    // 0 album, 1 title, 2 artist, 3 year, 4 genre, 5 file name.
+    in-out property <int> sort;
+    in-out property <bool> descending;
+    in-out property <int> selected: -1;
+    // A track plays or is paused, which may be out of the list; its place in the list, -1 for
+    // none; its tags and cover.
+    in property <bool> active;
+    in property <int> playing: -1;
+    in property <bool> paused;
+    in property <string> now-title;
+    in property <string> now-artist;
+    in property <image> cover;
+    // How far the track is, 0 to 1, and as text; while the slider is dragged, it is the
+    // person's.
+    in-out property <float> progress;
+    in-out property <bool> seeking;
+    in property <string> times;
+    in-out property <float> volume: 0.8;
+    // The tag editor of the selected track.
+    in-out property <bool> editing;
+    in-out property <string> edit-title;
+    in-out property <string> edit-artist;
+    in-out property <string> edit-album;
+    in-out property <string> edit-genre;
+    in-out property <string> edit-year;
+    in property <string> edit-problem;
+    // The copy is being made.
+    in property <bool> edit-busy;
+    callback play(int);
+    callback toggle();
+    callback next();
+    callback previous();
+    callback stop();
+    callback seek(float);
+    callback volume-changed();
+    callback order-changed();
+    callback edit-tags();
+    callback save-tags();
+    callback open-folder();
+    callback open-playlist();
+    callback save-playlist();
+}
+
+component TrackLine inherits Rectangle {
+    in property <TrackRow> track;
+    in property <bool> chosen;
+    in property <bool> current;
+    callback clicked();
+    callback double-clicked();
+    height: 32px;
+    border-radius: 4px;
+    background: root.chosen ? Theme.sel : touch.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.track.title + ", " + root.track.artist;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        Text { text: root.current ? "▶" : ""; width: 14px; color: Theme.accent; vertical-alignment: center; }
+        // Shares of the width, so the columns line up from row to row.
+        Text { text: root.track.title; color: root.current ? Theme.accent : Theme.text; overflow: elide; width: (root.width - 200px) * 0.42; vertical-alignment: center; font-weight: root.current ? 600 : 400; }
+        Text { text: root.track.artist; color: Theme.soft; overflow: elide; width: (root.width - 200px) * 0.29; vertical-alignment: center; }
+        Text { text: root.track.album; color: Theme.soft; overflow: elide; width: (root.width - 200px) * 0.29; vertical-alignment: center; }
+        Text { text: root.track.year; color: Theme.muted; width: 44px; vertical-alignment: center; }
+        Text { text: root.track.length; color: Theme.muted; width: 48px; horizontal-alignment: right; vertical-alignment: center; }
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+        double-clicked => { root.double-clicked(); }
+    }
+}
+
+export component MusicPane inherits VerticalLayout {
+    HorizontalLayout {
+        height: Theme.control-height + 8px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        Caption { text: Music.source != "" ? Music.source : "No music listed"; horizontal-stretch: 1; min-width: 40px; font-size: 12px; }
+        Picker { width: 150px; label: "Sort"; options: ["Album", "Title", "Artist", "Year", "Genre", "File name"]; current <=> Music.sort; changed => { Music.order-changed(); } }
+        Action { text: Music.descending ? "↓" : "↑"; compact: true; width: 32px; accessible-role: button; accessible-label: Music.descending ? "Sort ascending" : "Sort descending"; clicked => { Music.descending = !Music.descending; Music.order-changed(); } }
+    }
+    HorizontalLayout {
+        height: Theme.control-height + 8px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 6px;
+        alignment: start;
+        Action { text: "Folder…"; compact: true; clicked => { Music.open-folder(); } }
+        Action { text: "Open playlist…"; compact: true; clicked => { Music.open-playlist(); } }
+        Action { text: "Save playlist…"; compact: true; available: Music.tracks.length > 0; clicked => { Music.save-playlist(); } }
+        Action { text: "Edit tags…"; compact: true; available: Music.selected >= 0; clicked => { Music.edit-tags(); } }
+    }
+    Rule {}
+    Rectangle {
+        vertical-stretch: 1;
+        ListView {
+            for track[i] in Music.tracks: TrackLine {
+                track: track;
+                chosen: Music.selected == i;
+                current: Music.playing == i;
+                clicked => { Music.selected = i; }
+                double-clicked => { Music.selected = i; Music.play(i); }
+            }
+        }
+        if Music.tracks.length == 0: VerticalLayout {
+            alignment: center;
+            padding: 24px;
+            Caption {
+                text: Music.note != "" ? Music.note : "Open a folder with music, or a playlist. Medley plays MP3, AAC and ALAC (M4A), FLAC, Ogg Vorbis, WAV and AIFF.";
+                horizontal-alignment: center;
+                wrap: word-wrap;
+                font-size: 13px;
+            }
+        }
+        if Music.editing: Rectangle {
+            background: Theme.panel;
+            TouchArea {}
+            VerticalLayout {
+                padding: 20px;
+                spacing: 8px;
+                alignment: start;
+                Heading { text: "Edit tags"; }
+                Caption { text: "The new tags go into a copy of the track beside it; the track itself stays as it is."; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    height: Theme.control-height + 4px;
+                    Caption { text: "Title"; width: 64px; }
+                    LineEdit { text <=> Music.edit-title; enabled: !Music.edit-busy; }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    height: Theme.control-height + 4px;
+                    Caption { text: "Artist"; width: 64px; }
+                    LineEdit { text <=> Music.edit-artist; enabled: !Music.edit-busy; }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    height: Theme.control-height + 4px;
+                    Caption { text: "Album"; width: 64px; }
+                    LineEdit { text <=> Music.edit-album; enabled: !Music.edit-busy; }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    height: Theme.control-height + 4px;
+                    Caption { text: "Genre"; width: 64px; }
+                    LineEdit { text <=> Music.edit-genre; enabled: !Music.edit-busy; }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    height: Theme.control-height + 4px;
+                    Caption { text: "Year"; width: 64px; }
+                    LineEdit { text <=> Music.edit-year; enabled: !Music.edit-busy; }
+                }
+                if Music.edit-problem != "": Caption { text: Music.edit-problem; color: Theme.bad; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Action { text: "Cancel"; available: !Music.edit-busy; clicked => { Music.editing = false; } }
+                    Action { text: Music.edit-busy ? "Saving…" : "Save a copy"; primary: true; available: !Music.edit-busy; clicked => { Music.save-tags(); } }
+                }
+            }
+        }
+    }
+    Rule {}
+    // The player: the track and its controls, then where it is.
+    HorizontalLayout {
+        height: 60px;
+        padding-top: 8px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        Rectangle {
+            width: 48px;
+            height: 48px;
+            border-radius: 4px;
+            background: Theme.panel2;
+            clip: true;
+            Image { width: parent.width; height: parent.height; source: Music.cover; image-fit: cover; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 80px;
+            alignment: center;
+            Text { text: Music.active ? Music.now-title : "Nothing plays"; color: Theme.text; overflow: elide; font-weight: 600; }
+            Caption { text: Music.now-artist; font-size: 12px; }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: center;
+            Action { text: "⏮"; compact: true; width: 40px; accessible-role: button; accessible-label: "Previous track"; available: Music.tracks.length > 0; clicked => { Music.previous(); } }
+            Action { text: Music.active && !Music.paused ? "⏸" : "▶"; compact: true; width: 48px; primary: true; accessible-role: button; accessible-label: Music.active && !Music.paused ? "Pause" : "Play"; available: Music.tracks.length > 0 || Music.active; clicked => { Music.toggle(); } }
+            Action { text: "⏭"; compact: true; width: 40px; accessible-role: button; accessible-label: "Next track"; available: Music.tracks.length > 0; clicked => { Music.next(); } }
+            Action { text: "⏹"; compact: true; width: 40px; accessible-role: button; accessible-label: "Stop"; available: Music.active; clicked => { Music.stop(); } }
+        }
+        HorizontalLayout {
+            width: 150px;
+            spacing: 6px;
+            Caption { text: "Volume"; font-size: 11px; }
+            Slider {
+                minimum: 0;
+                maximum: 1;
+                value <=> Music.volume;
+                accessible-label: "Volume";
+                changed => { Music.volume-changed(); }
+            }
+        }
+    }
+    HorizontalLayout {
+        height: 32px;
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-bottom: 6px;
+        spacing: 10px;
+        Slider {
+            horizontal-stretch: 1;
+            minimum: 0;
+            maximum: 1;
+            value <=> Music.progress;
+            enabled: Music.active;
+            accessible-label: "Position in the track";
+            changed => { Music.seeking = true; }
+            released(value) => { Music.seeking = false; Music.seek(value); }
+        }
+        Caption { text: Music.times; width: 96px; font-size: 11px; horizontal-alignment: right; }
+    }
+}

@@ -2,6 +2,8 @@
 //! and metadata removal. Nothing here sees a password or a recovered secret.
 
 pub mod annotate;
+#[cfg(feature = "music")]
+pub mod audio;
 pub mod clean;
 pub mod coding;
 pub mod colour;

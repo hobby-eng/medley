@@ -1,8 +1,8 @@
 //! Screens of the photo list: the filter bar, the Sort menu with its second order, the groups by
 //! year, and Split view side by side and top and bottom.
 use super::{
-    Command, Filters, Main, MapMark, MapTile, MapView, Organizer, PhotoGroup, Screen, SideTile,
-    Split,
+    Command, Filters, Main, MapMark, MapTile, MapView, Music, Organizer, PhotoGroup, Screen,
+    SideTile, Split, TrackRow,
 };
 use slint::{
     ComponentHandle, LogicalPosition, Model, ModelRc, VecModel,
@@ -112,7 +112,39 @@ fn map(ui: &Main, online: bool) {
     ui.global::<Organizer>().set_browse(6);
 }
 
+/// Browse → Music with an album listed and its third track playing.
+fn music(ui: &Main) {
+    let row = |title: &str, length: &str| TrackRow {
+        title: title.into(),
+        artist: "The Public Band".into(),
+        album: "Harbour Lights".into(),
+        year: "2024".into(),
+        length: length.into(),
+    };
+    let tracks = vec![
+        row("Morning Ferry", "3:41"),
+        row("Salt and Rope", "4:02"),
+        row("Lanterns on the Quay", "5:17"),
+        row("Low Tide", "2:58"),
+        row("A Long Way Home", "6:30"),
+    ];
+    let music = ui.global::<Music>();
+    music.set_tracks(ModelRc::new(VecModel::from(tracks)));
+    music.set_source("Harbour Lights".into());
+    music.set_selected(2);
+    music.set_playing(2);
+    music.set_now_title("Lanterns on the Quay".into());
+    music.set_now_artist("The Public Band — Harbour Lights".into());
+    music.set_progress(0.35);
+    music.set_times("1:51 / 5:17".into());
+    ui.global::<Organizer>().set_browse(7);
+}
+
 pub(super) const SCREENS: &[Screen] = &[
+    Screen {
+        name: "music",
+        setup: music,
+    },
     Screen {
         name: "map-online",
         setup: |ui| map(ui, true),

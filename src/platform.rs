@@ -117,6 +117,12 @@ pub mod send {
     pub use super::system::share::{MAX_PHOTOS, send, targets};
 }
 
+/// Sound out: a helper that plays the samples Medley decodes.
+#[cfg(feature = "music")]
+pub mod audio {
+    pub use super::system::audio::open;
+}
+
 /// The desktop background.
 pub mod background {
     pub use super::system::background::set;

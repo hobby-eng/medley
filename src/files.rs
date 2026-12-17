@@ -158,6 +158,9 @@ pub mod role {
     pub const ARRANGE: i32 = 13;
     /// The folder scanned pages go into.
     pub const SCANS: i32 = 14;
+    /// A playlist to open in Browse → Music.
+    #[cfg_attr(not(feature = "music"), allow(dead_code))]
+    pub const PLAYLIST: i32 = 15;
 }
 
 pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {

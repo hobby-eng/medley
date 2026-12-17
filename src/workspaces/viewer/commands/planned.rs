@@ -40,6 +40,7 @@ pub(super) const ENTRIES: &[Entry] = &[
     // Browse.
     #[cfg(not(feature = "faces"))]
     planned!(BrowsePeople, "People", 31, &[alt(Key::Symbol('7'))]),
+    #[cfg(not(feature = "music"))]
     planned!(BrowseMusic, "Music", 95, &[alt(Key::Symbol('8'))]),
     planned!(BrowseBooks, "Books", 143, &[alt(Key::Symbol('9'))]),
     // Image.

@@ -55,9 +55,22 @@ rten = { version = "=0.28.0", optional = true, default-features = false, feature
 rten-tensor = { version = "=0.28.0", optional = true }
 # Fetches files the person asks for with a click (the face models) over HTTPS, nothing else.
 ureq = { version = "=3.5.0", optional = true, default-features = false, features = ["rustls"] }
+symphonia = { version = "=0.5.5", optional = true, default-features = false, features = [
+  "aac",
+  "aiff",
+  "alac",
+  "flac",
+  "isomp4",
+  "mp3",
+  "ogg",
+  "pcm",
+  "vorbis",
+  "wav",
+] }
+lofty = { version = "=0.26.0", optional = true, default-features = false }
 
 [features]
-default = ["stegocode", "faces", "network"]
+default = ["stegocode", "faces", "network", "music"]
 # The StegoCode workspace (Tools → StegoCode…, its key sequence, the plain JPEG for it) with
 # stego-core and Secret Protection Core. Without it Medley is a viewer and editor that holds none
 # of them.
@@ -65,8 +78,12 @@ stegocode = ["dep:stegocode", "dep:stego-core", "dep:secret-protection-core"]
 # Faces on the computer: People in Browse, Find photos with this face and Rotate, Auto by
 # content, with models the person fetches on a click. Without it Medley holds no face code.
 faces = ["dep:rten", "dep:rten-tensor"]
-# Fetching on a click: the face models. A build without it never goes online.
+# Fetching on a click: the face models, and the map's tiles once allowed. A build without it never
+# goes online.
 network = ["dep:ureq"]
+# Music in Browse: playback decoded by Medley, tags and covers read, playlists. Without it Medley
+# holds no audio code.
+music = ["dep:symphonia", "dep:lofty"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

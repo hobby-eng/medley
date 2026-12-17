@@ -68,7 +68,7 @@ Build options remove whole parts from the binary and their entries from the menu
       renaming without replacing anything (renameat2 `RENAME_NOREPLACE`, renameatx_np
       `RENAME_EXCL`, a hard link elsewhere), tested against SPC's behaviour, and installs SPC's
       allocator only with StegoCode.
-- [ ] `ai-chat`, `mcp`, `audio`, `medical` and `network`; a build without `network` never goes
+- [ ] `ai-chat`, `mcp`, `medical` and `network` (`music` is built); a build without `network` never goes
       online and installs plugins from files.
 
 Acceptance: Linux tests cover admission failure, stale/substituted reports, cancellation, crashes,
@@ -379,12 +379,15 @@ before claiming it.
 
 ## 7. Music and audio
 
-- [ ] Playback of MP3, AAC, FLAC, OGG, Opus, WAV and AIFF with pause, seek, volume and next track,
-      through the same media helper and system frameworks as video.
-- [ ] Tags and covers read and edited (ID3v1/ID3v2, Vorbis comments, MP4 tags).
-- [ ] Browse and sort by artist, album, genre and year; music in Medley's collections and albums
-      beside photos and video.
-- [ ] Playlists with M3U import and export.
+- [x] Playback of MP3, AAC, ALAC, FLAC, Ogg Vorbis, WAV and AIFF with pause, seek, volume and
+      next track: decoded in Medley with `symphonia`, the sound handed to PipeWire's `pw-cat` or
+      ALSA's `aplay` on Linux.
+- [ ] Opus playback, and sound out on Windows and macOS with their platform backends.
+- [x] Tags and covers read (ID3v1/ID3v2, Vorbis comments, MP4 tags) with `lofty`; edited tags go
+      into a copy of the track.
+- [x] Browse → Music sorts by album, title, artist, year, genre or file name.
+- [ ] Music in Medley's collections and albums beside photos and video.
+- [x] Playlists with M3U import and export.
 - [ ] Sort files into folders by their tags, with a preview of the moves before anything changes.
 
 Acceptance: public sample files cover every tag format; moves can be previewed and undone.
@@ -506,8 +509,8 @@ package native dependencies per platform. Candidate status does not establish su
 | Color             | `moxcms`, `lcms2`                         | Profiles, dependencies, native tests.       |
 | Trash             | `trash`                                   | Per-platform behavior.                      |
 | Exact duplicates  | `sha2` (used)                             | Shared catalogue hashing.                   |
-| Audio tags        | `lofty`                                   | Formats, write safety, maintenance.         |
-| Audio decoding    | `symphonia`                               | Formats, licence (MPL-2.0), size.           |
+| Audio tags        | `lofty` (used)                            | Formats, write safety, maintenance.         |
+| Audio decoding    | `symphonia` (used)                        | Formats, licence (MPL-2.0), size.           |
 | Models            | `rten`                                    | Operators, speed, memory (checked for OCR). |
 | PDF               | `hayro`, `lopdf`, `pdf-writer`            | Rendering fidelity, limits, incremental.    |
 | Remote storage    | `opendal`                                 | Backends, ranged reads, maintenance.        |

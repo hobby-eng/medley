@@ -60,6 +60,8 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         faces: super::faces::State::new(std::sync::mpsc::channel().0),
         side: super::split::Side::new(),
         map: super::map::Map::new(),
+        #[cfg(feature = "music")]
+        music: super::music::State::new(),
     }
 }
 

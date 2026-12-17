@@ -83,6 +83,10 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
                 "--title=Choose the folder for the separated photos",
             ]);
         }
+        role::PLAYLIST => {
+            command.arg("--title=Open a playlist");
+            command.arg("--file-filter=Playlists | *.m3u *.m3u8 *.M3U *.M3U8");
+        }
         role::PHOTO => {
             command.arg("--title=Open a photo");
             command.arg(format!("--file-filter=Photos | {}", photo_patterns()));

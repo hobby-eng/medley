@@ -16,6 +16,8 @@ mod info;
 mod io;
 mod lines;
 mod map;
+#[cfg(feature = "music")]
+mod music;
 mod order;
 mod organize;
 mod pixels;
@@ -31,6 +33,8 @@ use super::{
     MapMark, MapTile, MapView, Organizer, PhotoGroup, PhotoLine, PhotoRow, PropertyRow, SideTile,
     Split, System,
 };
+#[cfg(feature = "music")]
+use super::{Music, TrackRow};
 use crate::files;
 use catalogue::Catalogue;
 use io::{Counters, Event, Pick, Request, thumbnails::Thumbnails};
@@ -120,6 +124,9 @@ struct Library {
     side: split::Side,
     /// Browse → Map.
     map: map::Map,
+    /// Browse → Music and its player.
+    #[cfg(feature = "music")]
+    music: music::State,
 }
 impl Library {
     fn send(&self, ui: &Main, request: Request) {
@@ -647,6 +654,8 @@ pub(super) fn wire(
         faces: faces::State::new(face_events),
         side: split::Side::new(),
         map: map::Map::new(),
+        #[cfg(feature = "music")]
+        music: music::State::new(),
     }));
     state.borrow_mut().show_tree(ui);
     ui.set_browser_lines(ModelRc::from(state.borrow().lines.clone()));
@@ -664,6 +673,8 @@ pub(super) fn wire(
     organize::wire(ui, &state);
     split::wire(ui, &state);
     map::wire(ui, &state);
+    #[cfg(feature = "music")]
+    music::wire(ui, &state);
     state.borrow_mut().start_albums(ui);
     if !paths.is_empty() {
         state.borrow().send(ui, Request::Files(1, paths));
@@ -684,6 +695,8 @@ pub(super) fn wire(
         library.follow_window(&ui);
         library.side_tick(&ui);
         library.map_tick(&ui);
+        #[cfg(feature = "music")]
+        library.music_tick(&ui);
         library.settle(&ui);
     });
     Ok(timer)

@@ -4,6 +4,9 @@
 // Loaded through a path attribute, this file finds its parts by path too.
 #[path = "linux/associations.rs"]
 pub mod associations;
+#[cfg(feature = "music")]
+#[path = "linux/audio.rs"]
+pub mod audio;
 #[path = "linux/background.rs"]
 pub mod background;
 #[path = "linux/chooser.rs"]

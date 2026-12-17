@@ -9,6 +9,7 @@ import { Action, Caption, Heading } from "common/browser.slint";
 import { Organizer, CountRow, ShelfRow } from "common/organize.slint";
 import { Command } from "common/commands.slint";
 import { MapPane } from "map.slint";
+import { MusicPane } from "music.slint";
 
 // A row with a title, a line under it and a note on the right.
 component ListRow inherits Rectangle {
@@ -200,6 +201,13 @@ export component BrowsePane inherits Rectangle {
                 Caption { text: "photos with a GPS position; a mark opens its photos"; font-size: 12px; }
             }
             MapPane { vertical-stretch: 1; }
+        }
+        if Organizer.browse == 7: VerticalLayout {
+            PaneHead {
+                Heading { text: "Music"; horizontal-stretch: 1; }
+                Caption { text: "a double click plays a track"; font-size: 12px; }
+            }
+            MusicPane { vertical-stretch: 1; }
         }
     }
 }

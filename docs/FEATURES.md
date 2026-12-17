@@ -308,6 +308,12 @@ Browse menu · keys `Alt+7`
 
 Browse, People (Alt+7) finds the faces in the listed photos on this computer and groups them into people, the person with the most photos first; a click on a person shows their photos. The first time, Tools, Face models… fetches the two model files it needs. What Medley learns of each face stays in ~/.local/share/medley/faces.txt for this account alone, so a photo is read once while it stays the same; Forget faces in Tools, Face models… deletes it.
 
+### Music
+
+Browse menu · keys `Alt+8`
+
+Browse, Music (Alt+8) lists the music of the open folder, or of another folder or an M3U playlist, with its title, artist, album and year, in the order Sort chooses. A double click plays a track and the player goes on to the next; it pauses, seeks and sets the volume, and shows the cover. Medley plays MP3, AAC and ALAC (M4A), FLAC, Ogg Vorbis, WAV and AIFF itself and, on Linux, hands the sound to PipeWire or ALSA; a track that cannot play is passed over. Edit tags… saves a copy of the track with new tags; Save playlist… writes a new M3U file. Nothing sounds while StegoCode is open.
+
 ## Image
 
 ### Edit photo…

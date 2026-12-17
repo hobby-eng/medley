@@ -87,6 +87,24 @@ pub(super) const ENTRIES: &[Entry] = &[
         ),
         ..Entry::new(Command::BrowseMap, "Map")
     },
+    #[cfg(feature = "music")]
+    Entry {
+        keys: &[alt(Key::Symbol('8'))],
+        enabled: in_viewer,
+        checked: |s| s.viewer() && s.state.browse == 7,
+        run: |ui, _| organize(ui, Command::BrowseMusic),
+        help: Help::Text(
+            "Browse, Music (Alt+8) lists the music of the open folder, or of another folder or \
+             an M3U playlist, with its title, artist, album and year, in the order Sort \
+             chooses. A double click plays a track and the player goes on to the next; it \
+             pauses, seeks and sets the volume, and shows the cover. Medley plays MP3, AAC and \
+             ALAC (M4A), FLAC, Ogg Vorbis, WAV and AIFF itself and, on Linux, hands the sound \
+             to PipeWire or ALSA; a track that cannot play is passed over. Edit tags… saves a \
+             copy of the track with new tags; Save playlist… writes a new M3U file. Nothing \
+             sounds while StegoCode is open.",
+        ),
+        ..Entry::new(Command::BrowseMusic, "Music")
+    },
     Entry {
         keys: &[plain(Key::Letter('.'))],
         enabled: viewer_photo,
