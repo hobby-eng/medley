@@ -93,8 +93,9 @@ or from the highest; **Then by** orders photos that are equal in the first order
 They group under headings by year, month, day or folder. The search field (**Ctrl+F**) finds names
 and tags, and the filter bar (**Ctrl+Shift+F**) narrows the list to a tag, a format, a shape, a
 range of dates and a range of file sizes, all together with the search; **View → Clear filters**
-empties the search and every filter. Tags (**Ctrl+T**) help while Medley runs; they are not written into the
-files and are gone when Medley closes.
+empties the search and every filter. Tags and a caption (**Ctrl+T**) are kept beside each photo in
+a sidecar file, `photo.jpg.xmp`, which digiKam and darktable read too; the photo itself never
+changes.
 
 **Ctrl+click** adds a photo to the selection or takes it out, **Shift+click** selects the run
 from the photo clicked before, **Ctrl+A** selects every photo shown, **Ctrl+Shift+I** inverts the

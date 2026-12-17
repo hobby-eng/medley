@@ -1,12 +1,15 @@
-//! Edit → Edit metadata…: the description, author, copyright, date taken and keywords of a JPEG,
-//! written into a new copy as the Metadata Working Group pairs them: ImageDescription with
-//! dc:description, Artist with dc:creator, Copyright with dc:rights, DateTimeOriginal with
-//! photoshop:DateCreated, and keywords in dc:subject. The image data is copied byte for byte.
-//! An XMP packet is written only when the photo has none: one it has is kept as it is, since
-//! this module does not read XMP. Rewriting the camera data leaves out the maker's own notes,
-//! whose offsets would no longer hold.
-use super::container::{self, Part};
-use super::exif::{self, Dir};
+//! Edit → Edit metadata…: the description, author, copyright, date taken, keywords and place of
+//! a JPEG or PNG, written into a new copy as the Metadata Working Group pairs them:
+//! ImageDescription with dc:description, Artist with dc:creator, Copyright with dc:rights,
+//! DateTimeOriginal with photoshop:DateCreated, keywords in dc:subject, and the place as EXIF
+//! GPS coordinates. Both standards are written, or in Advanced one of them on its own. A photo's
+//! own XMP is updated where it holds these properties and kept as it is everywhere else, other
+//! languages included; a new packet is made only when it has none. The image data is copied byte
+//! for byte. Rewriting the camera data leaves out the maker's own notes, whose offsets would no
+//! longer hold.
+use super::container;
+use super::exif::{self, Dir, Value};
+use super::xmp;
 
 /// The fields the window edits; an empty one is removed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -19,13 +22,32 @@ pub struct Fields {
     pub taken: String,
     /// Keywords separated by `,`; kept in XMP only.
     pub keywords: String,
+    /// Latitude and longitude in degrees, `48.8584, 2.2945`, south and west negative; kept in
+    /// EXIF only.
+    pub place: String,
+}
+
+/// Which standards a save writes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Target {
+    /// Both, kept consistent.
+    #[default]
+    Both,
+    /// The camera data (EXIF) only.
+    Exif,
+    /// XMP only.
+    Xmp,
 }
 
 /// What the window shows of a photo before editing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Found {
+    /// What the photo says, each field from its camera data, else its XMP.
     pub fields: Fields,
-    /// The photo has an XMP packet, which a copy keeps unchanged.
+    /// The camera data's fields, and the XMP's when it has XMP.
+    pub exif: Fields,
+    pub xmp: Option<Fields>,
+    /// The photo has an XMP packet, which a save updates.
     pub has_xmp: bool,
 }
 
@@ -41,147 +63,384 @@ const MAKER_NOTE: u16 = 0x927C;
 const LONGEST: usize = 2000;
 const XMP_HEADER: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 
-/// The fields a JPEG holds now.
-pub fn read(bytes: &[u8]) -> Result<Found, String> {
-    if !container::is_jpeg(bytes) {
-        return Err("Edit metadata works on JPEG photos.".into());
-    }
-    let parts = container::jpeg_parts(bytes)?;
-    let has_xmp = parts.iter().any(is_xmp);
-    let facts = container::exif_block(bytes)
-        .and_then(exif::parse)
-        .unwrap_or_default();
-    let taken = facts
-        .original
-        .as_deref()
-        .and_then(shown_date)
-        .unwrap_or_default();
-    Ok(Found {
-        fields: Fields {
-            description: facts.description.unwrap_or_default(),
-            author: facts.artist.unwrap_or_default(),
-            copyright: facts.copyright.unwrap_or_default(),
-            taken,
-            keywords: String::new(),
-        },
-        has_xmp,
+/// Whether a PNG keeps XMP in a form Medley does not read: a compressed iTXt chunk, or the
+/// older tEXt and zTXt chunks. Its XMP is then never written over.
+fn unreadable_xmp(bytes: &[u8]) -> bool {
+    let Ok((chunks, _)) = container::png_chunks(bytes) else {
+        return false;
+    };
+    chunks.iter().any(|chunk| match &chunk.kind {
+        b"iTXt" => chunk
+            .data
+            .strip_prefix(b"XML:com.adobe.xmp\0")
+            .is_some_and(|rest| rest.first() != Some(&0)),
+        b"tEXt" | b"zTXt" => chunk.data.starts_with(b"XML:com.adobe.xmp\0"),
+        _ => false,
     })
 }
 
-/// A copy of the JPEG with the fields written; everything else stays, the maker's notes aside.
-/// A field left as `read` gave it keeps its tag as stored, so text an older camera wrote in
-/// another code, or longer than the window shows, is not changed by a save.
+/// The XMP packet of a JPEG (its standard segment) or a PNG (an uncompressed iTXt chunk).
+fn own_xmp(bytes: &[u8]) -> Option<String> {
+    if container::is_jpeg(bytes) {
+        return container::jpeg_parts(bytes)
+            .ok()?
+            .into_iter()
+            .find_map(|part| match part {
+                container::Part::Segment {
+                    marker: 0xE1,
+                    payload,
+                    ..
+                } => payload
+                    .strip_prefix(XMP_HEADER)
+                    .map(|packet| String::from_utf8_lossy(packet).into_owned()),
+                _ => None,
+            });
+    }
+    let (chunks, _) = container::png_chunks(bytes).ok()?;
+    chunks.into_iter().find_map(|chunk| {
+        let rest = chunk.data.strip_prefix(b"XML:com.adobe.xmp\0")?;
+        // Uncompressed, then the language and the translated keyword, each ending in NUL.
+        let rest = rest.strip_prefix(b"\0\0")?;
+        let language = rest.iter().position(|b| *b == 0)?;
+        let rest = &rest[language + 1..];
+        let translated = rest.iter().position(|b| *b == 0)?;
+        Some(String::from_utf8_lossy(&rest[translated + 1..]).into_owned())
+    })
+}
+
+/// The fields a JPEG or PNG holds now.
+pub fn read(bytes: &[u8]) -> Result<Found, String> {
+    if !container::is_jpeg(bytes) && !container::is_png(bytes) {
+        return Err("Edit metadata works on JPEG and PNG photos.".into());
+    }
+    if container::is_jpeg(bytes) {
+        container::jpeg_parts(bytes)?;
+    } else {
+        container::png_chunks(bytes)?;
+    }
+    let facts = container::exif_block(bytes)
+        .and_then(exif::parse)
+        .unwrap_or_default();
+    let exif = Fields {
+        description: facts.description.unwrap_or_default(),
+        author: facts.artist.unwrap_or_default(),
+        copyright: facts.copyright.unwrap_or_default(),
+        taken: facts
+            .original
+            .as_deref()
+            .and_then(shown_date)
+            .unwrap_or_default(),
+        keywords: String::new(),
+        place: facts
+            .position
+            .map(|(lat, lon)| format!("{lat:.6}, {lon:.6}"))
+            .unwrap_or_default(),
+    };
+    let packet = own_xmp(bytes);
+    let xmp = packet.as_deref().map(|packet| {
+        let props = xmp::props(packet);
+        Fields {
+            description: props.description,
+            author: props.creator,
+            copyright: props.rights,
+            taken: xmp_date_shown(&props.date),
+            keywords: props.subject,
+            place: String::new(),
+        }
+    });
+    let either = |a: &str, b: Option<&str>| {
+        if a.is_empty() {
+            b.unwrap_or("").to_owned()
+        } else {
+            a.to_owned()
+        }
+    };
+    let x = xmp.as_ref();
+    let fields = Fields {
+        description: either(&exif.description, x.map(|f| f.description.as_str())),
+        author: either(&exif.author, x.map(|f| f.author.as_str())),
+        copyright: either(&exif.copyright, x.map(|f| f.copyright.as_str())),
+        taken: either(&exif.taken, x.map(|f| f.taken.as_str())),
+        keywords: x.map(|f| f.keywords.clone()).unwrap_or_default(),
+        place: exif.place.clone(),
+    };
+    Ok(Found {
+        fields,
+        exif,
+        has_xmp: xmp.is_some(),
+        xmp,
+    })
+}
+
+/// An XMP date as the window shows it: `2026-12-16T14:30:00` as `2026-12-16 14:30:00`; a time
+/// zone or fraction after it is left out, and anything else shows as it is.
+fn xmp_date_shown(date: &str) -> String {
+    let date = date.trim();
+    match date.get(..19) {
+        Some(head) if date.len() >= 19 && head.as_bytes().get(10) == Some(&b'T') => {
+            head.replacen('T', " ", 1)
+        }
+        _ => date.replacen('T', " ", 1),
+    }
+}
+
+/// A copy of the JPEG with the fields written into both standards.
+#[cfg(test)]
 pub fn write(bytes: &[u8], fields: &Fields) -> Result<Vec<u8>, String> {
-    let before = read(bytes)?.fields;
+    write_to(bytes, fields, Target::Both)
+}
+
+/// A copy of the JPEG or PNG with the fields written into the chosen standards; everything else
+/// stays, the maker's notes aside. A field left as `read` showed it is not written, so text an
+/// older camera wrote in another code, or longer than the window shows, keeps its bytes.
+pub fn write_to(bytes: &[u8], fields: &Fields, target: Target) -> Result<Vec<u8>, String> {
+    let found = read(bytes)?;
+    let before = match target {
+        Target::Both => found.fields.clone(),
+        Target::Exif => found.exif.clone(),
+        Target::Xmp => found.xmp.clone().unwrap_or_default(),
+    };
     let fields = checked(fields, &before)?;
     // A date left alone is not parsed: a camera's `0000:00:00` stays and only XMP leaves it out.
-    let exif_date = if fields.taken == before.taken {
+    let dates = if fields.taken == before.taken {
         date(&fields.taken).ok().flatten()
     } else {
         date(&fields.taken)?
     };
+    let place = if fields.place == before.place {
+        None
+    } else {
+        Some(place(&fields.place)?)
+    };
+    if target != Target::Exif && container::is_png(bytes) && unreadable_xmp(bytes) {
+        return Err(
+            "This PNG keeps its XMP compressed or in an older form, which Medley does not \
+             change; edit the camera data on its own in Advanced."
+                .into(),
+        );
+    }
+    let mut out = bytes.to_vec();
+    if target != Target::Xmp {
+        out = write_exif(&out, &fields, &before, dates.as_ref(), place.as_ref())?;
+    }
+    if target != Target::Exif {
+        // A new or emptied place also takes the old position out of XMP in Both.
+        let place_changed = target == Target::Both && place.is_some();
+        out = write_xmp(
+            &out,
+            &fields,
+            &before,
+            dates.as_ref(),
+            found.has_xmp,
+            place_changed,
+        )?;
+    }
+    Ok(out)
+}
+
+/// The camera data with the changed fields set.
+fn write_exif(
+    bytes: &[u8],
+    fields: &Fields,
+    before: &Fields,
+    dates: Option<&(String, String)>,
+    place: Option<&Option<(f64, f64)>>,
+) -> Result<Vec<u8>, String> {
     let old = container::exif_block(bytes).unwrap_or(exif::EMPTY);
-    let mut set: Vec<(Dir, u16, &str)> = Vec::new();
+    let mut set: Vec<(Dir, u16, Value)> = Vec::new();
     for (tag, now, was) in [
         (DESCRIPTION, &fields.description, &before.description),
         (ARTIST, &fields.author, &before.author),
         (COPYRIGHT, &fields.copyright, &before.copyright),
     ] {
         if now != was {
-            set.push((Dir::Main, tag, now.as_str()));
+            set.push((Dir::Main, tag, Value::Text(now.clone())));
         }
     }
     if fields.taken != before.taken {
-        let new_date = exif_date.as_ref().map_or("", |(exif, _)| exif.as_str());
-        set.push((Dir::Exif, TAKEN, new_date));
+        let new_date = dates.map_or(String::new(), |(exif, _)| exif.clone());
+        set.push((Dir::Exif, TAKEN, Value::Text(new_date)));
         // The old time zone and fraction of a second belonged to the old time.
-        set.push((Dir::Exif, TAKEN_ZONE, ""));
-        set.push((Dir::Exif, TAKEN_FRACTION, ""));
+        set.push((Dir::Exif, TAKEN_ZONE, Value::Remove));
+        set.push((Dir::Exif, TAKEN_FRACTION, Value::Remove));
     }
-    let keep = |dir: Dir, tag: u16| !(dir == Dir::Exif && tag == MAKER_NOTE);
+    // A new place replaces the whole GPS directory, and an empty one takes it out: altitude,
+    // direction, time and the area's name belonged to the old place.
+    let clear_gps = place.is_some();
+    if let Some(Some((lat, lon))) = place {
+        let dms = |degrees: f64| -> Vec<(u32, u32)> {
+            // In hundredths of a second, so a rounding up carries into the minutes and degrees.
+            let hundredths = (degrees.abs() * 360_000.0).round() as u64;
+            let (whole, rest) = (hundredths / 360_000, hundredths % 360_000);
+            let (minute, seconds) = (rest / 6_000, rest % 6_000);
+            let part = |value: u64| u32::try_from(value).unwrap_or(u32::MAX);
+            vec![(part(whole), 1), (part(minute), 1), (part(seconds), 100)]
+        };
+        set.push((Dir::Gps, 0x0000, Value::Bytes(vec![2, 3, 0, 0])));
+        set.push((
+            Dir::Gps,
+            0x0001,
+            Value::Text(if *lat < 0.0 { "S" } else { "N" }.into()),
+        ));
+        set.push((Dir::Gps, 0x0002, Value::Rationals(dms(*lat))));
+        set.push((
+            Dir::Gps,
+            0x0003,
+            Value::Text(if *lon < 0.0 { "W" } else { "E" }.into()),
+        ));
+        set.push((Dir::Gps, 0x0004, Value::Rationals(dms(*lon))));
+    }
+    if set.is_empty() && !clear_gps {
+        return Ok(bytes.to_vec());
+    }
+    let keep = |dir: Dir, tag: u16| {
+        !(dir == Dir::Exif && tag == MAKER_NOTE) && !(dir == Dir::Gps && clear_gps)
+    };
     // Whether any tag would be left: none means a copy without camera data, while a rewrite
     // that fails with tags left is refused rather than dropping them.
     let named = |dir: Dir, tag: u16| set.iter().any(|(d, t, _)| *d == dir && *t == tag);
     let left = exif::tags(old)
         .into_iter()
         .any(|(dir, tag)| keep(dir, tag) && !named(dir, tag))
-        || set.iter().any(|(_, _, text)| !text.is_empty());
-    let block = match exif::rebuild_setting(old, keep, &set) {
-        Some(block) => Some(block),
-        None if !left && (old == exif::EMPTY || exif::readable(old)) => None,
-        None => {
-            return Err(
-                "This photo's camera data cannot be rewritten safely, so nothing was written."
-                    .into(),
-            );
-        }
-    };
-    let exif_segment = match block {
-        Some(block) => segment(0xE1, b"Exif\0\0", &block)
-            .ok_or("The camera data would not fit in one JPEG segment.")?,
-        None => Vec::new(),
-    };
-    let parts = container::jpeg_parts(bytes)?;
-    let has_xmp = parts.iter().any(is_xmp);
-    let xmp_segment = if has_xmp {
-        None
-    } else {
-        let packet = xmp(&fields, exif_date.as_ref().map(|(_, xmp)| xmp.as_str()));
-        match packet {
-            Some(packet) => Some(
-                segment(0xE1, XMP_HEADER, packet.as_bytes())
-                    .ok_or("The XMP would not fit in one JPEG segment.")?,
-            ),
-            None => None,
-        }
-    };
-    let mut out = Vec::with_capacity(bytes.len() + exif_segment.len());
-    out.extend_from_slice(&[0xFF, 0xD8]);
-    let mut placed = false;
-    for part in parts {
-        match part {
-            // JFIF stays first; the new camera data and XMP follow it.
-            Part::Segment {
-                marker: 0xE0,
-                payload,
-                raw,
-            } if payload.starts_with(b"JFIF\0") && !placed => out.extend_from_slice(raw),
-            Part::Segment {
-                marker: 0xE1,
-                payload,
-                ..
-            } if payload.starts_with(b"Exif\0\0") => {}
-            Part::Segment { raw, .. }
-            | Part::Scan(raw)
-            | Part::Standalone(raw)
-            | Part::End(raw)
-            | Part::Trailer(raw) => {
-                if !placed {
-                    out.extend_from_slice(&exif_segment);
-                    if let Some(xmp) = &xmp_segment {
-                        out.extend_from_slice(xmp);
-                    }
-                    placed = true;
-                }
-                out.extend_from_slice(raw);
+        || set.iter().any(|(_, _, value)| {
+            !matches!(value, Value::Remove) && *value != Value::Text(String::new())
+        });
+    match exif::rebuild_setting(old, keep, &set) {
+        Some(block) => super::carry::into(bytes, &block)
+            .ok_or_else(|| "The camera data would not fit in one JPEG segment.".to_owned()),
+        None if !left && (old == exif::EMPTY || exif::readable(old)) => Ok(without_exif(bytes)),
+        None => Err(
+            "This photo's camera data cannot be rewritten safely, so nothing was written.".into(),
+        ),
+    }
+}
+
+/// The file without its camera data: the JPEG's Exif segment or the PNG's eXIf chunk.
+fn without_exif(bytes: &[u8]) -> Vec<u8> {
+    if container::is_jpeg(bytes) {
+        let Ok(parts) = container::jpeg_parts(bytes) else {
+            return bytes.to_vec();
+        };
+        let mut out = vec![0xFF, 0xD8];
+        for part in parts {
+            match part {
+                container::Part::Segment {
+                    marker: 0xE1,
+                    payload,
+                    ..
+                } if payload.starts_with(b"Exif\0\0") => {}
+                container::Part::Segment { raw, .. }
+                | container::Part::Scan(raw)
+                | container::Part::Standalone(raw)
+                | container::Part::End(raw)
+                | container::Part::Trailer(raw) => out.extend_from_slice(raw),
             }
         }
+        return out;
     }
-    Ok(out)
+    let Ok((chunks, rest)) = container::png_chunks(bytes) else {
+        return bytes.to_vec();
+    };
+    let mut out = bytes[..8].to_vec();
+    for chunk in chunks.iter().filter(|chunk| &chunk.kind != b"eXIf") {
+        out.extend_from_slice(chunk.raw);
+    }
+    out.extend_from_slice(rest);
+    out
 }
 
-fn is_xmp(part: &Part<'_>) -> bool {
-    matches!(part, Part::Segment { marker: 0xE1, payload, .. } if payload.starts_with(b"http://ns.adobe.com/x"))
+/// The XMP with the changed fields: the photo's own packet updated, else a new one.
+fn write_xmp(
+    bytes: &[u8],
+    fields: &Fields,
+    before: &Fields,
+    dates: Option<&(String, String)>,
+    has_xmp: bool,
+    place: bool,
+) -> Result<Vec<u8>, String> {
+    let which = xmp::Which {
+        description: fields.description != before.description,
+        creator: fields.author != before.author,
+        rights: fields.copyright != before.copyright,
+        subject: fields.keywords != before.keywords,
+        date: fields.taken != before.taken,
+    };
+    let packet = match own_xmp(bytes).filter(|_| has_xmp) {
+        Some(packet) => {
+            if which == xmp::Which::default() && !place {
+                return Ok(bytes.to_vec());
+            }
+            let new = xmp::Props {
+                description: fields.description.clone(),
+                creator: fields.author.clone(),
+                rights: fields.copyright.clone(),
+                subject: fields.keywords.clone(),
+                date: dates.map_or(String::new(), |(_, xmp)| xmp.clone()),
+            };
+            xmp::update(&packet, &new, which, place).ok_or(
+                "This photo's XMP cannot be updated safely, so nothing was written.".to_owned(),
+            )?
+        }
+        None => match xmp(fields, dates.map(|(_, xmp)| xmp.as_str())) {
+            Some(packet) => packet,
+            None => return Ok(bytes.to_vec()),
+        },
+    };
+    super::carry::xmp_into(bytes, &packet)
+        .ok_or_else(|| "The XMP would not fit in one JPEG segment.".to_owned())
 }
 
-/// A JPEG segment with its marker, length and header, or `None` when too long for one.
-fn segment(marker: u8, header: &[u8], body: &[u8]) -> Option<Vec<u8>> {
-    let length = u16::try_from(header.len() + body.len() + 2).ok()?;
-    let mut segment = vec![0xFF, marker];
-    segment.extend_from_slice(&length.to_be_bytes());
-    segment.extend_from_slice(header);
-    segment.extend_from_slice(body);
-    Some(segment)
+/// The fields as a sidecar keeps them, with which of them differ from `before`; the date is
+/// checked, as a copy's would be.
+pub fn for_sidecar(fields: &Fields, before: &Fields) -> Result<(xmp::Labels, xmp::Which), String> {
+    let fields = checked(fields, before)?;
+    let taken = if fields.taken == before.taken {
+        date(&fields.taken).ok().flatten()
+    } else {
+        date(&fields.taken)?
+    };
+    let labels = xmp::Labels {
+        tags: fields
+            .keywords
+            .split(',')
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        caption: fields.description.clone(),
+        author: fields.author.clone(),
+        rights: fields.copyright.clone(),
+        taken: taken.map(|(_, xmp)| xmp).unwrap_or_default(),
+    };
+    let which = xmp::Which {
+        description: fields.description != before.description,
+        creator: fields.author != before.author,
+        rights: fields.copyright != before.copyright,
+        subject: fields.keywords != before.keywords,
+        date: fields.taken != before.taken,
+    };
+    Ok((labels, which))
+}
+
+/// A place as typed, `latitude, longitude` in degrees; `None` for an empty field.
+fn place(text: &str) -> Result<Option<(f64, f64)>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let wrong = || format!("Place \"{text}\" is not two numbers such as 48.8584, 2.2945.");
+    let (lat, lon) = text.split_once(',').ok_or_else(wrong)?;
+    let number = |value: &str| value.trim().parse::<f64>().ok().filter(|v| v.is_finite());
+    let (lat, lon) = (
+        number(lat).ok_or_else(wrong)?,
+        number(lon).ok_or_else(wrong)?,
+    );
+    if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+        return Err(format!(
+            "Place \"{text}\" is outside the earth: latitude goes to 90, longitude to 180."
+        ));
+    }
+    Ok(Some((lat, lon)))
 }
 
 /// The fields trimmed, refused when a control character or an over-long text is in one.
@@ -216,6 +475,7 @@ fn checked(fields: &Fields, before: &Fields) -> Result<Fields, String> {
         copyright: clean("Copyright", &fields.copyright, &before.copyright)?,
         taken: clean("Date taken", &fields.taken, &before.taken)?,
         keywords: clean("Keywords", &fields.keywords, &before.keywords)?,
+        place: clean("Place", &fields.place, &before.place)?,
     })
 }
 
@@ -355,6 +615,17 @@ fn xmp(fields: &Fields, taken: Option<&str>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::media::container::Part;
+
+    /// A JPEG segment with its marker, length and header.
+    fn segment(marker: u8, header: &[u8], body: &[u8]) -> Option<Vec<u8>> {
+        let length = u16::try_from(header.len() + body.len() + 2).ok()?;
+        let mut segment = vec![0xFF, marker];
+        segment.extend_from_slice(&length.to_be_bytes());
+        segment.extend_from_slice(header);
+        segment.extend_from_slice(body);
+        Some(segment)
+    }
 
     fn jpeg() -> Vec<u8> {
         let mut bytes = Vec::new();
@@ -394,6 +665,7 @@ mod tests {
             copyright: "© 2026 A. Painter".into(),
             taken: "2026-12-16 07:45".into(),
             keywords: "sea, boats, <dawn>".into(),
+            place: String::new(),
         };
         let copy = write(&original, &fields).unwrap();
         assert_eq!(
@@ -449,7 +721,7 @@ mod tests {
         let changed = exif::rebuild_setting(
             exif::EMPTY,
             |_, _| true,
-            &[(Dir::Main, 0x0132, "2020:01:02 03:04:05")],
+            &[(Dir::Main, 0x0132, Value::Text("2020:01:02 03:04:05".into()))],
         )
         .unwrap();
         assert_eq!(
@@ -460,7 +732,7 @@ mod tests {
         let odd = exif::rebuild_setting(
             exif::EMPTY,
             |_, _| true,
-            &[(Dir::Exif, TAKEN, "2026:12:1é 00:00:00")],
+            &[(Dir::Exif, TAKEN, Value::Text("2026:12:1é 00:00:00".into()))],
         )
         .unwrap();
         assert_eq!(read(&with_exif(&odd)).unwrap().fields.taken, "");
@@ -471,7 +743,10 @@ mod tests {
         let block = exif::rebuild_setting(
             exif::EMPTY,
             |_, _| true,
-            &[(Dir::Main, ARTIST, "Ann"), (Dir::Main, COPYRIGHT, "Old")],
+            &[
+                (Dir::Main, ARTIST, Value::Text("Ann".into())),
+                (Dir::Main, COPYRIGHT, Value::Text("Old".into())),
+            ],
         )
         .unwrap();
         let photo = with_exif(&block);
@@ -515,8 +790,8 @@ mod tests {
             exif::EMPTY,
             |_, _| true,
             &[
-                (Dir::Exif, TAKEN, "0000:00:00 00:00:00"),
-                (Dir::Main, ARTIST, "Ann"),
+                (Dir::Exif, TAKEN, Value::Text("0000:00:00 00:00:00".into())),
+                (Dir::Main, ARTIST, Value::Text("Ann".into())),
             ],
         )
         .unwrap();
@@ -560,6 +835,81 @@ mod tests {
         image::DynamicImage::new_rgb8(2, 2)
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .unwrap();
-        assert!(read(&png).is_err() && write(&png, &Fields::default()).is_err());
+        // A PNG takes the fields too, as eXIf and an iTXt XMP chunk.
+        let fields = Fields {
+            description: "Lake".into(),
+            keywords: "Water, Hills".into(),
+            place: "-33.856, 151.215".into(),
+            ..Fields::default()
+        };
+        let copy = write(&png, &fields).unwrap();
+        assert!(image::load_from_memory(&copy).is_ok());
+        let found = read(&copy).unwrap();
+        assert_eq!(found.fields.description, "Lake");
+        assert_eq!(found.fields.keywords, "Water, Hills");
+        assert_eq!(found.exif.place, "-33.856000, 151.215000");
+        assert!(read(b"GIF89a").is_err());
+    }
+
+    #[test]
+    fn a_photos_own_xmp_is_updated_and_keeps_the_rest() {
+        let packet = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="4"><dc:description><rdf:Alt><rdf:li xml:lang="x-default">Old</rdf:li><rdf:li xml:lang="de">Alt</rdf:li></rdf:Alt></dc:description><dc:subject><rdf:Bag><rdf:li>One</rdf:li></rdf:Bag></dc:subject></rdf:Description></rdf:RDF></x:xmpmeta>"#;
+        let photo = crate::media::carry::xmp_into(&jpeg(), packet).unwrap();
+        let found = read(&photo).unwrap();
+        assert!(found.has_xmp);
+        assert_eq!(found.fields.description, "Old");
+        assert_eq!(found.fields.keywords, "One");
+        let fields = Fields {
+            description: "New".into(),
+            author: "Ann; Tom".into(),
+            ..found.fields.clone()
+        };
+        let copy = write(&photo, &fields).unwrap();
+        let after = own_xmp(&copy).unwrap();
+        assert!(after.contains(r#"xmp:Rating="4""#), "{after}");
+        assert!(
+            after.contains(r#"<rdf:li xml:lang="de">Alt</rdf:li>"#),
+            "{after}"
+        );
+        let props = xmp::props(&after);
+        assert_eq!(props.description, "New");
+        assert_eq!(props.creator, "Ann; Tom");
+        assert_eq!(props.subject, "One");
+        // The camera data has them too; only XMP is written when asked.
+        let read_back = read(&copy).unwrap();
+        assert_eq!(read_back.exif.description, "New");
+        let only_xmp = write_to(
+            &photo,
+            &Fields {
+                description: "Only XMP".into(),
+                ..read(&photo).unwrap().xmp.unwrap()
+            },
+            Target::Xmp,
+        )
+        .unwrap();
+        let both = read(&only_xmp).unwrap();
+        assert_eq!(both.exif.description, "");
+        assert_eq!(both.xmp.unwrap().description, "Only XMP");
+    }
+
+    #[test]
+    fn a_place_goes_into_gps_and_an_empty_one_takes_the_gps_out() {
+        let photo = jpeg();
+        let placed = write(
+            &photo,
+            &Fields {
+                place: "48.8584, 2.2945".into(),
+                ..Fields::default()
+            },
+        )
+        .unwrap();
+        let found = read(&placed).unwrap();
+        assert_eq!(found.exif.place, "48.858400, 2.294500");
+        let cleared = write(&placed, &Fields::default()).unwrap();
+        let gone = container::exif_block(&cleared)
+            .and_then(exif::parse)
+            .unwrap_or_default();
+        assert!(gone.position.is_none() && !gone.gps);
+        assert!(place("91, 0").is_err() && place("1 2").is_err() && place("").unwrap().is_none());
     }
 }

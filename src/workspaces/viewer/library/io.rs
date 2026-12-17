@@ -118,23 +118,36 @@ pub(super) enum Request {
     SplitScans(u64),
     /// Read the description, author, copyright, date and keywords of photo `g` at this path.
     ReadMeta(u64, PathBuf),
-    /// Write these fields into a new copy of the photo, named where the person chooses.
-    WriteMeta(PathBuf, crate::media::annotate::Fields),
+    /// Write these fields into the chosen standards of a new copy of the photo, named where the
+    /// person chooses.
+    WriteMeta(
+        PathBuf,
+        crate::media::annotate::Fields,
+        crate::media::annotate::Target,
+    ),
 }
 /// Writes the fields into a new copy of the photo and says where; `Ok` with the reason when
 /// nothing was written, `Err` only when the chooser itself failed.
 fn write_meta(
     path: &std::path::Path,
     fields: &crate::media::annotate::Fields,
+    standards: crate::media::annotate::Target,
 ) -> Result<String, String> {
-    let copy = match files::read_preview(path)
-        .and_then(|bytes| crate::media::annotate::write(&bytes, fields))
-    {
+    let bytes = match files::read_preview(path) {
+        Ok(bytes) => bytes,
+        Err(error) => return Ok(error),
+    };
+    let extension = if crate::media::container::is_png(&bytes) {
+        "png"
+    } else {
+        "jpg"
+    };
+    let copy = match crate::media::annotate::write_to(&bytes, fields, standards) {
         Ok(copy) => copy,
         Err(error) => return Ok(error),
     };
-    let suggested = files::free_name(path, "tagged", "jpg");
-    let Some(target) = files::choose_new("jpg", &suggested)? else {
+    let suggested = files::free_name(path, "tagged", extension);
+    let Some(target) = files::choose_new(extension, &suggested)? else {
         return Ok("Edit metadata cancelled; nothing was written.".into());
     };
     Ok(match files::publish_copy(&target, &copy, path) {
@@ -171,7 +184,8 @@ fn write_labels(changes: &[(PathBuf, crate::media::xmp::Change)]) -> (Vec<Labell
                 now: Some(now),
                 foreign: false,
             }),
-            Err((now, error)) => {
+            Err(refused) => {
+                let crate::media::xmp::Refused { now, why: error } = *refused;
                 let foreign = crate::media::xmp::read_found(photo).is_some_and(|found| !found.ours);
                 labels.push(Labelled {
                     photo: photo.clone(),
@@ -253,7 +267,11 @@ pub(super) enum Event {
     /// The photos of comparison `g`, or why they could not be read.
     Compared(u64, Result<Box<compare::Compared>, String>),
     /// The fields of photo `g` for Edit metadata, or why they cannot be edited.
-    Meta(u64, PathBuf, Result<crate::media::annotate::Found, String>),
+    Meta(
+        u64,
+        PathBuf,
+        Result<Box<crate::media::annotate::Found>, String>,
+    ),
     /// Files moved to the trash, and why the rest stayed when one could not be moved.
     Trashed(Vec<PathBuf>, Option<String>),
     /// The labels the sidecars of these photos hold after a change, and how it went.
@@ -509,11 +527,12 @@ impl Worker {
             }
             Request::ReadMeta(g, path) => {
                 let found = files::read_preview(&path)
-                    .and_then(|bytes| crate::media::annotate::read(&bytes));
+                    .and_then(|bytes| crate::media::annotate::read(&bytes))
+                    .map(Box::new);
                 send(&self.events, Event::Meta(g, path, found))?;
             }
-            Request::WriteMeta(path, fields) => {
-                let message = write_meta(&path, &fields)?;
+            Request::WriteMeta(path, fields, target) => {
+                let message = write_meta(&path, &fields, target)?;
                 send(&self.events, Event::Message(message))?;
             }
             Request::SplitScans(g) => {

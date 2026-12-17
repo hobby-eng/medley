@@ -98,6 +98,8 @@ struct Library {
     selected: Option<PathBuf>,
     /// The photo Edit metadata shows, which its Save writes a copy of.
     meta_photo: Option<PathBuf>,
+    /// The fields Edit metadata showed, which a save beside the photo compares with.
+    meta_shown: Option<crate::media::annotate::Fields>,
     /// The photo types File associations lists, in its order.
     association_types: Vec<String>,
     /// The scanners Import from scanner found, the folder its pages go into, and how many it
@@ -431,8 +433,14 @@ impl Library {
             Event::Picked(g, rgb) if g == selection => commands::picked(ui, self, rgb),
             Event::Borders(g, area) if g == selection => commands::show_borders(ui, area),
             Event::Meta(g, photo, found) if g == selection => {
+                // Its sidecar is written only when Medley wrote it, or there is none yet.
+                let beside = self
+                    .items
+                    .find(&photo)
+                    .is_some_and(|item| self.items[item].known && !self.items[item].foreign);
+                self.meta_shown = found.as_ref().ok().map(|found| found.fields.clone());
                 self.meta_photo = found.is_ok().then_some(photo);
-                commands::show_meta(ui, found);
+                commands::show_meta(ui, found, beside);
             }
             Event::Histogram(g, channel, counts) if g == selection => {
                 commands::show_histogram(ui, channel, &counts);
@@ -670,6 +678,7 @@ pub(super) fn wire(
         open_folder: None,
         selected: None,
         meta_photo: None,
+        meta_shown: None,
         comparison: Arc::default(),
         association_types: Vec::new(),
         scanners: Vec::new(),

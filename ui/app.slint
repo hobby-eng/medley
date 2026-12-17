@@ -672,7 +672,13 @@ export component Main inherits Window {
     public function show-customize-toolbar() { toolbar-popup.show(); }
     // Image → Edit metadata…: Rust fills the fields, then shows the dialog.
     in-out property <MetaFields> meta;
+    in-out property <MetaFields> meta-exif;
+    in-out property <MetaFields> meta-xmp;
+    // Edit metadata's standard: 0 both, 1 EXIF, 2 XMP; and whether its sidecar is Medley's.
+    in-out property <int> meta-tab;
+    in-out property <bool> meta-beside;
     callback meta-save();
+    callback meta-save-beside();
     public function show-metadata() { meta-popup.show(); }
     public function show-batch-clean() { if root.browser-rows.length > 0 { batch-clean-popup.show(); } }
     property <int> dpi-choice: 300;
@@ -969,11 +975,13 @@ export component Main inherits Window {
             clean => { batch-clean-popup.close(); root.refocus(); root.batch-clean(); }
         }
     }
-    meta-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 460px) / 2; y: Math.max(16px, (root.height - 560px) / 2); width: 460px;
+    meta-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 500px) / 2; y: Math.max(16px, (root.height - 640px) / 2); width: 500px;
         MetaDialog {
-            meta <=> root.meta;
+            meta <=> root.meta; meta-exif <=> root.meta-exif; meta-xmp <=> root.meta-xmp; tab <=> root.meta-tab;
+            advanced: root.depth == 1; beside: root.meta-beside;
             cancel => { meta-popup.close(); root.refocus(); }
             save => { meta-popup.close(); root.refocus(); root.meta-save(); }
+            save-beside => { meta-popup.close(); root.refocus(); root.meta-save-beside(); }
         }
     }
     toolbar-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 400px) / 2; y: Math.max(16px, (root.height - 640px) / 2); width: 400px;

@@ -290,6 +290,7 @@ mod tests {
         let packet = crate::media::xmp::packet(&crate::media::xmp::Labels {
             tags: vec!["Sea".into()],
             caption: "Pier".into(),
+            ..Default::default()
         });
         let kept = sample();
         let jpeg = into(&[0xFF, 0xD8, 0xFF, 0xD9], &kept).ok_or("jpeg")?;

@@ -218,19 +218,68 @@ fn preview(tiff: &Tiff<'_>, entries: &[Entry]) -> Option<Range<usize>> {
     (end <= tiff.data.len()).then_some(start..end)
 }
 
-/// One entry as written: copied from the block, a pointer the writer fills in, or a new text.
+/// One entry as written: copied from the block, a pointer the writer fills in, or a new value.
 enum Out<'a> {
     Copy(&'a Entry),
     Pointer(u16, Dir),
-    /// A tag of type ASCII with its bytes, ending in NUL.
-    Text(u16, Vec<u8>),
+    /// A new value: its tag, TIFF type, count and bytes in the block's byte order.
+    New(u16, u16, u32, Vec<u8>),
 }
 
 impl Out<'_> {
     fn tag(&self) -> u16 {
         match self {
             Out::Copy(entry) => entry.tag,
-            Out::Pointer(tag, _) | Out::Text(tag, _) => *tag,
+            Out::Pointer(tag, _) | Out::New(tag, ..) => *tag,
+        }
+    }
+}
+
+/// A value `rebuild_setting` writes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Value {
+    /// Text as the TIFF type ASCII, in UTF-8 as the Metadata Working Group allows, ending in
+    /// NUL; an empty text removes the tag.
+    Text(String),
+    /// Bytes, as the type BYTE.
+    Bytes(Vec<u8>),
+    /// Fractions, as the type RATIONAL.
+    Rationals(Vec<(u32, u32)>),
+    /// The tag goes.
+    Remove,
+}
+
+const BYTE: u16 = 1;
+const RATIONAL: u16 = 5;
+
+impl Value {
+    /// The entry's type, count and bytes in the given byte order; `None` for no entry.
+    fn entry(&self, little: bool) -> Option<(u16, u32, Vec<u8>)> {
+        let u32_bytes = |v: u32| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        match self {
+            Value::Text(text) if !text.is_empty() => {
+                let mut bytes = text.as_bytes().to_vec();
+                bytes.push(0);
+                Some((ASCII, u32::try_from(bytes.len()).ok()?, bytes))
+            }
+            Value::Bytes(bytes) if !bytes.is_empty() => {
+                Some((BYTE, u32::try_from(bytes.len()).ok()?, bytes.clone()))
+            }
+            Value::Rationals(values) if !values.is_empty() => Some((
+                RATIONAL,
+                u32::try_from(values.len()).ok()?,
+                values
+                    .iter()
+                    .flat_map(|(n, d)| u32_bytes(*n).into_iter().chain(u32_bytes(*d)))
+                    .collect(),
+            )),
+            _ => None,
         }
     }
 }
@@ -245,13 +294,13 @@ pub fn rebuild(block: &[u8], keep: impl Fn(Dir, u16) -> bool) -> Option<Vec<u8>>
 /// A block of no tags, for `rebuild_setting` when a photo has none.
 pub const EMPTY: &[u8] = b"MM\0\x2A\0\0\0\x08\0\0\0\0\0\0";
 
-/// `rebuild`, with the texts of `set` written into the Main or Exif directory: each replaces a
-/// tag of the same number there, and an empty text removes it. A text is written as the TIFF
-/// type ASCII, in UTF-8 as the Metadata Working Group allows, ending in NUL.
+/// `rebuild`, with the values of `set` written into the Main, Exif or GPS directory: each
+/// replaces a tag of the same number there, and an empty value removes it. A GPS directory the
+/// block lacks is made for them.
 pub fn rebuild_setting(
     block: &[u8],
     keep: impl Fn(Dir, u16) -> bool,
-    set: &[(Dir, u16, &str)],
+    set: &[(Dir, u16, Value)],
 ) -> Option<Vec<u8>> {
     let tiff = Tiff::new(block)?;
     let found = read(&tiff).filter(|found| found.whole)?;
@@ -262,13 +311,10 @@ pub fn rebuild_setting(
             .filter(|e| keep(dir, e.tag) && !named(dir, e.tag))
             .map(Out::Copy)
             .collect();
-        for (_, tag, text) in set
-            .iter()
-            .filter(|(d, _, text)| *d == dir && !text.is_empty())
-        {
-            let mut bytes = text.as_bytes().to_vec();
-            bytes.push(0);
-            entries.push(Out::Text(*tag, bytes));
+        for (_, tag, value) in set.iter().filter(|(d, _, _)| *d == dir) {
+            if let Some((kind, count, bytes)) = value.entry(tiff.little) {
+                entries.push(Out::New(*tag, kind, count, bytes));
+            }
         }
         entries
     };
@@ -307,7 +353,10 @@ pub fn rebuild_setting(
     .filter(|(dir, entries)| *dir == Dir::Main || !entries.is_empty())
     .collect();
     // The new texts may add their own bytes, an entry each and a NUL and alignment byte.
-    let added: usize = set.iter().map(|(_, _, text)| text.len() + ENTRY + 2).sum();
+    let added: usize = set
+        .iter()
+        .map(|(_, _, value)| value.entry(tiff.little).map_or(0, |(_, _, b)| b.len()) + ENTRY + 2)
+        .sum();
     let limit = block.len().checked_add(GROWTH)?.checked_add(added)?;
     write(&tiff, plan, preview.map(|range| &block[range]), limit)
 }
@@ -350,10 +399,10 @@ fn write(
                     pointers.push((out.data.len(), *target));
                     out.u32(0)?;
                 }
-                Out::Text(tag, bytes) => {
+                Out::New(tag, kind, count, bytes) => {
                     out.u16(*tag)?;
-                    out.u16(ASCII)?;
-                    out.u32(u32::try_from(bytes.len()).ok()?)?;
+                    out.u16(*kind)?;
+                    out.u32(*count)?;
                     if bytes.len() <= 4 {
                         let mut field = [0_u8; 4];
                         field[..bytes.len()].copy_from_slice(bytes);

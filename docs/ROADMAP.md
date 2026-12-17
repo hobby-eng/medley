@@ -241,8 +241,9 @@ moves without a preview and a confirmation.
       once allowed, and stay a week in the cache.
 - [x] Edit metadata for JPEG: description, author, copyright, date taken and keywords written to
       EXIF and a new XMP block as a copy, never over the original.
-- [ ] Edit metadata: an XMP reader so existing XMP is updated too, separate EXIF and XMP tabs in
-      Advanced, the place (coordinates or a city), PNG, and a sidecar instead of a copy.
+- [x] Edit metadata: an XMP reader so existing XMP is updated too, separate EXIF and XMP tabs in
+      Advanced, the place as coordinates, PNG, and a sidecar instead of a copy.
+- [ ] Edit metadata: the place chosen as a city from a list kept on the computer.
 - [x] Tags and captions written to XMP: a `photo.jpg.xmp` sidecar by default, read back when a
       folder opens and moved along with its photo, and the XMP of saved copies.
 - [x] Face grouping and People: YuNet and SFace on `rten`, behind one adapter

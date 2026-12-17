@@ -168,11 +168,15 @@ pub(super) const ENTRIES: &[Entry] = &[
         enabled: with_photo,
         run: |ui, _| ui.global::<System>().invoke_act(Command::EditMetadata),
         help: Help::Text(
-            "Edit or a photo's menu, Edit metadata… changes a JPEG's description, author, \
-             copyright, date taken and keywords and writes them into a new copy where you \
-             choose, in the camera data and in XMP as the Metadata Working Group pairs them, \
-             the image data byte for byte. XMP the photo already has is kept as it is, and the \
-             camera maker's own notes are left out of the copy. The original never changes.",
+            "Edit or a photo's menu, Edit metadata… changes a JPEG's or PNG's description, \
+             author, copyright, date taken, keywords and place (latitude and longitude) and \
+             writes them into a new copy where you choose, in the camera data and in XMP as the \
+             Metadata Working Group pairs them, the image data byte for byte. The photo's own \
+             XMP is updated and keeps every other property and language; Advanced edits the \
+             camera data or the XMP on its own. Save beside the photo keeps the fields in its \
+             sidecar, photo.jpg.xmp, the keywords as its tags, when Medley wrote that sidecar \
+             or there is none. The camera maker's own notes are left out of a copy. The \
+             original never changes.",
         ),
         ..Entry::new(Command::EditMetadata, "Edit metadata…")
     },

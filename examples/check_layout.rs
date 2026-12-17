@@ -705,6 +705,7 @@ const SCREENS: &[Screen] = &[
         name: "dialog-metadata",
         setup: |ui| {
             ui.set_meta(MetaFields {
+                place: "43.2965, 5.3698".into(),
                 description: "Harbour at dawn".into(),
                 author: "A. Painter".into(),
                 copyright: "© 2026 A. Painter".into(),
@@ -712,6 +713,8 @@ const SCREENS: &[Screen] = &[
                 keywords: "sea, boats".into(),
                 has_xmp: false,
             });
+            ui.set_meta_beside(true);
+            ui.set_depth(1);
             ui.invoke_show_metadata();
         },
     },

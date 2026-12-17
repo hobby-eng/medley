@@ -243,7 +243,7 @@ already done in Settings.
     project's issue page as a copyable link and the version and system facts to paste; Support…
     itself opens no web page, Report a bug… opens it in the browser), About Medley.
 78. next (beta round 2, asked). Context menu → Properties… (Alt+Enter): a window with every fact of the file in one place: name, folder, size, dates (taken, modified, created), dimensions, format and coding, permissions and owner, camera data, GPS, and the structure; values copy on click.
-79. next (metadata round after round 2; XMP approved, IPTC dropped as outdated). Edit metadata: one window with two tabs, EXIF and XMP; author, copyright, caption, keywords,
+79. done (city list left). Edit metadata: one window with two tabs, EXIF and XMP; author, copyright, caption, keywords,
     date and place written to EXIF and XMP consistently (Metadata Working Group
     rules); Advanced shows and edits each standard on its own. Saved as a copy or a sidecar,
     never over the original.

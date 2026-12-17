@@ -95,12 +95,35 @@ impl Library {
                     crate::media::xmp::Change::Set(crate::media::xmp::Labels {
                         tags: typed,
                         caption,
+                        ..Default::default()
                     }),
                 ));
             }
         }
         self.keep_labels(ui, changes);
         self.refresh(ui);
+    }
+
+    /// Edit metadata's changed fields, kept beside the photo in its sidecar.
+    pub(super) fn keep_meta(
+        &mut self,
+        ui: &Main,
+        photo: PathBuf,
+        labels: crate::media::xmp::Labels,
+        which: crate::media::xmp::Which,
+    ) {
+        if which == crate::media::xmp::Which::default() {
+            ui.set_browser_status(
+                "Nothing kept beside the photo changed; a place lives in the photo's camera data, \
+                 so Save a copy writes it."
+                    .into(),
+            );
+            return;
+        }
+        self.keep_labels(
+            ui,
+            vec![(photo, crate::media::xmp::Change::Meta(labels, which))],
+        );
     }
 
     /// Sends the changes to the worker; until it reports, these photos are not renamed.

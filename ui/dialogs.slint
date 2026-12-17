@@ -773,36 +773,69 @@ export component ScanDialog inherits DialogFrame {
     }
 }
 
-// Edit metadata: the fields as typed, and whether the photo has XMP that a copy keeps.
-export struct MetaFields { description: string, author: string, copyright: string, taken: string, keywords: string, has-xmp: bool }
+// Edit metadata: the fields as typed, and whether the photo has XMP, which a copy updates.
+export struct MetaFields { description: string, author: string, copyright: string, taken: string, keywords: string, place: string, has-xmp: bool }
+
+// The fields of one standard, or of both: keywords live in XMP only, the place in EXIF only.
+component MetaForm inherits VerticalLayout {
+    in-out property <MetaFields> fields;
+    in property <bool> autofocus;
+    init => { if root.autofocus { first.focus-all(); } }
+    in property <bool> keywords: true;
+    in property <bool> place: true;
+    callback save();
+    spacing: 8px;
+    Caption { text: "Description"; height: 16px; font-size: 11px; }
+    first := LineField { text <=> root.fields.description; accepted => { root.save(); } }
+    Caption { text: "Author (several separated with ;)"; height: 16px; font-size: 11px; }
+    LineField { text <=> root.fields.author; accepted => { root.save(); } }
+    Caption { text: "Copyright"; height: 16px; font-size: 11px; }
+    LineField { text <=> root.fields.copyright; accepted => { root.save(); } }
+    Caption { text: "Date taken (2026-12-16 14:30)"; height: 16px; font-size: 11px; }
+    LineField { text <=> root.fields.taken; accepted => { root.save(); } }
+    if root.keywords: Caption { text: "Keywords (separated with commas)"; height: 16px; font-size: 11px; }
+    if root.keywords: LineField { text <=> root.fields.keywords; accepted => { root.save(); } }
+    if root.place: Caption { text: "Place: latitude, longitude (48.8584, 2.2945; south and west negative)"; height: 16px; font-size: 11px; }
+    if root.place: LineField { text <=> root.fields.place; accepted => { root.save(); } }
+}
 
 // Edit → Edit metadata…: the description, author, copyright, date taken and keywords, written
 // into a new copy.
 export component MetaDialog inherits DialogFrame {
+    // Both standards together, and in Advanced each on its own.
     in-out property <MetaFields> meta;
+    in-out property <MetaFields> meta-exif;
+    in-out property <MetaFields> meta-xmp;
+    in-out property <int> tab;
+    in property <bool> advanced;
+    // The photo's sidecar is Medley's to write, or there is none yet.
+    in property <bool> beside;
     callback cancel();
     callback save();
-    init => { first.focus-all(); }
+    callback save-beside();
     VerticalLayout { padding: 20px; spacing: 8px;
         Heading { text: "Edit metadata"; height: 28px; }
-        Caption { text: "Description"; height: 16px; font-size: 11px; }
-        first := LineField { text <=> root.meta.description; accepted => { root.save(); } }
-        Caption { text: "Author (several separated with ;)"; height: 16px; font-size: 11px; }
-        LineField { text <=> root.meta.author; accepted => { root.save(); } }
-        Caption { text: "Copyright"; height: 16px; font-size: 11px; }
-        LineField { text <=> root.meta.copyright; accepted => { root.save(); } }
-        Caption { text: "Date taken (2026-12-16 14:30)"; height: 16px; font-size: 11px; }
-        LineField { text <=> root.meta.taken; accepted => { root.save(); } }
-        if !root.meta.has-xmp: Caption { text: "Keywords (separated with commas)"; height: 16px; font-size: 11px; }
-        if !root.meta.has-xmp: LineField { text <=> root.meta.keywords; accepted => { root.save(); } }
+        if root.advanced: Seg { items: ["Both", "Camera data (EXIF)", "XMP"]; current <=> root.tab; accessible-role: list; accessible-label: "Which standard to edit"; }
+        if root.tab == 0: MetaForm { fields <=> root.meta; autofocus: true; save => { root.save(); } }
+        if root.tab == 1: MetaForm { fields <=> root.meta-exif; keywords: false; save => { root.save(); } }
+        if root.tab == 2: MetaForm { fields <=> root.meta-xmp; place: false; save => { root.save(); } }
         Text {
-            text: root.meta.has-xmp
-                ? "This photo has XMP, which the copy keeps as it is; programs that read XMP first may still show its values. IPTC data is kept as it is too. The camera maker's own notes are left out of the copy."
+            text: root.tab == 1
+                ? "Only the camera data changes; the photo's XMP is kept as it is, so programs that read XMP first may still show its values."
+                : root.tab == 2
+                ? "Only the XMP changes: the photo's own packet keeps every other property and language, or a new one is made. The camera data is kept as it is."
+                : root.meta.has-xmp
+                ? "The fields go into the camera data and into the photo's own XMP, whose other properties and languages are kept. IPTC data is kept as it is. The camera maker's own notes are left out of the copy."
                 : "The fields go into the camera data and a new XMP block; IPTC data, which older programs read, is kept as it is. The camera maker's own notes are left out of the copy.";
             color: Theme.soft; wrap: word-wrap; font-size: 12px;
         }
-        Text { text: "A new JPEG is written where you choose, its image data byte for byte. The original never changes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-        Buttons { confirm-text: "Save a copy…"; cancel => { root.cancel(); } confirm => { root.save(); } }
+        Text { text: "Save a copy writes a new JPEG or PNG where you choose, its image data byte for byte. Save beside the photo keeps the description, author, copyright and date in its sidecar, photo.jpg.xmp, and the keywords as its tags. The original never changes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        if root.tab == 0 && !root.beside: Text { text: "Save beside the photo is off: another program wrote its sidecar, or its facts are still being read."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        HorizontalLayout { spacing: 8px; alignment: end;
+            Action { text: "Cancel"; width: 90px; clicked => { root.cancel(); } }
+            if root.tab == 0: Action { text: "Save beside the photo"; width: 170px; available: root.beside; clicked => { root.save-beside(); } }
+            Action { text: "Save a copy…"; width: 120px; primary: true; clicked => { root.save(); } }
+        }
     }
 }
 

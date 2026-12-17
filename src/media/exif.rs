@@ -10,7 +10,7 @@ const MAX_LONG_TEXT: usize = 4096;
 const COMMENT_CODE: usize = 8;
 
 mod rewrite;
-pub use rewrite::{Dir, EMPTY, readable, rebuild, rebuild_setting, tags};
+pub use rewrite::{Dir, EMPTY, Value, readable, rebuild, rebuild_setting, tags};
 
 /// The facts the details panel shows. Missing tags stay `None`.
 #[derive(Clone, Debug, Default, PartialEq)]

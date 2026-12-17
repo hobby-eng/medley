@@ -261,15 +261,35 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
                 );
                 return;
             };
-            let meta = ui.get_meta();
-            let fields = crate::media::annotate::Fields {
-                description: meta.description.into(),
-                author: meta.author.into(),
-                copyright: meta.copyright.into(),
-                taken: meta.taken.into(),
-                keywords: meta.keywords.into(),
+            let (meta, target) = match ui.get_meta_tab() {
+                1 => (ui.get_meta_exif(), crate::media::annotate::Target::Exif),
+                2 => (ui.get_meta_xmp(), crate::media::annotate::Target::Xmp),
+                _ => (ui.get_meta(), crate::media::annotate::Target::Both),
             };
-            library.send(&ui, Request::WriteMeta(photo, fields));
+            library.send(&ui, Request::WriteMeta(photo, fields_of(&meta), target));
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    // Edit metadata's fields kept beside the photo in its sidecar instead of in a copy.
+    ui.on_meta_save_beside(move || {
+        if let Some(ui) = weak.upgrade() {
+            let mut library = library.borrow_mut();
+            let Some(photo) = library
+                .meta_photo
+                .clone()
+                .filter(|photo| library.selected.as_ref() == Some(photo))
+            else {
+                ui.set_browser_status(
+                    "Another photo was selected meanwhile. Nothing was written.".into(),
+                );
+                return;
+            };
+            let shown = library.meta_shown.clone().unwrap_or_default();
+            let fields = fields_of(&ui.get_meta());
+            match crate::media::annotate::for_sidecar(&fields, &shown) {
+                Ok((labels, which)) => library.keep_meta(&ui, photo, labels, which),
+                Err(error) => ui.set_browser_status(error.into()),
+            }
         }
     });
     let byte = |fraction: f32| (fraction * 255.0).round().clamp(0.0, 255.0) as u8;
@@ -737,19 +757,48 @@ fn text_mark(ui: &Main) -> Option<std::sync::Arc<crate::media::text::TextMark>> 
     }
 }
 
-/// Opens Edit metadata with the photo's fields, or says why it cannot.
-pub(super) fn show_meta(ui: &Main, found: Result<crate::media::annotate::Found, String>) {
+/// The fields as the window holds them.
+fn fields_of(meta: &MetaFields) -> crate::media::annotate::Fields {
+    crate::media::annotate::Fields {
+        description: meta.description.to_string(),
+        author: meta.author.to_string(),
+        copyright: meta.copyright.to_string(),
+        taken: meta.taken.to_string(),
+        keywords: meta.keywords.to_string(),
+        place: meta.place.to_string(),
+    }
+}
+
+/// The fields for the window.
+fn meta_fields(fields: &crate::media::annotate::Fields, has_xmp: bool) -> MetaFields {
+    MetaFields {
+        description: fields.description.as_str().into(),
+        author: fields.author.as_str().into(),
+        copyright: fields.copyright.as_str().into(),
+        taken: fields.taken.as_str().into(),
+        keywords: fields.keywords.as_str().into(),
+        place: fields.place.as_str().into(),
+        has_xmp,
+    }
+}
+
+/// Opens Edit metadata with the photo's fields, both standards and each on its own, or says why
+/// it cannot; `beside` says whether the photo's sidecar is Medley's to write.
+pub(super) fn show_meta(
+    ui: &Main,
+    found: Result<Box<crate::media::annotate::Found>, String>,
+    beside: bool,
+) {
     match found {
         Ok(found) => {
-            let fields = found.fields;
-            ui.set_meta(MetaFields {
-                description: fields.description.into(),
-                author: fields.author.into(),
-                copyright: fields.copyright.into(),
-                taken: fields.taken.into(),
-                keywords: fields.keywords.into(),
-                has_xmp: found.has_xmp,
-            });
+            ui.set_meta(meta_fields(&found.fields, found.has_xmp));
+            ui.set_meta_exif(meta_fields(&found.exif, found.has_xmp));
+            ui.set_meta_xmp(meta_fields(
+                &found.xmp.clone().unwrap_or_default(),
+                found.has_xmp,
+            ));
+            ui.set_meta_tab(0);
+            ui.set_meta_beside(beside);
             ui.invoke_show_metadata();
         }
         Err(error) => ui.set_browser_status(error.into()),

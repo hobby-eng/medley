@@ -264,7 +264,13 @@ impl SaveRequest {
     ) -> Result<export::Output, String> {
         let mut output = self.output(source, bytes)?;
         if self.keep.tags && matches!(output.format, export::Format::Jpeg | export::Format::Png) {
+            // The tags and caption only: author, rights and date follow their own boxes.
             output.xmp = crate::media::xmp::read_sidecar(photo)
+                .map(|labels| crate::media::xmp::Labels {
+                    tags: labels.tags,
+                    caption: labels.caption,
+                    ..Default::default()
+                })
                 .filter(|labels| !labels.is_empty())
                 .map(|labels| crate::media::xmp::packet(&labels));
         }
