@@ -4,13 +4,15 @@
 //!
 //! Grants (CORE-55): each helper runs by absolute path with no terminal, in a process group of its
 //! own and with Medley's environment, and gets absolute photo paths as its only file arguments,
-//! which tells that program, and whoever it sends to, the photos' paths and content. Phones are
-//! listed only while their service already runs on the session bus (`NameHasOwner` first), so
-//! looking for targets never starts KDE Connect's daemon, which would announce the computer on the
-//! network; each listing has a deadline and its answer only names devices. A synced folder
-//! (Dropbox, Google Drive) or a removable drive gets copies made by `files::copies`, which never
-//! replace a file. None of this runs while StegoCode is open, since the viewer windows are hidden
-//! then.
+//! except that Email to a Thunderbird from a snap starts `/snap/bin/thunderbird` itself with
+//! `-compose` and the photos as percent-encoded `file:` URIs in that one argument, and Medley
+//! collects that Thunderbird when it ends; either way that tells that program, and whoever it
+//! sends to, the photos' paths and content. Phones are listed only while their service already
+//! runs on the session bus (`NameHasOwner` first), so looking for targets never starts KDE
+//! Connect's daemon, which would announce the computer on the network; each listing has a deadline
+//! and its answer only names devices. A synced folder (Dropbox, Google Drive) or a removable drive
+//! gets copies made by `files::copies`, which never replace a file. None of this runs while
+//! StegoCode is open, since the viewer windows are hidden then.
 use super::desktop::{detached, file_uri};
 use crate::platform::Target;
 use std::ffi::OsString;
@@ -62,6 +64,10 @@ const BROWSERS: [&str; 10] = [
     "librewolf",
     "konqueror",
 ];
+/// Thunderbird from a snap, which `xdg-email` does not recognise.
+const THUNDERBIRD_SNAP: &str = "/snap/bin/thunderbird";
+/// The longest single argument Linux passes to a program (`MAX_ARG_STRLEN`).
+const LONGEST_ARGUMENT: usize = 128 * 1024;
 const TELEGRAM: [&str; 2] = ["/usr/bin/telegram-desktop", "/snap/bin/telegram-desktop"];
 const BLUETOOTH: &str = "/usr/bin/bluetooth-sendto";
 const KDE_CONNECT: &str = "/usr/bin/kdeconnect-cli";
@@ -121,11 +127,16 @@ pub fn send(target: &Target, photos: &[PathBuf]) -> Result<String, String> {
             option,
             each,
         } => {
-            if program.as_os_str() == EMAIL {
-                mail_program()?;
-            }
-            let child = detached(&program.to_string_lossy())
-                .args(arguments(*option, *each, photos))
+            let mut command = if program.as_os_str() == EMAIL && mail_program()? {
+                let mut command = detached(THUNDERBIRD_SNAP);
+                command.arg("-compose").arg(snap_compose(photos)?);
+                command
+            } else {
+                let mut command = detached(&program.to_string_lossy());
+                command.args(arguments(*option, *each, photos));
+                command
+            };
+            let child = command
                 .spawn()
                 .map_err(|e| format!("Could not start {}: {e}", target.name))?;
             started(child, &target.name)?;
@@ -173,16 +184,76 @@ pub fn send(target: &Target, photos: &[PathBuf]) -> Result<String, String> {
 }
 
 /// Checks that an email program, not a browser, opens `mailto:` links; `xdg-email` hands it
-/// the photos as attachments.
-fn mail_program() -> Result<(), String> {
+/// the photos as attachments. Says whether that program is Thunderbird from a snap: `xdg-email`
+/// takes its program for snapd and gives it a `mailto:` link whose attachments it drops, so
+/// Medley starts it with `-compose` itself.
+fn mail_program() -> Result<bool, String> {
     if !Path::new(XDG_MIME).is_file() {
-        return Ok(());
+        return Ok(false);
     }
     // When the desktop cannot say, xdg-email tries on its own.
     match output_within(XDG_MIME, &["query", "default", "x-scheme-handler/mailto"]) {
-        Some(handler) => mail_handler(handler.trim()),
-        None => Ok(()),
+        Some(handler) => {
+            let handler = handler.trim();
+            mail_handler(handler)?;
+            Ok(snap_thunderbird(handler) && Path::new(THUNDERBIRD_SNAP).is_file())
+        }
+        None => Ok(false),
     }
+}
+
+/// Whether the desktop entry `handler` is Thunderbird's from a snap.
+fn snap_thunderbird(handler: &str) -> bool {
+    handler.eq_ignore_ascii_case("thunderbird_thunderbird.desktop")
+}
+
+/// The `-compose` argument for Thunderbird from a snap, or why it cannot take the photos.
+fn snap_compose(photos: &[PathBuf]) -> Result<String, String> {
+    // The snap's confinement checks the file a link leads to.
+    let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let home = std::env::var_os("HOME").map(|home| real(Path::new(&home)));
+    let unreachable: Vec<String> = photos
+        .iter()
+        .filter(|photo| {
+            !home
+                .as_deref()
+                .is_some_and(|home| snap_reads(&real(photo), home))
+        })
+        .map(|photo| crate::files::label(photo))
+        .collect();
+    if let Some(first) = unreachable.first() {
+        let more = match unreachable.len() {
+            1 => String::new(),
+            n => format!(" and {} more", n - 1),
+        };
+        return Err(format!(
+            "Thunderbird from a snap reads only the home folder outside hidden folders, so it \
+             cannot attach {first}{more}: copy the photos there first."
+        ));
+    }
+    let argument = compose(photos);
+    if argument.len() >= LONGEST_ARGUMENT {
+        return Err("The photos' names are too long for one email: select fewer.".into());
+    }
+    Ok(argument)
+}
+
+/// Whether a snap with the `home` interface reads `photo`: a file in the home folder and in
+/// none of its hidden folders.
+fn snap_reads(photo: &Path, home: &Path) -> bool {
+    photo.strip_prefix(home).is_ok_and(|inside| {
+        inside.components().all(|part| {
+            matches!(part, std::path::Component::Normal(name)
+                if !name.as_encoded_bytes().starts_with(b"."))
+        })
+    })
+}
+
+/// Thunderbird's `-compose` argument that attaches the photos. A file URI holds no quote and no
+/// comma, which would end the list: every byte outside the unreserved set is encoded.
+fn compose(photos: &[PathBuf]) -> String {
+    let uris: Vec<String> = photos.iter().map(|photo| file_uri(photo)).collect();
+    format!("attachment='{}'", uris.join(","))
 }
 
 /// Whether the desktop entry `handler` is an email program.
@@ -509,6 +580,25 @@ fn unescape(field: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thunderbird_gets_the_photos_with_compose() {
+        assert!(snap_thunderbird("thunderbird_thunderbird.desktop"));
+        // xdg-email itself gives these Thunderbirds the photos.
+        assert!(!snap_thunderbird("thunderbird.desktop"));
+        assert!(!snap_thunderbird("userapp-Thunderbird-ABC123.desktop"));
+        assert!(!snap_thunderbird("org.gnome.Evolution.desktop"));
+        let home = Path::new("/home/u");
+        assert!(snap_reads(Path::new("/home/u/Pictures/a.jpg"), home));
+        assert!(!snap_reads(Path::new("/home/u/.cache/a.jpg"), home));
+        assert!(!snap_reads(Path::new("/home/u/Pictures/../.x/a.jpg"), home));
+        assert!(!snap_reads(Path::new("/media/u/card/a.jpg"), home));
+        assert!(!snap_reads(Path::new("/home/user2/a.jpg"), home));
+        assert_eq!(
+            compose(&[PathBuf::from("/p/a b.jpg"), PathBuf::from("/p/it's,1.jpg")]),
+            "attachment='file:///p/a%20b.jpg,file:///p/it%27s%2C1.jpg'"
+        );
+    }
 
     #[test]
     fn email_needs_an_email_program_not_a_browser() {
