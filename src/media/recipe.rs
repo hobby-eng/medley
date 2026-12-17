@@ -39,8 +39,8 @@ pub enum Step {
     Extract(Channel),
     /// Transparency laid on a colour, red, green and blue.
     Flatten([u8; 3]),
-    /// An effect at a strength from 1 to 100.
-    Effect(Effect, u8),
+    /// An effect at a strength and a size, each from 1 to 100.
+    Effect(Effect, u8, u8),
     /// Levels for all colour channels or one.
     Levels(Levels),
     /// One colour and its near shades replaced by another.
@@ -118,14 +118,14 @@ impl Step {
             Step::Swap(order) => edit::swap(image, *order),
             Step::Extract(channel) => edit::extract(image, *channel),
             Step::Flatten(background) => edit::flatten(image, *background),
-            Step::Effect(effect, strength) => {
+            Step::Effect(effect, strength, size) => {
                 if !effects::fits(image.width(), image.height()) {
                     return Err(format!(
                         "Effects work on photos of up to {} megapixels; resize the photo first.",
                         effects::MAX_PIXELS / 1_000_000
                     ));
                 }
-                effects::apply(image, *effect, *strength)
+                effects::apply(image, *effect, *strength, *size)
             }
             Step::Levels(settings) => edit::levels(image, *settings),
             Step::Replace(settings) => replace::replace(image, *settings),

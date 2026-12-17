@@ -135,8 +135,8 @@ Next viewer round:
       halftone and coloured edges.
 - [x] Levels and Curves in the editor over the histogram, for RGB or one channel, live in the
       preview; curves through up to sixteen points, smooth without overshoot.
-- [ ] More effects (oil paint and watercolour, colour pencil,
-      raindrops); separate levels and curves kept for each channel at once; the curve's eyedropper,
+- [x] More effects: oil paint and watercolour, colour pencil, raindrops, with a Size.
+- [ ] Separate levels and curves kept for each channel at once; the curve's eyedropper,
       grid choice and saved settings.
 - [x] Image → Channels: Swap colours, Extract channel and Remove alpha channel.
 - [x] Image → Set DPI: the resolution saved JPEG and PNG copies record; copies keep their

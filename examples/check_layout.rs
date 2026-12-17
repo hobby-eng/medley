@@ -927,6 +927,10 @@ const SCREENS: &[Screen] = &[
                 "Tilt-shift",
                 "Halftone",
                 "Coloured edges",
+                "Oil paint",
+                "Watercolour",
+                "Colour pencil",
+                "Raindrops",
             ];
             let looks: Vec<EffectLook> = names
                 .iter()
@@ -934,6 +938,8 @@ const SCREENS: &[Screen] = &[
                 .map(|(i, name)| EffectLook {
                     name: (*name).into(),
                     preview: picture(120, 90, i as u8),
+                    sized: i >= 15,
+                    counted: i == 18,
                 })
                 .collect();
             ui.set_effect_looks(ModelRc::new(VecModel::from(looks)));

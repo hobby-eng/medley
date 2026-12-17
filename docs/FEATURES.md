@@ -384,7 +384,7 @@ Image, Adjust, Replace colour… changes one colour of the photo and its near sh
 
 Image menu
 
-Image, Effects… opens the editor's effects with a preview of each on the photo: Warmer, Cooler, Darker edges, Blurred edges, Vintage, Lomo, Infrared, Film grain, Fade, Duotone, Pencil sketch, Pixelate, Tilt-shift, Halftone and Coloured edges. Choose one, set its strength and apply it; each is one step that Undo takes back. Effects work on photos of up to 50 megapixels.
+Image, Effects… opens the editor's effects with a preview of each on the photo: Warmer, Cooler, Darker edges, Blurred edges, Vintage, Lomo, Infrared, Film grain, Fade, Duotone, Pencil sketch, Pixelate, Tilt-shift, Halftone, Coloured edges, Oil paint, Watercolour, Colour pencil and Raindrops. Choose one, set its strength and apply it; Oil paint, Watercolour and Colour pencil also take a Size for the brush or stroke, and Raindrops an Amount and a Size for the drops. Each is one step that Undo takes back. Effects work on photos of up to 50 megapixels.
 
 ### Remove red eye…
 

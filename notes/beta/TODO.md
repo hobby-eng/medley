@@ -583,7 +583,7 @@ already done in Settings.
      shades, the pixels it will change highlighted in the preview; keep shading (shift the hue and
      tone) or paint flat; whole photo or only inside a selection (128) once selections exist; one
      undoable editor step.
-131. next (round 2, asked). Effects: Painting (oil paint by a Kuwahara filter with brush size;
+131. done. Effects: Painting (oil paint by a Kuwahara filter with brush size;
      watercolour with soft edges), Sketch (pencil drawing from edges and shading; colour pencil
      variant; merge with the existing Pencil effect if it is the same), Raindrops (drops of chosen
      size and amount that refract and magnify the photo behind them, with highlights). Each with

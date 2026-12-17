@@ -48,7 +48,7 @@ export struct LevelSettings { channel: int, black: float, white: float, gamma: f
 export struct ReplaceSettings { from: string, to: string, tolerance: float, flat: bool, mark: bool }
 
 // One effect of the Effects tool: its name and a small preview on the photo as edited.
-export struct EffectLook { name: string, preview: image }
+export struct EffectLook { name: string, preview: image, sized: bool, counted: bool }
 
 export global Tones {
     // Whether the sliders change nothing.
@@ -160,6 +160,7 @@ export component Editor inherits Rectangle {
     in property <[EffectLook]> looks;
     property <int> effect-choice: -1;
     property <float> effect-strength: 100;
+    property <float> effect-size: 50;
     // The Effects tool wants its previews of the photo as it is now.
     callback looks-wanted();
     changed selected => { root.whole-quad(); root.clear-outline(); root.text-changed(); if root.tool == 6 { root.effect-choice = -1; root.looks-wanted(); } root.histogram-wanted(root.tool == 7); }
@@ -853,7 +854,7 @@ export component Editor inherits Rectangle {
                             if !root.curves-shown: Text { text: "Dark values below Input black turn black and bright ones above Input white turn white; Middle tones brightens or darkens what lies between."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                         }
                         if root.tool == 6: VerticalLayout { spacing: 10px;
-                            Text { text: "Choose an effect, set its strength and apply it; each is one edit step."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            Text { text: "Choose an effect, set its strength (and its size, where it has one) and apply it; each is one edit step. The previews show each at full strength."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             // Two columns of previews.
                             looks := Rectangle {
                                 property <length> cell: (self.width - 8px) / 2;
@@ -881,12 +882,14 @@ export component Editor inherits Rectangle {
                                     }
                                 }
                             }
-                            Setting { label: "Strength"; minimum: 1; maximum: 100; value <=> root.effect-strength; shown: Math.round(root.effect-strength) + "%"; }
+                            property <bool> chosen: root.effect-choice >= 0 && root.effect-choice < root.looks.length;
+                            Setting { label: chosen && root.looks[root.effect-choice].counted ? "Amount" : "Strength"; minimum: 1; maximum: 100; value <=> root.effect-strength; shown: Math.round(root.effect-strength) + "%"; }
+                            if chosen && root.looks[root.effect-choice].sized: Setting { label: "Size"; minimum: 1; maximum: 100; value <=> root.effect-size; shown: Math.round(root.effect-size); }
                             Action {
                                 text: root.effect-choice >= 0 && root.effect-choice < root.looks.length ? "Apply " + root.looks[root.effect-choice].name : "Apply";
                                 primary: true;
                                 available: root.selected >= 0 && root.effect-choice >= 0;
-                                clicked => { root.step(10, root.effect-choice, Math.round(root.effect-strength), 0, 0); }
+                                clicked => { root.step(10, root.effect-choice, Math.round(root.effect-strength), Math.round(root.effect-size), 0); }
                             }
                         }
                         if root.tool == 5: VerticalLayout { spacing: 12px;

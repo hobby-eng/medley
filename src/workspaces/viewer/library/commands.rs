@@ -30,9 +30,18 @@ pub(super) fn show_looks(
 ) {
     let rows: Vec<EffectLook> = looks
         .into_iter()
-        .map(|(name, pixels)| EffectLook {
-            name: name.into(),
-            preview: slint::Image::from_rgba8(pixels),
+        .enumerate()
+        .map(|(index, (name, pixels))| {
+            // The looks come in the tool's order.
+            let effect = i32::try_from(index)
+                .ok()
+                .and_then(crate::media::effects::Effect::from_index);
+            EffectLook {
+                name: name.into(),
+                preview: slint::Image::from_rgba8(pixels),
+                sized: effect.is_some_and(|e| e.sized()),
+                counted: effect.is_some_and(|e| e.counted()),
+            }
         })
         .collect();
     ui.set_effect_looks(slint::ModelRc::new(slint::VecModel::from(rows)));

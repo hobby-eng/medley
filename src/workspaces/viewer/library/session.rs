@@ -447,7 +447,7 @@ impl Session {
         let looks = effects::ALL
             .iter()
             .map(|&effect| {
-                let done = effects::apply(&small, effect, 100);
+                let done = effects::apply(&small, effect, 100, effects::SIZE);
                 (effect.name(), pixels(&done, LOOK.0, LOOK.1))
             })
             .collect();
@@ -621,6 +621,11 @@ impl Session {
             (10, n) => Step::Effect(
                 Effect::from_index(n).ok_or("This effect is not known.")?,
                 u8::try_from(b.clamp(1, 100)).unwrap_or(100),
+                if c <= 0 {
+                    effects::SIZE
+                } else {
+                    u8::try_from(c.min(100)).unwrap_or(effects::SIZE)
+                },
             ),
             _ => return Err("This edit is not known.".into()),
         })
@@ -1320,9 +1325,14 @@ mod tests {
         }
         edit.change(Change::Step(10, [2, 60, 0, 0]), &tone, &events)
             .unwrap();
+        // Raindrops at an amount and a size: one more step.
+        edit.change(Change::Step(10, [18, 40, 30, 0]), &tone, &events)
+            .unwrap();
+        assert_eq!(edit.status().steps, 2);
+        edit.change(Change::Undo, &tone, &events).unwrap();
         assert_eq!(edit.status().steps, 1, "an effect is one step");
         assert!(
-            edit.change(Change::Step(10, [15, 50, 0, 0]), &tone, &events)
+            edit.change(Change::Step(10, [19, 50, 0, 0]), &tone, &events)
                 .is_err()
         );
         edit.change(Change::Step(11, [600, 0, 0, 0]), &tone, &events)
