@@ -420,10 +420,13 @@ metadata fields for sorting and filtering, overlay tools and tool windows with p
       search and tags (SigLIP 2), background removal (BiRefNet lite), selecting and removing
       objects (SAM 2.1 tiny with MI-GAN or LaMa), upscaling (realesr-general-x4v3), denoise and
       deblur (NAFNet), colorizing (DDColor). Face restoration waits for a cleanly licensed model.
-- [ ] OCR offline: PaddleOCR models on `rten` (PP-OCRv6 small for English, German, French,
+- [x] OCR offline: PaddleOCR models on `rten` (PP-OCRv6 small for English, German, French,
       Italian, Spanish and Chinese; eslav PP-OCRv5 for Russian; about 39 MB in all, checked on
       rten 0.28), the model chosen per line or by the chosen languages; text selectable over the
       image; searchable PDF written with `pdf-writer`.
+      Tools → Recognize text… reads the selected photo, choosing the reader per line; choosing by
+      the person's languages, text selectable over the image and a searchable PDF are still to
+      come.
 - [ ] Translation of a selected word, sentence or page in PDFs, books and OCR text: online first
       when connected, through DeepL, Claude, ChatGPT or Google Translate with the person's own
       key (never built in), off until a service is chosen and with a warning before the first use

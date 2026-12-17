@@ -3,7 +3,7 @@
 //! Rotate, Auto by content. It runs apart from the image worker, so a long search never holds a
 //! preview. The descriptions of each photo are kept in `$XDG_DATA_HOME/medley/faces.txt`, read
 //! and written by this account alone, so a photo is read only once while it stays the same.
-use super::{Event, decode_bytes, send};
+use super::{Event, send};
 use crate::files::owner;
 use crate::media::faces::{self, Face, Models};
 use std::collections::{BTreeSet, HashMap};
@@ -235,14 +235,7 @@ fn people(found: &[(PathBuf, Vec<Found>)]) -> Vec<BTreeSet<PathBuf>> {
 
 /// A photo upright, shrunk to at most [`READ_SIDE`].
 fn read(path: &Path) -> Result<image::RgbImage, String> {
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let photo = decode_bytes(&bytes)?;
-    let photo = if photo.width().max(photo.height()) > READ_SIDE {
-        photo.resize(READ_SIDE, READ_SIDE, image::imageops::FilterType::Triangle)
-    } else {
-        photo
-    };
-    Ok(photo.to_rgb8())
+    super::read_upright(path, READ_SIDE)
 }
 
 /// The faces of each photo, from the cache when the file is unchanged.

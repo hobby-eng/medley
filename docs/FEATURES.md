@@ -544,6 +544,12 @@ Tools menu · Linux, with the file chooser
 
 Tools, Create panorama… joins 2 to 24 photos taken one after another along a row, the selected ones, else every listed one, in the order they show from left to right, into one wide JPEG written where you choose. Each photo should overlap the next by a sixth or more, better a third. Medley finds how far each photo lies right of and above or below the one before, even when one shot is a little brighter, places each seam in the middle of the overlap and fades it over a narrow band, and keeps the strip all photos share, made smaller where needed to stay within 32 megapixels. It only shifts the photos: shots turned or tilted between them, or taken close up with a wide lens, may not line up, and the message names the pairs that matched poorly.
 
+### Recognize text…
+
+Tools menu
+
+Tools, Recognize text… reads the text of the selected photo on this computer, in English, German, French, Italian, Spanish, Chinese and Russian, with PaddleOCR's models (Apache-2.0), which it fetches on a click the first time and checks before keeping them in ~/.local/share/medley/models. Nothing of the photo leaves the computer. Copy all puts the text on the clipboard, and Save as text… writes it to a new file.
+
 ### Clean metadata… (Tools menu)
 
 Tools menu, a photo's menu · Linux, with the file chooser

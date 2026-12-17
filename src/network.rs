@@ -25,7 +25,7 @@ fn held() -> bool {
 }
 
 /// What a fetch is to bring.
-#[cfg_attr(not(feature = "faces"), allow(dead_code))]
+#[cfg_attr(not(any(feature = "faces", feature = "ocr")), allow(dead_code))]
 pub struct Wanted<'a> {
     pub address: &'a str,
     pub size: u64,
@@ -34,7 +34,7 @@ pub struct Wanted<'a> {
 
 /// Fetches `wanted` into `into`, replacing what is there only once the new bytes check.
 /// `progress` hears the bytes received so far; `stop` set ends the fetch.
-#[cfg_attr(not(feature = "faces"), allow(dead_code))]
+#[cfg_attr(not(any(feature = "faces", feature = "ocr")), allow(dead_code))]
 pub fn fetch(
     wanted: &Wanted,
     into: &Path,

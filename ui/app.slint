@@ -15,12 +15,13 @@ import { Split, SideTile } from "common/split.slint";
 import { MapView, MapTile, MapMark } from "map.slint";
 import { Music, TrackRow } from "music.slint";
 import { Books, BookRow, MarkRow } from "books.slint";
+import { TextRecognition, TextDialog } from "text.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
 import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings, SelectSettings } from "editor.slint";
 import { Compare, ComparePhoto } from "compare.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, FaceModelsDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -638,6 +639,8 @@ export component Main inherits Window {
     // Find photos with this face and Rotate, Auto by content.
     callback face-act(Command);
     public function show-face-models() { face-models-popup.show(); }
+    // Tools → Recognize text…: the text of the selected photo.
+    public function show-text-recognition() { text-popup.show(); }
     public function show-settings() { root.settings-keys = root.stegocode-keys; root.settings-problem = ""; settings-popup.show(); }
     // Moving through the photos, leaving full screen or the slideshow, and opening a menu by its
     // letter. The commands' own keys come from Rust's registry (`command-key`); StegoCode keeps
@@ -1037,6 +1040,9 @@ export component Main inherits Window {
     }
     shortcuts-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 820px) / 2; y: Math.max(48px, (root.height - 560px) / 2); width: 820px;
         ShortcutsDialog { close => { shortcuts-popup.close(); root.refocus(); } }
+    }
+    text-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 640px) / 2; y: Math.max(48px, (root.height - 520px) / 2); width: 640px; height: Math.min(520px, root.height - 64px);
+        TextDialog { close => { text-popup.close(); root.refocus(); } }
     }
     face-models-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 500px) / 2; y: Math.max(48px, (root.height - 380px) / 2); width: 500px;
         FaceModelsDialog {

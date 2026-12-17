@@ -64,6 +64,8 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         music: super::music::State::new(),
         #[cfg(feature = "books")]
         books: super::books::State::new(),
+        #[cfg(feature = "ocr")]
+        ocr: super::ocr::State::new(),
     }
 }
 

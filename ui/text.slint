@@ -1,0 +1,60 @@
+// Tools → Recognize text…: the text of the selected photo, read on this computer by PaddleOCR's
+// models, which the window offers to fetch first. Rust (library/ocr.rs) reads on a thread; the
+// text can be copied, or saved as a new text file.
+import { TextEdit } from "std-widgets.slint";
+import { Theme } from "common/theme.slint";
+import { Action, Caption, Heading } from "common/browser.slint";
+
+export global TextRecognition {
+    // The models are here; this Medley can fetch them; a fetch or a reading is under way.
+    in property <bool> ready;
+    in property <bool> online;
+    in property <bool> busy;
+    in property <string> status;
+    // The photo read and what it says.
+    in property <string> name;
+    in-out property <string> text;
+    callback fetch();
+    callback stop();
+    callback read();
+    callback save();
+}
+
+export component TextDialog inherits Rectangle {
+    callback close();
+    background: Theme.panel;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Theme.edge;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 10px;
+        Heading { text: TextRecognition.name != "" ? "Text in " + TextRecognition.name : "Recognize text"; height: 28px; overflow: elide; }
+        if !TextRecognition.ready: Text {
+            text: TextRecognition.online
+                ? "Medley reads text in English, German, French, Italian, Spanish, Chinese and Russian on this computer; nothing of the photo leaves it. It needs PaddleOCR's models (about 39 MB, Apache-2.0), which Download fetches from huggingface.co/PaddlePaddle and checks before keeping them in ~/.local/share/medley/models."
+                : "Medley reads text on this computer with PaddleOCR's models. This Medley does not go online: put the five model files in ~/.local/share/medley/models by hand.";
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        if TextRecognition.status != "": Caption { text: TextRecognition.status; wrap: word-wrap; font-size: 12px; }
+        words := TextEdit {
+            vertical-stretch: 1;
+            min-height: 220px;
+            text <=> TextRecognition.text;
+            wrap: word-wrap;
+            read-only: true;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            if TextRecognition.busy: Action { text: "Stop"; width: 90px; clicked => { TextRecognition.stop(); } }
+            if !TextRecognition.busy && !TextRecognition.ready && TextRecognition.online: Action { text: "Download"; width: 110px; primary: true; clicked => { TextRecognition.fetch(); } }
+            if !TextRecognition.busy && TextRecognition.ready: Action { text: "Read again"; width: 110px; clicked => { TextRecognition.read(); } }
+            Rectangle { horizontal-stretch: 1; }
+            Action { text: "Copy all"; width: 96px; available: TextRecognition.text != ""; clicked => { words.select-all(); words.copy(); words.clear-selection(); } }
+            Action { text: "Save as text…"; width: 120px; available: TextRecognition.text != ""; clicked => { TextRecognition.save(); } }
+            Action { text: "Close"; width: 90px; clicked => { root.close(); } }
+        }
+    }
+}

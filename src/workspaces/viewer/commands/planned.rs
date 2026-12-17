@@ -50,6 +50,7 @@ pub(super) const ENTRIES: &[Entry] = &[
     #[cfg(not(feature = "faces"))]
     planned!(RotateAuto, "Auto by content", 23),
     // Tools.
+    #[cfg(not(feature = "ocr"))]
     planned!(RecognizeText, "Recognize text…", 134),
     planned!(Translate, "Translate…", 144),
     planned!(Plugins, "Plugins…", 108),

@@ -668,6 +668,21 @@ fn folder_files(
     send(events, Event::Folder(g, path))?;
     Ok(files)
 }
+/// A photo for the models that look at it, faces and text: read as a regular file, decoded
+/// within memory limits by its content, turned upright as its EXIF orientation says, and shrunk
+/// to `side` at most.
+#[cfg(any(feature = "faces", feature = "ocr"))]
+pub(super) fn read_upright(path: &std::path::Path, side: u32) -> Result<image::RgbImage, String> {
+    let bytes = files::read_preview(path)?;
+    let photo = decode_bytes(&bytes)?;
+    let photo = if photo.width().max(photo.height()) > side {
+        photo.resize(side, side, image::imageops::FilterType::Triangle)
+    } else {
+        photo
+    };
+    Ok(photo.to_rgb8())
+}
+
 /// Decodes within memory limits and turns the photo upright as its EXIF orientation says.
 fn decode_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
     let mut reader = ImageReader::new(Cursor::new(bytes))

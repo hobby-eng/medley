@@ -20,6 +20,10 @@ pub mod exif;
 pub mod faces;
 pub mod header;
 pub mod join;
+#[cfg(any(feature = "faces", feature = "ocr"))]
+pub mod models;
+#[cfg(feature = "ocr")]
+pub mod ocr;
 pub mod panorama;
 pub mod pdf;
 pub mod perspective;

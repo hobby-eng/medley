@@ -20,6 +20,8 @@ mod lines;
 mod map;
 #[cfg(feature = "music")]
 mod music;
+#[cfg(feature = "ocr")]
+mod ocr;
 mod order;
 mod organize;
 mod pixels;
@@ -30,6 +32,8 @@ mod session;
 mod share;
 mod split;
 mod tree;
+#[cfg(feature = "ocr")]
+use super::TextRecognition;
 use super::{
     AssociationRow, Cell, Command, ComparePhoto, Filters, FolderRow, Info, LineMetrics, Main,
     MapMark, MapTile, MapView, Organizer, PhotoGroup, PhotoLine, PhotoRow, PropertyRow, SideTile,
@@ -134,6 +138,9 @@ struct Library {
     /// Browse → Books and the reading mode.
     #[cfg(feature = "books")]
     books: books::State,
+    /// Tools → Recognize text….
+    #[cfg(feature = "ocr")]
+    ocr: ocr::State,
 }
 impl Library {
     fn send(&self, ui: &Main, request: Request) {
@@ -665,6 +672,8 @@ pub(super) fn wire(
         music: music::State::new(),
         #[cfg(feature = "books")]
         books: books::State::new(),
+        #[cfg(feature = "ocr")]
+        ocr: ocr::State::new(),
     }));
     state.borrow_mut().show_tree(ui);
     ui.set_browser_lines(ModelRc::from(state.borrow().lines.clone()));
@@ -686,6 +695,8 @@ pub(super) fn wire(
     music::wire(ui, &state);
     #[cfg(feature = "books")]
     books::wire(ui, &state);
+    #[cfg(feature = "ocr")]
+    ocr::wire(ui, &state);
     state.borrow_mut().start_albums(ui);
     if !paths.is_empty() {
         state.borrow().send(ui, Request::Files(1, paths));
@@ -710,6 +721,8 @@ pub(super) fn wire(
         library.music_tick(&ui);
         #[cfg(feature = "books")]
         library.books_tick(&ui);
+        #[cfg(feature = "ocr")]
+        library.ocr_tick(&ui);
         library.settle(&ui);
     });
     Ok(timer)

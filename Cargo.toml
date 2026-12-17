@@ -46,14 +46,15 @@ slint = { version = "=1.19.1", default-features = false, features = [
 ] }
 # Already in Slint's lockfile for text; puts the photo itself on the clipboard of each system.
 arboard = { version = "=3.7.0", default-features = false, features = ["image-data"] }
-# Runs the face models (YuNet and SFace) on the computer; `random` only for SFace's Dropout layer,
-# which does nothing when a model runs.
+# Runs the face models (YuNet and SFace) and the text models (PaddleOCR) on the computer;
+# `random` only for SFace's Dropout layer, which does nothing when a model runs.
 rten = { version = "=0.28.0", optional = true, default-features = false, features = [
   "onnx_format",
   "random",
 ] }
 rten-tensor = { version = "=0.28.0", optional = true }
-# Fetches files the person asks for with a click (the face models) over HTTPS, nothing else.
+# Fetches files the person asks for with a click (the face and text models, and the map's tiles once
+# allowed) over HTTPS, nothing else.
 ureq = { version = "=3.5.0", optional = true, default-features = false, features = ["rustls"] }
 symphonia = { version = "=0.5.5", optional = true, default-features = false, features = [
   "aac",
@@ -73,7 +74,7 @@ zip = { version = "=9.9.0", optional = true, default-features = false, features 
 ] }
 
 [features]
-default = ["stegocode", "faces", "network", "music", "books"]
+default = ["stegocode", "faces", "network", "music", "books", "ocr"]
 # The StegoCode workspace (Tools → StegoCode…, its key sequence, the plain JPEG for it) with
 # stego-core and Secret Protection Core. Without it Medley is a viewer and editor that holds none
 # of them.
@@ -81,12 +82,15 @@ stegocode = ["dep:stegocode", "dep:stego-core", "dep:secret-protection-core"]
 # Faces on the computer: People in Browse, Find photos with this face and Rotate, Auto by
 # content, with models the person fetches on a click. Without it Medley holds no face code.
 faces = ["dep:rten", "dep:rten-tensor"]
-# Fetching on a click: the face models, and the map's tiles once allowed. A build without it never
+# Fetching on a click: the face and text models, and the map's tiles once allowed. A build without it never
 # goes online.
 network = ["dep:ureq"]
 # Music in Browse: playback decoded by Medley, tags and covers read, playlists. Without it Medley
 # holds no audio code.
 music = ["dep:symphonia", "dep:lofty"]
+# Text in photos read on the computer: Tools → Recognize text…, with PaddleOCR models the person
+# fetches on a click. Without it Medley holds no text-reading code.
+ocr = ["dep:rten", "dep:rten-tensor"]
 # Books in Browse: a reading mode for PDF, DjVu, comic archives and EPUB, with bookmarks, notes
 # and the last place kept in Medley's own data. Without it Medley holds no book code.
 books = ["dep:zip"]
@@ -132,7 +136,7 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.miniz_oxide]
 opt-level = 3
-# The face models run tens of times slower unoptimized.
+# The face and text models run tens of times slower unoptimized.
 [profile.dev.package.rten]
 opt-level = 3
 [profile.dev.package.rten-gemm]

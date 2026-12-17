@@ -103,6 +103,23 @@ pub(super) const ENTRIES: &[Entry] = &[
         ),
         ..Entry::new(Command::FaceModels, "Face models…")
     },
+    #[cfg(feature = "ocr")]
+    Entry {
+        enabled: viewer_photo,
+        run: |ui, _| {
+            ui.invoke_show_text_recognition();
+            ui.global::<super::TextRecognition>().invoke_read();
+        },
+        help: Help::Text(
+            "Tools, Recognize text… reads the text of the selected photo on this computer, in \
+             English, German, French, Italian, Spanish, Chinese and Russian, with PaddleOCR's \
+             models (Apache-2.0), which it fetches on a click the first time and checks before \
+             keeping them in ~/.local/share/medley/models. Nothing of the photo leaves the \
+             computer. Copy all puts the text on the clipboard, and Save as text… writes it to a \
+             new file.",
+        ),
+        ..Entry::new(Command::RecognizeText, "Recognize text…")
+    },
     Entry {
         needs: Needs {
             hex: true,

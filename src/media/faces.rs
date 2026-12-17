@@ -4,26 +4,15 @@
 //!
 //! The models are files in `$XDG_DATA_HOME/medley/models`, fetched on a click (see
 //! [`MODELS`]) and checked by SHA-256 each time they load, so a changed file never runs.
+pub use super::models::{ModelFile, model_folder, sha256_hex};
 use image::RgbImage;
 use rten::Model;
 use rten_tensor::NdTensor;
 use rten_tensor::prelude::*;
-use sha2::{Digest, Sha256};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-/// A model file: what it is, where it comes from, and the bytes it must have. YuNet is under
-/// the MIT licence and SFace under Apache-2.0, as the face models must be (decision 24).
-pub struct ModelFile {
-    pub name: &'static str,
-    pub file: &'static str,
-    /// Read only by the fetch, which a build without `network` leaves out.
-    #[cfg_attr(not(feature = "network"), allow(dead_code))]
-    pub address: &'static str,
-    pub size: u64,
-    pub sha256: &'static str,
-}
-
-/// The face finder and the face describer, from the OpenCV Zoo.
+/// The face finder and the face describer, from the OpenCV Zoo: YuNet under the MIT licence and
+/// SFace under Apache-2.0, as the face models must be (decision 24).
 pub const MODELS: [ModelFile; 2] = [
     ModelFile {
         name: "YuNet face finder",
@@ -73,12 +62,6 @@ pub struct Face {
     pub points: [[f32; 2]; 5],
 }
 
-/// The folder the models are kept in.
-pub fn model_folder() -> Option<PathBuf> {
-    crate::files::base_folder(crate::files::BaseFolder::Data)
-        .map(|data| data.join("medley").join("models"))
-}
-
 /// Whether both model files are in their folder with their sizes; their hashes are checked when
 /// they load.
 pub fn models_present() -> bool {
@@ -88,14 +71,6 @@ pub fn models_present() -> bool {
                 .is_ok_and(|meta| meta.is_file() && meta.len() == m.size)
         })
     })
-}
-
-/// The SHA-256 of bytes, as lowercase hex.
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 /// The models, loaded.

@@ -15,8 +15,8 @@ The locked dependency graph is in `Cargo.lock`. The direct runtime dependencies 
 | [Fontique](https://crates.io/crates/fontique)                             | 0.12.0                    | Aligns fontconfig loading across the two Fontique releases used by Slint's Linux stack. MIT or Apache-2.0.                                                                                                                                                                                                    |
 | [image](https://crates.io/crates/image)                                   | 0.25.10                   | Reads and writes JPEG, PNG, WebP, TIFF, GIF and BMP; brings tiff 0.11.3 (MIT) and fax 0.2.7. MIT or Apache-2.0.                                                                                                                                                                                               |
 | [sha2](https://crates.io/crates/sha2)                                     | 0.11.3                    | SHA-256 for the exact-duplicate search. MIT or Apache-2.0.                                                                                                                                                                                                                                                    |
-| [rten](https://crates.io/crates/rten)                                     | 0.28.0                    | Runs the face models on the computer, with rten-tensor 0.28.0; built with the `faces` feature. MIT or Apache-2.0.                                                                                                                                                                                             |
-| [ureq](https://crates.io/crates/ureq)                                     | 3.5.0                     | Fetches the face models over HTTPS on a click, with rustls (Apache-2.0, ISC or MIT), ring (Apache-2.0 and ISC) and webpki-roots (CDLA-Permissive-2.0); built with the `network` feature. MIT or Apache-2.0.                                                                                                   |
+| [rten](https://crates.io/crates/rten)                                     | 0.28.0                    | Runs the face and text models on the computer, with rten-tensor 0.28.0; built with the `faces` and `ocr` features. MIT or Apache-2.0.                                                                                                                                                                         |
+| [ureq](https://crates.io/crates/ureq)                                     | 3.5.0                     | Fetches the face and text models over HTTPS on a click, and map tiles once allowed, with rustls (Apache-2.0, ISC or MIT), ring (Apache-2.0 and ISC) and webpki-roots (CDLA-Permissive-2.0); built with the `network` feature. MIT or Apache-2.0.                                                              |
 | [symphonia](https://crates.io/crates/symphonia)                           | 0.5.5                     | Decodes MP3, AAC, ALAC, FLAC, Vorbis, WAV and AIFF for Browse → Music, with its `symphonia-*` crates of the same version, all MPL-2.0, used unmodified (source: https://github.com/pdeljanov/Symphonia), and encoding_rs ((Apache-2.0 OR MIT) AND BSD-3-Clause) for tag text; built with the `music` feature. |
 | [lofty](https://crates.io/crates/lofty)                                   | 0.26.0                    | Reads and writes the tags of music files; built with the `music` feature. MIT or Apache-2.0.                                                                                                                                                                                                                  |
 | [zip](https://crates.io/crates/zip)                                       | 9.9.0                     | Reads CBZ comic archives and EPUB books for Browse → Books, inflating with flate2 and zlib-rs; built with the `books` feature. MIT.                                                                                                                                                                           |
@@ -30,6 +30,14 @@ Medley does not ship the face models. Tools → Face models… fetches them on a
 OpenCV Zoo (https://github.com/opencv/opencv_zoo) and checks their SHA-256 before keeping them:
 YuNet `face_detection_yunet_2023mar.onnx` under the MIT licence, and SFace
 `face_recognition_sface_2021dec.onnx` under the Apache License 2.0.
+
+## Text models
+
+Medley does not ship the text models. Tools → Recognize text… fetches them on a click from
+PaddlePaddle's repositories on Hugging Face, at fixed commits, and checks their SHA-256 before
+keeping them: `PP-OCRv6_small_det_onnx` and `PP-OCRv6_small_rec_onnx` (with its `inference.yml`
+alphabet) and `eslav_PP-OCRv5_mobile_rec_onnx` (with its alphabet), all under the Apache License
+2.0.
 
 ## Map tiles
 

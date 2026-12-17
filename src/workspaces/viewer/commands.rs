@@ -6,6 +6,8 @@
 //! The window's own state is read once per menu opening or key press (`Situation`); a command's
 //! action calls the window's public functions and callbacks, so this module needs nothing of the
 //! photo library and the layout check of `examples/check_layout.rs` builds the same menus.
+#[cfg(feature = "ocr")]
+use super::TextRecognition;
 use super::{
     Choices, Command, KeyRow, Main, ManualRow, MenuItem, MenuRows, MenuState, Organizer, Panels,
     PhotoGrid, PixelInfo, Split, System, Theme,
