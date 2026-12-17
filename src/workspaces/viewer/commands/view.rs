@@ -467,6 +467,56 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         help: Help::Text(
+            "View, Split view ▸ Side by side or Top and bottom puts a second gallery beside or \
+             below the photos; the ticked row closes it. The second gallery shows one folder of \
+             its own, chosen with Folder…, with its own order, tile size and selection, and its \
+             keys act on it alone; the first time it opens in the folder the main side shows. \
+             When the two sides show different folders, its Copy and Move buttons, with an arrow \
+             to the main side, hand its selected photos to the main side's folder, and Copy to \
+             other side and Move to other side hand the main side's photos to it. A copy never \
+             replaces a file and a move shows its plan first. Swap trades the two folders, and a \
+             double click or Enter opens a photo in a window of its own.",
+        ),
+        ..Entry::submenu(Command::SplitView, "Split view")
+    },
+    Entry {
+        enabled: |s| s.viewer(),
+        checked: |s| s.split == 1,
+        run: |ui, _| {
+            ui.global::<super::System>()
+                .invoke_act(Command::SplitHorizontal)
+        },
+        help: Help::With(Command::SplitView),
+        ..Entry::new(Command::SplitHorizontal, "Side by side")
+    },
+    Entry {
+        enabled: |s| s.viewer(),
+        checked: |s| s.split == 2,
+        run: |ui, _| {
+            ui.global::<super::System>()
+                .invoke_act(Command::SplitVertical)
+        },
+        help: Help::With(Command::SplitView),
+        ..Entry::new(Command::SplitVertical, "Top and bottom")
+    },
+    Entry {
+        enabled: |s| {
+            s.viewer() && s.split != 0 && s.split_take && (s.photo() || s.state.marked > 0)
+        },
+        run: |ui, _| ui.global::<super::System>().invoke_act(Command::CopyAcross),
+        help: Help::With(Command::SplitView),
+        ..Entry::new(Command::CopyAcross, "Copy to other side")
+    },
+    Entry {
+        enabled: |s| {
+            s.viewer() && s.split != 0 && s.split_take && (s.photo() || s.state.marked > 0)
+        },
+        run: |ui, _| ui.global::<super::System>().invoke_act(Command::MoveAcross),
+        help: Help::With(Command::SplitView),
+        ..Entry::new(Command::MoveAcross, "Move to other side")
+    },
+    Entry {
+        help: Help::Text(
             "View, Toolbars and panels shows or hides each bar and panel with its key. Show all \
              shows every one; Reset to default shows every one but the filter bar, as Medley \
              starts.",

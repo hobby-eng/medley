@@ -9,6 +9,7 @@ import { MenuPanel, MenuList, MenuRows, MenuState, Choices, Command } from "comm
 import { Filters, FilterBar } from "filters.slint";
 import { Panels } from "common/panels.slint";
 import { Organizer } from "common/organize.slint";
+import { Split, SidePane } from "common/split.slint";
 import { BrowsePane, ShelfList } from "browse.slint";
 
 // The folder tree, the collections with their albums, and the tags of this session.
@@ -349,8 +350,17 @@ export component Viewer inherits Rectangle {
                             horizontal-alignment: right;
                         }
                     }
+                    // View → Split view puts a second gallery beside or below this one.
+                    split-area := Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 160px;
+                    private property <bool> split: Split.mode != 0 && !root.bare;
+                    private property <length> gap: 8px;
                     gallery := Gallery {
-                        vertical-stretch: 1;
+                        x: 0px;
+                        y: 0px;
+                        width: split-area.split && Split.mode == 1 ? (split-area.width - split-area.gap) / 2 : split-area.width;
+                        height: split-area.split && Split.mode == 2 ? (split-area.height - split-area.gap) / 2 : split-area.height;
                         rows: root.rows;
                         lines: root.lines;
                         lines-height: root.lines-height;
@@ -370,6 +380,13 @@ export component Viewer inherits Rectangle {
                         // A click on the sorted column turns the direction round.
                         sort-by(key) => { root.command(key == root.sort ? (root.state.descending ? Command.sort-ascending : Command.sort-descending) : Choices.sort-commands[key]); }
                         context(i, x, y) => { root.photo-menu(i, x, y); }
+                    }
+                    if split-area.split: SidePane {
+                        x: Split.mode == 1 ? (split-area.width + split-area.gap) / 2 : 0px;
+                        y: Split.mode == 2 ? (split-area.height + split-area.gap) / 2 : 0px;
+                        width: Split.mode == 1 ? (split-area.width - split-area.gap) / 2 : split-area.width;
+                        height: Split.mode == 2 ? (split-area.height - split-area.gap) / 2 : split-area.height;
+                    }
                     }
                     if root.slideshow || Panels.toolbar: Rule {}
                     if root.slideshow: HorizontalLayout {

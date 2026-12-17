@@ -23,10 +23,11 @@ mod residency;
 mod selection;
 mod session;
 mod share;
+mod split;
 mod tree;
 use super::{
     AssociationRow, Cell, Command, ComparePhoto, Filters, FolderRow, Info, LineMetrics, Main,
-    Organizer, PhotoGroup, PhotoLine, PhotoRow, PropertyRow, System,
+    Organizer, PhotoGroup, PhotoLine, PhotoRow, PropertyRow, SideTile, Split, System,
 };
 use crate::files;
 use catalogue::Catalogue;
@@ -113,6 +114,8 @@ struct Library {
     /// People, faces and their models.
     #[cfg(feature = "faces")]
     faces: faces::State,
+    /// The second gallery of Split view.
+    side: split::Side,
 }
 impl Library {
     fn send(&self, ui: &Main, request: Request) {
@@ -638,6 +641,7 @@ pub(super) fn wire(
         requests,
         #[cfg(feature = "faces")]
         faces: faces::State::new(face_events),
+        side: split::Side::new(),
     }));
     state.borrow_mut().show_tree(ui);
     ui.set_browser_lines(ModelRc::from(state.borrow().lines.clone()));
@@ -653,6 +657,7 @@ pub(super) fn wire(
     faces::wire(ui, &state);
     pixels::wire(ui, &state);
     organize::wire(ui, &state);
+    split::wire(ui, &state);
     state.borrow_mut().start_albums(ui);
     if !paths.is_empty() {
         state.borrow().send(ui, Request::Files(1, paths));
@@ -671,6 +676,7 @@ pub(super) fn wire(
         }
         let mut library = state.borrow_mut();
         library.follow_window(&ui);
+        library.side_tick(&ui);
         library.settle(&ui);
     });
     Ok(timer)

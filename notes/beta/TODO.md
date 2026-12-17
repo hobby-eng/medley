@@ -233,7 +233,7 @@ already done in Settings.
     selection | Find. View → Sort by ▸ (orders, Then by ▸, Ascending, Descending), Group by ▸
     (No groups, Year, Month, Day, Folder), Filter bar (Ctrl+Shift+F) with Clear filters beside
     the panel switches. The context menu keeps only actions on the photo.
-75. later (asked). View → Split horizontally / Split vertically: the work area splits into two independent galleries, left and right or top and bottom, each with its own folder, view and selection (many photos on each side), not Compare.
+75. done. View → Split horizontally / Split vertically: the work area splits into two independent galleries, left and right or top and bottom, each with its own folder, view and selection (many photos on each side), not Compare.
 76. next (asked). Pixel info, an eyedropper: Tools → Pixel info (key suggestion: P) in Preview and
     full screen; hovering shows the colour under the pointer as a swatch with RGB, HEX and HSL and
     the pixel position; a click copies the HEX code and adds the colour to a picked-colours list

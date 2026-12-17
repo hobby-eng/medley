@@ -179,6 +179,8 @@ pub(super) const LAYOUT: &[Layout] = &[
             &[
                 row(C::Rename),
                 row(C::MoveFiles),
+                row(C::CopyAcross),
+                row(C::MoveAcross),
                 row(C::SaveCopy),
                 row(C::ConvertOne),
             ],
@@ -318,7 +320,10 @@ pub(super) const LAYOUT: &[Layout] = &[
     ),
     list(
         Slot::Sub(C::SplitView),
-        &[&[row(C::SplitHorizontal), row(C::SplitVertical)]],
+        &[
+            &[row(C::SplitHorizontal), row(C::SplitVertical)],
+            &[row(C::CopyAcross), row(C::MoveAcross)],
+        ],
     ),
     list(
         Slot::Sub(C::Drawing),

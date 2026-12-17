@@ -222,6 +222,14 @@ View, Grid shows lines over the photo every so many of its own pixels, in the pr
 
 Also shown as: Show grid, 8 px, 16 px, 32 px, 64 px, 128 px, Custom…, Smaller grid, Larger grid.
 
+### Split view
+
+View menu
+
+View, Split view ▸ Side by side or Top and bottom puts a second gallery beside or below the photos; the ticked row closes it. The second gallery shows one folder of its own, chosen with Folder…, with its own order, tile size and selection, and its keys act on it alone; the first time it opens in the folder the main side shows. When the two sides show different folders, its Copy and Move buttons, with an arrow to the main side, hand its selected photos to the main side's folder, and Copy to other side and Move to other side hand the main side's photos to it. A copy never replaces a file and a move shows its plan first. Swap trades the two folders, and a double click or Enter opens a photo in a window of its own.
+
+Also shown as: Side by side, Top and bottom, Copy to other side, Move to other side.
+
 ### Toolbars and panels
 
 View menu

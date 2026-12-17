@@ -37,9 +37,6 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(UploadFlickr, "Flickr…", 137),
     // Edit.
     // View.
-    planned_menu!(SplitView, "Split view", 75),
-    planned!(SplitHorizontal, "Horizontally", 75),
-    planned!(SplitVertical, "Vertically", 75),
     // Browse.
     planned!(BrowseMap, "Map", 15, &[alt(Key::Symbol('6'))]),
     #[cfg(not(feature = "faces"))]

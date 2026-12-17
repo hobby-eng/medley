@@ -251,6 +251,22 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     let (weak, library) = (ui.as_weak(), state.clone());
     system.on_act(move |command| {
         let Some(ui) = weak.upgrade() else { return };
+        // Split view changes the window's state, so it takes the library for writing.
+        let across = match command {
+            Command::SplitHorizontal => Some((1, false)),
+            Command::SplitVertical => Some((2, false)),
+            Command::CopyAcross => Some((0, false)),
+            Command::MoveAcross => Some((0, true)),
+            _ => None,
+        };
+        if let Some((mode, moving)) = across {
+            let mut library = library.borrow_mut();
+            match mode {
+                0 => library.across_from_main(&ui, moving),
+                _ => library.split(&ui, mode),
+            }
+            return;
+        }
         let library = library.borrow();
         let request = match command {
             Command::CopyImage => Request::CopyImage(library.selection_id()),

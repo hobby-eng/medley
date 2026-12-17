@@ -7,6 +7,7 @@ mod details;
 mod faces;
 mod lists;
 mod menus;
+mod split;
 use super::{Command, Filters, Main, MenuRows, Organizer, PhotoGrid, PixelInfo, Theme, library};
 use slint::{
     ComponentHandle, Model, PhysicalSize,

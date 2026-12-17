@@ -101,6 +101,7 @@ impl Library {
         relink: Option<String>,
     ) {
         self.moved(ui, done);
+        self.after_move(ui, done);
         let mut message = format!("Moved {}.", count(done.len(), "photo", "photos"));
         for part in [problem.map(|p| format!("Stopped: {p}")), relink]
             .into_iter()

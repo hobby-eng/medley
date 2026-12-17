@@ -173,6 +173,8 @@ fn the_file_menu_and_a_photos_menu_keep_their_rows_and_order() {
             "Set as desktop background",
             "Rename…",
             "Move files to folder…",
+            "Copy to other side",
+            "Move to other side",
             "Save a copy…",
             "Convert…",
             "Compare",

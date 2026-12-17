@@ -1,8 +1,8 @@
-//! Screens of the photo list: the filter bar, the Sort menu with its second order, and the
-//! groups by year.
-use super::{Command, Filters, Main, PhotoGroup, Screen};
+//! Screens of the photo list: the filter bar, the Sort menu with its second order, the groups by
+//! year, and Split view side by side and top and bottom.
+use super::{Command, Filters, Main, PhotoGroup, Screen, SideTile, Split};
 use slint::{
-    ComponentHandle, LogicalPosition, ModelRc, VecModel,
+    ComponentHandle, LogicalPosition, Model, ModelRc, VecModel,
     platform::{PointerEventButton, WindowEvent},
 };
 
@@ -33,7 +33,38 @@ fn sort_button(ui: &Main) -> (f32, f32) {
     (width - details - 16.0 - group - 12.0 - sort / 2.0, 128.0)
 }
 
+/// Split view in `mode`, its second gallery showing the main side's photos under another name.
+fn split(ui: &Main, mode: i32) {
+    let tiles: Vec<SideTile> = ui
+        .get_browser_rows()
+        .iter()
+        .enumerate()
+        .map(|(i, row)| SideTile {
+            thumb: row.thumb,
+            name: row.name,
+            detail: row.size,
+            marked: i == 1 || i == 2,
+        })
+        .collect();
+    let side = ui.global::<Split>();
+    side.set_tiles(ModelRc::new(VecModel::from(tiles)));
+    side.set_name("Holiday 2025".into());
+    side.set_place("/home/user/Pictures/Holiday 2025".into());
+    side.set_current(2);
+    side.set_marked(2);
+    side.set_can_give(true);
+    side.set_mode(mode);
+}
+
 pub(super) const SCREENS: &[Screen] = &[
+    Screen {
+        name: "split-side-by-side",
+        setup: |ui| split(ui, 1),
+    },
+    Screen {
+        name: "split-top-and-bottom",
+        setup: |ui| split(ui, 2),
+    },
     Screen {
         name: "filter-bar",
         setup: |ui| {

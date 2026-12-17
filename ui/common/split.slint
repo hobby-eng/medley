@@ -1,0 +1,254 @@
+// The second gallery of View → Split view: a folder of its own with its own view, order and
+// selection, beside or below the main photos. Rust (library/split.rs) lists the folder, makes
+// the thumbnails of the tiles that show and answers the callbacks; photos copy and move between
+// the two sides.
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Picker } from "widgets.slint";
+import { Action, Caption, Heading, Rule } from "browser.slint";
+
+// One photo of the second gallery.
+export struct SideTile { thumb: image, name: string, detail: string, marked: bool }
+
+export global Split {
+    // 0 one gallery, 1 side by side, 2 one above the other.
+    in-out property <int> mode;
+    // The folder this side shows: its name and its full path; empty before one is chosen.
+    in property <string> name;
+    in property <string> place;
+    in property <[SideTile]> tiles;
+    // The photo a click or a key chose last, which Enter opens.
+    in property <int> current: -1;
+    in property <int> marked;
+    // 0 small, 1 medium, 2 large tiles.
+    in-out property <int> size: 1;
+    // 0 name, 1 date modified, 2 file size.
+    in-out property <int> sort;
+    in-out property <bool> descending;
+    // The main side shows another folder, which the photos of this side can go to.
+    in property <bool> can-give;
+    // This side shows another folder than the main side, which its photos can go to.
+    in property <bool> can-take;
+    // Counts the folders this side opened; a new one starts at the top.
+    in property <int> listing;
+    // Counts the photos a key chose; the view scrolls to each.
+    in property <int> keyed;
+    in property <string> note;
+    callback choose-folder();
+    callback click(int, bool, bool);
+    // A key chose this photo alone.
+    callback go(int);
+    callback open(int);
+    // The tiles from the first on, this many, show.
+    callback shown(int, int);
+    callback order-changed();
+    callback select-all();
+    callback select-none();
+    callback copy-across();
+    callback move-across();
+    callback swap();
+    callback close();
+}
+
+component SideCell inherits Rectangle {
+    in property <SideTile> tile;
+    in property <bool> current;
+    in property <length> side;
+    callback clicked(bool, bool);
+    callback double-clicked();
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.current ? Theme.accent : transparent;
+    background: root.tile.marked ? Theme.sel : hover.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.tile.name;
+    Image {
+        x: (root.width - self.width) / 2; y: 6px;
+        width: root.side - 12px;
+        height: root.side - 12px;
+        source: root.tile.thumb;
+        image-fit: contain;
+    }
+    Text {
+        x: 6px; y: root.side - 4px;
+        width: root.width - 12px;
+        height: 18px;
+        text: root.tile.name;
+        color: Theme.text;
+        font-size: 11px;
+        overflow: elide;
+        horizontal-alignment: center;
+    }
+    if root.tile.marked: Rectangle {
+        x: 4px; y: 4px; width: 18px; height: 18px;
+        border-radius: 9px;
+        background: Theme.accent;
+        Image { width: 12px; height: 12px; source: @image-url("../assets/imgIconCheck.svg"); colorize: Theme.accent-ink; }
+    }
+    hover := TouchArea {
+        property <bool> ctrl;
+        property <bool> shift;
+        clicked => { root.clicked(self.ctrl, self.shift); }
+        double-clicked => { root.double-clicked(); }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                self.ctrl = e.modifiers.control;
+                self.shift = e.modifiers.shift;
+            }
+        }
+    }
+}
+
+// Copy and Move across to the main side; the arrow points at it, left of this side or above it.
+component SideAcross inherits HorizontalLayout {
+    spacing: 6px;
+    Action {
+        text: "Copy " + (Split.mode == 2 ? "↑" : "←");
+        compact: true;
+        available: Split.marked > 0 && Split.can-give;
+        accessible-role: button;
+        accessible-label: "Copy across to the main side";
+        clicked => { Split.copy-across(); }
+    }
+    Action {
+        text: "Move " + (Split.mode == 2 ? "↑" : "←");
+        compact: true;
+        available: Split.marked > 0 && Split.can-give;
+        accessible-role: button;
+        accessible-label: "Move across to the main side";
+        clicked => { Split.move-across(); }
+    }
+}
+
+export component SidePane inherits FocusScope {
+    // A narrow side puts its buttons on a row of their own.
+    private property <bool> narrow: root.width < 600px;
+    private property <length> side: Split.size == 0 ? 96px : Split.size == 2 ? 208px : 144px;
+    private property <length> cell-width: root.side + 8px;
+    private property <length> cell-height: root.side + 26px;
+    private property <int> columns: Math.max(1, Math.floor((list.visible-width - 16px) / root.cell-width));
+    private property <int> lines: Math.ceil(Split.tiles.length / root.columns);
+    private property <int> first-line: Math.max(0, Math.floor(-list.content-y / root.cell-height));
+    private property <int> shown-lines: Math.ceil(list.visible-height / root.cell-height) + 1;
+    private property <int> first: root.first-line * root.columns;
+    private property <int> shown: root.shown-lines * root.columns;
+    property <int> listing: Split.listing;
+    // A key that chose a photo out of view scrolls to it.
+    property <int> keyed: Split.keyed;
+    changed keyed => {
+        if Split.current >= 0 {
+            let top = Math.floor(Split.current / root.columns) * root.cell-height;
+            if top < -list.content-y {
+                list.content-y = -top;
+            } else if top + root.cell-height > -list.content-y + list.visible-height {
+                list.content-y = -(top + root.cell-height - list.visible-height);
+            }
+        }
+    }
+    changed first => { Split.shown(root.first, root.shown); }
+    changed shown => { Split.shown(root.first, root.shown); }
+    changed lines => { Split.shown(root.first, root.shown); }
+    changed listing => { list.content-y = 0; }
+    init => { Split.shown(root.first, root.shown); }
+    // While this side has the focus, its keys act on it, never on the main side's photos; only
+    // the window's own keys (menus, Open, Exit, the manual, full screen) go on.
+    key-pressed(e) => {
+        if e.modifiers.control && (e.text == "a" || e.text == "A") { Split.select-all(); return accept; }
+        if e.text == Key.Escape { Split.select-none(); return accept; }
+        if e.text == "\n" && Split.current >= 0 { Split.open(Split.current); return accept; }
+        if e.text == Key.LeftArrow { Split.go(Split.current - 1); return accept; }
+        if e.text == Key.RightArrow { Split.go(Split.current + 1); return accept; }
+        if e.text == Key.UpArrow { Split.go(Split.current - root.columns); return accept; }
+        if e.text == Key.DownArrow { Split.go(Split.current < 0 ? 0 : Split.current + root.columns); return accept; }
+        if e.text == Key.Home { Split.go(0); return accept; }
+        if e.text == Key.End { Split.go(Split.tiles.length - 1); return accept; }
+        if e.modifiers.alt || e.text == Key.F1 || e.text == Key.F11 { return reject; }
+        if e.modifiers.control && (e.text == "o" || e.text == "O" || e.text == "q" || e.text == "Q" || e.text == "m" || e.text == "M") { return reject; }
+        return accept;
+    }
+    Rectangle {
+        background: Theme.panel2;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: root.has-focus ? Theme.accent : Theme.edge;
+        clip: true;
+        VerticalLayout {
+            spacing: 0px;
+            HorizontalLayout {
+                height: 44px;
+                padding-left: 16px;
+                padding-right: 8px;
+                padding-top: 4px;
+                spacing: 8px;
+                Heading { text: Split.name != "" ? Split.name : "Second gallery"; overflow: elide; horizontal-stretch: 1; min-width: 60px; }
+                Caption {
+                    text: (Split.tiles.length == 1 ? "1 photo" : Split.tiles.length + " photos") + (Split.marked > 0 ? " · " + Split.marked + " selected" : "");
+                    horizontal-alignment: right;
+                }
+                if !root.narrow: VerticalLayout { alignment: center; Action { text: "Folder…"; compact: true; clicked => { Split.choose-folder(); } } }
+                if !root.narrow: VerticalLayout { alignment: center; Action { text: "Swap"; compact: true; available: Split.can-give && Split.place != ""; clicked => { Split.swap(); } } }
+                VerticalLayout {
+                    alignment: center;
+                    Action { text: "×"; compact: true; width: 32px; accessible-role: button; accessible-label: "Close the second gallery"; clicked => { Split.close(); } }
+                }
+            }
+            if root.narrow: HorizontalLayout {
+                height: Theme.control-height + 4px;
+                padding-left: 12px;
+                padding-right: 8px;
+                spacing: 6px;
+                Action { text: "Folder…"; compact: true; clicked => { Split.choose-folder(); } }
+                Action { text: "Swap"; compact: true; available: Split.can-give && Split.place != ""; clicked => { Split.swap(); } }
+                Rectangle { horizontal-stretch: 1; }
+                SideAcross { }
+            }
+            HorizontalLayout {
+                height: Theme.control-height + 8px;
+                padding-left: 12px;
+                padding-right: 8px;
+                spacing: 6px;
+                Picker { width: 108px; label: "Sort"; options: ["Name", "Modified", "Size"]; current <=> Split.sort; changed => { Split.order-changed(); } }
+                Action { text: Split.descending ? "↓" : "↑"; compact: true; width: 32px; accessible-role: button; accessible-label: Split.descending ? "Sort ascending" : "Sort descending"; clicked => { Split.descending = !Split.descending; Split.order-changed(); } }
+                Picker { width: 120px; label: "Size"; options: ["Small", "Medium", "Large"]; current <=> Split.size; }
+                Rectangle { horizontal-stretch: 1; }
+                if !root.narrow: SideAcross { }
+            }
+            Rule {}
+            Rectangle {
+                vertical-stretch: 1;
+                list := ListView {
+                    width: parent.width;
+                    height: parent.height;
+                    for line in root.lines: HorizontalLayout {
+                        height: root.cell-height;
+                        padding-left: 8px;
+                        spacing: 0px;
+                        alignment: start;
+                        for column in Math.min(root.columns, Split.tiles.length - line * root.columns): SideCell {
+                            width: root.cell-width;
+                            height: root.cell-height;
+                            side: root.side;
+                            tile: Split.tiles[line * root.columns + column];
+                            current: Split.current == line * root.columns + column;
+                            clicked(ctrl, shift) => { root.focus(); Split.click(line * root.columns + column, ctrl, shift); }
+                            double-clicked => { Split.open(line * root.columns + column); }
+                        }
+                    }
+                }
+                if Split.place == "": VerticalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    Caption { text: "Choose a folder for this side."; horizontal-alignment: center; font-size: 13px; }
+                    HorizontalLayout { alignment: center; Action { text: "Choose folder…"; clicked => { Split.choose-folder(); } } }
+                }
+                if Split.place != "" && Split.tiles.length == 0: VerticalLayout {
+                    alignment: center;
+                    padding: 16px;
+                    Caption { text: Split.note != "" ? Split.note : "No photos in this folder."; horizontal-alignment: center; font-size: 13px; wrap: word-wrap; }
+                }
+            }
+            if Split.note != "" && Split.tiles.length > 0: Rule {}
+            if Split.note != "" && Split.tiles.length > 0: HorizontalLayout { height: 26px; padding-left: 12px; padding-right: 12px; Caption { text: Split.note; } }
+        }
+    }
+}
