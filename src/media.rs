@@ -6,6 +6,7 @@ pub mod annotate;
 pub mod audio;
 #[cfg(feature = "books")]
 pub mod books;
+pub mod carry;
 pub mod clean;
 pub mod coding;
 pub mod colour;

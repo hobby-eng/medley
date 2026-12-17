@@ -84,8 +84,11 @@ pub(super) const ENTRIES: &[Entry] = &[
              TIFF, GIF or BMP, with the format's quality, a pixel size and the colour profile \
              kept or not. To make it smaller, choose a size in KB or MB or a percentage smaller: \
              JPEG finds the best quality under the limit; the lossless formats compress harder, \
-             then shrink the pixel size until the file fits. The original is never changed, and \
-             no file is replaced; the copy may be read by whoever may read the original.",
+             then shrink the pixel size until the file fits. A JPEG or PNG copy of a JPEG or PNG \
+             photo keeps the date taken, camera, lens and exposure when ticked, the author and \
+             copyright and the GPS place each only when ticked; orientation, previews, comments, \
+             maker notes and serial numbers are never copied. The original is never changed, and no file is replaced; the copy \
+             may be read by whoever may read the original.",
         ),
         ..Entry::new(Command::SaveCopy, "Save a copy…")
     },

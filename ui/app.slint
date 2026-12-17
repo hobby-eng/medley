@@ -331,6 +331,10 @@ export component Main inherits Window {
     in-out property <int> export-side: 2048;
     in-out property <int> export-percent: 50;
     in-out property <bool> export-keep-profile: true;
+    // A JPEG or PNG copy keeps the date taken, camera and lens; the place only when asked.
+    in-out property <bool> export-keep-camera: true;
+    in-out property <bool> export-keep-author: false;
+    in-out property <bool> export-keep-place: false;
     // A batch's steps; Batch actions' rows preset them.
     in-out property <int> export-turn;
     in-out property <int> export-flip;
@@ -848,13 +852,13 @@ export component Main inherits Window {
         MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { title-menu.close(); MenuRows.chosen(r); } } }
     }
     // A batch's steps make the dialog taller; it starts higher so that its buttons stay in view.
-    save-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 540px) / 2; y: Math.max(16px, (root.height - (root.save-purpose == 2 ? 720px : 560px)) / 2); width: 540px;
+    save-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 540px) / 2; y: Math.max(16px, (root.height - (root.save-purpose == 2 ? 760px : 600px)) / 2); width: 540px;
         SaveDialog {
             purpose: root.save-purpose; photos: root.batch-photos; selection: root.has-selection; name: root.has-photo ? root.browser-rows[root.browser-selected].name : "";
             image-width: root.edit-width; image-height: root.edit-height; steps: root.save-purpose >= 2 ? 0 : root.edit-steps; has-profile: root.clean-profile;
             format <=> root.export-format; mode <=> root.export-mode; value <=> root.export-value; megabytes <=> root.export-megabytes;
             compression <=> root.export-compression; resize <=> root.export-resize; side <=> root.export-side; percent <=> root.export-percent;
-            keep-profile <=> root.export-keep-profile;
+            keep-profile <=> root.export-keep-profile; keep-camera <=> root.export-keep-camera; keep-author <=> root.export-keep-author; keep-place <=> root.export-keep-place;
             turn <=> root.export-turn; flip <=> root.export-flip; auto-level <=> root.export-auto-level; filter <=> root.export-filter;
             watermark <=> root.export-watermark; watermark-text <=> root.export-watermark-text; watermark-place <=> root.export-watermark-place;
             cancel => { save-popup.close(); root.refocus(); }

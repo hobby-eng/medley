@@ -79,6 +79,10 @@ export component SaveDialog inherits DialogFrame {
     in-out property <int> side;
     in-out property <int> percent;
     in-out property <bool> keep-profile;
+    // JPEG and PNG: keep the date taken, camera and lens, and the GPS position.
+    in-out property <bool> keep-camera;
+    in-out property <bool> keep-author;
+    in-out property <bool> keep-place;
     // A batch's steps, before the size: 0 no turn, 1 right, 2 half, 3 left; 0 no flip, 1
     // horizontal, 2 vertical; auto level; 0 no filter, else 1 Black and white, 2 Sepia, 3 Warm,
     // 4 Cool, 5 Negative.
@@ -160,7 +164,13 @@ export component SaveDialog inherits DialogFrame {
             SpinBox { width: 128px; minimum: 1; maximum: 400; value <=> root.percent; }
         }
         if (root.has-profile || root.purpose == 2) && root.format <= 3: CheckBox { text: "Keep the colour profile"; checked <=> root.keep-profile; }
-        Text { text: "Medley writes " + (root.purpose == 2 ? "new files" : "a new file") + " and never changes the original. Camera data, GPS position and other metadata are not copied."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        if root.format <= 1: HorizontalLayout { spacing: 16px; height: 24px;
+            Caption { text: "Keep"; vertical-alignment: center; }
+            CheckBox { text: "Date and camera"; checked <=> root.keep-camera; }
+            CheckBox { text: "Author and copyright"; checked <=> root.keep-author; }
+            CheckBox { text: "Place (GPS)"; checked <=> root.keep-place; }
+        }
+        Text { text: "Medley writes " + (root.purpose == 2 ? "new files" : "a new file") + " and never changes the original. " + (root.format <= 1 ? (root.keep-camera || root.keep-place ? "Only the ticked camera data of a JPEG or PNG photo is copied; orientation, previews, comments, maker notes and serial numbers never are." : "No camera data or GPS position is copied.") : "This format gets no camera data or GPS position."); color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         // A watermark needs its text.
         Buttons { confirm-text: root.purpose == 2 ? "Choose folder and convert…" : "Choose file and save…"; available: !(root.purpose == 2 && root.watermark && root.watermark-text == ""); cancel => { root.cancel(); } confirm => { root.save(); } }
     }

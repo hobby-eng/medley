@@ -361,6 +361,11 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
             side: ui.get_export_side(),
             percent: ui.get_export_percent(),
             keep_profile: ui.get_export_keep_profile(),
+            keep: crate::media::carry::Keep {
+                camera: ui.get_export_keep_camera(),
+                author: ui.get_export_keep_author(),
+                place: ui.get_export_keep_place(),
+            },
             steps: if purpose == 2 {
                 session::BatchSteps {
                     turn: ui.get_export_turn(),

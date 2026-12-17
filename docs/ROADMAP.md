@@ -207,7 +207,7 @@ Later editor work:
       and Open in Hugin.
 - [ ] Canvas tools: Join images as a free canvas (each photo moved, scaled, cropped and edited
       with every editor tool), filled shapes and an image watermark.
-- [ ] Save a copy can keep the metadata (date taken, camera, lens; GPS on its own switch).
+- [x] Save a copy can keep the metadata (date taken, camera, lens; GPS on its own switch).
 - [ ] Slideshow settings: random order, repeat or stop at the end, file name shown or hidden.
 - [x] Open in hex editor, in Advanced, for an installed GHex, Okteta, Bless or wxHexEditor on
       Linux, on the photo itself: the editor's Save replaces it, Save As writes a copy.

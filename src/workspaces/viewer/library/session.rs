@@ -137,6 +137,8 @@ pub(super) struct SaveRequest {
     pub side: i32,
     pub percent: i32,
     pub keep_profile: bool,
+    /// What a JPEG or PNG copy keeps of the photo's camera data.
+    pub keep: crate::media::carry::Keep,
     /// Steps each photo of a batch goes through before it is written; none for a single copy.
     pub steps: BatchSteps,
 }
@@ -243,6 +245,11 @@ impl SaveRequest {
             },
             // The source's own resolution carries over; Set DPI replaces it.
             dpi: crate::media::resolution::dpi(bytes),
+            carry: if matches!(format, export::Format::Jpeg | export::Format::Png) {
+                crate::media::carry::block(bytes, self.keep)
+            } else {
+                None
+            },
         })
     }
 }

@@ -890,7 +890,7 @@ export component Editor inherits Rectangle {
                             }
                         }
                         if root.tool == 5: VerticalLayout { spacing: 12px;
-                            Text { text: root.clean-supported ? "Saves a copy of the original file without the groups ticked below. The image data is copied byte for byte, so the quality stays the same." : "Cleaning keeps the image data byte for byte only in JPEG and PNG files. Save a copy instead: copies never include metadata."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            Text { text: root.clean-supported ? "Saves a copy of the original file without the groups ticked below. The image data is copied byte for byte, so the quality stays the same." : "Cleaning keeps the image data byte for byte only in JPEG and PNG files. Save a copy instead: a copy keeps only the camera data ticked in its dialog."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             if root.clean-supported: Caption { text: "Remove"; height: 16px; font-size: 11px; }
                             if root.clean-supported: VerticalLayout { spacing: 2px;
                                 if root.clean-rows.length == 0: Text { text: "No metadata found."; color: Theme.text; font-size: 12px; }

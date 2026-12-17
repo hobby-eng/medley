@@ -89,6 +89,8 @@ pub(super) struct Output {
     pub limit: Option<u64>,
     /// The resolution to record, horizontal and vertical, where the format holds one.
     pub dpi: Option<(f64, f64)>,
+    /// Camera data kept from the photo (`media::carry`), for a JPEG or PNG copy.
+    pub carry: Option<Vec<u8>>,
 }
 
 /// The pixel size of the new file.
@@ -248,6 +250,34 @@ pub(super) fn encode_fitting(
     image: DynamicImage,
     output: &Output,
 ) -> Result<(Vec<u8>, DynamicImage), String> {
+    let Some(block) = output.carry.as_deref() else {
+        return fit(image, output);
+    };
+    // The kept camera data counts against a size limit: the pixels get what is left. A JPEG's
+    // segment adds 10 bytes to the block, a PNG's chunk 12. Camera data that leaves too little
+    // room is dropped rather than refusing the copy.
+    let added = block.len() as u64 + if output.format == Format::Png { 12 } else { 10 };
+    let limit = match output.quality {
+        Quality::MaxBytes(limit) => Some(limit),
+        Quality::Fixed(_) => output.limit,
+    };
+    let mut inner = output.clone();
+    inner.carry = None;
+    if limit.is_some_and(|limit| added.saturating_mul(4) > limit) {
+        return fit(image, &inner);
+    }
+    let room = |limit: u64| limit.saturating_sub(added).max(1);
+    if let Quality::MaxBytes(limit) = inner.quality {
+        inner.quality = Quality::MaxBytes(room(limit));
+    }
+    inner.limit = inner.limit.map(room);
+    let (bytes, image) = fit(image, &inner)?;
+    let bytes = crate::media::carry::into(&bytes, block).unwrap_or(bytes);
+    Ok((bytes, image))
+}
+
+/// `encode_fitting` without the kept camera data.
+fn fit(image: DynamicImage, output: &Output) -> Result<(Vec<u8>, DynamicImage), String> {
     let target = match (output.format, output.quality) {
         (Format::Jpeg, Quality::MaxBytes(target)) => target,
         (Format::Jpeg, Quality::Fixed(_)) => return Ok((encode(&image, output)?, image)),
@@ -408,6 +438,7 @@ mod tests {
             profile: None,
             limit: None,
             dpi: None,
+            carry: None,
         }
     }
 
@@ -426,6 +457,40 @@ mod tests {
         assert_eq!(quality(0, 80, false, 0)?, Quality::Fixed(80));
         assert!(quality(0, 0, false, 0).is_err() && quality(0, 101, false, 0).is_err());
         assert!(quality(2, 100, false, 10000).is_err() && quality(2, 50, false, 0).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn kept_camera_data_counts_against_the_limit() -> Result<(), String> {
+        let image = sample();
+        let small = jpeg_bytes(&opaque(&image), 10, None)?;
+        let large = jpeg_bytes(&opaque(&image), 95, None)?;
+        let limit = ((small.len() + large.len()) / 2) as u64;
+        // A block of camera data: Make "Cam", nothing else.
+        let mut block = b"MM\0\x2A\0\0\0\x08\0\x01".to_vec();
+        block.extend([0x01, 0x0F, 0, 2, 0, 0, 0, 4]);
+        block.extend(b"Cam\0");
+        block.extend([0; 4]);
+        block.resize(200, 0);
+        let mut out = output(Format::Jpeg);
+        out.quality = Quality::MaxBytes(limit);
+        out.carry = Some(block.clone());
+        let (bytes, _) = encode_fitting(image, &out)?;
+        assert!(bytes.len() as u64 <= limit, "{} > {limit}", bytes.len());
+        assert_eq!(
+            crate::media::container::exif_block(&bytes),
+            Some(block.as_slice())
+        );
+        // A PNG under a limit, and a limit too small for the camera data, which is dropped.
+        let mut png = output(Format::Png);
+        png.carry = Some(block.clone());
+        let plain = encode(&sample(), &output(Format::Png))?.len() as u64;
+        png.limit = Some(plain + 212);
+        let (bytes, _) = encode_fitting(sample(), &png)?;
+        assert!(bytes.len() as u64 <= plain + 212, "{}", bytes.len());
+        png.limit = Some(700);
+        let (bytes, _) = encode_fitting(sample(), &png)?;
+        assert!(bytes.len() <= 700 && crate::media::container::exif_block(&bytes).is_none());
         Ok(())
     }
 

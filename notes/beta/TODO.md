@@ -108,7 +108,7 @@ Decided: none of these is added unless the owner names it. Item 45 (slideshow in
 already done in Settings.
 
 37. only on request. Ratings, colour labels and pick/reject flags, stored in XMP.
-38. next (asked). Keep metadata in saved copies (date taken, camera), with GPS optional; today a copy
+38. done. Keep metadata in saved copies (date taken, camera), with GPS optional; today a copy
     loses them.
 39. next (asked; where to store: see note). Tags and captions written into the files (XMP), not only for the session.
 40. only on request. A filter bar (rating, label, tag, format, date range).
