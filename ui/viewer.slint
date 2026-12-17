@@ -260,7 +260,6 @@ export component Viewer inherits Rectangle {
     // Keys choose a photo with `select`; clicks with `pick`, which also gets Ctrl and Shift.
     callback select(int);
     callback pick(int, bool, bool);
-    callback advance(int);
     callback folder(int);
     callback folder-toggle(int);
     callback open-folder();
@@ -272,7 +271,13 @@ export component Viewer inherits Rectangle {
     callback clear-filter();
     // Seconds between slides, 2 to 60.
     in property <int> slide-seconds: 5;
-    Timer { interval: Math.max(2, root.slide-seconds) * 1s; running: root.slideshow && !root.paused; triggered => { root.advance(1); } }
+    // The file's name in the slideshow's bar; the show stopped at its end.
+    in property <bool> slide-names: true;
+    in property <bool> slide-ended;
+    // A step of the slideshow, in its own order.
+    callback slide-step(int);
+    callback slide-toggle();
+    Timer { interval: Math.max(2, root.slide-seconds) * 1s; running: root.slideshow && !root.paused; triggered => { root.slide-step(1); } }
     HorizontalLayout {
         x: 0px;
         y: 0px;
@@ -412,11 +417,11 @@ export component Viewer inherits Rectangle {
                         padding-left: 16px;
                         padding-right: 16px;
                         spacing: 8px;
-                        Action { text: "Previous"; width: 84px; focus-on-click: false; clicked => { root.advance(-1); } }
-                        Action { text: root.paused ? "Play" : "Pause"; width: 76px; focus-on-click: false; clicked => { root.paused = !root.paused; } }
-                        Action { text: "Next"; width: 76px; focus-on-click: false; clicked => { root.advance(1); } }
+                        Action { text: "Previous"; width: 84px; focus-on-click: false; clicked => { root.slide-step(-1); } }
+                        Action { text: root.paused ? "Play" : "Pause"; width: 76px; focus-on-click: false; clicked => { root.slide-toggle(); } }
+                        Action { text: "Next"; width: 76px; focus-on-click: false; clicked => { root.slide-step(1); } }
                         Caption {
-                            text: (root.selected + 1) + " / " + root.rows.length + (root.selected >= 0 ? " · " + root.rows[root.selected].name : "") + (root.paused ? " · paused" : " · every " + root.slide-seconds + " seconds");
+                            text: (root.selected + 1) + " / " + root.rows.length + (root.selected >= 0 && root.slide-names ? " · " + root.rows[root.selected].name : "") + (root.slide-ended ? " · the end" : root.paused ? " · paused" : " · every " + root.slide-seconds + " seconds");
                             horizontal-stretch: 1;
                         }
                         Caption { text: "Space pause · ← → move · Esc exit"; color: Theme.muted; font-size: 11px; }

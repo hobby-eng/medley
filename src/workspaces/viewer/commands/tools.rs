@@ -23,12 +23,12 @@ const CLEAN_HELP: &str = if cfg!(feature = "stegocode") {
 
 /// The manual's text of Settings; the key sequence is there only where StegoCode is built.
 const SETTINGS_HELP: &str = if cfg!(feature = "stegocode") {
-    "Tools, Settings… sets the theme, the detail level, the seconds of the slideshow, the shared \
-     thumbnail cache, whether File → Recent keeps its list and the key sequence that opens \
-     StegoCode."
+    "Tools, Settings… sets the theme, the detail level, the slideshow (seconds, order, end and \
+     file name), the shared thumbnail cache, whether File → Recent keeps its list and the key \
+     sequence that opens StegoCode."
 } else {
-    "Tools, Settings… sets the theme, the detail level, the seconds of the slideshow, the shared \
-     thumbnail cache and whether File → Recent keeps its list."
+    "Tools, Settings… sets the theme, the detail level, the slideshow (seconds, order, end and \
+     file name), the shared thumbnail cache and whether File → Recent keeps its list."
 };
 
 pub(super) const ENTRIES: &[Entry] = &[

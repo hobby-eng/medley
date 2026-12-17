@@ -102,6 +102,10 @@ impl Windows {
         });
         ui.set_stegocode_keys(parent.get_stegocode_keys());
         ui.set_slide_seconds(parent.get_slide_seconds());
+        ui.set_slide_random(parent.get_slide_random());
+        ui.set_slide_repeat(parent.get_slide_repeat());
+        ui.set_slide_names(parent.get_slide_names());
+        super::slides::wire(&ui);
         super::preferences::wire(&ui);
         ui.show()?;
         self.0.borrow_mut().open.push(Extra {

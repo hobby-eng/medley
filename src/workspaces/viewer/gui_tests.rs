@@ -194,6 +194,21 @@ fn check_keys(ui: &Main) -> Outcome {
     );
     press(ui, &[], " ");
     assert!(ui.get_slide_paused(), "Space pauses it");
+    // A round from photo 2 shows every photo once, the first one last, then stops there.
+    ui.set_slide_repeat(false);
+    let count = slint::Model::row_count(&ui.get_browser_rows());
+    for _ in 0..count {
+        press(ui, &[], Key::RightArrow);
+    }
+    assert!(ui.get_slide_ended() && ui.get_slide_paused(), "the end");
+    assert_eq!(ui.get_browser_selected(), 0, "photo 1 came last");
+    // Space after the end starts a new round from the list's start.
+    press(ui, &[], " ");
+    assert!(!ui.get_slide_ended() && !ui.get_slide_paused());
+    assert_eq!(ui.get_browser_selected(), 0);
+    press(ui, &[], Key::RightArrow);
+    assert_eq!(ui.get_browser_selected(), 1);
+    ui.set_slide_repeat(true);
     press(ui, &[], Key::Escape);
     assert!(!ui.get_slideshow() && !ui.get_full_photo(), "Esc leaves it");
     press(ui, &[Key::Control], "m");
@@ -884,6 +899,7 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         // Album lists go to a hidden folder of the test folder, never to the person's own.
         let store = base.join(".medley-albums");
         super::commands::wire(&ui);
+        super::slides::wire(&ui);
         super::preferences::wire_recent(&ui);
         let _viewer = library::wire(
             &ui,

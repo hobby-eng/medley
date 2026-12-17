@@ -436,8 +436,10 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, _| ui.invoke_toggle_slideshow(),
         help: Help::Text(
             "View, Slideshow (F5) shows the photos one after another on the whole screen, with \
-             Previous, Pause and Next; Space pauses, Esc ends it. Settings sets the seconds \
-             between photos.",
+             Previous, Pause and Next; Space pauses, the arrows move, Esc ends it. Settings sets \
+             the seconds between photos, the order (the list's from the photo shown, or random), \
+             each photo once a round, whether a round starts again or stops at its end, and \
+             whether the bar names the file; Play after the end starts a new round.",
         ),
         ..Entry::new(Command::Slideshow, "Slideshow")
     },

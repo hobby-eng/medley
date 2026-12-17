@@ -48,6 +48,9 @@ pub(super) fn load(ui: &Main) {
     ui.set_depth(settings.depth);
     ui.set_menu_visible(settings.menu_visible);
     ui.set_slide_seconds(settings.slide_seconds);
+    ui.set_slide_random(settings.slide_random);
+    ui.set_slide_repeat(settings.slide_repeat);
+    ui.set_slide_names(settings.slide_names);
     crate::files::thumbnails::switch(settings.thumbnail_cache);
     ui.set_thumbnail_cache(settings.thumbnail_cache);
     // Off since the last run: the list stays empty; a file written meanwhile goes.
@@ -118,6 +121,9 @@ fn current(ui: &Main) -> Settings {
         depth: ui.get_depth(),
         menu_visible: ui.get_menu_visible(),
         slide_seconds: ui.get_slide_seconds(),
+        slide_random: ui.get_slide_random(),
+        slide_repeat: ui.get_slide_repeat(),
+        slide_names: ui.get_slide_names(),
         stegocode_keys: shared_keys(),
         thumbnail_cache: crate::files::thumbnails::switched_on(),
         remember_recent: super::recent::remembered(),

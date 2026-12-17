@@ -206,7 +206,7 @@ View, Full screen (F11) shows the photo alone on the whole screen; Esc leaves it
 
 View menu · keys `F5`
 
-View, Slideshow (F5) shows the photos one after another on the whole screen, with Previous, Pause and Next; Space pauses, Esc ends it. Settings sets the seconds between photos.
+View, Slideshow (F5) shows the photos one after another on the whole screen, with Previous, Pause and Next; Space pauses, the arrows move, Esc ends it. Settings sets the seconds between photos, the order (the list's from the photo shown, or random), each photo once a round, whether a round starts again or stops at its end, and whether the bar names the file; Play after the end starts a new round.
 
 ### Compare
 
@@ -602,7 +602,7 @@ Tools, File associations… shows which program opens JPEG, PNG, WebP, TIFF, GIF
 
 Tools menu · keys `Ctrl+,`
 
-Tools, Settings… sets the theme, the detail level, the seconds of the slideshow, the shared thumbnail cache, whether File → Recent keeps its list and the key sequence that opens StegoCode.
+Tools, Settings… sets the theme, the detail level, the slideshow (seconds, order, end and file name), the shared thumbnail cache, whether File → Recent keeps its list and the key sequence that opens StegoCode.
 
 ## Help
 

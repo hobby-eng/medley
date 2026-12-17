@@ -9,6 +9,7 @@ mod library;
 mod photos;
 mod preferences;
 mod recent;
+mod slides;
 mod toolbar;
 mod windows;
 
@@ -56,6 +57,7 @@ fn open(paths: Vec<PathBuf>) -> Result<Opened, slint::PlatformError> {
     windows.set_main(&ui);
     let albums = crate::albums::Store::default_location().ok();
     commands::wire(&ui);
+    slides::wire(&ui);
     let viewer = library::wire(&ui, paths, windows.opener(&ui), albums)
         .map_err(slint::PlatformError::Other)?;
     let drops = desktop::wire(&ui);

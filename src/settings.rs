@@ -14,6 +14,10 @@ pub struct Settings {
     pub menu_visible: bool,
     /// Seconds between slides, 2 to 60.
     pub slide_seconds: i32,
+    /// The slideshow shuffles the list, starts again at its end, and shows the file's name.
+    pub slide_random: bool,
+    pub slide_repeat: bool,
+    pub slide_names: bool,
     /// The key sequence that opens StegoCode, such as `Ctrl+F5, P`.
     pub stegocode_keys: String,
     /// Thumbnails are read from and kept in the shared freedesktop cache. Off unless chosen: the
@@ -76,6 +80,9 @@ impl Settings {
             depth: 0,
             menu_visible: true,
             slide_seconds: 5,
+            slide_random: false,
+            slide_repeat: true,
+            slide_names: true,
             stegocode_keys: stegocode_keys.to_owned(),
             thumbnail_cache: false,
             bars: Bars::default(),
@@ -117,6 +124,9 @@ impl Settings {
                         settings.slide_seconds = seconds;
                     }
                 }
+                "slide-order" => settings.slide_random = value == "random",
+                "slide-end" => settings.slide_repeat = value != "stop",
+                "slide-names" => settings.slide_names = value != "hidden",
                 "stegocode-keys" if !value.is_empty() => settings.stegocode_keys = value.to_owned(),
                 "thumbnail-cache" => settings.thumbnail_cache = value == "shared",
                 "recent" => settings.remember_recent = value != "off",
@@ -182,7 +192,7 @@ impl Settings {
             format!("toolbar-buttons = {}\n", self.toolbar_buttons)
         };
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\n{keys}thumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\n",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\n",
             self.theme,
             if self.depth == 1 {
                 "advanced"
@@ -191,6 +201,13 @@ impl Settings {
             },
             shown(self.menu_visible),
             self.slide_seconds,
+            if self.slide_random {
+                "random"
+            } else {
+                "in-order"
+            },
+            if self.slide_repeat { "repeat" } else { "stop" },
+            shown(self.slide_names),
             if self.thumbnail_cache {
                 "shared"
             } else {
@@ -251,6 +268,9 @@ mod tests {
         settings.depth = 1;
         settings.menu_visible = false;
         settings.slide_seconds = 9;
+        settings.slide_random = true;
+        settings.slide_repeat = false;
+        settings.slide_names = false;
         settings.stegocode_keys = "Ctrl+F5, P".into();
         settings.thumbnail_cache = true;
         settings.remember_recent = false;
@@ -267,6 +287,7 @@ mod tests {
             "the map stays offline until allowed"
         );
         let read = Settings::parse(&text, Settings::new(""));
+        assert!(read.slide_random && !read.slide_repeat && !read.slide_names);
         assert_eq!(read.toolbar_buttons, "list grid space slideshow");
         let planted = Settings::parse("toolbar-buttons = grid\rtheme = 1", Settings::new(""));
         assert_eq!(

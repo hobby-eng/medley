@@ -440,6 +440,9 @@ export component SettingsDialog inherits DialogFrame {
     in-out property <int> theme;
     in-out property <int> depth;
     in-out property <int> slide-seconds;
+    in-out property <bool> slide-random;
+    in-out property <bool> slide-repeat;
+    in-out property <bool> slide-names;
     in-out property <bool> thumbnail-cache;
     callback cache-switched();
     in-out property <bool> remember-recent;
@@ -476,9 +479,15 @@ export component SettingsDialog inherits DialogFrame {
         }
         Caption { text: "Detail level"; height: 16px; font-size: 11px; }
         Seg { items: ["Simple", "Advanced"]; current <=> root.depth; }
+        Caption { text: "Slideshow"; height: 16px; font-size: 11px; }
         HorizontalLayout { spacing: 12px; height: 32px;
             Caption { text: "Seconds between slides"; horizontal-stretch: 1; }
             SpinBox { width: 128px; minimum: 2; maximum: 60; value <=> root.slide-seconds; }
+        }
+        HorizontalLayout { spacing: 12px; height: 32px;
+            Seg { width: 180px; items: ["In order", "Random"]; current: root.slide-random ? 1 : 0; changed => { root.slide-random = self.current == 1; } accessible-role: list; accessible-label: "Slideshow order"; }
+            Seg { width: 180px; items: ["Repeat", "Stop at end"]; current: root.slide-repeat ? 0 : 1; changed => { root.slide-repeat = self.current == 0; } accessible-role: list; accessible-label: "At the end of the slideshow"; }
+            CheckBox { text: "File name"; checked <=> root.slide-names; }
         }
         Caption { text: "Thumbnails"; height: 16px; font-size: 11px; }
         Seg {

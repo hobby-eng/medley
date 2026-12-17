@@ -211,6 +211,40 @@ export component Main inherits Window {
     in-out property <bool> slide-paused;
     in-out property <int> slide-seconds: 5;
     changed slide-seconds => { root.preferences-changed(); }
+    // The slideshow: in the list's order or shuffled, repeating or stopping at the end, with the
+    // file's name in its bar or not; `slide-next` gives the row a step leads to, −1 at an end.
+    in-out property <bool> slide-random: false;
+    in-out property <bool> slide-repeat: true;
+    in-out property <bool> slide-names: true;
+    in-out property <bool> slide-ended;
+    changed slide-random => { root.preferences-changed(); }
+    changed slide-repeat => { root.preferences-changed(); }
+    changed slide-names => { root.preferences-changed(); }
+    // A new round from the photo shown, or with `true` from the round's own start; the row to show.
+    callback slide-begin(bool) -> int;
+    callback slide-next(int) -> int;
+    changed browser-selected => { root.slide-ended = false; }
+    // Pause and Play; Play after the end starts a new round.
+    function slide-toggle() {
+        if root.slide-ended {
+            let row = root.slide-begin(true);
+            if row >= 0 { root.browser-select(row); }
+            root.slide-ended = false;
+            root.slide-paused = false;
+        } else {
+            root.slide-paused = !root.slide-paused;
+        }
+    }
+    function slide-step(delta: int) {
+        let row = root.slide-next(delta);
+        if row < 0 {
+            root.slide-paused = true;
+            root.slide-ended = true;
+        } else {
+            root.slide-ended = false;
+            root.browser-select(row);
+        }
+    }
     // 0 fits the photo; otherwise screen pixels per photo pixel.
     in-out property <float> photo-zoom;
     // Which menu to open: 1 File, 2 Edit, 3 View, 4 Image, 5 Tools, 6 Help.
@@ -401,6 +435,8 @@ export component Main inherits Window {
             if !root.has-photo { root.browser-select(0); }
             root.slideshow = true;
             root.slide-paused = false;
+            root.slide-ended = false;
+            root.slide-begin(false);
             root.set-full-screen(true);
         }
     }
@@ -665,11 +701,11 @@ export component Main inherits Window {
             if root.photo-full { root.toggle-photo-full(); return true; }
             return false;
         }
-        if e.text == Key.RightArrow || e.text == Key.DownArrow { root.step-photo(1); return true; }
-        if e.text == Key.LeftArrow || e.text == Key.UpArrow { root.step-photo(-1); return true; }
+        if e.text == Key.RightArrow || e.text == Key.DownArrow { if root.slideshow { root.slide-step(1); } else { root.step-photo(1); } return true; }
+        if e.text == Key.LeftArrow || e.text == Key.UpArrow { if root.slideshow { root.slide-step(-1); } else { root.step-photo(-1); } return true; }
         if e.text == Key.Home && root.browser-rows.length > 0 { root.browser-select(0); return true; }
         if e.text == Key.End && root.browser-rows.length > 0 { root.browser-select(root.browser-rows.length - 1); return true; }
-        if e.text == " " && root.slideshow { root.slide-paused = !root.slide-paused; return true; }
+        if e.text == " " && root.slideshow { root.slide-toggle(); return true; }
         if e.text == "\n" && root.has-photo && root.browser-view != 3 && !root.full-photo { root.run(Command.view-preview); return true; }
         return false;
     }
@@ -754,9 +790,9 @@ export component Main inherits Window {
                 folders-visible: root.folders-visible; collections-visible: root.collections-visible; details-visible: root.details-visible;
                 fullscreen-photo: root.photo-full; slideshow: root.slideshow;
                 paused <=> root.slide-paused; zoom <=> root.photo-zoom; slide-seconds: root.slide-seconds;
+                slide-names: root.slide-names; slide-ended: root.slide-ended; slide-step(delta) => { root.slide-step(delta); } slide-toggle => { root.slide-toggle(); }
                 select(i) => { root.browser-select(i); }
                 pick(i, ctrl, shift) => { root.browser-pick(i, ctrl, shift); }
-                advance(delta) => { root.step-photo(delta); }
                 folder(i) => { root.folder-select(i); }
                 folder-toggle(i) => { root.folder-toggle(i); }
                 open-folder => { root.open-folder(); }
@@ -999,9 +1035,10 @@ export component Main inherits Window {
             }
         }
     }
-    settings-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(48px, (root.height - 600px) / 2); width: 520px;
+    settings-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(48px, (root.height - 660px) / 2); width: 520px;
         SettingsDialog {
             theme: Theme.v; depth <=> root.depth; slide-seconds <=> root.slide-seconds; thumbnail-cache <=> root.thumbnail-cache;
+            slide-random <=> root.slide-random; slide-repeat <=> root.slide-repeat; slide-names <=> root.slide-names;
             stegocode: root.stegocode-built;
             cache-switched => { root.thumbnail-cache-switched(); root.preferences-changed(); }
             remember-recent <=> root.remember-recent;

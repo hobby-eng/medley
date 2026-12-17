@@ -116,7 +116,7 @@ already done in Settings.
 42. only on request. Import from a memory card or phone.
 43. only on request. Copy or move to preset folders with one key.
 44. only on request. Zoom helpers: keep the zoom between photos, hold a key for 100 %, a navigator.
-45. next (asked). Slideshow settings: interval, order, repeat (now fixed at 5 seconds).
+45. done. Slideshow settings: interval, order, repeat (now fixed at 5 seconds).
 46. only on request. Set as wallpaper; copy the image itself to the clipboard.
 47. only on request. Blur or pixelate an area.
 48. only on request. Batch processing with presets and a watermark.
