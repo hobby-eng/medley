@@ -1,0 +1,94 @@
+// Tools → Translate…: text translated on this computer with Firefox's models, between English,
+// German, French, Italian, Spanish, Russian and Chinese. Rust (library/translate.rs) fetches a
+// direction's model on a click and translates on a thread.
+import { TextEdit } from "std-widgets.slint";
+import { Theme } from "common/theme.slint";
+import { Picker } from "common/widgets.slint";
+import { Action, Caption, Heading } from "common/browser.slint";
+
+export global Translation {
+    // The languages by name, and the two chosen, by their place in that list.
+    in property <[string]> languages;
+    in-out property <int> from: 0;
+    in-out property <int> to: 1;
+    in-out property <string> source;
+    in-out property <string> result;
+    // The chosen languages' models are here, how large the missing ones are, this Medley can
+    // fetch them, and a fetch or a translation is under way.
+    in property <bool> ready;
+    in property <string> missing;
+    in property <bool> online;
+    in property <bool> busy;
+    in property <string> status;
+    callback languages-changed();
+    callback fetch();
+    callback stop();
+    callback translate();
+}
+
+export component TranslateDialog inherits Rectangle {
+    callback close();
+    background: Theme.panel;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Theme.edge;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 10px;
+        Heading { text: "Translate"; height: 28px; }
+        HorizontalLayout {
+            spacing: 8px;
+            height: Theme.control-height + 4px;
+            Picker { width: 190px; label: "From"; options: Translation.languages; current <=> Translation.from; changed => { Translation.languages-changed(); } }
+            Action {
+                text: "⇄";
+                compact: true;
+                width: 36px;
+                available: !Translation.busy;
+                accessible-role: button;
+                accessible-label: "Swap the languages";
+                clicked => {
+                    let from = Translation.from;
+                    Translation.from = Translation.to;
+                    Translation.to = from;
+                    Translation.source = Translation.result != "" ? Translation.result : Translation.source;
+                    Translation.result = "";
+                    Translation.languages-changed();
+                }
+            }
+            Picker { width: 190px; label: "To"; options: Translation.languages; current <=> Translation.to; changed => { Translation.languages-changed(); } }
+        }
+        if !Translation.ready: Text {
+            text: Translation.online
+                ? "Medley translates on this computer; the text never leaves it. These languages need Firefox's translation models (" + Translation.missing + ", MPL-2.0), which Download fetches from the servers Mozilla runs for Firefox (their addresses may change) and checks before keeping them in ~/.local/share/medley/models."
+                : "Medley translates on this computer with Firefox's models. This Medley does not go online: put each direction's files in ~/.local/share/medley/models/translate/<from>-<to>, such as en-de, by hand.";
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        TextEdit {
+            vertical-stretch: 1;
+            min-height: 120px;
+            text <=> Translation.source;
+            wrap: word-wrap;
+            placeholder-text: "Text to translate";
+        }
+        words := TextEdit {
+            vertical-stretch: 1;
+            min-height: 120px;
+            text <=> Translation.result;
+            wrap: word-wrap;
+            read-only: true;
+        }
+        if Translation.status != "": Caption { text: Translation.status; wrap: word-wrap; font-size: 12px; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            if Translation.busy: Action { text: "Stop"; width: 90px; clicked => { Translation.stop(); } }
+            if !Translation.busy && !Translation.ready && Translation.online: Action { text: "Download"; width: 110px; clicked => { Translation.fetch(); } }
+            if !Translation.busy: Action { text: "Translate"; width: 110px; primary: true; available: Translation.ready && Translation.source != "" && Translation.from != Translation.to; clicked => { Translation.translate(); } }
+            Rectangle { horizontal-stretch: 1; }
+            Action { text: "Copy all"; width: 96px; available: Translation.result != ""; clicked => { words.select-all(); words.copy(); words.clear-selection(); } }
+            Action { text: "Close"; width: 90px; clicked => { root.close(); } }
+        }
+    }
+}

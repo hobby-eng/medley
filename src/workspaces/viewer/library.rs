@@ -31,9 +31,13 @@ mod selection;
 mod session;
 mod share;
 mod split;
+#[cfg(feature = "translate")]
+mod translate;
 mod tree;
 #[cfg(feature = "ocr")]
 use super::TextRecognition;
+#[cfg(feature = "translate")]
+use super::Translation;
 use super::{
     AssociationRow, Cell, Command, ComparePhoto, Filters, FolderRow, Info, LineMetrics, Main,
     MapMark, MapTile, MapView, Organizer, PhotoGroup, PhotoLine, PhotoRow, PropertyRow, SideTile,
@@ -141,6 +145,9 @@ struct Library {
     /// Tools → Recognize text….
     #[cfg(feature = "ocr")]
     ocr: ocr::State,
+    /// Tools → Translate….
+    #[cfg(feature = "translate")]
+    translation: translate::State,
 }
 impl Library {
     fn send(&self, ui: &Main, request: Request) {
@@ -674,6 +681,8 @@ pub(super) fn wire(
         books: books::State::new(),
         #[cfg(feature = "ocr")]
         ocr: ocr::State::new(),
+        #[cfg(feature = "translate")]
+        translation: translate::State::new(),
     }));
     state.borrow_mut().show_tree(ui);
     ui.set_browser_lines(ModelRc::from(state.borrow().lines.clone()));
@@ -697,6 +706,8 @@ pub(super) fn wire(
     books::wire(ui, &state);
     #[cfg(feature = "ocr")]
     ocr::wire(ui, &state);
+    #[cfg(feature = "translate")]
+    translate::wire(ui, &state);
     state.borrow_mut().start_albums(ui);
     if !paths.is_empty() {
         state.borrow().send(ui, Request::Files(1, paths));
@@ -723,6 +734,8 @@ pub(super) fn wire(
         library.books_tick(&ui);
         #[cfg(feature = "ocr")]
         library.ocr_tick(&ui);
+        #[cfg(feature = "translate")]
+        library.translate_tick(&ui);
         library.settle(&ui);
     });
     Ok(timer)

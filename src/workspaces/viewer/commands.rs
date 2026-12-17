@@ -8,6 +8,8 @@
 //! photo library and the layout check of `examples/check_layout.rs` builds the same menus.
 #[cfg(feature = "ocr")]
 use super::TextRecognition;
+#[cfg(feature = "translate")]
+use super::Translation;
 use super::{
     Choices, Command, KeyRow, Main, ManualRow, MenuItem, MenuRows, MenuState, Organizer, Panels,
     PhotoGrid, PixelInfo, Split, System, Theme,

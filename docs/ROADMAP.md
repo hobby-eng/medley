@@ -427,6 +427,9 @@ metadata fields for sorting and filtering, overlay tools and tool windows with p
       Tools → Recognize text… reads the selected photo, choosing the reader per line; choosing by
       the person's languages, text selectable over the image and a searchable PDF are still to
       come.
+- [x] Offline translation: Tools → Translate… with `fxtranslate` and Firefox's models, one download
+      per direction through English, for the seven interface languages; Recognize text hands its
+      text over.
 - [ ] Translation of a selected word, sentence or page in PDFs, books and OCR text: online first
       when connected, through DeepL, Claude, ChatGPT or Google Translate with the person's own
       key (never built in), off until a service is chosen and with a warning before the first use

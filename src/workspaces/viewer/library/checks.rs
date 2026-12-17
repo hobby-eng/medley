@@ -66,6 +66,8 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         books: super::books::State::new(),
         #[cfg(feature = "ocr")]
         ocr: super::ocr::State::new(),
+        #[cfg(feature = "translate")]
+        translation: super::translate::State::new(),
     }
 }
 

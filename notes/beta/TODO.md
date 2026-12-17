@@ -157,7 +157,7 @@ already done in Settings.
 56. done (ff69918). A target file size in KB or MB for every save format, not only JPEG: JPEG searches the
     best quality under the limit; lossless formats (PNG, WebP, TIFF, GIF, BMP) first compress
     harder where they can, then shrink the pixel size until the file fits.
-57. decide. Rename Medley to MediaMedley? Touches the repository, crate, binary, window title, settings folder (~/.config/medley), docs and Figma; ask before any change.
+57. decided (owner, 2026-12-17): no rename; Medley keeps its name. Was: rename Medley to MediaMedley? Touches the repository, crate, binary, window title, settings folder (~/.config/medley), docs and Figma; ask before any change.
 58. later (asked). Snap and Flatpak packages for Medley and StegoCode on Linux. Inside the sandbox
     Zenity, `pkexec` memory preparation, `gio` launching and trash, and parts of SPC process
     protection behave differently: use XDG portals (FileChooser, OpenURI, Trash) and re-verify
@@ -376,7 +376,7 @@ already done in Settings.
      licence, removable: photo AI and faces (rten + models), the codec pack (media helper), the
      MCP server (rmcp), image-generation connectors. The base keeps the viewer, editor, organizer,
      the plugin manager and the small downloads module.
-109. next (beta slot). Pin: Medley's examples check_native.rs and check_memory_bootstrap.rs are
+109. done (697258a). Pin: Medley's examples check_native.rs and check_memory_bootstrap.rs are
      copies of StegoCode's own (identical apart from paths); remove them from Medley with the pin.
 110. asked (owner, not yet assigned). Join images (Tools → Join images…, also in the context
      menu for a multiple selection): two or more selected photos open side by side on one canvas.
@@ -509,7 +509,7 @@ already done in Settings.
      renders stay identical in the three themes. Accessibility of shared widgets written once in
      StegoCode, the tree-walk helper behind a `testing` feature. Now only ROADMAP notes.
      Needs the owner's consent for slint-build in Medley when it starts.
-122. next. Move Medley's StegoCode pin to 4e22bc2d31ac709804ee881a4e2ff0449054082d (stego-core stays
+122. done (697258a; 5ffeb8a already contains 4e22bc2). Move Medley's StegoCode pin to 4e22bc2d31ac709804ee881a4e2ff0449054082d (stego-core stays
      36c96f7), as its own commit at a clean point of round 2.
      102 aligned with StegoCode: Medley keeps tags as input but writes docs/FEATURES.md in
      StegoCode's layout (## group, ### entry, "place · keys · view · systems", text, "Also shown

@@ -301,6 +301,17 @@ impl Library {
 pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     let recognition = ui.global::<TextRecognition>();
     recognition.set_online(cfg!(feature = "network"));
+    recognition.set_can_translate(cfg!(feature = "translate"));
+    #[cfg(feature = "translate")]
+    {
+        let (weak, library) = (ui.as_weak(), state.clone());
+        recognition.on_translate(move || {
+            if let Some(ui) = weak.upgrade() {
+                let text = ui.global::<TextRecognition>().get_text().to_string();
+                library.borrow_mut().translate_text(&ui, &text);
+            }
+        });
+    }
     recognition.set_ready(ocr::models_present());
     let (weak, library) = (ui.as_weak(), state.clone());
     recognition.on_read(move || {

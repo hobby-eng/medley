@@ -120,6 +120,24 @@ pub(super) const ENTRIES: &[Entry] = &[
         ),
         ..Entry::new(Command::RecognizeText, "Recognize text…")
     },
+    #[cfg(feature = "translate")]
+    Entry {
+        run: |ui, _| {
+            // Files put in place by hand since are found too.
+            ui.global::<super::Translation>().invoke_languages_changed();
+            ui.invoke_show_translation();
+        },
+        help: Help::Text(
+            "Tools, Translate… translates text on this computer between English, German, French, \
+             Italian, Spanish, Russian and Chinese with Firefox's translation models (MPL-2.0); \
+             two languages other than English go through English. The first time, Download \
+             fetches a direction's model, 37 to 70 MB, from Mozilla's servers (two for a pair \
+             through English) and checks it before keeping it in \
+             ~/.local/share/medley/models/translate; those servers serve Firefox and may move. \
+             The text never leaves the computer. Recognize text's Translate… hands its text over.",
+        ),
+        ..Entry::new(Command::Translate, "Translate…")
+    },
     Entry {
         needs: Needs {
             hex: true,

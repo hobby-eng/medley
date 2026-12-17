@@ -20,7 +20,7 @@ pub mod exif;
 pub mod faces;
 pub mod header;
 pub mod join;
-#[cfg(any(feature = "faces", feature = "ocr"))]
+#[cfg(any(feature = "faces", feature = "ocr", feature = "translate"))]
 pub mod models;
 #[cfg(feature = "ocr")]
 pub mod ocr;
@@ -33,3 +33,5 @@ pub mod resolution;
 pub mod scans;
 pub mod select;
 pub mod text;
+#[cfg(feature = "translate")]
+pub mod translate;

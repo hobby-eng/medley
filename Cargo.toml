@@ -69,12 +69,20 @@ symphonia = { version = "=0.5.5", optional = true, default-features = false, fea
   "wav",
 ] }
 lofty = { version = "=0.26.0", optional = true, default-features = false }
+# Translates on the computer with Firefox's models: pure Rust without its default `fast` kernel,
+# `portable` the scalar kernel on every processor, `lean-embed` the smaller embedding tables, and
+# icu_segmenter the sentence splitting.
+fxtranslate = { version = "=0.5.1", optional = true, default-features = false, features = [
+  "portable",
+  "lean-embed",
+  "icu-segmenter",
+] }
 zip = { version = "=9.9.0", optional = true, default-features = false, features = [
   "deflate-flate2-zlib-rs",
 ] }
 
 [features]
-default = ["stegocode", "faces", "network", "music", "books", "ocr"]
+default = ["stegocode", "faces", "network", "music", "books", "ocr", "translate"]
 # The StegoCode workspace (Tools → StegoCode…, its key sequence, the plain JPEG for it) with
 # stego-core and Secret Protection Core. Without it Medley is a viewer and editor that holds none
 # of them.
@@ -82,7 +90,7 @@ stegocode = ["dep:stegocode", "dep:stego-core", "dep:secret-protection-core"]
 # Faces on the computer: People in Browse, Find photos with this face and Rotate, Auto by
 # content, with models the person fetches on a click. Without it Medley holds no face code.
 faces = ["dep:rten", "dep:rten-tensor"]
-# Fetching on a click: the face and text models, and the map's tiles once allowed. A build without it never
+# Fetching on a click: the face, text and translation models, and the map's tiles once allowed. A build without it never
 # goes online.
 network = ["dep:ureq"]
 # Music in Browse: playback decoded by Medley, tags and covers read, playlists. Without it Medley
@@ -91,6 +99,9 @@ music = ["dep:symphonia", "dep:lofty"]
 # Text in photos read on the computer: Tools → Recognize text…, with PaddleOCR models the person
 # fetches on a click. Without it Medley holds no text-reading code.
 ocr = ["dep:rten", "dep:rten-tensor"]
+# Tools → Translate…: text translated on the computer with Firefox's models, fetched per language
+# pair on a click. Without it Medley holds no translation code.
+translate = ["dep:fxtranslate"]
 # Books in Browse: a reading mode for PDF, DjVu, comic archives and EPUB, with bookmarks, notes
 # and the last place kept in Medley's own data. Without it Medley holds no book code.
 books = ["dep:zip"]
@@ -124,6 +135,11 @@ all = "warn"
 # Interactive thumbnail decoding must not use unoptimized pixel loops in local builds.
 [profile.dev.package.image]
 opt-level = 2
+# The translation models run many times slower unoptimized.
+[profile.dev.package.fxtranslate]
+opt-level = 3
+[profile.dev.package.icu_segmenter]
+opt-level = 3
 [profile.dev.package.zune-jpeg]
 opt-level = 3
 [profile.dev.package.zune-core]

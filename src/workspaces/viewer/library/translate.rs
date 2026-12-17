@@ -1,0 +1,350 @@
+//! Tools → Translate…: text translated by `media::translate` on a thread of its own, which also
+//! fetches the chosen languages' models on a click, checking each file before it keeps it.
+//! Engines load once and stay; nothing is fetched or translated while StegoCode is open, and
+//! Stop ends a translation between paragraphs. Recognize text hands its text over.
+use super::{Library, Main, Translation, io::thumbnails};
+#[cfg(feature = "network")]
+use crate::files;
+#[cfg(feature = "network")]
+use crate::media::models::model_folder;
+use crate::media::translate::{self, Failure, LANGUAGES, Translator};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    time::Duration,
+};
+
+enum Job {
+    Fetch(&'static str, &'static str, Arc<AtomicBool>),
+    Translate(u64, String, &'static str, &'static str, Arc<AtomicBool>),
+}
+
+enum News {
+    /// A line about the fetch; with `true`, it ended.
+    Fetching(String, bool),
+    /// The translation of request `g`, or why it failed.
+    Translated(u64, Result<String, Failure>),
+}
+
+/// Translate of one window.
+pub(super) struct State {
+    jobs: Option<mpsc::Sender<Job>>,
+    news: mpsc::Sender<News>,
+    heard: mpsc::Receiver<News>,
+    /// Ends the translation under way.
+    stop: Arc<AtomicBool>,
+    /// Ends the download under way, apart from translations, so that new text or languages
+    /// never break off a download.
+    fetching: Arc<AtomicBool>,
+    /// The newest request; older results are dropped.
+    asked: u64,
+    /// A translation is under way (not a download).
+    translating: bool,
+}
+
+impl State {
+    pub(super) fn new() -> Self {
+        let (news, heard) = mpsc::channel();
+        Self {
+            jobs: None,
+            news,
+            heard,
+            stop: Arc::default(),
+            fetching: Arc::default(),
+            asked: 0,
+            translating: false,
+        }
+    }
+
+    /// The translating thread, started once, and again when it ended.
+    fn submit(&mut self, job: Job) -> Result<(), String> {
+        let job = match &self.jobs {
+            Some(jobs) => match jobs.send(job) {
+                Ok(()) => return Ok(()),
+                Err(mpsc::SendError(job)) => job,
+            },
+            None => job,
+        };
+        let (jobs, taken) = mpsc::channel();
+        let news = self.news.clone();
+        std::thread::Builder::new()
+            .name("viewer-translate".into())
+            .spawn(move || work(&taken, &news))
+            .map_err(|e| format!("Translate could not start: {e}"))?;
+        jobs.send(job)
+            .map_err(|_| "Translate stopped.".to_owned())?;
+        self.jobs = Some(jobs);
+        Ok(())
+    }
+}
+
+fn wait_while_held() {
+    while thumbnails::held() {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// The thread: fetches models and translates; a panic ends the job, never the thread.
+fn work(jobs: &mpsc::Receiver<Job>, news: &mpsc::Sender<News>) {
+    let mut translator = Translator::default();
+    while let Ok(job) = jobs.recv() {
+        wait_while_held();
+        let asked = match &job {
+            Job::Translate(g, ..) => Some(*g),
+            Job::Fetch(..) => None,
+        };
+        let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match job {
+            Job::Fetch(from, to, stop) => {
+                let fetched = fetch(from, to, &stop, news);
+                News::Fetching(
+                    match fetched {
+                        Ok(()) => format!(
+                            "The models from {} to {} are ready.",
+                            translate::name(from),
+                            translate::name(to)
+                        ),
+                        Err(error) => error,
+                    },
+                    true,
+                )
+            }
+            Job::Translate(g, text, from, to, stop) => {
+                let stopped = || stop.load(Ordering::Relaxed) || thumbnails::held();
+                News::Translated(g, translator.translate(&text, from, to, &stopped))
+            }
+        }))
+        .unwrap_or_else(|_| {
+            translator = Translator::default();
+            match asked {
+                Some(g) => News::Translated(
+                    g,
+                    Err(Failure::Other("The text broke the translator.".into())),
+                ),
+                None => News::Fetching("The download broke off.".into(), true),
+            }
+        });
+        if news.send(said).is_err() {
+            return;
+        }
+    }
+}
+
+/// Fetches the files of the directions a translation needs that are missing or not the expected
+/// ones.
+#[cfg(feature = "network")]
+fn fetch(from: &str, to: &str, stop: &AtomicBool, news: &mpsc::Sender<News>) -> Result<(), String> {
+    let root = model_folder().ok_or("There is no folder for the models.")?;
+    for pair in translate::route(from, to)? {
+        let folder = pair.folder(&root);
+        files::owner::folder(&folder)?;
+        // Parts a download left a day ago or more, when Medley stopped in the middle.
+        if let Ok(entries) = std::fs::read_dir(&folder) {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                let old = entry
+                    .metadata()
+                    .ok()
+                    .and_then(|meta| meta.modified().ok())
+                    .and_then(|time| std::time::SystemTime::now().duration_since(time).ok())
+                    .is_some_and(|age| age > Duration::from_secs(24 * 3600));
+                if old && name.starts_with(".medley-") && name.ends_with(".part") {
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
+        }
+        for file in pair.files {
+            let into = folder.join(file.name);
+            let present = std::fs::metadata(&into).is_ok_and(|m| m.len() == file.size)
+                && std::fs::read(&into)
+                    .is_ok_and(|bytes| crate::media::models::sha256_hex(&bytes) == file.sha256);
+            if present {
+                continue;
+            }
+            let wanted = crate::network::Wanted {
+                address: file.address,
+                size: file.size,
+                sha256: file.sha256,
+            };
+            let mut shown = u64::MAX;
+            crate::network::fetch(&wanted, &into, stop, |received| {
+                if received / 1_048_576 != shown {
+                    shown = received / 1_048_576;
+                    let _ = news.send(News::Fetching(
+                        format!(
+                            "{} to {}: {} of {} MB…",
+                            translate::name(pair.from),
+                            translate::name(pair.to),
+                            received / 1_048_576,
+                            file.size.div_ceil(1_048_576)
+                        ),
+                        false,
+                    ));
+                }
+            })?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(feature = "network"))]
+fn fetch(_: &str, _: &str, _: &AtomicBool, _: &mpsc::Sender<News>) -> Result<(), String> {
+    Err("This Medley does not go online: put the models in the folder by hand.".into())
+}
+
+/// The language codes the window chose.
+fn chosen(ui: &Main) -> (&'static str, &'static str) {
+    let translation = ui.global::<Translation>();
+    let code = |i: i32| {
+        usize::try_from(i)
+            .ok()
+            .and_then(|i| LANGUAGES.get(i))
+            .map_or("en", |(code, _)| *code)
+    };
+    (code(translation.get_from()), code(translation.get_to()))
+}
+
+/// Shows whether the chosen languages' models are here, and how large the missing ones are.
+fn show_models(ui: &Main) {
+    let (from, to) = chosen(ui);
+    let translation = ui.global::<Translation>();
+    let route = translate::route(from, to).unwrap_or_default();
+    let missing: u64 = route
+        .iter()
+        .filter(|p| !p.present())
+        .map(|p| p.size())
+        .sum();
+    translation.set_ready(missing == 0);
+    translation.set_missing(format!("about {} MB", missing.div_ceil(1_000_000)).into());
+}
+
+impl Library {
+    /// Hands text to Translate, as Recognize text does.
+    #[cfg_attr(not(feature = "ocr"), allow(dead_code))]
+    pub(super) fn translate_text(&mut self, ui: &Main, text: &str) {
+        self.forget_translation(ui);
+        let translation = ui.global::<Translation>();
+        translation.set_source(text.into());
+        translation.set_result("".into());
+        show_models(ui);
+        ui.invoke_show_translation();
+    }
+
+    /// Drops a translation under way: new text or languages make its result stale.
+    fn forget_translation(&mut self, ui: &Main) {
+        self.translation.stop.store(true, Ordering::Relaxed);
+        self.translation.asked += 1;
+        if self.translation.translating {
+            self.translation.translating = false;
+            ui.global::<Translation>().set_busy(false);
+        }
+    }
+
+    /// Takes what the thread reports; on the window's timer.
+    pub(super) fn translate_tick(&mut self, ui: &Main) {
+        let heard: Vec<News> = self.translation.heard.try_iter().collect();
+        let translation = ui.global::<Translation>();
+        for news in heard {
+            match news {
+                News::Fetching(line, done) => {
+                    translation.set_status(line.into());
+                    if done {
+                        translation.set_busy(false);
+                        show_models(ui);
+                    }
+                }
+                News::Translated(g, result) if g == self.translation.asked => {
+                    self.translation.translating = false;
+                    translation.set_busy(false);
+                    match result {
+                        Ok(text) => {
+                            translation.set_status("Translated on this computer.".into());
+                            translation.set_result(text.into());
+                        }
+                        // Missing or damaged files are offered for download again.
+                        Err(Failure::Models(error)) => {
+                            translation.set_ready(false);
+                            translation.set_status(error.into());
+                        }
+                        Err(Failure::Other(error)) => translation.set_status(error.into()),
+                    }
+                }
+                News::Translated(..) => {}
+            }
+        }
+    }
+}
+
+/// Connects Translate's window.
+pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
+    let translation = ui.global::<Translation>();
+    let names: Vec<SharedString> = LANGUAGES.iter().map(|(_, name)| (*name).into()).collect();
+    translation.set_languages(ModelRc::new(VecModel::from(names)));
+    translation.set_online(cfg!(feature = "network"));
+    show_models(ui);
+    let (weak, library) = (ui.as_weak(), state.clone());
+    translation.on_languages_changed(move || {
+        if let Some(ui) = weak.upgrade() {
+            library.borrow_mut().forget_translation(&ui);
+            show_models(&ui);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    translation.on_fetch(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let library = &mut *library.borrow_mut();
+        let (from, to) = chosen(&ui);
+        library.translation.fetching = Arc::default();
+        let translation = ui.global::<Translation>();
+        translation.set_busy(true);
+        translation.set_status("Starting the download…".into());
+        let job = Job::Fetch(from, to, library.translation.fetching.clone());
+        if let Err(error) = library.translation.submit(job) {
+            translation.set_busy(false);
+            translation.set_status(error.into());
+        }
+    });
+    let library = state.clone();
+    translation.on_stop(move || {
+        if let Ok(library) = library.try_borrow() {
+            library.translation.stop.store(true, Ordering::Relaxed);
+            library.translation.fetching.store(true, Ordering::Relaxed);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    translation.on_translate(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let library = &mut *library.borrow_mut();
+        let (from, to) = chosen(&ui);
+        let translation = ui.global::<Translation>();
+        let text = translation.get_source().to_string();
+        if text.trim().is_empty() || from == to {
+            return;
+        }
+        library.translation.stop.store(true, Ordering::Relaxed);
+        library.translation.stop = Arc::default();
+        library.translation.asked += 1;
+        library.translation.translating = true;
+        translation.set_busy(true);
+        translation.set_result("".into());
+        translation.set_status("Translating…".into());
+        let job = Job::Translate(
+            library.translation.asked,
+            text,
+            from,
+            to,
+            library.translation.stop.clone(),
+        );
+        if let Err(error) = library.translation.submit(job) {
+            library.translation.translating = false;
+            translation.set_busy(false);
+            translation.set_status(error.into());
+        }
+    });
+}

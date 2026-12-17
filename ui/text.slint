@@ -18,6 +18,9 @@ export global TextRecognition {
     callback stop();
     callback read();
     callback save();
+    // Translate… hands the text to Tools → Translate…, when this Medley translates.
+    in property <bool> can-translate;
+    callback translate();
 }
 
 export component TextDialog inherits Rectangle {
@@ -53,6 +56,7 @@ export component TextDialog inherits Rectangle {
             if !TextRecognition.busy && TextRecognition.ready: Action { text: "Read again"; width: 110px; clicked => { TextRecognition.read(); } }
             Rectangle { horizontal-stretch: 1; }
             Action { text: "Copy all"; width: 96px; available: TextRecognition.text != ""; clicked => { words.select-all(); words.copy(); words.clear-selection(); } }
+            if TextRecognition.can-translate: Action { text: "Translate…"; width: 110px; available: TextRecognition.text != ""; clicked => { TextRecognition.translate(); } }
             Action { text: "Save as text…"; width: 120px; available: TextRecognition.text != ""; clicked => { TextRecognition.save(); } }
             Action { text: "Close"; width: 90px; clicked => { root.close(); } }
         }

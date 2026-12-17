@@ -4,6 +4,10 @@ use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
 /// A model file: what it is, where it comes from, and the bytes it must have.
+#[cfg_attr(
+    not(any(feature = "faces", feature = "ocr")),
+    allow(dead_code, reason = "translation keeps its own table of files")
+)]
 pub struct ModelFile {
     pub name: &'static str,
     pub file: &'static str,

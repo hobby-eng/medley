@@ -550,6 +550,12 @@ Tools menu
 
 Tools, Recognize text… reads the text of the selected photo on this computer, in English, German, French, Italian, Spanish, Chinese and Russian, with PaddleOCR's models (Apache-2.0), which it fetches on a click the first time and checks before keeping them in ~/.local/share/medley/models. Nothing of the photo leaves the computer. Copy all puts the text on the clipboard, and Save as text… writes it to a new file.
 
+### Translate…
+
+Tools menu
+
+Tools, Translate… translates text on this computer between English, German, French, Italian, Spanish, Russian and Chinese with Firefox's translation models (MPL-2.0); two languages other than English go through English. The first time, Download fetches a direction's model, 37 to 70 MB, from Mozilla's servers (two for a pair through English) and checks it before keeping it in ~/.local/share/medley/models/translate; those servers serve Firefox and may move. The text never leaves the computer. Recognize text's Translate… hands its text over.
+
 ### Clean metadata… (Tools menu)
 
 Tools menu, a photo's menu · Linux, with the file chooser

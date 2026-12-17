@@ -16,10 +16,11 @@ The locked dependency graph is in `Cargo.lock`. The direct runtime dependencies 
 | [image](https://crates.io/crates/image)                                   | 0.25.10                   | Reads and writes JPEG, PNG, WebP, TIFF, GIF and BMP; brings tiff 0.11.3 (MIT) and fax 0.2.7. MIT or Apache-2.0.                                                                                                                                                                                               |
 | [sha2](https://crates.io/crates/sha2)                                     | 0.11.3                    | SHA-256 for the exact-duplicate search. MIT or Apache-2.0.                                                                                                                                                                                                                                                    |
 | [rten](https://crates.io/crates/rten)                                     | 0.28.0                    | Runs the face and text models on the computer, with rten-tensor 0.28.0; built with the `faces` and `ocr` features. MIT or Apache-2.0.                                                                                                                                                                         |
-| [ureq](https://crates.io/crates/ureq)                                     | 3.5.0                     | Fetches the face and text models over HTTPS on a click, and map tiles once allowed, with rustls (Apache-2.0, ISC or MIT), ring (Apache-2.0 and ISC) and webpki-roots (CDLA-Permissive-2.0); built with the `network` feature. MIT or Apache-2.0.                                                              |
+| [ureq](https://crates.io/crates/ureq)                                     | 3.5.0                     | Fetches the face, text and translation models over HTTPS on a click, and map tiles once allowed, with rustls (Apache-2.0, ISC or MIT), ring (Apache-2.0 and ISC) and webpki-roots (CDLA-Permissive-2.0); built with the `network` feature. MIT or Apache-2.0.                                                 |
 | [symphonia](https://crates.io/crates/symphonia)                           | 0.5.5                     | Decodes MP3, AAC, ALAC, FLAC, Vorbis, WAV and AIFF for Browse → Music, with its `symphonia-*` crates of the same version, all MPL-2.0, used unmodified (source: https://github.com/pdeljanov/Symphonia), and encoding_rs ((Apache-2.0 OR MIT) AND BSD-3-Clause) for tag text; built with the `music` feature. |
 | [lofty](https://crates.io/crates/lofty)                                   | 0.26.0                    | Reads and writes the tags of music files; built with the `music` feature. MIT or Apache-2.0.                                                                                                                                                                                                                  |
 | [zip](https://crates.io/crates/zip)                                       | 9.9.0                     | Reads CBZ comic archives and EPUB books for Browse → Books, inflating with flate2 and zlib-rs; built with the `books` feature. MIT.                                                                                                                                                                           |
+| [fxtranslate](https://crates.io/crates/fxtranslate)                       | 0.5.1                     | Runs Firefox's translation models for Tools → Translate…, pure Rust with its `portable` feature and icu_segmenter for sentences; built with the `translate` feature. MPL-2.0, used unmodified; its source is at https://github.com/gregtatum/translations.                                                    |
 | [unicode-segmentation](https://crates.io/crates/unicode-segmentation)     | 1.13.3                    | Text editing never splits combining characters. MIT or Apache-2.0.                                                                                                                                                                                                                                            |
 | [wayland-client](https://crates.io/crates/wayland-client)                 | 0.31.15                   | Receives dropped files on Wayland. MIT.                                                                                                                                                                                                                                                                       |
 | [zbus](https://crates.io/crates/zbus)                                     | 5.19.0                    | Asks the desktop's print dialog (the XDG Print portal) on Linux; Slint already uses it. MIT.                                                                                                                                                                                                                  |
@@ -38,6 +39,16 @@ PaddlePaddle's repositories on Hugging Face, at fixed commits, and checks their 
 keeping them: `PP-OCRv6_small_det_onnx` and `PP-OCRv6_small_rec_onnx` (with its `inference.yml`
 alphabet) and `eslav_PP-OCRv5_mobile_rec_onnx` (with its alphabet), all under the Apache License
 2.0.
+
+## Translation models
+
+Medley does not ship translation models. Tools → Translate… fetches a direction on a click from
+the attachments of Firefox's Remote Settings (https://firefox-settings-attachments.cdn.mozilla.net)
+at the versions written in Medley, and checks each file's SHA-256 before keeping it: Mozilla's
+Firefox Translations models between English and German, French, Italian, Spanish, Russian and
+Chinese, under the Mozilla Public License 2.0. That server serves Firefox and promises nothing to
+others: the addresses may stop working until the project serves its own copies, which the same
+hashes will check.
 
 ## Map tiles
 

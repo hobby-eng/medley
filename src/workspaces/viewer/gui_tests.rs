@@ -17,6 +17,8 @@ mod ocr;
 #[cfg(all(feature = "music", feature = "books"))]
 mod shelves;
 mod split;
+#[cfg(feature = "translate")]
+mod translate;
 use super::{Command, Filters, Main, MenuRows, Organizer, PhotoGrid, PixelInfo, Theme, library};
 use slint::{
     ComponentHandle, Model, PhysicalSize,
