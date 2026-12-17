@@ -36,13 +36,15 @@ impl Library {
     }
 
     /// Most tags of one photo.
-    const MAX_TAGS: usize = 32;
+    const MAX_TAGS: usize = crate::media::xmp::MAX_TAGS;
     /// The longest text of tags typed at once, in bytes.
     const MAX_TAGS_TEXT: usize = 4096;
 
-    /// Session tags typed with commas between them. Several selected photos each get the tags
-    /// they lack; one photo gets exactly these tags.
-    fn tag(&mut self, ui: &Main, text: &str) {
+    /// Tags typed with commas between them, and for one photo a caption. Several selected photos
+    /// each get the tags they lack; one photo gets exactly these tags and this caption. They are
+    /// kept beside each photo in its sidecar: the worker makes each change against what the
+    /// sidecar holds then and reports what it holds afterwards, which the list then shows.
+    fn tag(&mut self, ui: &Main, text: &str, caption: &str) {
         if text.len() > Self::MAX_TAGS_TEXT {
             let limit = Self::MAX_TAGS_TEXT;
             ui.set_browser_status(format!("Tags are limited to {limit} bytes.").into());
@@ -55,41 +57,112 @@ impl Library {
             .take(Self::MAX_TAGS)
             .map(str::to_owned)
             .collect();
+        let mut changes = Vec::new();
         if self.has_selection() {
+            if typed.is_empty() {
+                return;
+            }
             for item in self.marked() {
-                let tags = &mut self.items[item].tags;
+                let entry = &mut self.items[item];
                 for tag in &typed {
-                    if !tags.contains(tag) && tags.len() < Self::MAX_TAGS {
-                        tags.push(tag.clone());
+                    if !entry.tags.contains(tag) && entry.tags.len() < Self::MAX_TAGS {
+                        entry.tags.push(tag.clone());
                     }
                 }
+                changes.push((
+                    entry.path().to_owned(),
+                    crate::media::xmp::Change::Add(typed.clone()),
+                ));
             }
         } else if let Some(item) = self.selected.clone().and_then(|p| self.items.get_mut(&p)) {
-            item.tags = typed;
+            // The dialog showed what the sidecar holds only once it was read.
+            if !item.known {
+                ui.set_browser_status(
+                    "The photo's tags are still being read; try again in a moment.".into(),
+                );
+                return;
+            }
+            let caption: String = caption
+                .trim()
+                .chars()
+                .take(crate::media::xmp::MAX_CAPTION)
+                .collect();
+            if item.tags != typed || item.caption != caption {
+                item.tags = typed.clone();
+                item.caption = caption.clone();
+                changes.push((
+                    item.path().to_owned(),
+                    crate::media::xmp::Change::Set(crate::media::xmp::Labels {
+                        tags: typed,
+                        caption,
+                    }),
+                ));
+            }
         }
+        self.keep_labels(ui, changes);
         self.refresh(ui);
     }
 
-    /// Takes every tag off the selected photos, else off the current photo.
+    /// Sends the changes to the worker; until it reports, these photos are not renamed.
+    fn keep_labels(&mut self, ui: &Main, changes: Vec<(PathBuf, crate::media::xmp::Change)>) {
+        if changes.is_empty() {
+            return;
+        }
+        for (path, _) in &changes {
+            *self.labelling.entry(path.clone()).or_default() += 1;
+        }
+        self.send(ui, super::Request::WriteLabels(changes));
+    }
+
+    /// What the sidecars hold after a change: the list shows it, whatever was typed, and facts
+    /// read before it no longer replace it.
+    pub(super) fn labelled(&mut self, ui: &Main, labels: Vec<super::io::Labelled>, message: &str) {
+        for done in labels {
+            if let Some(count) = self.labelling.get_mut(&done.photo) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    self.labelling.remove(&done.photo);
+                }
+            }
+            if let Some(item) = self.items.get_mut(&done.photo) {
+                // A sidecar not looked at (StegoCode was open) leaves the facts to say what it
+                // holds.
+                if let Some(now) = done.now {
+                    item.tags = now.tags;
+                    item.caption = now.caption;
+                    item.labels_settled = true;
+                }
+                item.foreign |= done.foreign;
+            }
+        }
+        self.refresh(ui);
+        ui.set_browser_status(message.into());
+    }
+
+    /// Whether any of these photos waits for its tags to be written.
+    pub(super) fn still_labelling(&self, paths: impl IntoIterator<Item = PathBuf>) -> bool {
+        paths
+            .into_iter()
+            .any(|path| self.labelling.contains_key(&path))
+    }
+
+    /// Takes every tag off the selected photos, else off the current photo; the caption stays.
     fn untag(&mut self, ui: &Main) {
-        let mut untagged = 0;
+        let mut changes = Vec::new();
         for path in self.targets() {
             if let Some(item) = self.items.get_mut(&path)
                 && !item.tags.is_empty()
             {
                 item.tags.clear();
-                untagged += 1;
+                changes.push((path, crate::media::xmp::Change::ClearTags));
             }
         }
+        let untagged = changes.len();
+        self.keep_labels(ui, changes);
         self.refresh(ui);
-        ui.set_browser_status(
-            match untagged {
-                0 => "The photo has no tags to remove.".to_owned(),
-                1 => "Removed the tags of 1 photo.".to_owned(),
-                n => format!("Removed the tags of {n} photos."),
-            }
-            .into(),
-        );
+        if untagged == 0 {
+            ui.set_browser_status("The photo has no tags to remove.".into());
+        }
     }
 
     /// The paths and dates of the photos a batch rename acts on: the selection, else the shown
@@ -147,10 +220,17 @@ impl Library {
                 return;
             }
         };
+        if self.still_labelling(plan.iter().map(|(from, _)| from.clone())) {
+            ui.set_browser_status(
+                "Tags are still being written beside these photos; try again in a moment.".into(),
+            );
+            return;
+        }
         let (done, problem) = match batch::apply(&plan) {
             Ok(done) => (done, None),
             Err((done, problem)) => (done, Some(problem)),
         };
+        let stayed = crate::files::follow_sidecars(&done);
         let before = self.selected.clone();
         // The pairs hold at once: in a swap, one photo takes the name another one leaves.
         self.items.rename_all(&done);
@@ -179,7 +259,7 @@ impl Library {
             if changed == 1 { "photo" } else { "photos" }
         );
         let mut message = summary;
-        for part in [problem.map(|p| format!("Stopped: {p}")), relink]
+        for part in [problem.map(|p| format!("Stopped: {p}")), relink, stayed]
             .into_iter()
             .flatten()
         {
@@ -225,9 +305,9 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
-    ui.on_tags_save(move |text| {
+    ui.on_tags_save(move |text, caption| {
         if let Some(ui) = weak.upgrade() {
-            library.borrow_mut().tag(&ui, &text);
+            library.borrow_mut().tag(&ui, &text, &caption);
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());

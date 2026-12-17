@@ -38,6 +38,8 @@ pub(super) enum Request {
     /// Writes the colours Pixel info picked to a text file the person names, starting in this
     /// folder.
     SaveColours(Vec<[u8; 3]>, PathBuf),
+    /// Changes the tags and caption kept in these photos' sidecars.
+    WriteLabels(Vec<(PathBuf, crate::media::xmp::Change)>),
     Files(u64, Vec<PathBuf>),
     Folder(u64, PathBuf),
     Pick(u64, Pick),
@@ -145,6 +147,72 @@ fn write_meta(
     })
 }
 
+/// Makes each change in its photo's sidecar, against what the sidecar holds then, and gives the
+/// labels each sidecar holds afterwards with a line on how it went. Nothing is written while
+/// StegoCode is open; the photos left then keep what their sidecars hold.
+fn write_labels(changes: &[(PathBuf, crate::media::xmp::Change)]) -> (Vec<Labelled>, String) {
+    let mut labels = Vec::with_capacity(changes.len());
+    let mut problems = Vec::new();
+    let mut held = false;
+    for (photo, change) in changes {
+        // Nothing is read either while StegoCode is open: those photos keep what the list shows.
+        if held || thumbnails::held() {
+            held = true;
+            labels.push(Labelled {
+                photo: photo.clone(),
+                now: None,
+                foreign: false,
+            });
+            continue;
+        }
+        match crate::media::xmp::apply(photo, change) {
+            Ok(now) => labels.push(Labelled {
+                photo: photo.clone(),
+                now: Some(now),
+                foreign: false,
+            }),
+            Err((now, error)) => {
+                let foreign = crate::media::xmp::read_found(photo).is_some_and(|found| !found.ours);
+                labels.push(Labelled {
+                    photo: photo.clone(),
+                    now: Some(now),
+                    foreign,
+                });
+                problems.push(error);
+            }
+        }
+    }
+    let message = if held {
+        "Some tags were not written while StegoCode is open.".to_owned()
+    } else {
+        match (changes.len() - problems.len(), problems.first()) {
+            (_, Some(first)) if problems.len() == 1 => first.clone(),
+            (_, Some(first)) => {
+                format!(
+                    "{first} The tags of {} photos were not written.",
+                    problems.len()
+                )
+            }
+            (1, None) => format!(
+                "Tags kept beside the photo in {}.",
+                changes
+                    .first()
+                    .map(|(photo, _)| files::label(&crate::media::xmp::sidecar(photo)))
+                    .unwrap_or_default()
+            ),
+            (n, None) => format!("Tags kept beside {n} photos, each in its own .xmp file."),
+        }
+    };
+    (labels, message)
+}
+/// What a photo's sidecar holds after a change: its labels (none when it was not looked at) and
+/// whether another program wrote it.
+pub(super) struct Labelled {
+    pub photo: PathBuf,
+    pub now: Option<crate::media::xmp::Labels>,
+    pub foreign: bool,
+}
+
 /// What the list shows and sorts by for one photo, read without decoding it.
 pub(super) struct Facts {
     pub path: PathBuf,
@@ -158,6 +226,8 @@ pub(super) struct Facts {
     pub dims: Option<(u32, u32)>,
     /// Where the photo was taken, as its GPS data says: latitude and longitude in degrees.
     pub position: Option<(f64, f64)>,
+    /// What its sidecar, `photo.jpg.xmp`, holds, when it has one.
+    pub labels: Option<crate::media::xmp::Found>,
 }
 /// What the details panel and the clean dialog show about the selected photo.
 pub(super) struct Inspection {
@@ -186,6 +256,8 @@ pub(super) enum Event {
     Meta(u64, PathBuf, Result<crate::media::annotate::Found, String>),
     /// Files moved to the trash, and why the rest stayed when one could not be moved.
     Trashed(Vec<PathBuf>, Option<String>),
+    /// The labels the sidecars of these photos hold after a change, and how it went.
+    Labelled(Vec<Labelled>, String),
     Listed(u64, Vec<PathBuf>),
     /// Sets of listed photos with identical bytes, two or more in each, how many files were too
     /// large to compare and how many photos were compared.
@@ -360,7 +432,16 @@ impl Worker {
                         continue;
                     }
                     match crate::platform::trash::trash(&path) {
-                        Ok(()) => moved.push(path),
+                        Ok(()) => {
+                            // Its sidecar goes too, so the two come back together.
+                            let sidecar = files::sidecar(&path);
+                            if sidecar.symlink_metadata().is_ok_and(|info| info.is_file())
+                                && let Err(problem) = crate::platform::trash::trash(&sidecar)
+                            {
+                                error = Some(problem);
+                            }
+                            moved.push(path);
+                        }
                         Err(problem) => {
                             error = Some(problem);
                             break;
@@ -408,6 +489,10 @@ impl Worker {
             Request::Send(target, photos) => share::to_target(&self.events, target, photos)?,
             Request::SendToFolder(photos) => share::to_folder(&self.events, photos)?,
             Request::Background(photo) => share::background(&self.events, photo)?,
+            Request::WriteLabels(changes) => {
+                let (labels, message) = write_labels(&changes);
+                send(&self.events, Event::Labelled(labels, message))?;
+            }
             Request::SaveColours(colours, folder) => {
                 super::pixels::save_colours(&self.events, &colours, &folder)?;
             }

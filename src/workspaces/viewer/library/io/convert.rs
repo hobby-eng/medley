@@ -205,7 +205,7 @@ fn into_folder(
 
 fn convert_one(path: &Path, folder: &Path, request: &SaveRequest) -> Result<(), String> {
     let bytes = files::read_preview(path)?;
-    let output = request.output(bytes.len() as u64, &bytes)?;
+    let output = request.output_for(path, bytes.len() as u64, &bytes)?;
     let stepped = request.steps.recipe()?.render(&decode_bytes(&bytes)?)?;
     let output = if request.steps.turn % 2 == 1 {
         // A quarter turn turns the original's resolution with it. The EXIF orientation, which

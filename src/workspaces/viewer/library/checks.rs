@@ -19,6 +19,7 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
     items[0].row.thumb = Image::from_rgba8(SharedPixelBuffer::new(4, 3));
     items[0].thumb = Some(Size::Large);
     Library {
+        labelling: HashMap::new(),
         rows: Rc::new(VecModel::default()),
         preview_ready: false,
         preview_pixels: None,
@@ -113,6 +114,7 @@ fn facts(g: u64, path: &str, date: &str, bytes: u64) -> Event {
             modified: date.into(),
             dims: Some((9, 9)),
             position: None,
+            labels: None,
         }],
     )
 }

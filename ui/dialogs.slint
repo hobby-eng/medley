@@ -82,6 +82,7 @@ export component SaveDialog inherits DialogFrame {
     // JPEG and PNG: keep the date taken, camera and lens, and the GPS position.
     in-out property <bool> keep-camera;
     in-out property <bool> keep-author;
+    in-out property <bool> keep-tags;
     in-out property <bool> keep-place;
     // A batch's steps, before the size: 0 no turn, 1 right, 2 half, 3 left; 0 no flip, 1
     // horizontal, 2 vertical; auto level; 0 no filter, else 1 Black and white, 2 Sepia, 3 Warm,
@@ -167,10 +168,11 @@ export component SaveDialog inherits DialogFrame {
         if root.format <= 1: HorizontalLayout { spacing: 16px; height: 24px;
             Caption { text: "Keep"; vertical-alignment: center; }
             CheckBox { text: "Date and camera"; checked <=> root.keep-camera; }
-            CheckBox { text: "Author and copyright"; checked <=> root.keep-author; }
+            CheckBox { text: "Author and ©"; checked <=> root.keep-author; }
             CheckBox { text: "Place (GPS)"; checked <=> root.keep-place; }
+            CheckBox { text: "Tags"; checked <=> root.keep-tags; }
         }
-        Text { text: "Medley writes " + (root.purpose == 2 ? "new files" : "a new file") + " and never changes the original. " + (root.format <= 1 ? (root.keep-camera || root.keep-place ? "Only the ticked camera data of a JPEG or PNG photo is copied; orientation, previews, comments, maker notes and serial numbers never are." : "No camera data or GPS position is copied.") : "This format gets no camera data or GPS position."); color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Text { text: "Medley writes " + (root.purpose == 2 ? "new files" : "a new file") + " and never changes the original. " + (root.format <= 1 ? (root.keep-camera || root.keep-author || root.keep-place || root.keep-tags ? "Only what is ticked is copied: camera data from a JPEG or PNG photo, author and copyright, the place, and the tags and caption kept beside the photo; orientation, previews, comments, maker notes and serial numbers never are." : "No camera data or GPS position is copied.") : "This format gets no camera data or GPS position."); color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         // A watermark needs its text.
         Buttons { confirm-text: root.purpose == 2 ? "Choose folder and convert…" : "Choose file and save…"; available: !(root.purpose == 2 && root.watermark && root.watermark-text == ""); cancel => { root.cancel(); } confirm => { root.save(); } }
     }
@@ -196,6 +198,10 @@ export component RenameDialog inherits DialogFrame {
 // Session tags of the selected photo.
 export component TagsDialog inherits DialogFrame {
     in-out property <string> tags;
+    // One photo's caption; a selection only gains tags.
+    in-out property <string> caption;
+    // Another program wrote the photo's sidecar: its tags show but cannot be changed here.
+    in property <bool> foreign;
     // The tags typed are added to each selected photo instead of replacing one photo's tags.
     in property <bool> adding;
     in property <int> photos: 1;
@@ -205,9 +211,12 @@ export component TagsDialog inherits DialogFrame {
     VerticalLayout { padding: 20px; spacing: 12px;
         Heading { text: !root.adding ? "Tags" : root.photos == 1 ? "Add tags to 1 photo" : "Add tags to " + root.photos + " photos"; height: 28px; }
         Caption { text: "Separate tags with commas"; height: 16px; font-size: 11px; }
-        field := LineField { text <=> root.tags; accepted => { root.apply(); } }
-        Text { text: "Tags help to search and filter while Medley runs. They are not written into the file and are gone when Medley closes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-        Buttons { confirm-text: root.adding ? "Add tags" : "Apply tags"; cancel => { root.cancel(); } confirm => { root.apply(); } }
+        field := LineField { text <=> root.tags; accepted => { if !root.foreign { root.apply(); } } }
+        if !root.adding: Caption { text: "Caption"; height: 16px; font-size: 11px; }
+        if !root.adding: LineField { text <=> root.caption; accepted => { if !root.foreign { root.apply(); } } }
+        if root.foreign: Text { text: "Another program wrote this photo's sidecar. Medley shows its tags and caption but leaves the file as it is; change them in that program."; color: Theme.text; wrap: word-wrap; font-size: 12px; }
+        Text { text: "Tags and the caption are kept beside each photo in a sidecar file, such as photo.jpg.xmp, which digiKam and darktable read too; the photo itself never changes. A sidecar another program wrote or added to is read but left as it is."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Buttons { confirm-text: root.adding ? "Add tags" : "Apply tags"; available: !root.foreign; cancel => { root.cancel(); } confirm => { root.apply(); } }
     }
 }
 

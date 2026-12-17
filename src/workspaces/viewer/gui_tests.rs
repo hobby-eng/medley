@@ -418,14 +418,31 @@ fn check_rename(ui: &Main, base: &Path) -> Outcome {
     assert!(ui.invoke_rename_file("trees.jpg".into()).is_empty());
     assert!(base.join("trees.jpg").is_file() && !base.join("forest.jpg").exists());
     assert_eq!(names(ui), ["beach copy.jpg", "beach.jpg", "trees.jpg"]);
-    ui.invoke_tags_save("Holiday, Sea".into());
+    ui.invoke_tags_save("Holiday, Sea".into(), "Under the trees".into());
     assert_eq!(ui.get_tags().row_count(), 2);
+    // The tags and caption are kept beside the photo, which stays as it was.
+    let sidecar = base.join("trees.jpg.xmp");
+    wait(ui, "the sidecar", |_| sidecar.is_file())?;
+    let kept = crate::media::xmp::read_sidecar(&base.join("trees.jpg")).unwrap_or_default();
+    assert_eq!(kept.tags, ["Holiday", "Sea"]);
+    assert_eq!(kept.caption, "Under the trees");
+    assert_eq!(ui.get_browser_caption(), "Under the trees");
     ui.set_query("sea".into());
     ui.invoke_browser_filter();
     assert_eq!(names(ui), ["trees.jpg"]);
     ui.set_query("".into());
     ui.invoke_browser_filter();
+    ui.set_browser_status("".into());
     ui.invoke_remove_tags();
+    // Renames wait until the worker has written the change beside the photo.
+    wait(ui, "the tags taken off beside the photo", |ui| {
+        ui.get_browser_status().contains("Tags kept beside")
+    })?;
+    assert_eq!(
+        ui.get_browser_caption(),
+        "Under the trees",
+        "Remove tags leaves the caption"
+    );
     assert_eq!(
         ui.get_tags().row_count(),
         0,
@@ -439,6 +456,16 @@ fn check_rename(ui: &Main, base: &Path) -> Outcome {
     ui.invoke_rename_all();
     assert_eq!(names(ui), ["trip-01.jpg", "trip-02.jpg", "trip-03.jpg"]);
     assert!(base.join("trip-03.jpg").is_file());
+    // The sidecar went with its photo: the caption is beside the photo's new name.
+    assert!(!sidecar.exists());
+    let followed = ["trip-01.jpg", "trip-02.jpg", "trip-03.jpg"]
+        .iter()
+        .filter(|name| {
+            crate::media::xmp::read_sidecar(&base.join(name))
+                .is_some_and(|labels| labels.caption == "Under the trees")
+        })
+        .count();
+    assert_eq!(followed, 1, "the sidecar follows its photo's new name");
     ui.set_rename_template("same".into());
     ui.invoke_rename_preview();
     assert!(
@@ -481,7 +508,11 @@ fn check_selection(ui: &Main) -> Outcome {
     ui.invoke_browser_filter();
     assert_eq!(marked(ui), ["trip-01.jpg"], "and does not come back");
     ui.invoke_browser_pick(2, true, false);
-    ui.invoke_tags_save("Sea".into());
+    ui.set_browser_status("".into());
+    ui.invoke_tags_save("Sea".into(), "".into());
+    wait(ui, "the tags beside the selected photos", |ui| {
+        ui.get_browser_status().contains("Tags kept beside")
+    })?;
     ui.set_query("sea".into());
     ui.invoke_browser_filter();
     assert_eq!(

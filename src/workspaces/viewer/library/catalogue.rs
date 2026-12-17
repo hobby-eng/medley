@@ -16,6 +16,12 @@ pub(super) struct Item {
     pub key: String,
     pub row: PhotoRow,
     pub tags: Vec<String>,
+    /// The caption of its sidecar, or the one typed.
+    pub caption: String,
+    /// Its sidecar was written by another program: Medley reads it but does not change it.
+    pub foreign: bool,
+    /// The worker reported what its sidecar holds; facts read earlier no longer change it.
+    pub labels_settled: bool,
     pub structure: String,
     pub size_bytes: u64,
     /// When the photo was taken, else when the file last changed: `YYYY-MM-DD HH:MM`; sorts as
@@ -55,6 +61,9 @@ impl Item {
             },
             path,
             tags: Vec::new(),
+            caption: String::new(),
+            foreign: false,
+            labels_settled: false,
             structure: "Reading the file…".into(),
             size_bytes: 0,
             date: String::new(),

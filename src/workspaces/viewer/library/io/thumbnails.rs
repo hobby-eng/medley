@@ -240,6 +240,7 @@ fn read_facts(
                 modified: String::new(),
                 dims: None,
                 position: None,
+                labels: None,
             }),
         }
     }

@@ -46,7 +46,7 @@ Also shown as: Clear list.
 
 File menu, a photo's menu · keys `Ctrl+S` · Linux, with the file chooser
 
-File, Save a copy… writes the photo with its edits as a new file in JPEG, PNG, WebP, TIFF, GIF or BMP, with the format's quality, a pixel size and the colour profile kept or not. To make it smaller, choose a size in KB or MB or a percentage smaller: JPEG finds the best quality under the limit; the lossless formats compress harder, then shrink the pixel size until the file fits. A JPEG or PNG copy of a JPEG or PNG photo keeps the date taken, camera, lens and exposure when ticked, the author and copyright and the GPS place each only when ticked; orientation, previews, comments, maker notes and serial numbers are never copied. The original is never changed, and no file is replaced; the copy may be read by whoever may read the original.
+File, Save a copy… writes the photo with its edits as a new file in JPEG, PNG, WebP, TIFF, GIF or BMP, with the format's quality, a pixel size and the colour profile kept or not. To make it smaller, choose a size in KB or MB or a percentage smaller: JPEG finds the best quality under the limit; the lossless formats compress harder, then shrink the pixel size until the file fits. A JPEG or PNG copy of a JPEG or PNG photo keeps the date taken, camera, lens and exposure when ticked, the author and copyright and the GPS place each only when ticked, and with Tags the tags and caption kept beside the photo, as XMP; orientation, previews, comments, maker notes and serial numbers are never copied. The original is never changed, and no file is replaced; the copy may be read by whoever may read the original.
 
 ### Print…
 
@@ -144,7 +144,7 @@ Edit, Rename… gives the photo a new name; with several photos selected it rena
 
 Edit menu, Tags submenu · keys `Ctrl+T`
 
-Edit, Edit tags… gives the photo words to find it by, or adds them to every selected photo; Remove tags in a photo's menu takes them off. Search and Browse, Tags find photos by them. Tags stay in Medley for the session.
+Edit, Edit tags… gives the photo words to find it by and a caption, or adds the words to every selected photo; Remove tags in a photo's menu takes them off. Search and Browse, Tags find photos by them. They are kept beside each photo in a sidecar file, photo.jpg.xmp, which digiKam and darktable read as well, and read back when the folder opens; the photo itself never changes. Tags added to many photos join the ones each has. A sidecar another program wrote or added to is read but left as it is. Renaming, moving or trashing a photo in Medley takes its sidecar along; Save a copy puts the tags and caption into the copy's XMP when Tags is ticked.
 
 Also shown as: Tags, Remove tags.
 

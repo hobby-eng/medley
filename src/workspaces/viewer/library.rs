@@ -53,7 +53,7 @@ use io::{Counters, Event, Pick, Request, thumbnails::Thumbnails};
 use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode, VecModel};
 use std::{
     cell::RefCell,
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     rc::Rc,
     sync::{
@@ -67,6 +67,8 @@ use std::{
 pub(super) type Opener = Rc<dyn Fn(PathBuf)>;
 struct Library {
     rows: Rc<VecModel<PhotoRow>>,
+    /// Photos whose tag changes the worker has not reported yet; they are not renamed meanwhile.
+    labelling: HashMap<PathBuf, usize>,
     preview_ready: bool,
     /// The pixels of the selected photo's preview and the photo's own size, which Pixel info
     /// reads.
@@ -239,6 +241,8 @@ impl Library {
             .and_then(|path| self.items.find(path))
             .map(|i| &self.items[i]);
         ui.set_browser_tags(item.map(|i| i.tags.join(", ")).unwrap_or_default().into());
+        ui.set_browser_caption(item.map(|i| i.caption.clone()).unwrap_or_default().into());
+        ui.set_browser_labels_foreign(item.is_some_and(|i| i.foreign));
         ui.set_browser_structure(item.map(|i| i.structure.clone()).unwrap_or_default().into());
     }
     /// Redoes the search, the order and the groups. A photo the user selected keeps its place on
@@ -387,6 +391,7 @@ impl Library {
             }
             // Files already moved are reported even when another folder opened meanwhile.
             Event::Trashed(moved, error) => self.trashed(ui, &moved, error),
+            Event::Labelled(labels, message) => self.labelled(ui, labels, &message),
             Event::Listed(g, paths) if g == self.scan_id() => self.add_listed(ui, paths),
             Event::Duplicates(g, sets, skipped, compared) if g == self.scan_id() => {
                 self.show_duplicates(ui, sets, skipped, compared)
@@ -514,7 +519,11 @@ impl Library {
     /// Gives the selected file a new name on disk and in the list.
     fn rename(&mut self, ui: &Main, name: &str) -> Result<(), String> {
         let path = self.selected.clone().ok_or("Select a photo first.")?;
+        if self.still_labelling([path.clone()]) {
+            return Err("Its tags are still being written; try again in a moment.".into());
+        }
         let renamed = files::rename_file(&path, name)?;
+        let stayed = files::follow_sidecars(&[(path.clone(), renamed.clone())]);
         self.items.rename(&path, renamed.clone());
         self.follow_renames(&[(path.clone(), renamed.clone())]);
         let relink = self.relink_albums(ui, &[(path.clone(), renamed.clone())]);
@@ -529,6 +538,10 @@ impl Library {
         self.refresh(ui);
         self.reinspect(ui, Some(&path), &[(path.clone(), renamed.clone())]);
         let done = format!("Renamed to {}.", files::label(&renamed));
+        let relink = match (relink, stayed) {
+            (Some(a), Some(b)) => Some(format!("{a} {b}")),
+            (a, b) => a.or(b),
+        };
         ui.set_browser_status(
             match relink {
                 Some(problem) => format!("{done} {problem}"),
@@ -637,6 +650,7 @@ pub(super) fn wire(
     let face_events = events.clone();
     let requests = io::start(events, &counters).map_err(|e| e.to_string())?;
     let state = Rc::new(RefCell::new(Library {
+        labelling: HashMap::new(),
         rows: Rc::new(VecModel::default()),
         preview_ready: false,
         preview_pixels: None,

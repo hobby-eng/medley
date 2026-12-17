@@ -33,6 +33,7 @@ pub(super) fn facts(path: PathBuf) -> Facts {
             bytes: None,
             dims: None,
             position: None,
+            labels: None,
         };
     };
     let bytes = file.metadata().ok().map(|info| info.len());
@@ -53,6 +54,7 @@ pub(super) fn facts(path: PathBuf) -> Facts {
         modified: changed,
         dims: size.map(|(w, h)| if turned { (h, w) } else { (w, h) }),
         bytes,
+        labels: crate::media::xmp::read_found(&path),
         path,
     }
 }

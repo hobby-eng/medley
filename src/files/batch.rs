@@ -50,6 +50,13 @@ pub fn plan(
         {
             return Err(format!("{name} already exists in the folder."));
         }
+        // A sidecar left over at the new name would give the photo another photo's tags.
+        if target.as_path() != photo.path
+            && !sources.contains(target.as_path())
+            && super::sidecar_taken(&target)
+        {
+            return Err(format!("{name}.xmp already exists in the folder."));
+        }
         plan.push((photo.path.to_path_buf(), target));
     }
     Ok(plan)

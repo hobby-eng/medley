@@ -127,6 +127,7 @@ component Details inherits Rectangle {
     in property <string> path;
     in property <string> structure;
     in property <string> selected-tags;
+    in property <string> selected-caption;
     in property <int> depth;
     callback command(Command);
     background: Theme.panel;
@@ -161,6 +162,7 @@ component Details inherits Rectangle {
                 Rule {}
                 Caption { text: "Tags"; height: 20px; }
                 Text { text: root.selected-tags == "" ? "No tags" : root.selected-tags; color: Theme.soft; wrap: word-wrap; }
+                if root.selected-caption != "": Text { text: root.selected-caption; color: Theme.text; wrap: word-wrap; }
                 Action { text: "Edit tags…"; clicked => { root.command(Command.edit-tags); } }
                 if root.depth == 1: Rule {}
                 if root.depth == 1: HorizontalLayout {
@@ -232,6 +234,7 @@ export component Viewer inherits Rectangle {
     in property <string> filter-label;
     in property <string> structure;
     in property <string> selected-tags;
+    in property <string> selected-caption;
     in property <int> depth;
     in property <MenuState> state;
     in property <bool> folders-visible: true;
@@ -495,6 +498,7 @@ export component Viewer inherits Rectangle {
             path: root.path;
             structure: root.structure;
             selected-tags: root.selected-tags;
+            selected-caption: root.selected-caption;
             depth: root.depth;
             command(c) => { root.command(c); }
         }

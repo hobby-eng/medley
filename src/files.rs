@@ -285,9 +285,10 @@ pub fn free_name(source: &Path, suffix: &str, extension: &str) -> PathBuf {
             folder.join(format!("{stem}-{suffix}-{n}.{extension}"))
         }
     };
+    // A name whose sidecar is left over would show that sidecar's tags.
     (1..100)
         .map(name)
-        .find(|path| path.symlink_metadata().is_err())
+        .find(|path| path.symlink_metadata().is_err() && !sidecar_taken(path))
         .unwrap_or_else(|| name(1))
 }
 
@@ -302,7 +303,7 @@ pub fn free_name_in(folder: &Path, stem: &str, extension: &str) -> PathBuf {
     };
     (1..1000)
         .map(name)
-        .find(|path| path.symlink_metadata().is_err())
+        .find(|path| path.symlink_metadata().is_err() && !sidecar_taken(path))
         .unwrap_or_else(|| name(1))
 }
 
@@ -330,6 +331,61 @@ pub fn publish_copy(path: &Path, bytes: &[u8], source: &Path) -> Result<(), Stri
         ),
         Err(error) => Err(error.to_string()),
     }
+}
+
+/// The sidecar of a photo, where its tags and caption are kept: its whole name with `.xmp`
+/// added, `photo.jpg.xmp`, as digiKam and darktable name it.
+pub fn sidecar(photo: &Path) -> PathBuf {
+    let mut name = photo.as_os_str().to_owned();
+    name.push(".xmp");
+    PathBuf::from(name)
+}
+
+/// Whether a photo's sidecar name is taken by a file of any kind.
+pub fn sidecar_taken(photo: &Path) -> bool {
+    sidecar(photo).symlink_metadata().is_ok()
+}
+
+/// Moves the sidecars of renamed photos along with them, by the rules the photos moved by: a
+/// taken name is refused, never replaced. All go to temporary names first, so a swap or a shift
+/// works, then each to its place; one that cannot is put back and named, and the rest go on. A
+/// line naming what stayed behind, when something did.
+pub fn follow_sidecars(done: &[(PathBuf, PathBuf)]) -> Option<String> {
+    let mut nonce = [0_u8; 8];
+    let tag = getrandom::fill(&mut nonce).map_or(0, |()| u64::from_le_bytes(nonce));
+    let mut parked = Vec::new();
+    let mut stayed = Vec::new();
+    // A name another photo now has: a sidecar is never put back there.
+    let taken: std::collections::HashSet<PathBuf> =
+        done.iter().map(|(_, to)| sidecar(to)).collect();
+    for (index, (from, to)) in done.iter().enumerate() {
+        let (from, to) = (sidecar(from), sidecar(to));
+        if !from.symlink_metadata().is_ok_and(|info| info.is_file()) {
+            continue;
+        }
+        let temporary = from.with_file_name(format!(".medley-sidecar-{tag:016x}-{index}"));
+        match rename_to(&from, &temporary) {
+            Ok(()) => parked.push((temporary, from, to)),
+            Err(_) => stayed.push(label(&from)),
+        }
+    }
+    for (temporary, from, to) in parked {
+        if rename_to(&temporary, &to).is_err() {
+            // Back to the old name when no other photo has it now, else it keeps the temporary
+            // one, which the line names.
+            if !taken.contains(&from) && rename_to(&temporary, &from).is_ok() {
+                stayed.push(label(&from));
+            } else {
+                stayed.push(label(&temporary));
+            }
+        }
+    }
+    (!stayed.is_empty()).then(|| {
+        format!(
+            "These sidecars, with the tags of photos that moved, stayed where they were: {}.",
+            stayed.join(", ")
+        )
+    })
 }
 
 /// Gives the file a new name in its folder and returns the new path. The type stays (`.jpg` and
@@ -368,6 +424,12 @@ pub fn rename_file(path: &Path, name: &str) -> Result<PathBuf, String> {
     }
     if renamed == path {
         return Ok(renamed);
+    }
+    if sidecar_taken(&renamed) {
+        return Err(format!(
+            "{} is already there; it would give the photo another photo's tags.",
+            label(&sidecar(&renamed))
+        ));
     }
     rename_to(path, &renamed).map(|()| renamed)
 }
@@ -438,6 +500,47 @@ fn copy_across(from: &Path, to: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn sidecars_follow_their_photos_even_in_a_swap() -> Result<(), Box<dyn std::error::Error>> {
+        let mut nonce = [0_u8; 8];
+        getrandom::fill(&mut nonce)?;
+        let base =
+            std::env::temp_dir().join(format!("medley-sidecars-{:x}", u64::from_le_bytes(nonce)));
+        std::fs::create_dir(&base)?;
+        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+            let (a, b, c) = (base.join("a.jpg"), base.join("b.jpg"), base.join("c.jpg"));
+            std::fs::write(sidecar(&a), b"of a")?;
+            std::fs::write(sidecar(&b), b"of b")?;
+            // The photos swapped names: their sidecars swap too.
+            assert_eq!(
+                follow_sidecars(&[(a.clone(), b.clone()), (b.clone(), a.clone())]),
+                None
+            );
+            assert_eq!(std::fs::read(sidecar(&a))?, b"of b");
+            assert_eq!(std::fs::read(sidecar(&b))?, b"of a");
+            // A sidecar whose new name is taken stays, and is named; the rest go on.
+            std::fs::write(sidecar(&c), b"of c")?;
+            let d = base.join("d.jpg");
+            let stayed = follow_sidecars(&[(a.clone(), c.clone()), (b.clone(), d.clone())]);
+            assert!(stayed.is_some_and(|line| line.contains("a.jpg.xmp")));
+            assert_eq!(std::fs::read(sidecar(&a))?, b"of b", "put back");
+            assert_eq!(std::fs::read(sidecar(&d))?, b"of a");
+            assert_eq!(std::fs::read(sidecar(&c))?, b"of c", "never replaced");
+            // A name whose sidecar is left over is not free.
+            std::fs::write(base.join("a-copy.jpg.xmp"), b"left over")?;
+            assert_eq!(free_name(&a, "copy", "jpg"), base.join("a-copy-2.jpg"));
+            let leftovers = std::fs::read_dir(&base)?
+                .flatten()
+                .filter(|e| e.file_name().to_string_lossy().starts_with(".medley"))
+                .count();
+            assert_eq!(leftovers, 0);
+            Ok(())
+        })();
+        std::fs::remove_dir_all(&base)?;
+        result
+    }
+
     use super::*;
     #[cfg(unix)]
     #[test]

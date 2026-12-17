@@ -38,7 +38,11 @@ pub fn plan_each(pairs: &[(PathBuf, PathBuf)]) -> Vec<(PathBuf, Step)> {
                 _ if path.parent() == Some(folder) => Step::Here,
                 Some(name) => {
                     let target = folder.join(name);
-                    if target.symlink_metadata().is_ok() || !claimed.insert(target.clone()) {
+                    // A sidecar left over at the new place counts as taken too.
+                    if target.symlink_metadata().is_ok()
+                        || super::sidecar_taken(&target)
+                        || !claimed.insert(target.clone())
+                    {
                         Step::Taken
                     } else {
                         Step::Go(target)
@@ -156,6 +160,19 @@ pub fn apply_under(
                 Ok(()) => done.push((from.clone(), to.clone())),
                 Err(error) => return Err((done, error)),
             }
+            // Its sidecar goes right after it, so a stop leaves none behind.
+            let sidecar = super::sidecar(from);
+            if sidecar.symlink_metadata().is_ok_and(|info| info.is_file())
+                && let Err(error) = super::rename_to(&sidecar, &super::sidecar(to))
+            {
+                return Err((
+                    done,
+                    format!(
+                        "{} moved, but its sidecar stayed: {error}",
+                        super::label(from)
+                    ),
+                ));
+            }
         }
     }
     Ok(done)
@@ -176,6 +193,7 @@ mod tests {
             let from = base.join("from");
             std::fs::create_dir_all(&from)?;
             std::fs::write(from.join("a.jpg"), b"a")?;
+            std::fs::write(from.join("a.jpg.xmp"), b"tags of a")?;
             std::fs::write(from.join("b.jpg"), b"b")?;
             let into = base.join("into");
             let pairs = [
@@ -200,6 +218,11 @@ mod tests {
             assert_eq!(
                 std::fs::read(into.join("Trips").join("Alps").join("b.jpg"))?,
                 b"b"
+            );
+            assert_eq!(
+                std::fs::read(into.join("Trips").join("Sea").join("a.jpg.xmp"))?,
+                b"tags of a",
+                "a sidecar moves with its photo"
             );
             Ok(())
         })();

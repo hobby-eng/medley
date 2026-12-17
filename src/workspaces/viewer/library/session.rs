@@ -250,7 +250,25 @@ impl SaveRequest {
             } else {
                 None
             },
+            xmp: None,
         })
+    }
+
+    /// The output for `photo`, with its tags and caption as XMP when they are kept and the
+    /// format holds them.
+    pub fn output_for(
+        &self,
+        photo: &std::path::Path,
+        source: u64,
+        bytes: &[u8],
+    ) -> Result<export::Output, String> {
+        let mut output = self.output(source, bytes)?;
+        if self.keep.tags && matches!(output.format, export::Format::Jpeg | export::Format::Png) {
+            output.xmp = crate::media::xmp::read_sidecar(photo)
+                .filter(|labels| !labels.is_empty())
+                .map(|labels| crate::media::xmp::packet(&labels));
+        }
+        Ok(output)
     }
 }
 
@@ -685,7 +703,7 @@ impl Session {
         selection: &AtomicU64,
         events: &std::sync::mpsc::Sender<Event>,
     ) -> Result<(), String> {
-        let output = request.output(self.bytes.len() as u64, &self.bytes)?;
+        let output = request.output_for(&self.path, self.bytes.len() as u64, &self.bytes)?;
         let extension = output.format.extension();
         let suffix = if request.shrinks() {
             "small"

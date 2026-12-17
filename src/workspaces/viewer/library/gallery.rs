@@ -194,6 +194,7 @@ impl Library {
     /// most every `ORDER_PAUSE` while more arrive, so thousands of photos sort a few times only.
     pub(super) fn take_facts(&mut self, ui: &Main, facts: Vec<Facts>) {
         let reorders = order::Settings::read(ui).0.uses_facts();
+        let mut labelled = false;
         for fact in facts {
             let Some(item) = self.items.find(&fact.path) else {
                 continue;
@@ -208,6 +209,18 @@ impl Library {
             entry.date = fact.date;
             entry.modified = fact.modified;
             entry.position = fact.position;
+            // The sidecar's labels; a photo is not tagged before its sidecar is read.
+            if let Some(found) = fact.labels
+                && !entry.labels_settled
+                && !self.labelling.contains_key(&fact.path)
+            {
+                entry.foreign = !found.ours;
+                if !found.labels.is_empty() {
+                    entry.tags = found.labels.tags;
+                    entry.caption = found.labels.caption;
+                    labelled = true;
+                }
+            }
             if let Some(dims) = fact.dims
                 && !entry.failed
             {
@@ -218,7 +231,8 @@ impl Library {
                 self.rows.set_row_data(photo, self.items[item].row.clone());
             }
         }
-        self.order_due |= reorders;
+        // Tags from sidecars change the tag list and what a tag filter shows.
+        self.order_due |= reorders || labelled;
         self.settle(ui);
     }
 

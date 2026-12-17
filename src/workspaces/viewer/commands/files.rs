@@ -86,9 +86,10 @@ pub(super) const ENTRIES: &[Entry] = &[
              JPEG finds the best quality under the limit; the lossless formats compress harder, \
              then shrink the pixel size until the file fits. A JPEG or PNG copy of a JPEG or PNG \
              photo keeps the date taken, camera, lens and exposure when ticked, the author and \
-             copyright and the GPS place each only when ticked; orientation, previews, comments, \
-             maker notes and serial numbers are never copied. The original is never changed, and no file is replaced; the copy \
-             may be read by whoever may read the original.",
+             copyright and the GPS place each only when ticked, and with Tags the tags and caption \
+             kept beside the photo, as XMP; orientation, previews, comments, maker notes and \
+             serial numbers are never copied. The original is never changed, and no file is \
+             replaced; the copy may be read by whoever may read the original.",
         ),
         ..Entry::new(Command::SaveCopy, "Save a copy…")
     },

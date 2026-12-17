@@ -243,8 +243,8 @@ moves without a preview and a confirmation.
       EXIF and a new XMP block as a copy, never over the original.
 - [ ] Edit metadata: an XMP reader so existing XMP is updated too, separate EXIF and XMP tabs in
       Advanced, the place (coordinates or a city), PNG, and a sidecar instead of a copy.
-- [ ] Tags and captions written to XMP: a `photo.jpg.xmp` sidecar by default and the XMP of
-      saved copies.
+- [x] Tags and captions written to XMP: a `photo.jpg.xmp` sidecar by default, read back when a
+      folder opens and moved along with its photo, and the XMP of saved copies.
 - [x] Face grouping and People: YuNet and SFace on `rten`, behind one adapter
       (`src/media/faces.rs`), fetched on a click from the OpenCV Zoo and checked by SHA-256;
       Browse, People; Find photos with this face; Rotate, Auto by content. Models with

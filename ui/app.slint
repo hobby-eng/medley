@@ -116,8 +116,12 @@ export component Main inherits Window {
     in property <string> browser-location: "Photos";
     in property <string> browser-structure;
     in property <string> browser-tags;
+    // The selected photo's caption, and whether another program wrote its sidecar.
+    in property <string> browser-caption;
+    in property <bool> browser-labels-foreign;
     in property <string> browser-status: "Open a folder or add photos";
     in-out property <string> tag-text;
+    in-out property <string> tag-caption;
     // Opens a folder; opens one photo in a window of its own; adds chosen photos to the list.
     callback open-folder();
     callback open-photo();
@@ -152,7 +156,8 @@ export component Main inherits Window {
     in property <string> rename-problem;
     callback rename-preview();
     callback rename-all();
-    callback tags-save(string);
+    // The tags typed, and for one photo its caption.
+    callback tags-save(string, string);
     callback edit-reset();
     callback edit-save();
     in-out property <int> export-mode;
@@ -371,6 +376,7 @@ export component Main inherits Window {
     // A JPEG or PNG copy keeps the date taken, camera and lens; the place only when asked.
     in-out property <bool> export-keep-camera: true;
     in-out property <bool> export-keep-author: false;
+    in-out property <bool> export-keep-tags: false;
     in-out property <bool> export-keep-place: false;
     // A batch's steps; Batch actions' rows preset them.
     in-out property <int> export-turn;
@@ -517,6 +523,7 @@ export component Main inherits Window {
     public function show-tags() {
         if root.has-photo {
             root.tag-text = root.has-selection ? "" : root.browser-tags;
+            root.tag-caption = root.has-selection ? "" : root.browser-caption;
             tags-popup.show();
         }
     }
@@ -796,7 +803,7 @@ export component Main inherits Window {
                 selected: root.browser-selected; preview: root.browser-preview; photo-width: root.photo-width;
                 query <=> root.query; search-request: root.search-request;
                 filter-label: root.browser-filter-label; clear-filter => { root.clear-filter(); }
-                path: root.browser-path; location: root.browser-location; structure: root.browser-structure; selected-tags: root.browser-tags;
+                path: root.browser-path; location: root.browser-location; structure: root.browser-structure; selected-tags: root.browser-tags; selected-caption: root.browser-caption;
                 depth: root.depth; state: root.menu-state;
                 view <=> root.browser-view; sort <=> root.browser-sort; group <=> root.browser-group;
                 folders-visible: root.folders-visible; collections-visible: root.collections-visible; details-visible: root.details-visible;
@@ -906,7 +913,7 @@ export component Main inherits Window {
             image-width: root.edit-width; image-height: root.edit-height; steps: root.save-purpose >= 2 ? 0 : root.edit-steps; has-profile: root.clean-profile;
             format <=> root.export-format; mode <=> root.export-mode; value <=> root.export-value; megabytes <=> root.export-megabytes;
             compression <=> root.export-compression; resize <=> root.export-resize; side <=> root.export-side; percent <=> root.export-percent;
-            keep-profile <=> root.export-keep-profile; keep-camera <=> root.export-keep-camera; keep-author <=> root.export-keep-author; keep-place <=> root.export-keep-place;
+            keep-profile <=> root.export-keep-profile; keep-camera <=> root.export-keep-camera; keep-author <=> root.export-keep-author; keep-tags <=> root.export-keep-tags; keep-place <=> root.export-keep-place;
             turn <=> root.export-turn; flip <=> root.export-flip; auto-level <=> root.export-auto-level; filter <=> root.export-filter;
             watermark <=> root.export-watermark; watermark-text <=> root.export-watermark-text; watermark-place <=> root.export-watermark-place;
             cancel => { save-popup.close(); root.refocus(); }
@@ -922,9 +929,9 @@ export component Main inherits Window {
     }
     tags-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 420px) / 2; y: Math.max(72px, root.height / 3); width: 420px;
         TagsDialog {
-            tags <=> root.tag-text; adding: root.has-selection; photos: root.browser-marked;
+            tags <=> root.tag-text; caption <=> root.tag-caption; foreign: !root.has-selection && root.browser-labels-foreign; adding: root.has-selection; photos: root.browser-marked;
             cancel => { tags-popup.close(); root.refocus(); }
-            apply => { root.tags-save(root.tag-text); tags-popup.close(); root.refocus(); }
+            apply => { root.tags-save(root.tag-text, root.tag-caption); tags-popup.close(); root.refocus(); }
         }
     }
     discard-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 440px) / 2; y: Math.max(72px, root.height / 3); width: 440px;

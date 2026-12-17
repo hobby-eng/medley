@@ -31,6 +31,8 @@ pub struct Keep {
     pub camera: bool,
     /// Artist and copyright.
     pub author: bool,
+    /// The tags and caption of the photo's sidecar, written as XMP.
+    pub tags: bool,
     /// The GPS directory.
     pub place: bool,
 }
@@ -109,6 +111,88 @@ pub fn into(copy: &[u8], block: &[u8]) -> Option<Vec<u8>> {
     None
 }
 
+/// The header of a JPEG's XMP segment.
+const XMP_HEADER: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
+
+/// The bytes an XMP packet adds to a JPEG (its segment) or a PNG (its iTXt chunk).
+pub fn xmp_cost(packet: &str, png: bool) -> u64 {
+    packet.len() as u64
+        + if png {
+            12 + b"XML:com.adobe.xmp\0\0\0\0\0".len() as u64
+        } else {
+            4 + XMP_HEADER.len() as u64
+        }
+}
+
+/// `copy` with an XMP packet: a JPEG gets its XMP segment after the camera data (or JFIF), a PNG
+/// an iTXt chunk `XML:com.adobe.xmp` after IHDR and any eXIf; XMP the encoder wrote is replaced.
+/// Other formats, and a packet too long for one JPEG segment, leave `copy` as it was (`None`).
+pub fn xmp_into(copy: &[u8], packet: &str) -> Option<Vec<u8>> {
+    if container::is_jpeg(copy) {
+        let length = u16::try_from(packet.len() + XMP_HEADER.len() + 2).ok()?;
+        let mut segment = vec![0xFF, 0xE1];
+        segment.extend_from_slice(&length.to_be_bytes());
+        segment.extend_from_slice(XMP_HEADER);
+        segment.extend_from_slice(packet.as_bytes());
+        let mut out = Vec::with_capacity(copy.len() + segment.len());
+        out.extend_from_slice(&[0xFF, 0xD8]);
+        let mut placed = false;
+        for part in container::jpeg_parts(copy).ok()? {
+            match part {
+                Part::Segment {
+                    marker: 0xE0 | 0xE1,
+                    payload,
+                    raw,
+                } if !placed
+                    && (payload.starts_with(b"JFIF\0") || payload.starts_with(b"Exif\0\0")) =>
+                {
+                    out.extend_from_slice(raw);
+                }
+                Part::Segment {
+                    marker: 0xE1,
+                    payload,
+                    ..
+                } if payload.starts_with(XMP_HEADER) => {}
+                Part::Segment { raw, .. }
+                | Part::Scan(raw)
+                | Part::Standalone(raw)
+                | Part::End(raw)
+                | Part::Trailer(raw) => {
+                    if !placed {
+                        out.extend_from_slice(&segment);
+                        placed = true;
+                    }
+                    out.extend_from_slice(raw);
+                }
+            }
+        }
+        return Some(out);
+    }
+    if container::is_png(copy) {
+        let (chunks, rest) = container::png_chunks(copy).ok()?;
+        let mut body = b"XML:com.adobe.xmp\0\0\0\0\0".to_vec();
+        body.extend_from_slice(packet.as_bytes());
+        let chunk = container::png_chunk(b"iTXt", &body).ok()?;
+        let is_xmp = |data: &[u8]| data.starts_with(b"XML:com.adobe.xmp\0");
+        let mut out = copy[..8].to_vec();
+        let mut placed = false;
+        for part in chunks {
+            if &part.kind == b"iTXt" && is_xmp(part.data) {
+                continue;
+            }
+            // After IHDR and any eXIf, before the rest.
+            if !placed && &part.kind != b"IHDR" && &part.kind != b"eXIf" {
+                out.extend_from_slice(&chunk);
+                placed = true;
+            }
+            out.extend_from_slice(part.raw);
+        }
+        out.extend_from_slice(rest);
+        return Some(out);
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,6 +242,7 @@ mod tests {
             Keep {
                 camera: true,
                 author: false,
+                tags: false,
                 place: false,
             },
         )
@@ -173,6 +258,7 @@ mod tests {
             Keep {
                 camera: false,
                 author: false,
+                tags: false,
                 place: true,
             },
         )
@@ -198,6 +284,36 @@ mod tests {
         assert_eq!(into(b"GIF89a", &kept), None);
         Ok(())
     }
+
+    #[test]
+    fn xmp_goes_into_jpeg_and_png_copies_after_the_camera_data() -> Result<(), String> {
+        let packet = crate::media::xmp::packet(&crate::media::xmp::Labels {
+            tags: vec!["Sea".into()],
+            caption: "Pier".into(),
+        });
+        let kept = sample();
+        let jpeg = into(&[0xFF, 0xD8, 0xFF, 0xD9], &kept).ok_or("jpeg")?;
+        let both = xmp_into(&jpeg, &packet).ok_or("xmp")?;
+        assert_eq!(container::exif_block(&both), Some(kept.as_slice()));
+        let at = |needle: &[u8]| both.windows(needle.len()).position(|w| w == needle);
+        assert!(at(b"Exif\0\0") < at(XMP_HEADER), "camera data first");
+        assert_eq!(
+            both.len() as u64,
+            jpeg.len() as u64 + xmp_cost(&packet, false)
+        );
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(2, 2))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?;
+        let tagged = xmp_into(&into(&png, &kept).ok_or("png")?, &packet).ok_or("png xmp")?;
+        assert!(image::load_from_memory(&tagged).is_ok());
+        let (chunks, _) = container::png_chunks(&tagged)?;
+        let kinds: Vec<&[u8]> = chunks.iter().map(|c| &c.kind[..]).collect();
+        assert_eq!(&kinds[..3], [&b"IHDR"[..], b"eXIf", b"iTXt"]);
+        let text = String::from_utf8_lossy(chunks[2].data);
+        assert_eq!(crate::media::xmp::read(&text).tags, ["Sea"]);
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -216,6 +332,7 @@ mod by_hand {
             Keep {
                 camera: true,
                 author: true,
+                tags: false,
                 place: true,
             },
         )

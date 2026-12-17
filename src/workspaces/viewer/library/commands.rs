@@ -373,6 +373,7 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
             keep: crate::media::carry::Keep {
                 camera: ui.get_export_keep_camera(),
                 author: ui.get_export_keep_author(),
+                tags: ui.get_export_keep_tags(),
                 place: ui.get_export_keep_place(),
             },
             steps: if purpose == 2 {

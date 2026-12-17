@@ -108,7 +108,7 @@ pub(super) fn check_filters(ui: &Main) -> Outcome {
     // beach.jpg, the second photo by name, gets a tag; a search for the forest finds no photo that
     // carries it.
     ui.invoke_browser_select(1);
-    ui.invoke_tags_save("Sea".into());
+    ui.invoke_tags_save("Sea".into(), "".into());
     let tags: Vec<String> = bar.get_tags().iter().map(|t| t.to_string()).collect();
     assert_eq!(tags, ["Any", "Sea"]);
     bar.set_tag(1);

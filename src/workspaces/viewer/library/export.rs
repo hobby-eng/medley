@@ -91,6 +91,8 @@ pub(super) struct Output {
     pub dpi: Option<(f64, f64)>,
     /// Camera data kept from the photo (`media::carry`), for a JPEG or PNG copy.
     pub carry: Option<Vec<u8>>,
+    /// The photo's tags and caption as an XMP packet, for a JPEG or PNG copy.
+    pub xmp: Option<String>,
 }
 
 /// The pixel size of the new file.
@@ -250,19 +252,28 @@ pub(super) fn encode_fitting(
     image: DynamicImage,
     output: &Output,
 ) -> Result<(Vec<u8>, DynamicImage), String> {
-    let Some(block) = output.carry.as_deref() else {
+    if output.carry.is_none() && output.xmp.is_none() {
         return fit(image, output);
-    };
-    // The kept camera data counts against a size limit: the pixels get what is left. A JPEG's
-    // segment adds 10 bytes to the block, a PNG's chunk 12. Camera data that leaves too little
-    // room is dropped rather than refusing the copy.
-    let added = block.len() as u64 + if output.format == Format::Png { 12 } else { 10 };
+    }
+    // The kept camera data and XMP count against a size limit: the pixels get what is left. A
+    // JPEG's segment adds 10 bytes to the camera data, a PNG's chunk 12. Metadata that would
+    // leave too little room is dropped rather than refusing the copy.
+    let png = output.format == Format::Png;
+    let added = output
+        .carry
+        .as_ref()
+        .map_or(0, |block| block.len() as u64 + if png { 12 } else { 10 })
+        + output
+            .xmp
+            .as_deref()
+            .map_or(0, |packet| crate::media::carry::xmp_cost(packet, png));
     let limit = match output.quality {
         Quality::MaxBytes(limit) => Some(limit),
         Quality::Fixed(_) => output.limit,
     };
     let mut inner = output.clone();
     inner.carry = None;
+    inner.xmp = None;
     if limit.is_some_and(|limit| added.saturating_mul(4) > limit) {
         return fit(image, &inner);
     }
@@ -271,8 +282,13 @@ pub(super) fn encode_fitting(
         inner.quality = Quality::MaxBytes(room(limit));
     }
     inner.limit = inner.limit.map(room);
-    let (bytes, image) = fit(image, &inner)?;
-    let bytes = crate::media::carry::into(&bytes, block).unwrap_or(bytes);
+    let (mut bytes, image) = fit(image, &inner)?;
+    if let Some(block) = output.carry.as_deref() {
+        bytes = crate::media::carry::into(&bytes, block).unwrap_or(bytes);
+    }
+    if let Some(packet) = output.xmp.as_deref() {
+        bytes = crate::media::carry::xmp_into(&bytes, packet).unwrap_or(bytes);
+    }
     Ok((bytes, image))
 }
 
@@ -439,6 +455,7 @@ mod tests {
             limit: None,
             dpi: None,
             carry: None,
+            xmp: None,
         }
     }
 
