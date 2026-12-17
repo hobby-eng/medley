@@ -401,3 +401,16 @@ fn the_manual_window_shows_parts_commands_and_texts() {
     assert_eq!(rows[places - 1].0, 3, "places follow their command");
     assert!(!rows[places].1.contains('`'), "keys read plain");
 }
+
+#[test]
+fn every_built_command_that_runs_has_something_to_run() {
+    let idle_rows: Vec<_> = entries()
+        .filter(|e| e.ready() && e.kind == Kind::Run)
+        .filter(|e| std::ptr::fn_addr_eq(e.run, idle as Action))
+        .map(|e| e.command)
+        .collect();
+    assert!(
+        idle_rows.is_empty(),
+        "built rows that run nothing: {idle_rows:?}"
+    );
+}

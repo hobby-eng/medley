@@ -46,6 +46,22 @@ pub enum Way {
 
 /// The helpers Send to looks for, by absolute path.
 const EMAIL: &str = "/usr/bin/xdg-email";
+/// Says which program opens `mailto:` links, which `xdg-email` hands the photos to.
+const XDG_MIME: &str = "/usr/bin/xdg-mime";
+/// Words in the names of browsers' desktop entries: a browser opens a `mailto:` link without
+/// the photos, or a web mail page that cannot reach them.
+const BROWSERS: [&str; 10] = [
+    "firefox",
+    "chrom",
+    "brave",
+    "opera",
+    "vivaldi",
+    "epiphany",
+    "falkon",
+    "edge",
+    "librewolf",
+    "konqueror",
+];
 const TELEGRAM: [&str; 2] = ["/usr/bin/telegram-desktop", "/snap/bin/telegram-desktop"];
 const BLUETOOTH: &str = "/usr/bin/bluetooth-sendto";
 const KDE_CONNECT: &str = "/usr/bin/kdeconnect-cli";
@@ -105,6 +121,9 @@ pub fn send(target: &Target, photos: &[PathBuf]) -> Result<String, String> {
             option,
             each,
         } => {
+            if program.as_os_str() == EMAIL {
+                mail_program()?;
+            }
             let child = detached(&program.to_string_lossy())
                 .args(arguments(*option, *each, photos))
                 .spawn()
@@ -151,6 +170,39 @@ pub fn send(target: &Target, photos: &[PathBuf]) -> Result<String, String> {
         Way::Folder(folder) => crate::files::copies::copy_all(photos, folder)
             .map(|done| format!("Copied {} to {}.", count(done.len()), target.name)),
     }
+}
+
+/// Checks that an email program, not a browser, opens `mailto:` links; `xdg-email` hands it
+/// the photos as attachments.
+fn mail_program() -> Result<(), String> {
+    if !Path::new(XDG_MIME).is_file() {
+        return Ok(());
+    }
+    // When the desktop cannot say, xdg-email tries on its own.
+    match output_within(XDG_MIME, &["query", "default", "x-scheme-handler/mailto"]) {
+        Some(handler) => mail_handler(handler.trim()),
+        None => Ok(()),
+    }
+}
+
+/// Whether the desktop entry `handler` is an email program.
+fn mail_handler(handler: &str) -> Result<(), String> {
+    let name = handler.to_lowercase();
+    if name.is_empty() {
+        return Err(
+            "No email program is set up: install Thunderbird or Evolution, or choose \
+                    another target."
+                .into(),
+        );
+    }
+    if BROWSERS.iter().any(|browser| name.contains(browser)) {
+        return Err(format!(
+            "Email links open in a browser ({}), which cannot attach photos: install Thunderbird \
+             or Evolution and make it the email program in the system settings.",
+            handler.trim_end_matches(".desktop")
+        ));
+    }
+    Ok(())
 }
 
 /// Waits a little for a sending program: one that fails at once is reported, one that runs on
@@ -457,6 +509,23 @@ fn unescape(field: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn email_needs_an_email_program_not_a_browser() {
+        assert!(mail_handler("thunderbird.desktop").is_ok());
+        assert!(mail_handler("org.gnome.Evolution.desktop").is_ok());
+        assert!(
+            mail_handler("firefox_firefox.desktop").is_err_and(|e| e.contains("firefox_firefox"))
+        );
+        assert!(mail_handler("google-chrome.desktop").is_err());
+        assert!(mail_handler("").is_err_and(|e| e.contains("No email program")));
+        for handler in ["", "firefox.desktop"] {
+            assert!(
+                mail_handler(handler).is_err_and(|e| !e.contains("  ")),
+                "one space apart"
+            );
+        }
+    }
 
     #[test]
     fn removable_drives_come_from_the_user_media_folders() {

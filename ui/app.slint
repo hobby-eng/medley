@@ -820,6 +820,7 @@ export component Main inherits Window {
     }
     title-menu := PopupWindow {
         x: 20px; y: 54px; width: 220px;
+        close-policy: close-on-click-outside;
         MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { title-menu.close(); MenuRows.chosen(r); } } }
     }
     // A batch's steps make the dialog taller; it starts higher so that its buttons stay in view.
@@ -965,6 +966,8 @@ export component Main inherits Window {
                 PhotoGrid.size = Math.max(PhotoGrid.smallest, Math.min(PhotoGrid.largest, size));
                 PhotoGrid.shown = true;
                 root.preferences-changed();
+                // The grid draws over the large photo; from a list, the chosen photo opens.
+                if root.workspace == 0 && root.has-photo && root.browser-view != 3 && !root.full-photo { root.browser-view = 3; }
             }
         }
     }

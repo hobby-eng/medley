@@ -47,6 +47,7 @@ export component MenuBar inherits Rectangle {
     }
     edit-menu := PopupWindow {
         x: edit-button.x; y: root.height; width: 260px;
+        close-policy: close-on-click-outside;
         MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { edit-menu.close(); MenuRows.chosen(r); } } }
     }
     view-menu := PopupWindow {
@@ -56,6 +57,7 @@ export component MenuBar inherits Rectangle {
     }
     browse-menu := PopupWindow {
         x: browse-button.x; y: root.height; width: 220px;
+        close-policy: close-on-click-outside;
         MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { browse-menu.close(); MenuRows.chosen(r); } } }
     }
     image-menu := PopupWindow {
@@ -65,10 +67,12 @@ export component MenuBar inherits Rectangle {
     }
     tools-menu := PopupWindow {
         x: tools-button.x; y: root.height; width: 260px;
+        close-policy: close-on-click-outside;
         MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { tools-menu.close(); MenuRows.chosen(r); } } }
     }
     help-menu := PopupWindow {
         x: help-button.x; y: root.height; width: 240px;
+        close-policy: close-on-click-outside;
         MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { help-menu.close(); MenuRows.chosen(r); } } }
     }
 }

@@ -125,10 +125,16 @@ export struct MenuItem { command: Command, text: string, keys: string, enabled: 
 // for a submenu's.
 export global MenuRows {
     in property <[MenuItem]> top;
+    // The height of the menu `top` fills, frame included, so that a menu opened at a click can
+    // be kept inside the window.
+    in property <length> top-height;
     in property <[MenuItem]> sub;
     in property <[MenuItem]> leaf;
     // The command whose submenu opened last, so Rust can refresh Send to as its targets arrive.
     in property <Command> open;
+    // Counts the times Rust replaced the rows of the open submenu; a shown submenu keeps the
+    // size it opened with, so it opens again to fit them.
+    in property <int> refreshed;
     callback open-menu(int);
     callback open-sub(MenuItem);
     callback open-leaf(MenuItem);
@@ -146,8 +152,9 @@ component ItemRow inherits MenuRow {
 }
 
 // The rows of an open menu. A row with a submenu opens it beside the row, and a row of that
-// submenu opens the last level beside itself; `pick` gets a chosen row once the open levels
-// have closed.
+// submenu opens the last level beside itself. A chosen row only calls `pick`, whose owner closes
+// the menu and with it the open levels: a row that closed its own level first would be gone
+// before it could pass the row on.
 export component MenuList inherits VerticalLayout {
     in property <[MenuItem]> rows;
     callback pick(MenuItem);
@@ -156,31 +163,37 @@ export component MenuList inherits VerticalLayout {
         if e.rule: MenuRule {}
         ItemRow {
             item: e;
+            property <int> refreshed: MenuRows.refreshed;
+            // New rows open the submenu again to fit them, while it is open.
+            changed refreshed => { if e.sub && MenuRows.open == e.command && sub.is-open { sub.show(); } }
             clicked => { if e.sub { MenuRows.open-sub(e); sub.show(); } else { root.pick(e); } }
             sub := PopupWindow {
                 x: parent.width - 2px;
                 y: -7px;
                 width: 236px;
+                // Rows that arrive after the submenu opens, as Send to's, make it taller.
+                height: sub-rows.preferred-height;
                 close-policy: close-on-click-outside;
                 MenuPanel {
-                    VerticalLayout {
+                    sub-rows := VerticalLayout {
                         padding: 6px;
                         for s in MenuRows.sub: VerticalLayout {
                             if s.rule: MenuRule {}
                             ItemRow {
                                 item: s;
-                                clicked => { if s.sub { MenuRows.open-leaf(s); leaf.show(); } else { sub.close(); root.pick(s); } }
+                                clicked => { if s.sub { MenuRows.open-leaf(s); leaf.show(); } else { root.pick(s); } }
                                 leaf := PopupWindow {
                                     x: parent.width - 8px;
                                     y: -7px;
                                     width: 236px;
+                                    height: leaf-rows.preferred-height;
                                     close-policy: close-on-click-outside;
                                     MenuPanel {
-                                        VerticalLayout {
+                                        leaf-rows := VerticalLayout {
                                             padding: 6px;
                                             for l in MenuRows.leaf: VerticalLayout {
                                                 if l.rule: MenuRule {}
-                                                ItemRow { item: l; clicked => { leaf.close(); sub.close(); root.pick(l); } }
+                                                ItemRow { item: l; clicked => { root.pick(l); } }
                                             }
                                         }
                                     }

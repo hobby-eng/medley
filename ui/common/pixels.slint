@@ -31,4 +31,11 @@ export component PixelProbe inherits TouchArea {
     changed mouse-y => { if self.has-hover { PixelInfo.probe(self.mouse-x / self.width, self.mouse-y / self.height); } }
     changed has-hover => { if !self.has-hover { PixelInfo.left(); } }
     clicked => { PixelInfo.pick(self.mouse-x / self.width, self.mouse-y / self.height); }
+    // A right click at this window position, which the photo's menu answers as elsewhere.
+    callback context(length, length);
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+            root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+        }
+    }
 }

@@ -23,11 +23,24 @@ export struct LineMetrics { columns: int, line: length, line-gap: length, headin
 // A row of the folder tree; `expandable` rows show an arrow, `expanded` ones their subfolders.
 export struct FolderRow { name: string, path: string, depth: int, selected: bool, expanded: bool, expandable: bool }
 
+// The whole of a shown photo: a right click there opens the photo's menu, as it does on a tile,
+// and a click lets the keys move through the photos.
+component PhotoArea inherits TouchArea {
+    callback context(length, length);
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+            root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+        }
+    }
+}
+
 // Thumbnails in one row; keeps the selected one in sight. Only the items in view are built.
 export component Filmstrip inherits ScrollView {
     in property <[PhotoRow]> rows;
     in property <int> selected;
     callback select(int);
+    // A right click on a photo at this window position.
+    callback context(int, length, length);
     // The first photo shown and how many, so their thumbnails load first.
     callback shown(int, int);
     property <length> pitch: 122px;
@@ -62,7 +75,14 @@ export component Filmstrip inherits ScrollView {
         background: self.index == root.selected ? Theme.sel : strip-hover.has-hover ? Theme.hover : transparent;
         Image { x: 4px; y: 4px; width: 104px; height: 58px; source: parent.photo.thumb; image-fit: contain; }
         Caption { x: 6px; y: 64px; width: 100px; height: 16px; text: parent.photo.name; font-size: 10px; }
-        strip-hover := TouchArea { clicked => { root.select(parent.index); } }
+        strip-hover := TouchArea {
+            clicked => { root.select(parent.index); }
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                    root.context(parent.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+        }
     }
 }
 
@@ -219,6 +239,10 @@ export component Gallery inherits FocusScope {
             vertical-alignment: center;
         }
         if root.view == 3 && root.rows.length > 0: Rectangle {
+            PhotoArea {
+                clicked => { root.focus(); }
+                context(x, y) => { root.context(root.selected, x, y); }
+            }
             if root.zoom == 0: Image { x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; source: root.preview; image-fit: contain; }
             // The fitted photo's place, as `contain` puts it, for the grid.
             if root.zoom == 0: Rectangle {
@@ -230,7 +254,7 @@ export component Gallery inherits FocusScope {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 GridLines { width: parent.width; height: parent.height; photo-width: root.photo-width; }
-                PixelProbe { width: parent.width; height: parent.height; }
+                PixelProbe { width: parent.width; height: parent.height; context(x, y) => { root.context(root.selected, x, y); } }
             }
             if root.zoom > 0: zoomed := ScrollView {
                 horizontal-scrollbar-policy: as-needed;
@@ -246,6 +270,10 @@ export component Gallery inherits FocusScope {
                     height: parent.shown-h;
                     source: root.preview;
                     image-fit: fill;
+                    PhotoArea {
+                        clicked => { root.focus(); }
+                        context(x, y) => { root.context(root.selected, x, y); }
+                    }
                     GridLines {
                         width: parent.width;
                         height: parent.height;
@@ -255,7 +283,7 @@ export component Gallery inherits FocusScope {
                         view-w: zoomed.visible-width;
                         view-h: zoomed.visible-height;
                     }
-                    PixelProbe { width: parent.width; height: parent.height; }
+                    PixelProbe { width: parent.width; height: parent.height; context(x, y) => { root.context(root.selected, x, y); } }
                 }
             }
             // The eyedropper's reading and the colours picked; a click on one copies its code.

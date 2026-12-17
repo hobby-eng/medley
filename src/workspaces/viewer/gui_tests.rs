@@ -4,7 +4,8 @@
 //! elements and thumbnails bounded. Only synthetic public photos are used.
 mod details;
 mod lists;
-use super::{Command, Filters, Main, MenuRows, Organizer, PhotoGrid, PixelInfo, library};
+mod menus;
+use super::{Command, Filters, Main, MenuRows, Organizer, PhotoGrid, PixelInfo, Theme, library};
 use slint::{
     ComponentHandle, Model, PhysicalSize,
     platform::{
@@ -239,6 +240,41 @@ fn check_menus(ui: &Main) -> Outcome {
     assert_eq!(ui.get_folders_visible(), !folders, "Shift+F9 works as F9");
     press(ui, &[], Key::F9);
     assert_eq!(ui.get_folders_visible(), folders);
+    Ok(())
+}
+
+/// View → Theme, chosen in the menu, switches the colours of the window and comes back.
+fn check_theme(ui: &Main) -> Outcome {
+    let menus = ui.global::<MenuRows>();
+    let mut backgrounds = Vec::new();
+    for (command, v) in [
+        (Command::ThemeLight, 4),
+        (Command::ThemeNight, 1),
+        (Command::ThemeGraphite, 3),
+    ] {
+        menus.invoke_open_menu(3);
+        let theme = global_rows(menus.get_top())
+            .into_iter()
+            .find(|r| r.command == Command::Theme)
+            .ok_or("View has no Theme")?;
+        menus.invoke_open_sub(theme);
+        let row = global_rows(menus.get_sub())
+            .into_iter()
+            .find(|r| r.command == command)
+            .ok_or("Theme lacks a theme")?;
+        assert!(row.enabled && !row.checked, "{command:?} can be chosen");
+        menus.invoke_chosen(row);
+        assert_eq!(
+            ui.global::<Theme>().get_v(),
+            v,
+            "{command:?} sets the theme"
+        );
+        backgrounds.push(ui.global::<Theme>().get_bg());
+    }
+    assert!(
+        backgrounds[0] != backgrounds[1] && backgrounds[1] != backgrounds[2],
+        "each theme has its own colours"
+    );
     Ok(())
 }
 
@@ -842,6 +878,7 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
             Some(crate::albums::Store::at(store.clone())),
         )?;
         check_rest_values(&ui);
+        check_theme(&ui)?;
         check_listing_and_grouping(&ui, &base)?;
         check_recent(&ui, &base)?;
         check_grid(&ui)?;

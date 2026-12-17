@@ -592,6 +592,15 @@ fn submenu(ui: &Main, row: &MenuItem) -> Vec<MenuItem> {
     }
 }
 
+/// The height of a menu of `rows` as `ui/common/menus.slint` draws it: padding of 6 above and
+/// below, rows of 28 and rules of 9.
+fn height(rows: &[MenuItem]) -> f32 {
+    rows.iter()
+        .map(|row| if row.rule { 37.0 } else { 28.0 })
+        .sum::<f32>()
+        + 12.0
+}
+
 /// Runs a command when it can run now; false when it cannot.
 fn run(ui: &Main, command: Command) -> bool {
     let s = Situation::read(ui);
@@ -684,7 +693,11 @@ pub(crate) fn wire(ui: &Main) {
     menus.on_open_menu(move |number| {
         if let (Some(ui), Some(slot)) = (weak.upgrade(), slot(number)) {
             let rows = rows(slot, &Situation::read(&ui));
-            ui.global::<MenuRows>().set_top(model(rows));
+            let menus = ui.global::<MenuRows>();
+            menus.set_top_height(height(&rows));
+            menus.set_top(model(rows));
+            // No submenu of the new menu is open yet; Open folder opens none.
+            menus.set_open(Command::OpenFolder);
         }
     });
     let weak = ui.as_weak();
@@ -847,6 +860,7 @@ pub(crate) fn targets_changed(ui: &Main) {
     let menus = ui.global::<MenuRows>();
     if menus.get_open() == Command::SendTo {
         menus.set_sub(model(send_rows(ui)));
+        menus.set_refreshed(menus.get_refreshed().wrapping_add(1));
     }
 }
 

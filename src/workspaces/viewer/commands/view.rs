@@ -178,11 +178,25 @@ pub(super) const GRID_SIZES: [i32; 5] = [8, 16, 32, 64, 128];
 
 /// Shows the grid at `size` photo pixels, kept within its smallest and largest, and saves the
 /// choice.
-fn show_grid(ui: &Main, size: i32) {
+fn show_grid(ui: &Main, s: &Situation, size: i32) {
     let grid = ui.global::<PhotoGrid>();
     grid.set_size(size.clamp(grid.get_smallest(), grid.get_largest()));
     grid.set_shown(true);
     ui.invoke_preferences_changed();
+    to_the_photo(ui, s);
+}
+
+/// The grid draws over the large photo: shown from a list of photos, it opens the chosen photo
+/// in Preview, or says where it shows when no photo is chosen.
+fn to_the_photo(ui: &Main, s: &Situation) {
+    if !s.viewer() || s.large() {
+        return;
+    }
+    if s.photo() {
+        ui.set_browser_view(3);
+    } else {
+        ui.set_browser_status("The grid shows over a photo in Preview; choose a photo.".into());
+    }
 }
 
 // The grid's keys are letters, not symbols: on a Russian layout the same keys type э, х and ъ,
@@ -193,7 +207,7 @@ macro_rules! grid {
     ($command:ident, $title:literal, $size:literal) => {
         Entry {
             checked: |s| s.grid_size == $size,
-            run: |ui, _| show_grid(ui, $size),
+            run: |ui, s| show_grid(ui, s, $size),
             help: Help::With(Command::GridSize),
             ..Entry::new(Command::$command, $title)
         }
@@ -217,6 +231,9 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, s| {
             ui.global::<PhotoGrid>().set_shown(!s.grid);
             ui.invoke_preferences_changed();
+            if !s.grid {
+                to_the_photo(ui, s);
+            }
         },
         help: Help::With(Command::GridSize),
         ..Entry::new(Command::ShowGrid, "Show grid")
@@ -235,14 +252,14 @@ pub(super) const ENTRIES: &[Entry] = &[
     Entry {
         keys: &[ctrl(Key::Letter('['))],
         enabled: |s| s.grid && s.grid_size > s.grid_range.0,
-        run: |ui, s| show_grid(ui, s.grid_size / 2),
+        run: |ui, s| show_grid(ui, s, s.grid_size / 2),
         help: Help::With(Command::GridSize),
         ..Entry::new(Command::GridSmaller, "Smaller grid")
     },
     Entry {
         keys: &[ctrl(Key::Letter(']'))],
         enabled: |s| s.grid && s.grid_size < s.grid_range.1,
-        run: |ui, s| show_grid(ui, s.grid_size * 2),
+        run: |ui, s| show_grid(ui, s, s.grid_size * 2),
         help: Help::With(Command::GridSize),
         ..Entry::new(Command::GridLarger, "Larger grid")
     },
@@ -530,7 +547,15 @@ pub(super) const ENTRIES: &[Entry] = &[
     Entry {
         enabled: not_full,
         checked: |s| s.filmstrip,
-        run: |ui, _| ui.invoke_toggle_bar(Command::ToggleFilmstrip),
+        run: |ui, s| {
+            ui.invoke_toggle_bar(Command::ToggleFilmstrip);
+            // The strip runs under the large photo; from a list it would seem to do nothing.
+            if !s.filmstrip && s.viewer() && !s.large() {
+                ui.set_browser_status(
+                    "The filmstrip shows under the photo in Preview and full screen.".into(),
+                );
+            }
+        },
         help: Help::With(Command::ToggleSearchBar),
         ..Entry::new(Command::ToggleFilmstrip, "Filmstrip")
     },

@@ -72,12 +72,24 @@ impl Library {
 
     /// Takes every tag off the selected photos, else off the current photo.
     fn untag(&mut self, ui: &Main) {
+        let mut untagged = 0;
         for path in self.targets() {
-            if let Some(item) = self.items.get_mut(&path) {
+            if let Some(item) = self.items.get_mut(&path)
+                && !item.tags.is_empty()
+            {
                 item.tags.clear();
+                untagged += 1;
             }
         }
         self.refresh(ui);
+        ui.set_browser_status(
+            match untagged {
+                0 => "The photo has no tags to remove.".to_owned(),
+                1 => "Removed the tags of 1 photo.".to_owned(),
+                n => format!("Removed the tags of {n} photos."),
+            }
+            .into(),
+        );
     }
 
     /// The paths and dates of the photos a batch rename acts on: the selection, else the shown
@@ -198,10 +210,12 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_show_in_folder(move || {
         let Some(ui) = weak.upgrade() else { return };
-        if let Some(path) = library.borrow().selected.as_ref()
-            && let Err(error) = desktop::show_in_folder(path)
-        {
-            ui.set_browser_status(error.into());
+        if let Some(path) = library.borrow().selected.as_ref() {
+            let status = match desktop::show_in_folder(path) {
+                Ok(()) => format!("Showing {} in its folder.", crate::files::label(path)),
+                Err(error) => error,
+            };
+            ui.set_browser_status(status.into());
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
