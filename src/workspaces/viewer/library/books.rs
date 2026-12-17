@@ -1,0 +1,627 @@
+//! Browse → Books: the books of the main side's folder, or of another folder, and a reading mode
+//! for one of them. A book opens at the page where reading stopped; pages are drawn on a thread,
+//! the newest wish first, for the width the pane shows. The last page, bookmarks and notes go
+//! into `books::Shelf`, never into the book; notes export as a new text file. Nothing is read
+//! while StegoCode is open.
+use super::{BookRow, Books, Library, Main, MarkRow, Organizer, io::thumbnails};
+use crate::books::{Mark, Shelf};
+use crate::files;
+use crate::media::books::{self as book, Book, Page};
+use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
+use std::{
+    cell::RefCell,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::mpsc,
+    time::Duration,
+};
+
+/// The widest page drawn, in pixels.
+const WIDEST: u32 = 2400;
+
+/// A page asked of the drawing thread.
+struct Wish {
+    path: PathBuf,
+    book: Book,
+    page: usize,
+    width: u32,
+}
+
+/// What the book threads report.
+enum News {
+    /// The books of a folder, with its name, or why it could not be read.
+    Listed(PathBuf, String, Result<Vec<PathBuf>, String>),
+    /// An opened book, or why it could not be opened.
+    Opened(PathBuf, Result<Book, String>),
+    /// A drawn page of a book.
+    Drawn(PathBuf, usize, Result<DrawnPage, String>),
+    Chosen(PathBuf),
+    Exported(Result<PathBuf, String>),
+}
+
+enum DrawnPage {
+    Picture(slint::SharedPixelBuffer<slint::Rgba8Pixel>),
+    Text(String),
+}
+
+/// The open book.
+struct Open {
+    path: PathBuf,
+    book: Book,
+    page: usize,
+    /// A page was asked for since the book opened.
+    shown: bool,
+}
+
+/// The books of one window.
+pub(super) struct State {
+    books: Vec<PathBuf>,
+    listed_from: Option<PathBuf>,
+    follows_main: bool,
+    open: Option<Open>,
+    /// The book asked to open last, whose opening is still under way.
+    opening: Option<PathBuf>,
+    /// Why the shelf could not be written, which stays in view over the page's messages.
+    kept_problem: Option<String>,
+    /// The page area's width in pixels.
+    width: u32,
+    /// The shelf, read from `file` once.
+    shelf: Option<Shelf>,
+    file: Option<PathBuf>,
+    wishes: Option<mpsc::Sender<Wish>>,
+    news: mpsc::Sender<News>,
+    told: mpsc::Receiver<News>,
+    rows: Rc<VecModel<BookRow>>,
+    marks: Rc<VecModel<MarkRow>>,
+}
+
+impl State {
+    pub(super) fn new() -> Self {
+        let (news, told) = mpsc::channel();
+        Self {
+            books: Vec::new(),
+            listed_from: None,
+            follows_main: true,
+            open: None,
+            opening: None,
+            kept_problem: None,
+            width: 900,
+            shelf: None,
+            file: None,
+            wishes: None,
+            news,
+            told,
+            rows: Rc::new(VecModel::default()),
+            marks: Rc::new(VecModel::default()),
+        }
+    }
+
+    /// The shelf as last read or written; read from its file the first time. An unreadable
+    /// file reads as empty here and is never written over.
+    fn shelf(&mut self) -> &Shelf {
+        let file = self.file.clone();
+        self.shelf.get_or_insert_with(|| {
+            file.and_then(|file| Shelf::load(&file).ok())
+                .unwrap_or_default()
+        })
+    }
+
+    /// Makes one change to the shelf: the file is read again, changed and written, so another
+    /// window's changes stay.
+    fn change(&mut self, change: impl FnOnce(&mut Shelf)) -> Result<(), String> {
+        let file = self
+            .file
+            .clone()
+            .ok_or("There is no home folder to keep the places in.")?;
+        self.shelf = Some(Shelf::update(&file, change)?);
+        Ok(())
+    }
+
+    /// Starts the drawing thread, once.
+    fn draw(&mut self, wish: Wish) {
+        if self.wishes.is_none() {
+            let (wishes, wished) = mpsc::channel::<Wish>();
+            let news = self.news.clone();
+            let started = std::thread::Builder::new()
+                .name("viewer-book-pages".into())
+                .spawn(move || {
+                    while let Ok(mut wish) = wished.recv() {
+                        // Only the newest wish is drawn.
+                        while let Ok(newer) = wished.try_recv() {
+                            wish = newer;
+                        }
+                        wait_while_held();
+                        let drawn = std::panic::catch_unwind(|| {
+                            book::page(&wish.path, &wish.book, wish.page, wish.width)
+                        })
+                        .unwrap_or_else(|_| Err("This page broke the reader.".into()))
+                        .map(|page| match page {
+                            Page::Picture(image) => {
+                                DrawnPage::Picture(slint::SharedPixelBuffer::clone_from_slice(
+                                    image.as_raw(),
+                                    image.width(),
+                                    image.height(),
+                                ))
+                            }
+                            Page::Text(text) => DrawnPage::Text(text),
+                        });
+                        if news.send(News::Drawn(wish.path, wish.page, drawn)).is_err() {
+                            return;
+                        }
+                    }
+                });
+            if started.is_ok() {
+                self.wishes = Some(wishes);
+            }
+        }
+        if let Some(wishes) = &self.wishes {
+            let _ = wishes.send(wish);
+        }
+    }
+}
+
+/// Waits while StegoCode is open, so nothing is read meanwhile.
+fn wait_while_held() {
+    while thumbnails::held() {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// The books of a folder, without its subfolders and hidden files, by name.
+fn read_folder(folder: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries =
+        std::fs::read_dir(folder).map_err(|e| format!("{}: {e}", files::label(folder)))?;
+    let mut books: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|entry| !entry.file_name().as_encoded_bytes().starts_with(b"."))
+        .map(|entry| entry.path())
+        .filter(|path| book::Kind::of(path).is_some() && path.is_file())
+        .collect();
+    books.sort_by_key(|path| files::label(path).to_lowercase());
+    books.truncate(20_000);
+    Ok(books)
+}
+
+impl Library {
+    fn book_rows(&mut self, ui: &Main) {
+        let books = self.books.books.clone();
+        let rows: Vec<BookRow> = books
+            .iter()
+            .map(|path| {
+                let place = self
+                    .books
+                    .shelf()
+                    .books
+                    .get(path)
+                    .and_then(|reading| reading.last_page)
+                    .map(|page| format!("Continue at page {page}"))
+                    .unwrap_or_default();
+                BookRow {
+                    name: files::label(path).into(),
+                    kind: book::Kind::of(path).map_or("", book::Kind::name).into(),
+                    place: place.into(),
+                }
+            })
+            .collect();
+        self.books.rows.set_vec(rows);
+        let _ = ui;
+    }
+
+    fn list_books(&mut self, ui: &Main, folder: PathBuf) {
+        self.books.listed_from = Some(folder.clone());
+        let news = self.books.news.clone();
+        ui.global::<Books>()
+            .set_note(format!("Reading {}…", files::label(&folder)).into());
+        let _ = std::thread::Builder::new()
+            .name("viewer-book-list".into())
+            .spawn(move || {
+                wait_while_held();
+                let listed = read_folder(&folder);
+                let _ = news.send(News::Listed(folder.clone(), files::label(&folder), listed));
+            });
+    }
+
+    /// Browse → Books opened: it lists the main side's folder, unless another was chosen.
+    pub(super) fn show_books(&mut self, ui: &Main) {
+        if self.books.follows_main
+            && let Some(folder) = self.open_folder.clone()
+            && self.books.listed_from.as_ref() != Some(&folder)
+        {
+            self.list_books(ui, folder);
+        }
+    }
+
+    fn open_book(&mut self, ui: &Main, index: usize) {
+        let Some(path) = self.books.books.get(index).cloned() else {
+            return;
+        };
+        let books = ui.global::<Books>();
+        books.set_problem("".into());
+        books.set_busy(true);
+        books.set_title(files::label(&path).into());
+        self.books.opening = Some(path.clone());
+        let news = self.books.news.clone();
+        let _ = std::thread::Builder::new()
+            .name("viewer-book-open".into())
+            .spawn(move || {
+                wait_while_held();
+                let opened = std::panic::catch_unwind(|| book::open(&path))
+                    .unwrap_or_else(|_| Err("This book broke the reader.".into()));
+                let _ = news.send(News::Opened(path, opened));
+            });
+    }
+
+    /// Shows page `page` of the open book, kept inside it, and keeps it as the last page.
+    fn go_to(&mut self, ui: &Main, page: usize) {
+        let width = self.books.width;
+        let Some(open) = &mut self.books.open else {
+            return;
+        };
+        let page = page.clamp(1, open.book.pages);
+        let turned = open.page != page || !open.shown;
+        open.page = page;
+        open.shown = true;
+        let wish = Wish {
+            path: open.path.clone(),
+            book: open.book.clone(),
+            page,
+            width,
+        };
+        let path = open.path.clone();
+        let books = ui.global::<Books>();
+        books.set_page(i32::try_from(page).unwrap_or(i32::MAX));
+        books.set_page_entry(page.to_string().into());
+        books.set_busy(true);
+        self.books.draw(wish);
+        // A redraw for a new width is no turn: the keys and the scroll stay.
+        if !turned {
+            return;
+        }
+        books.set_turned(books.get_turned().wrapping_add(1));
+        let kept = self
+            .books
+            .change(|shelf| shelf.books.entry(path).or_default().last_page = Some(page));
+        self.books.kept_problem = kept.err();
+        if let Some(problem) = &self.books.kept_problem {
+            books.set_problem(problem.as_str().into());
+        }
+    }
+
+    fn show_marks(&mut self, ui: &Main) {
+        let Some(path) = self.books.open.as_ref().map(|open| open.path.clone()) else {
+            return;
+        };
+        let reading = self
+            .books
+            .shelf()
+            .books
+            .get(&path)
+            .cloned()
+            .unwrap_or_default();
+        let mut marks: Vec<MarkRow> = reading
+            .bookmarks
+            .iter()
+            .map(|mark| (mark, false))
+            .chain(reading.notes.iter().map(|mark| (mark, true)))
+            .map(|(mark, note)| MarkRow {
+                page: i32::try_from(mark.page).unwrap_or(i32::MAX),
+                text: mark.text.clone().into(),
+                note,
+            })
+            .collect();
+        marks.sort_by_key(|mark| (mark.page, mark.note));
+        self.books.marks.set_vec(marks);
+        let _ = ui;
+    }
+
+    fn add_mark(&mut self, ui: &Main, note: bool) {
+        let Some(open) = &self.books.open else {
+            return;
+        };
+        let (path, page) = (open.path.clone(), open.page);
+        let books = ui.global::<Books>();
+        let text = if note {
+            let text = books.get_note_entry().trim().to_owned();
+            if text.is_empty() {
+                return;
+            }
+            text
+        } else {
+            format!("Page {page}")
+        };
+        let kept = self.books.change(|shelf| {
+            let reading = shelf.books.entry(path).or_default();
+            let marks = if note {
+                &mut reading.notes
+            } else {
+                &mut reading.bookmarks
+            };
+            // A page has one bookmark.
+            if note || !marks.iter().any(|mark| mark.page == page) {
+                marks.push(Mark { page, text });
+            }
+        });
+        match kept {
+            // The note stays in its field when it could not be kept.
+            Ok(()) if note => books.set_note_entry("".into()),
+            Ok(()) => {}
+            Err(error) => books.set_problem(error.into()),
+        }
+        self.show_marks(ui);
+    }
+
+    /// Removes the bookmark or note at row `row` of the list beside the page.
+    fn remove_mark(&mut self, ui: &Main, row: usize) {
+        let Some(path) = self.books.open.as_ref().map(|open| open.path.clone()) else {
+            return;
+        };
+        let Some(chosen) = self.books.marks.row_data(row) else {
+            return;
+        };
+        let page = usize::try_from(chosen.page).unwrap_or_default();
+        let text = chosen.text.to_string();
+        let kept = self.books.change(|shelf| {
+            let reading = shelf.books.entry(path).or_default();
+            let marks = if chosen.note {
+                &mut reading.notes
+            } else {
+                &mut reading.bookmarks
+            };
+            if let Some(at) = marks
+                .iter()
+                .position(|mark| mark.page == page && mark.text == text)
+            {
+                marks.remove(at);
+            }
+        });
+        if let Err(error) = kept {
+            ui.global::<Books>().set_problem(error.into());
+        }
+        self.show_marks(ui);
+    }
+
+    /// Takes what the book threads report; on the window's timer.
+    pub(super) fn books_tick(&mut self, ui: &Main) {
+        let told: Vec<News> = self.books.told.try_iter().collect();
+        let books = ui.global::<Books>();
+        for news in told {
+            match news {
+                News::Listed(folder, name, listed)
+                    if self.books.listed_from.as_ref() == Some(&folder) =>
+                {
+                    match listed {
+                        Ok(found) => {
+                            books.set_note(
+                                if found.is_empty() {
+                                    format!("No books in {name}.")
+                                } else {
+                                    String::new()
+                                }
+                                .into(),
+                            );
+                            self.books.books = found;
+                        }
+                        Err(error) => {
+                            self.books.books.clear();
+                            books.set_note(error.into());
+                        }
+                    }
+                    books.set_source(name.into());
+                    self.book_rows(ui);
+                }
+                News::Listed(..) => {}
+                // Only the book asked for last opens, and only while it is still wanted.
+                News::Opened(path, _) if self.books.opening.as_ref() != Some(&path) => {}
+                News::Opened(path, Ok(opened)) => {
+                    self.books.opening = None;
+                    let start = self
+                        .books
+                        .shelf()
+                        .books
+                        .get(&path)
+                        .and_then(|reading| reading.last_page)
+                        .unwrap_or(1);
+                    books.set_pages(i32::try_from(opened.pages).unwrap_or(i32::MAX));
+                    books.set_is_text(opened.kind == book::Kind::Epub);
+                    books.set_picture(Image::default());
+                    books.set_text("".into());
+                    books.set_reading(true);
+                    self.books.open = Some(Open {
+                        path,
+                        book: opened,
+                        page: start,
+                        shown: false,
+                    });
+                    self.go_to(ui, start);
+                    self.show_marks(ui);
+                }
+                News::Opened(path, Err(error)) => {
+                    self.books.opening = None;
+                    books.set_busy(false);
+                    ui.set_browser_status(format!("{}: {error}", files::label(&path)).into());
+                }
+                News::Drawn(path, page, drawn) => {
+                    let current = self
+                        .books
+                        .open
+                        .as_ref()
+                        .is_some_and(|open| open.path == path && open.page == page);
+                    if !current {
+                        continue;
+                    }
+                    books.set_busy(false);
+                    match drawn {
+                        Ok(DrawnPage::Picture(pixels)) => {
+                            books.set_problem(
+                                self.books.kept_problem.clone().unwrap_or_default().into(),
+                            );
+                            books.set_picture(Image::from_rgba8(pixels));
+                        }
+                        Ok(DrawnPage::Text(text)) => {
+                            books.set_problem(
+                                self.books.kept_problem.clone().unwrap_or_default().into(),
+                            );
+                            books.set_text(text.into());
+                        }
+                        Err(error) => books.set_problem(error.into()),
+                    }
+                }
+                News::Chosen(folder) => {
+                    self.books.follows_main = false;
+                    self.list_books(ui, folder);
+                }
+                News::Exported(Ok(path)) => {
+                    ui.set_browser_status(
+                        format!("Saved the notes in {}.", files::label(&path)).into(),
+                    );
+                }
+                News::Exported(Err(error)) => ui.set_browser_status(error.into()),
+            }
+        }
+        if ui.global::<Organizer>().get_browse() == super::organize::Pane::Books as i32
+            && !books.get_reading()
+        {
+            self.show_books(ui);
+        }
+    }
+
+    fn export_notes(&mut self, ui: &Main) {
+        let Some(path) = self.books.open.as_ref().map(|open| open.path.clone()) else {
+            return;
+        };
+        let text = self.books.shelf().notes_text(&path);
+        let initial = path.with_extension("notes.txt");
+        let news = self.books.news.clone();
+        ui.set_browser_status("Choose where the notes go…".into());
+        let _ = std::thread::Builder::new()
+            .name("viewer-book-notes".into())
+            .spawn(move || {
+                let Ok(Some(chosen)) = files::choose_new_kind("txt", "text", &initial) else {
+                    return;
+                };
+                let written = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&chosen)
+                    .and_then(|mut file| {
+                        use std::io::Write;
+                        let written = file
+                            .write_all(text.as_bytes())
+                            .and_then(|()| file.sync_all());
+                        if written.is_err() {
+                            let _ = std::fs::remove_file(&chosen);
+                        }
+                        written
+                    })
+                    .map(|()| chosen.clone())
+                    .map_err(|e| format!("{}: {e}", files::label(&chosen)));
+                let _ = news.send(News::Exported(written));
+            });
+    }
+}
+
+/// Connects the books pane's callbacks.
+pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
+    let books = ui.global::<Books>();
+    {
+        let library = &mut *state.borrow_mut();
+        library.books.file = library
+            .organizing
+            .store()
+            .ok()
+            .map(|store| store.root().join("books.txt"));
+    }
+    books.set_rows(ModelRc::from(state.borrow().books.rows.clone()));
+    books.set_marks(ModelRc::from(state.borrow().books.marks.clone()));
+    macro_rules! on {
+        ($name:ident, |$library:ident, $ui:ident $(, $arg:ident)*| $body:expr) => {{
+            let (weak, state) = (ui.as_weak(), state.clone());
+            books.$name(move |$($arg),*| {
+                if let Some($ui) = weak.upgrade() {
+                    let $library = &mut *state.borrow_mut();
+                    $body;
+                }
+            });
+        }};
+    }
+    on!(on_open, |library, ui, index| {
+        if let Ok(index) = usize::try_from(index) {
+            library.open_book(&ui, index);
+        }
+    });
+    on!(on_back, |library, ui| {
+        library.books.open = None;
+        library.books.opening = None;
+        let books = ui.global::<Books>();
+        books.set_reading(false);
+        books.set_picture(Image::default());
+        books.set_text("".into());
+        library.book_rows(&ui);
+    });
+    on!(on_go, |library, ui, page| {
+        library.go_to(&ui, usize::try_from(page.max(1)).unwrap_or(1));
+    });
+    on!(on_bookmark, |library, ui| library.add_mark(&ui, false));
+    on!(on_add_note, |library, ui| library.add_mark(&ui, true));
+    on!(on_remove_mark, |library, ui, row| {
+        if let Ok(row) = usize::try_from(row) {
+            library.remove_mark(&ui, row);
+        }
+    });
+    on!(on_export_notes, |library, ui| library.export_notes(&ui));
+    on!(on_open_folder, |library, ui| {
+        let _ = ui;
+        let news = library.books.news.clone();
+        let _ = std::thread::Builder::new()
+            .name("viewer-book-choose".into())
+            .spawn(move || {
+                if let Some(folder) = files::choose(files::role::FOLDER, 0)
+                    .ok()
+                    .and_then(|chosen| chosen.into_iter().next())
+                    .map(PathBuf::from)
+                    .filter(|path| path.is_dir())
+                {
+                    let _ = news.send(News::Chosen(folder));
+                }
+            });
+    });
+    on!(on_resized, |library, ui, width| {
+        // Pages are drawn a little sharper than the pane, for high-density screens.
+        #[expect(clippy::cast_possible_truncation, reason = "pane pixels")]
+        let wanted = ((f64::from(width) * 1.5) as u32).clamp(320, WIDEST);
+        // Only a clear change draws the page again.
+        if wanted.abs_diff(library.books.width) > 120 {
+            library.books.width = wanted;
+            if let Some(page) = library.books.open.as_ref().map(|open| open.page) {
+                library.go_to(&ui, page);
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_lists_its_books_by_name() -> Result<(), Box<dyn std::error::Error>> {
+        let mut nonce = [0_u8; 8];
+        getrandom::fill(&mut nonce)?;
+        let folder =
+            std::env::temp_dir().join(format!("medley-shelf-{:x}", u64::from_le_bytes(nonce)));
+        std::fs::create_dir(&folder)?;
+        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+            for name in ["b.pdf", "A.epub", "c.cbz", "notes.txt", ".hidden.pdf"] {
+                std::fs::write(folder.join(name), b"x")?;
+            }
+            let names: Vec<String> = read_folder(&folder)?
+                .iter()
+                .map(|p| files::label(p))
+                .collect();
+            assert_eq!(names, ["A.epub", "b.pdf", "c.cbz"]);
+            Ok(())
+        })();
+        std::fs::remove_dir_all(&folder)?;
+        result
+    }
+}

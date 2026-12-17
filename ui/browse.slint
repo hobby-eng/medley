@@ -10,6 +10,7 @@ import { Organizer, CountRow, ShelfRow } from "common/organize.slint";
 import { Command } from "common/commands.slint";
 import { MapPane } from "map.slint";
 import { MusicPane } from "music.slint";
+import { BooksPane } from "books.slint";
 
 // A row with a title, a line under it and a note on the right.
 component ListRow inherits Rectangle {
@@ -208,6 +209,13 @@ export component BrowsePane inherits Rectangle {
                 Caption { text: "a double click plays a track"; font-size: 12px; }
             }
             MusicPane { vertical-stretch: 1; }
+        }
+        if Organizer.browse == 8: VerticalLayout {
+            PaneHead {
+                Heading { text: "Books"; horizontal-stretch: 1; }
+                Caption { text: "a double click opens a book where reading stopped"; font-size: 12px; }
+            }
+            BooksPane { vertical-stretch: 1; }
         }
     }
 }

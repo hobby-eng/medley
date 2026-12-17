@@ -123,6 +123,14 @@ pub mod audio {
     pub use super::system::audio::open;
 }
 
+/// Book pages that need a system program: PDF, DjVu and RAR comic archives.
+#[cfg(feature = "books")]
+pub mod books {
+    pub use super::system::books::{
+        djvu_page, djvu_pages, pdf_page, pdf_pages, rar_file, rar_names,
+    };
+}
+
 /// The desktop background.
 pub mod background {
     pub use super::system::background::set;

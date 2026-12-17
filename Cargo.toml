@@ -68,9 +68,12 @@ symphonia = { version = "=0.5.5", optional = true, default-features = false, fea
   "wav",
 ] }
 lofty = { version = "=0.26.0", optional = true, default-features = false }
+zip = { version = "=9.9.0", optional = true, default-features = false, features = [
+  "deflate-flate2-zlib-rs",
+] }
 
 [features]
-default = ["stegocode", "faces", "network", "music"]
+default = ["stegocode", "faces", "network", "music", "books"]
 # The StegoCode workspace (Tools → StegoCode…, its key sequence, the plain JPEG for it) with
 # stego-core and Secret Protection Core. Without it Medley is a viewer and editor that holds none
 # of them.
@@ -84,6 +87,9 @@ network = ["dep:ureq"]
 # Music in Browse: playback decoded by Medley, tags and covers read, playlists. Without it Medley
 # holds no audio code.
 music = ["dep:symphonia", "dep:lofty"]
+# Books in Browse: a reading mode for PDF, DjVu, comic archives and EPUB, with bookmarks, notes
+# and the last place kept in Medley's own data. Without it Medley holds no book code.
+books = ["dep:zip"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

@@ -4,6 +4,8 @@
 pub mod annotate;
 #[cfg(feature = "music")]
 pub mod audio;
+#[cfg(feature = "books")]
+pub mod books;
 pub mod clean;
 pub mod coding;
 pub mod colour;

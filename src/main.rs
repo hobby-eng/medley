@@ -2,6 +2,8 @@
 //! process protects itself before the toolkit starts any thread or takes any key.
 
 mod albums;
+#[cfg(feature = "books")]
+mod books;
 mod files;
 mod media;
 #[cfg(feature = "network")]

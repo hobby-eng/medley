@@ -295,16 +295,21 @@ rest stays as it was.
 - [ ] Documents: PDF viewing with `hayro` in a child process with limits, page editing with
       `lopdf` (reorder, delete, insert, rotate, split, merge, replace a page with an edited image,
       saved incrementally), PDFium only as a fallback plugin; DjVu with `djvu-rs` in a sandboxed
-      plugin; never MuPDF (AGPL) or Poppler (GPL).
-- [ ] Comic archives: CBZ (`zip`), CBT (`tar`), CB7 (`sevenz-rust2`) and CBR (`rars`, never
-      unrar), with `ComicInfo.xml` (series, number, writer, year, right-to-left reading).
+      plugin; MuPDF (AGPL) and Poppler (GPL) are never linked or shipped (an installed Poppler
+      draws pages meanwhile, below).
+- [ ] Comic archives: CBZ (`zip`), CBT (`tar`), CB7 (`sevenz-rust2`) and CBR (`rars`; unrar is
+      never linked or shipped, an installed one reads CBR meanwhile), with `ComicInfo.xml` (series, number, writer, year, right-to-left reading).
 - [ ] E-books: EPUB, FB2, MOBI and AZW3 metadata, TXT, and DOCX or ODT metadata: title, author,
       series and number, language, year, ISBN, genre and cover, sorted and grouped like the photo
       catalogue; a simple reflowed text view; books with DRM are detected and not opened;
       a Calibre library can be imported read-only from its `metadata.opf` files.
-- [ ] Reading mode for books, PDF, DjVu and comics: bookmarks, notes attached to a place, and
+- [x] Reading mode for books, PDF, DjVu and comics: bookmarks, notes attached to a place, and
       Continue reading from the last place or a chosen bookmark; kept in Medley's own data,
-      never written into the file; notes exported as text.
+      never written into the file; notes exported as text. CBZ and EPUB (as reflowed text) are
+      read in Medley with `zip`; PDF, DjVu and CBR pages come, until the readers above are
+      built, from the system's own `pdfinfo` and `pdftoppm`, `djvused` and `ddjvu`, and `unrar`
+      where installed, run as
+      separate programs, never linked or shipped with Medley.
 
 ## 4c. Motion photos and video
 

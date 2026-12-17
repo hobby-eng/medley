@@ -9,6 +9,9 @@ pub mod associations;
 pub mod audio;
 #[path = "linux/background.rs"]
 pub mod background;
+#[cfg(feature = "books")]
+#[path = "linux/books.rs"]
+pub mod books;
 #[path = "linux/chooser.rs"]
 pub mod chooser;
 #[path = "linux/desktop.rs"]

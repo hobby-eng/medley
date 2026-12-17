@@ -1,6 +1,8 @@
 //! Planned commands, each with its item in docs/DECISIONS.md. Their rows show greyed out where
 //! `layout` puts them, so the menus already have their final shape; a command moves to its
 //! group's file, ready and with its manual text, in the commit that builds it.
+// Only the planned rows of features left out of the build have keys.
+#[cfg(any(not(feature = "faces"), not(feature = "music"), not(feature = "books")))]
 use super::keys::{Key, alt};
 use super::{Command, Entry, Help, Kind, Status};
 
@@ -42,6 +44,7 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(BrowsePeople, "People", 31, &[alt(Key::Symbol('7'))]),
     #[cfg(not(feature = "music"))]
     planned!(BrowseMusic, "Music", 95, &[alt(Key::Symbol('8'))]),
+    #[cfg(not(feature = "books"))]
     planned!(BrowseBooks, "Books", 143, &[alt(Key::Symbol('9'))]),
     // Image.
     #[cfg(not(feature = "faces"))]

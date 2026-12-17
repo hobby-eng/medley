@@ -105,6 +105,24 @@ pub(super) const ENTRIES: &[Entry] = &[
         ),
         ..Entry::new(Command::BrowseMusic, "Music")
     },
+    #[cfg(feature = "books")]
+    Entry {
+        keys: &[alt(Key::Symbol('9'))],
+        enabled: in_viewer,
+        checked: |s| s.viewer() && s.state.browse == 8,
+        run: |ui, _| organize(ui, Command::BrowseBooks),
+        help: Help::Text(
+            "Browse, Books (Alt+9) lists the PDF, DjVu, comic (CBZ, CBR) and EPUB books of the \
+             open folder, or of another folder, and reads one: a double click opens it where \
+             reading stopped. The arrow keys and Page Up and Down turn the pages; Bookmark marks \
+             the page, and a note can be added to it. Places, bookmarks and notes stay in \
+             books.txt beside the albums (by default ~/.local/share/medley) for this account, \
+             never in the book, and Export notes… writes them to a new text file. On Linux, \
+             PDF pages are drawn by Poppler, DjVu by DjVuLibre and CBR archives read by unrar, \
+             where installed.",
+        ),
+        ..Entry::new(Command::BrowseBooks, "Books")
+    },
     Entry {
         keys: &[plain(Key::Letter('.'))],
         enabled: viewer_photo,

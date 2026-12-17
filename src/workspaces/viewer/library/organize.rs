@@ -27,6 +27,7 @@ pub(super) enum Pane {
     People = 5,
     Map = 6,
     Music = 7,
+    Books = 8,
 }
 
 /// What a row of the Albums list or the Collections panel opens.
@@ -168,6 +169,10 @@ impl Library {
             Pane::Music => self.show_music(ui),
             #[cfg(not(feature = "music"))]
             Pane::Music => {}
+            #[cfg(feature = "books")]
+            Pane::Books => self.show_books(ui),
+            #[cfg(not(feature = "books"))]
+            Pane::Books => {}
             Pane::Photos => {}
         }
         ui.global::<Organizer>().set_browse(pane as i32);
@@ -628,6 +633,7 @@ impl Library {
             Command::BrowsePeople => self.show_pane(ui, Pane::People),
             Command::BrowseMap => self.show_pane(ui, Pane::Map),
             Command::BrowseMusic => self.show_pane(ui, Pane::Music),
+            Command::BrowseBooks => self.show_pane(ui, Pane::Books),
             Command::ToggleStar => self.toggle_star(ui),
             Command::AddToAlbum => {
                 if let Some(album) = self.chosen_album(ui) {

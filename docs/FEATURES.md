@@ -314,6 +314,12 @@ Browse menu · keys `Alt+8`
 
 Browse, Music (Alt+8) lists the music of the open folder, or of another folder or an M3U playlist, with its title, artist, album and year, in the order Sort chooses. A double click plays a track and the player goes on to the next; it pauses, seeks and sets the volume, and shows the cover. Medley plays MP3, AAC and ALAC (M4A), FLAC, Ogg Vorbis, WAV and AIFF itself and, on Linux, hands the sound to PipeWire or ALSA; a track that cannot play is passed over. Edit tags… saves a copy of the track with new tags; Save playlist… writes a new M3U file. Nothing sounds while StegoCode is open.
 
+### Books
+
+Browse menu · keys `Alt+9`
+
+Browse, Books (Alt+9) lists the PDF, DjVu, comic (CBZ, CBR) and EPUB books of the open folder, or of another folder, and reads one: a double click opens it where reading stopped. The arrow keys and Page Up and Down turn the pages; Bookmark marks the page, and a note can be added to it. Places, bookmarks and notes stay in books.txt beside the albums (by default ~/.local/share/medley) for this account, never in the book, and Export notes… writes them to a new text file. On Linux, PDF pages are drawn by Poppler, DjVu by DjVuLibre and CBR archives read by unrar, where installed.
+
 ## Image
 
 ### Edit photo…

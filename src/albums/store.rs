@@ -36,6 +36,13 @@ impl Store {
         Self { root }
     }
 
+    /// The folder the store keeps its files in, where Medley's other lists of this account go
+    /// too.
+    #[cfg_attr(not(feature = "books"), allow(dead_code))]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// The store of this account: `medley` in the account's data folder, by default
     /// `~/.local/share/medley`.
     pub fn default_location() -> Result<Self, Error> {

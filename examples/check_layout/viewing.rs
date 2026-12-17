@@ -1,8 +1,8 @@
 //! Screens of the photo list: the filter bar, the Sort menu with its second order, the groups by
 //! year, and Split view side by side and top and bottom.
 use super::{
-    Command, Filters, Main, MapMark, MapTile, MapView, Music, Organizer, PhotoGroup, Screen,
-    SideTile, Split, TrackRow,
+    BookRow, Books, Command, Filters, Main, MapMark, MapTile, MapView, MarkRow, Music, Organizer,
+    PhotoGroup, Screen, SideTile, Split, TrackRow,
 };
 use slint::{
     ComponentHandle, LogicalPosition, Model, ModelRc, VecModel,
@@ -140,7 +140,70 @@ fn music(ui: &Main) {
     ui.global::<Organizer>().set_browse(7);
 }
 
+/// Browse → Books reading a comic at its third page, with a bookmark and a note.
+fn books(ui: &Main, text: bool) {
+    let mut pixels = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(600, 900);
+    for (i, pixel) in pixels.make_mut_slice().iter_mut().enumerate() {
+        let (x, y) = (i % 600, i / 600);
+        let panel = (x / 300 + y / 300) % 2 == 0;
+        *pixel = if x % 300 < 8 || y % 300 < 8 {
+            slint::Rgba8Pixel::new(20, 20, 20, 255)
+        } else if panel {
+            slint::Rgba8Pixel::new(250, 236, 200, 255)
+        } else {
+            slint::Rgba8Pixel::new(200, 225, 250, 255)
+        };
+    }
+    let books = ui.global::<Books>();
+    books.set_rows(ModelRc::new(VecModel::from(vec![BookRow {
+        name: "Harbour Tales.cbz".into(),
+        kind: "Comic".into(),
+        place: "Continue at page 3".into(),
+    }])));
+    books.set_reading(true);
+    books.set_title(
+        if text {
+            "The Long Voyage.epub"
+        } else {
+            "Harbour Tales.cbz"
+        }
+        .into(),
+    );
+    books.set_page(3);
+    books.set_pages(if text { 24 } else { 48 });
+    books.set_page_entry("3".into());
+    books.set_is_text(text);
+    books.set_picture(slint::Image::from_rgba8(pixels));
+    books.set_text(
+        "Chapter Three\n\nThe ferry left before the light. Nobody on the quay looked up when \
+         the horn sounded twice, and the gulls went on with their quarrel over the nets.\n\n\
+         By noon the coast was a grey line, and then not even that."
+            .into(),
+    );
+    books.set_marks(ModelRc::new(VecModel::from(vec![
+        MarkRow {
+            page: 2,
+            text: "Page 2".into(),
+            note: false,
+        },
+        MarkRow {
+            page: 3,
+            text: "The lighthouse keeper's first line".into(),
+            note: true,
+        },
+    ])));
+    ui.global::<Organizer>().set_browse(8);
+}
+
 pub(super) const SCREENS: &[Screen] = &[
+    Screen {
+        name: "books-comic",
+        setup: |ui| books(ui, false),
+    },
+    Screen {
+        name: "books-epub",
+        setup: |ui| books(ui, true),
+    },
     Screen {
         name: "music",
         setup: music,

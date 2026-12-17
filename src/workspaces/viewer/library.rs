@@ -2,6 +2,8 @@
 //! A folder may hold any number of photos: the window builds only the lines near the view and
 //! holds only the thumbnails near what shows (`gallery`, `lines`, `residency`).
 mod actions;
+#[cfg(feature = "books")]
+mod books;
 mod browse;
 mod catalogue;
 mod commands;
@@ -33,6 +35,8 @@ use super::{
     MapMark, MapTile, MapView, Organizer, PhotoGroup, PhotoLine, PhotoRow, PropertyRow, SideTile,
     Split, System,
 };
+#[cfg(feature = "books")]
+use super::{BookRow, Books, MarkRow};
 #[cfg(feature = "music")]
 use super::{Music, TrackRow};
 use crate::files;
@@ -127,6 +131,9 @@ struct Library {
     /// Browse → Music and its player.
     #[cfg(feature = "music")]
     music: music::State,
+    /// Browse → Books and the reading mode.
+    #[cfg(feature = "books")]
+    books: books::State,
 }
 impl Library {
     fn send(&self, ui: &Main, request: Request) {
@@ -656,6 +663,8 @@ pub(super) fn wire(
         map: map::Map::new(),
         #[cfg(feature = "music")]
         music: music::State::new(),
+        #[cfg(feature = "books")]
+        books: books::State::new(),
     }));
     state.borrow_mut().show_tree(ui);
     ui.set_browser_lines(ModelRc::from(state.borrow().lines.clone()));
@@ -675,6 +684,8 @@ pub(super) fn wire(
     map::wire(ui, &state);
     #[cfg(feature = "music")]
     music::wire(ui, &state);
+    #[cfg(feature = "books")]
+    books::wire(ui, &state);
     state.borrow_mut().start_albums(ui);
     if !paths.is_empty() {
         state.borrow().send(ui, Request::Files(1, paths));
@@ -697,6 +708,8 @@ pub(super) fn wire(
         library.map_tick(&ui);
         #[cfg(feature = "music")]
         library.music_tick(&ui);
+        #[cfg(feature = "books")]
+        library.books_tick(&ui);
         library.settle(&ui);
     });
     Ok(timer)

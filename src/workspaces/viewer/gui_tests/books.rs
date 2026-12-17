@@ -1,0 +1,125 @@
+//! Browse → Books in the real window: a folder's comic archive and EPUB list, the comic opens
+//! at its first page and turns to the second, a bookmark and a note are kept beside the albums of
+//! the test folder, never in the book, and the list then offers to continue at the second page.
+use super::super::{Books, Command, Main, Organizer, library};
+use super::{Headless, Outcome, wait};
+use slint::{ComponentHandle, Model};
+use std::io::Write;
+use std::rc::Rc;
+
+/// A ZIP archive holding these files.
+fn archive(files: &[(&str, &[u8])]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    let mut zip = zip::ZipWriter::new(&mut bytes);
+    for (name, data) in files {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default())?;
+        zip.write_all(data)?;
+    }
+    zip.finish()?;
+    Ok(bytes.into_inner())
+}
+
+fn rows(ui: &Main) -> Vec<(String, String)> {
+    ui.global::<Books>()
+        .get_rows()
+        .iter()
+        .map(|row| (row.name.to_string(), row.place.to_string()))
+        .collect()
+}
+
+#[test]
+fn books_list_open_turn_and_keep_their_place() -> Outcome {
+    match slint::platform::set_platform(Box::new(Headless)) {
+        Ok(()) | Err(slint::platform::SetPlatformError::AlreadySet) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let mut nonce = [0_u8; 8];
+    getrandom::fill(&mut nonce)?;
+    let base =
+        std::env::temp_dir().join(format!("medley-books-gui-{:x}", u64::from_le_bytes(nonce)));
+    std::fs::create_dir(&base)?;
+    let result = (|| -> Outcome {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(60, 90, image::Rgba([200, 100, 50, 255]))
+            .write_to(&mut png, image::ImageFormat::Png)?;
+        let png = png.into_inner();
+        let comic = archive(&[("page-1.png", &png), ("page-2.png", &png)])?;
+        std::fs::write(base.join("comic.cbz"), &comic)?;
+        std::fs::write(
+            base.join("story.epub"),
+            archive(&[
+                (
+                    "META-INF/container.xml",
+                    b"<container><rootfiles><rootfile full-path=\"content.opf\"/></rootfiles></container>",
+                ),
+                (
+                    "content.opf",
+                    b"<package><manifest><item id=\"a\" href=\"a.xhtml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>",
+                ),
+                ("a.xhtml", b"<html><body><p>Once upon a time.</p></body></html>"),
+            ])?,
+        )?;
+        let ui = Main::new()?;
+        ui.set_thumbnail_cache(false);
+        ui.show()?;
+        super::super::commands::wire(&ui);
+        let _viewer = library::wire(
+            &ui,
+            Vec::new(),
+            Rc::new(|_| {}),
+            Some(crate::albums::Store::at(base.join("data"))),
+        )?;
+        let books = ui.global::<Books>();
+        let folder = base.to_string_lossy().into_owned();
+        ui.invoke_browser_drop(folder.as_str().into());
+        wait(&ui, "the folder", |ui| {
+            ui.get_browser_status().as_str() == folder
+        })?;
+        ui.invoke_run(Command::BrowseBooks);
+        assert_eq!(ui.global::<Organizer>().get_browse(), 8);
+        wait(&ui, "the books", |ui| rows(ui).len() == 2)?;
+        assert_eq!(rows(&ui)[0], ("comic.cbz".into(), String::new()));
+        books.invoke_open(0);
+        wait(&ui, "the first page", |ui| {
+            let books = ui.global::<Books>();
+            books.get_reading() && !books.get_busy() && books.get_picture().size().width > 0
+        })?;
+        assert_eq!((books.get_page(), books.get_pages()), (1, 2));
+        books.invoke_go(2);
+        wait(&ui, "the second page", |ui| {
+            let books = ui.global::<Books>();
+            books.get_page() == 2 && !books.get_busy()
+        })?;
+        books.invoke_bookmark();
+        books.set_note_entry("A good page".into());
+        books.invoke_add_note();
+        let marks: Vec<String> = books
+            .get_marks()
+            .iter()
+            .map(|m| m.text.to_string())
+            .collect();
+        assert_eq!(marks, ["Page 2", "A good page"]);
+        assert_eq!(
+            std::fs::read(base.join("comic.cbz"))?,
+            comic,
+            "the book stays"
+        );
+        let kept = std::fs::read_to_string(base.join("data/books.txt"))?;
+        assert!(
+            kept.contains("A good page") && kept.contains("\t2\n"),
+            "{kept}"
+        );
+        books.invoke_back();
+        assert!(!books.get_reading());
+        assert_eq!(rows(&ui)[0].1, "Continue at page 2");
+        // The EPUB reads as text.
+        books.invoke_open(1);
+        wait(&ui, "the chapter", |ui| {
+            ui.global::<Books>().get_text().as_str() == "Once upon a time."
+        })?;
+        assert!(books.get_is_text());
+        Ok(())
+    })();
+    std::fs::remove_dir_all(&base)?;
+    result
+}

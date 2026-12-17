@@ -228,3 +228,33 @@ pub mod audio {
         Err(MISSING.into())
     }
 }
+
+#[cfg(feature = "books")]
+pub mod books {
+    use super::MISSING;
+    use std::path::Path;
+
+    pub fn pdf_pages(_path: &Path) -> Result<usize, String> {
+        Err(MISSING.into())
+    }
+
+    pub fn pdf_page(_path: &Path, _page: usize, _width: u32) -> Result<Vec<u8>, String> {
+        Err(MISSING.into())
+    }
+
+    pub fn djvu_pages(_path: &Path) -> Result<usize, String> {
+        Err(MISSING.into())
+    }
+
+    pub fn djvu_page(_path: &Path, _page: usize, _width: u32) -> Result<Vec<u8>, String> {
+        Err(MISSING.into())
+    }
+
+    pub fn rar_names(_path: &Path) -> Result<Vec<String>, String> {
+        Err(MISSING.into())
+    }
+
+    pub fn rar_file(_path: &Path, _name: &str) -> Result<Vec<u8>, String> {
+        Err(MISSING.into())
+    }
+}
