@@ -145,8 +145,10 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, _| organize(ui, Command::AddToAlbum),
         help: Help::Text(
             "Right-click one or several photos and choose Add to album, then a collection and \
-             an album in it, an album that stands alone, or New album. The photos stay where \
-             they are.",
+             an album in it, an album that stands alone, or New album. Or drag the chosen \
+             photos from the list onto an album or a collection in the side panel: the row \
+             under the pointer lights up, and letting go adds them. The photos stay where they \
+             are.",
         ),
         ..Entry::new(Command::AddToAlbum, "Add to album")
     },

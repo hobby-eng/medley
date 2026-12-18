@@ -947,7 +947,7 @@ already done in Settings.
      Continuous); Font size larger or smaller; Theme (light, sepia, dark); Full screen. Notes and
      highlights stay with the book's bookmarks and go out with Export notes….
 
-177. asked (2026-12-18). Photos dragged from Medley's own list onto an album or a collection
+177. done (2026-12-18). Photos dragged from Medley's own list onto an album or a collection
      of the side panels go into it, as files from the file manager do (149). Slint 1.19's
      DragArea carries a DataTransfer that only its unstable API builds, so this needs a drag of
      Medley's own: a tile pressed and moved carries the selection, and the side panel's row under

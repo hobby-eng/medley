@@ -672,7 +672,7 @@ The star (.) puts the selected photos into Favorites without a category; pressin
 
 A photo's menu
 
-Right-click one or several photos and choose Add to album, then a collection and an album in it, an album that stands alone, or New album. The photos stay where they are.
+Right-click one or several photos and choose Add to album, then a collection and an album in it, an album that stands alone, or New album. Or drag the chosen photos from the list onto an album or a collection in the side panel: the row under the pointer lights up, and letting go adds them. The photos stay where they are.
 
 ### Remove from album
 

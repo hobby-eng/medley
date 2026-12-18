@@ -77,6 +77,22 @@ export global Organizer {
     callback open-date(int);
     callback toggle-date(int);
     callback open-shelf(int);
+    // Photos dragged from the list: whether a drag is under way, the pointer in the window,
+    // and the row of the side panel's shelf under it, or -1. A drag begins with the photo
+    // pressed, its place in the list, which Rust keeps; let go on a row, that photo goes into
+    // the album or collection, with the other chosen photos when it is one of them.
+    in-out property <bool> dragging;
+    in-out property <length> drag-x;
+    in-out property <length> drag-y;
+    in-out property <int> drag-target: -1;
+    callback drag-started(int);
+    callback drop-on-shelf(int);
+    // Ends a drag: onto the row under the pointer, if any.
+    public function end-drag(dropped: bool) {
+        if root.dragging && dropped && root.drag-target >= 0 { root.drop-on-shelf(root.drag-target); }
+        root.dragging = false;
+        root.drag-target = -1;
+    }
     callback sort-albums();
     // A right click on row `row` of the Albums list (1) or the Collections panel (2); true when
     // the row is an album with a menu, whose commands then act on it.

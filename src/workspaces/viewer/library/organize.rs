@@ -73,6 +73,8 @@ pub(super) struct Organizing {
     collection: Option<Id>,
     /// The lists that drops waiting for the worker go into, in their order.
     pub(super) dropping: std::collections::VecDeque<Holder>,
+    /// The photo a drag from the list began on.
+    dragged: Option<PathBuf>,
     /// The Add to album menu: each collection with its album ids, then the loose albums.
     picks: Vec<(Id, Vec<Id>)>,
     /// The Place menu of the album whose menu opened: the collections of its own shelf.
@@ -111,6 +113,7 @@ impl Organizing {
             shelf_rows: Vec::new(),
             collection: None,
             dropping: std::collections::VecDeque::new(),
+            dragged: None,
             picks: Vec::new(),
             places: Vec::new(),
             loose: Vec::new(),
@@ -571,39 +574,108 @@ impl Library {
         let Some(holder) = self.organizing.dropping.pop_front() else {
             return;
         };
-        let name = self.holder_name(&holder);
-        let media = self.holder_media(&holder);
+        let notes = if left > 0 {
+            format!(
+                " {} stayed out: Medley does not open them, could not read them, or a drop \
+                 holds no more.",
+                count(left, "file", "files")
+            )
+        } else {
+            String::new()
+        };
+        self.put_into(ui, &holder, links, 0, &notes);
+    }
+
+    /// A drag from the list began on the photo at `photo` in it.
+    fn drag_started(&mut self, photo: i32) {
+        self.organizing.dragged = usize::try_from(photo)
+            .ok()
+            .and_then(|photo| self.visible.get(photo))
+            .map(|&item| self.items[item].path().to_path_buf());
+    }
+
+    /// The photo a drag from the list began on, onto a row of the side panel's shelf, goes into
+    /// that album or collection, with the other chosen photos when it is one of them, as files
+    /// dropped from a file manager do; the files stay where they are.
+    fn drop_on_shelf(&mut self, ui: &Main, row: i32) {
+        let Some(opening) = usize::try_from(row)
+            .ok()
+            .and_then(|row| self.organizing.shelf_rows.get(row).cloned())
+        else {
+            return;
+        };
+        if super::io::thumbnails::held() {
+            return;
+        }
+        let holder = match opening {
+            Opening::Album(id) => Holder::Album(id),
+            Opening::Collection(id) | Opening::CollectionPhotos(id) => Holder::Collection(id),
+            Opening::AllFavorites => Holder::Favorites,
+        };
+        if let Holder::Collection(_) = &holder
+            && !holds_files(self.holder_media(&holder))
+        {
+            ui.set_browser_status(
+                "Photos and videos go into a collection of photos or videos.".into(),
+            );
+            return;
+        }
+        let Some(pressed) = self.organizing.dragged.take() else {
+            return;
+        };
+        let marked = self
+            .items
+            .find(&pressed)
+            .is_some_and(|item| self.items[item].row.marked);
+        let paths = if marked {
+            self.targets()
+        } else {
+            vec![pressed]
+        };
+        let (links, unreadable) = self.links_of(paths);
+        self.put_into(ui, &holder, links, unreadable, "");
+    }
+
+    /// Puts files into a list of the store, those that belong on its shelf, says how it went with
+    /// `notes` after, and shows the list anew where it shows.
+    fn put_into(
+        &mut self,
+        ui: &Main,
+        holder: &Holder,
+        links: Vec<Link>,
+        unreadable: usize,
+        notes: &str,
+    ) {
+        let name = self.holder_name(holder);
+        let media = self.holder_media(holder);
         let total = links.len();
         let links: Vec<Link> = links
             .into_iter()
             .filter(|link| fits(media, link.path()))
             .collect();
-        let mut notes = String::new();
+        let mut notes = notes.to_owned();
         if links.len() < total {
-            notes.push_str(&format!(
-                " {} of another kind stayed out.",
-                count(total - links.len(), "file", "files")
-            ));
-        }
-        if left > 0 {
-            notes.push_str(&format!(
-                " {} stayed out: Medley does not open them, could not read them, or a drop \
-                 holds no more.",
-                count(left, "file", "files")
-            ));
+            notes.insert_str(
+                0,
+                &format!(
+                    " {} of another kind stayed out.",
+                    count(total - links.len(), "file", "files")
+                ),
+            );
         }
         if links.is_empty() {
-            ui.set_browser_status(format!("Nothing was added to {name}.{notes}").into());
+            let unread = Self::left_out(unreadable, ("file", "files"));
+            ui.set_browser_status(format!("Nothing was added to {name}.{notes}{unread}").into());
             return;
         }
-        let result = self.add_to(&holder, &links);
+        let result = self.add_to(holder, &links);
         let added = matches!(result, Ok(n) if n > 0);
-        let message = Self::added(&name, result, 0, ("file", "files")) + &notes;
+        let message = Self::added(&name, result, unreadable, ("file", "files")) + &notes;
         self.reload_albums(ui);
         // The list shows anew only while it is what shows and nothing else is opening.
         let browse = ui.global::<Organizer>().get_browse();
         if added
-            && let Holder::Album(album) = &holder
+            && let Holder::Album(album) = holder
             && self.pane_album(browse) == Some(album)
         {
             let album = album.clone();
@@ -611,7 +683,7 @@ impl Library {
         } else if added
             && browse == Pane::Photos as i32
             && self.organizing.pending.is_none()
-            && self.organizing.holder().as_ref() == Some(&holder)
+            && self.organizing.holder().as_ref() == Some(holder)
         {
             self.reopen(ui, Some(message));
             return;
@@ -1000,6 +1072,15 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     global.on_open_album(on(|s, ui, row| s.open_row(ui, List::Albums, row)));
     global.on_open_collection(on(|s, ui, row| s.open_row(ui, List::Collections, row)));
     global.on_open_shelf(on(|s, ui, row| s.open_row(ui, List::Shelf, row)));
+    global.on_drag_started(on(|s, _, photo| s.drag_started(photo)));
+    {
+        let (weak, library) = (ui.as_weak(), state.clone());
+        global.on_drop_on_shelf(move |row| {
+            if let Some(ui) = weak.upgrade() {
+                library.borrow_mut().drop_on_shelf(&ui, row);
+            }
+        });
+    }
     global.on_open_media(on(|s, ui, row| s.open_media(ui, row)));
     global.on_open_tag(on(|s, ui, row| {
         let tag = usize::try_from(row)

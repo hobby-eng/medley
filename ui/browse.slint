@@ -224,14 +224,28 @@ export component BrowsePane inherits Rectangle {
 // the sidebar. A click opens the row; a right click on an album opens the album menu.
 export component ShelfList inherits VerticalLayout {
     in property <[ShelfRow]> rows;
+    // The part of the window the list shows through, top and bottom: a row out of it takes
+    // no drop.
+    in property <length> view-top;
+    in property <length> view-bottom: 100000px;
     callback context(length, length);
     alignment: start;
     spacing: 2px;
     if root.rows.length == 0: Text { text: "No albums yet."; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
     for r[i] in root.rows: Rectangle {
+        // Photos dragged from the list are over this row.
+        property <bool> under: Organizer.dragging
+            && Organizer.drag-x >= self.absolute-position.x && Organizer.drag-x < self.absolute-position.x + self.width
+            && Organizer.drag-y >= self.absolute-position.y && Organizer.drag-y < self.absolute-position.y + self.height
+            && Organizer.drag-y >= root.view-top && Organizer.drag-y < root.view-bottom;
+        changed under => {
+            if self.under { Organizer.drag-target = i; } else if Organizer.drag-target == i { Organizer.drag-target = -1; }
+        }
         height: 28px;
         border-radius: 5px;
-        background: r.current ? Theme.sel : shelf-hover.has-hover ? Theme.hover : transparent;
+        border-width: self.under ? 1px : 0px;
+        border-color: Theme.accent;
+        background: self.under || r.current ? Theme.sel : shelf-hover.has-hover ? Theme.hover : transparent;
         accessible-role: button;
         accessible-label: r.name;
         Caption {

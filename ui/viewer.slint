@@ -61,11 +61,16 @@ component Sidebar inherits Rectangle {
         }
         if root.collections-shown && root.folders-shown: Rule {}
         if root.collections-shown: Caption { text: "Collections"; height: 20px; font-size: 11px; }
-        if root.collections-shown: ScrollView {
+        if root.collections-shown: shelf-view := ScrollView {
             vertical-stretch: 1;
             horizontal-scrollbar-policy: always-off;
             content-width: self.visible-width;
-            ShelfList { rows: Organizer.shelf; context(x, y) => { root.album-context(x, y); } }
+            ShelfList {
+                rows: Organizer.shelf;
+                view-top: shelf-view.absolute-position.y;
+                view-bottom: shelf-view.absolute-position.y + shelf-view.visible-height;
+                context(x, y) => { root.album-context(x, y); }
+            }
         }
         Rule {}
         HorizontalLayout {
@@ -614,5 +619,37 @@ export component Viewer inherits Rectangle {
         height: Math.min(MenuRows.top-height, root.height);
         close-policy: close-on-click-outside;
         MenuPanel { Flickable { content-height: MenuRows.top-height; MenuList { width: parent.width; rows: MenuRows.top; pick(r) => { context-menu.close(); MenuRows.chosen(r); } } } }
+    }
+    // While photos are dragged, the whole view follows the pointer, so that a drag whose photo
+    // lost hold of it, its cell drawn anew or another button let go, still ends where the
+    // left button is let go, and another button calls it off.
+    if Organizer.dragging: TouchArea {
+        // Not pressed here, it hears moves only as pointer events.
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.move {
+                Organizer.drag-x = self.absolute-position.x + self.mouse-x;
+                Organizer.drag-y = self.absolute-position.y + self.mouse-y;
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left { Organizer.end-drag(true); }
+            if e.kind == PointerEventKind.down && e.button != PointerEventButton.left { Organizer.end-drag(false); }
+            if e.kind == PointerEventKind.cancel { Organizer.end-drag(false); }
+        }
+    }
+    // Beside the pointer while photos are dragged: where they can go.
+    if Organizer.dragging: Rectangle {
+        x: Organizer.drag-x - root.absolute-position.x + 14px;
+        y: Organizer.drag-y - root.absolute-position.y + 10px;
+        width: drag-note.preferred-width + 20px;
+        height: 26px;
+        border-radius: 6px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Organizer.drag-target >= 0 ? Theme.accent : Theme.edge;
+        drag-note := Text {
+            text: Organizer.drag-target >= 0 ? "Add to this album or collection" : "Drop on an album or a collection";
+            color: Theme.text;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
     }
 }

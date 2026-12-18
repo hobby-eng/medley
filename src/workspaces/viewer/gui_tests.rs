@@ -846,6 +846,23 @@ fn check_albums(ui: &Main, base: &Path, store: &Path) -> Outcome {
     organizer.set_choice_collection(0);
     organizer.set_choice_album(0);
     ui.invoke_run(Command::AddToAlbum);
+    // The chosen photo dragged from the list onto an album of the side panel goes into it.
+    let shelf = global_rows(organizer.get_shelf());
+    let nature = shelf
+        .iter()
+        .position(|row| row.album && row.name.as_str() == "Nature")
+        .ok_or("no Nature row on the shelf")?;
+    organizer.invoke_drag_started(0);
+    organizer.invoke_drop_on_shelf(i32::try_from(nature)?);
+    assert!(
+        ui.get_browser_status()
+            .starts_with("Added 1 file to Nature"),
+        "{}",
+        ui.get_browser_status()
+    );
+    organizer.invoke_drag_started(0);
+    organizer.invoke_drop_on_shelf(i32::try_from(nature)?);
+    assert!(ui.get_browser_status().contains("already"), "once only");
     press(ui, &[Key::Alt], "2");
     assert_eq!(organizer.get_browse(), 1, "Alt+2 lists the albums");
     let rows = global_rows(organizer.get_albums());
