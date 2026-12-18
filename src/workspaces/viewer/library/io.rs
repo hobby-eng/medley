@@ -1218,12 +1218,7 @@ mod tests {
     }
 
     fn folder(name: &str) -> Result<PathBuf, String> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
-        let directory =
-            std::env::temp_dir().join(format!("medley-{name}-{:016x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&directory).map_err(|e| e.to_string())?;
-        Ok(directory)
+        Ok(crate::files::scratch_folder(name))
     }
 
     #[test]

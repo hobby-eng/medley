@@ -752,6 +752,19 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        name: "dialog-signature",
+        setup: |ui| {
+            ui.set_signature_path(
+                "M 40 150 L 60 110 L 80 80 L 95 70 L 100 90 L 90 140 L 110 120 L 140 100 \
+                 L 160 130 L 170 150 L 200 120 L 230 110 L 260 140 L 300 120 M 320 150 L 480 150"
+                    .into(),
+            );
+            ui.set_signature_ink(1);
+            ui.set_signature_kept(true);
+            ui.invoke_open_signature();
+        },
+    },
+    Screen {
         name: "dialog-toolbar",
         setup: |ui| {
             let titles = [

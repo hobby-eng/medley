@@ -54,6 +54,9 @@ pub(super) enum Change {
     /// A stroke of the Draw tool: its shape, points in pixels of the edited photo and its look;
     /// a step of its own.
     Draw(Shape, Vec<(u32, u32)>, crate::media::draw::Look),
+    /// The kept signature laid on the photo as one stroke, a step of its own, chosen at once so
+    /// that it can be moved and resized.
+    Sign(std::sync::Arc<crate::media::signature::Signature>),
     /// The eraser drawn through these points in pixels, as wide as this many thousandths of the
     /// shorter side: every stroke it touches goes, as one step.
     Erase(Vec<(u32, u32)>, u16),
@@ -442,6 +445,16 @@ impl Session {
         self
     }
 
+    /// A stroke as a step of its own, after the live colour settings, which become steps as the
+    /// preview shows them; a live turn or effect, which only other tools show, is let go.
+    fn add_stroke(&mut self, stroke: Stroke) -> Result<(), String> {
+        self.apply_live(true)?;
+        self.angle = 0;
+        self.look = None;
+        self.recipe.push(Step::Draw(std::sync::Arc::new(stroke)))?;
+        self.replay()
+    }
+
     /// Tells the window where the live text lies, for the box it shows round it; none without
     /// one.
     fn tell_text_box(&self, events: &std::sync::mpsc::Sender<Event>) -> Result<(), String> {
@@ -682,9 +695,20 @@ impl Session {
                 let size = self.recipe.size(self.full());
                 let stroke = Stroke::from_pixels(shape, &points, size, look)
                     .ok_or("Draw a stroke on the photo.")?;
-                self.apply_live(true)?;
-                self.recipe.push(Step::Draw(std::sync::Arc::new(stroke)))?;
-                self.replay()?;
+                self.add_stroke(stroke)?;
+            }
+            Change::Sign(signature) => {
+                let size = self.recipe.size(self.full());
+                let stroke = signature
+                    .stroke(size)
+                    .ok_or("The signature could not be laid on this photo.")?;
+                self.add_stroke(stroke)?;
+                let chosen = self
+                    .recipe
+                    .strokes()
+                    .pop()
+                    .map(|(place, stroke)| (place, pixel_box(stroke.bounds(size), size)));
+                send(events, Event::Stroke(self.generation, chosen))?;
             }
             Change::ApplyText => {
                 // The text becomes part of the photo, or is dropped at the step limit: either way
@@ -742,6 +766,7 @@ impl Session {
                 self.replay()?;
             }
             Change::Discard => {
+                send(events, Event::Stroke(self.generation, None))?;
                 send(events, Event::TextBox(self.generation, None))?;
                 self.recipe.clear();
                 self.clear_live();
@@ -1274,6 +1299,37 @@ mod tests {
             Rgb([(x % 256) as u8, (y * 2) as u8, 128])
         }));
         Session::new(4, "public.jpg".into(), Arc::new(Vec::new()), image)
+    }
+
+    #[test]
+    fn a_signature_is_laid_as_one_chosen_stroke_that_moves() {
+        use crate::media::signature::{Ink, Signature};
+        let mut edit = session();
+        let (events, received) = mpsc::channel();
+        let tone = AtomicU64::new(0);
+        let signature = Signature::from_path("M 0 0 L 100 20 M 0 20 L 100 0", Ink::Black).unwrap();
+        edit.change(Change::Sign(Arc::new(signature)), &tone, &events)
+            .unwrap();
+        let chosen = received.try_iter().find_map(|event| match event {
+            Event::Stroke(_, chosen) => Some(chosen),
+            _ => None,
+        });
+        let Some(Some((place, (x, y, w, h)))) = chosen else {
+            panic!("the signature is chosen at once");
+        };
+        assert_eq!(edit.status().steps, 1, "one step");
+        assert!(
+            x > 100 && y > 50 && x + w <= 200 && y + h <= 100,
+            "in the bottom right corner: {x} {y} {w} {h}"
+        );
+        let dark = |edit: &Session, x: u32, y: u32| {
+            edit.render().unwrap().to_rgb8().get_pixel(x, y).0[2] < 120
+        };
+        // The lines cross in the middle of its box.
+        assert!(dark(&edit, x + w / 2, y + h / 2), "drawn in its ink");
+        edit.change(Change::MoveStroke(place, 0, 0), &tone, &events)
+            .unwrap();
+        assert!(!dark(&edit, x + w / 2, y + h / 2), "moved like any stroke");
     }
 
     #[test]

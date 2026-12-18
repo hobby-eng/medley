@@ -333,7 +333,10 @@ pub(super) const LAYOUT: &[Layout] = &[
     ),
     list(
         Slot::Sub(C::Drawing),
-        &[&[row(C::Draw), row(C::AddText), row(C::AddWatermark)]],
+        &[
+            &[row(C::Draw), row(C::AddText), row(C::AddWatermark)],
+            &[row(C::AddSignature), row(C::Signature)],
+        ],
     ),
     list(
         Slot::Sub(C::DuplicateTools),

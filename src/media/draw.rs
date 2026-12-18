@@ -116,6 +116,9 @@ pub struct Stroke {
     pub shape: Shape,
     /// Points in fractions of the photo, 0 to 1.
     pub points: Vec<(f64, f64)>,
+    /// Where the pen was lifted in a freehand stroke, such as a signature: the places of the
+    /// points that begin a new line, in order. A drawn stroke has none.
+    pub lifts: Vec<usize>,
     pub look: Look,
 }
 
@@ -144,6 +147,7 @@ impl Stroke {
                 .iter()
                 .map(|&(x, y)| (f64::from(x) / w, f64::from(y) / h))
                 .collect(),
+            lifts: Vec::new(),
             // A tip is the freehand's, a fill a box's or an ellipse's: others draw as a pen.
             look: Look {
                 width: look.width.clamp(1, 100),
@@ -192,7 +196,13 @@ impl Stroke {
         };
         let line = self.line(size);
         match self.shape {
-            Shape::Pen => points.windows(2).map(|pair| (pair[0], pair[1])).collect(),
+            // The pen goes from point to point, but not across a place it was lifted.
+            Shape::Pen => points
+                .windows(2)
+                .enumerate()
+                .filter(|(n, _)| self.lifts.binary_search(&(n + 1)).is_err())
+                .map(|(_, pair)| (pair[0], pair[1]))
+                .collect(),
             Shape::Line => vec![(first, last)],
             Shape::Arrow => {
                 let (dx, dy) = (last.0 - first.0, last.1 - first.1);
@@ -377,7 +387,7 @@ impl Stroke {
 }
 
 /// The smallest box holding every point: left, top, right and bottom.
-fn extent(points: impl Iterator<Item = (f64, f64)>) -> (f64, f64, f64, f64) {
+pub(crate) fn extent(points: impl Iterator<Item = (f64, f64)>) -> (f64, f64, f64, f64) {
     points.fold(
         (f64::MAX, f64::MAX, f64::MIN, f64::MIN),
         |(a, b, c, d), p| (a.min(p.0), b.min(p.1), c.max(p.0), d.max(p.1)),

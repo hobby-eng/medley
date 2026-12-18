@@ -32,6 +32,7 @@ mod residency;
 mod selection;
 mod session;
 mod share;
+mod signing;
 mod split;
 #[cfg(feature = "translate")]
 mod translate;
@@ -548,7 +549,11 @@ impl Library {
             }
             Event::Looks(g, looks) if g == selection => commands::show_looks(ui, looks),
             Event::Picked(g, rgb) if g == selection => commands::picked(ui, self, rgb),
-            Event::Stroke(g, chosen) if g == selection => commands::show_stroke(ui, chosen),
+            // A stroke chosen after Draw was left is not kept for its return.
+            Event::Stroke(g, chosen) if g == selection => commands::show_stroke(
+                ui,
+                chosen.filter(|_| ui.get_edit_tool() == super::commands::TOOL_DRAW),
+            ),
             Event::TextBox(g, shown) if g == selection => commands::show_text_box(ui, shown),
             Event::Borders(g, area) if g == selection => commands::show_borders(ui, area),
             Event::Meta(g, photo, found) if g == selection => {
@@ -907,6 +912,7 @@ pub(super) fn wire(
     info::wire(ui);
     share::wire(ui, &state);
     printing::wire(ui, &state);
+    signing::wire(ui, &state);
     #[cfg(feature = "faces")]
     faces::wire(ui, &state);
     pixels::wire(ui, &state);

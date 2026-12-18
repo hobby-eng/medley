@@ -53,6 +53,18 @@ pub fn base_folder(kind: BaseFolder) -> Option<PathBuf> {
     }
 }
 
+/// A new empty folder of its own under the system's temporary folder, for a test: `name` and a
+/// random number name it, so tests running at once never share one.
+#[cfg(test)]
+pub(crate) fn scratch_folder(name: &str) -> PathBuf {
+    let mut nonce = [0_u8; 8];
+    getrandom::fill(&mut nonce).unwrap();
+    let path =
+        std::env::temp_dir().join(format!("medley-{name}-{:016x}", u64::from_le_bytes(nonce)));
+    std::fs::create_dir(&path).unwrap();
+    path
+}
+
 /// A small text file of at most `limit` bytes, read through a link as the file it names, and
 /// only when that is a regular file; bytes that are not UTF-8 become U+FFFD. For files the
 /// person keeps by hand or the system owns (settings, os-release), not for Medley's own lists,
@@ -694,11 +706,7 @@ mod tests {
 
     #[test]
     fn sidecars_follow_their_photos_even_in_a_swap() -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let base =
-            std::env::temp_dir().join(format!("medley-sidecars-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&base)?;
+        let base = crate::files::scratch_folder("sidecars");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let (a, b, c) = (base.join("a.jpg"), base.join("b.jpg"), base.join("c.jpg"));
             std::fs::write(sidecar(&a), b"of a")?;
@@ -782,11 +790,7 @@ mod tests {
     fn a_copy_across_drives_keeps_mode_and_time_and_never_replaces()
     -> Result<(), Box<dyn std::error::Error>> {
         use std::os::unix::fs::PermissionsExt;
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let base =
-            std::env::temp_dir().join(format!("medley-across-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&base)?;
+        let base = crate::files::scratch_folder("across");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let source = base.join("photo.jpg");
             std::fs::write(&source, b"public photo")?;
@@ -832,11 +836,7 @@ mod tests {
 
     #[test]
     fn copies_never_replace_the_source_or_a_taken_name() -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let base =
-            std::env::temp_dir().join(format!("medley-copies-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&base)?;
+        let base = crate::files::scratch_folder("copies");
         let source = base.join("photo.jpg");
         std::fs::write(&source, b"public original")?;
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
@@ -898,11 +898,7 @@ mod tests {
     #[test]
     fn rename_keeps_the_folder_and_type_and_refuses_taken_names()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let base =
-            std::env::temp_dir().join(format!("medley-rename-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&base)?;
+        let base = crate::files::scratch_folder("rename");
         let first = base.join("first.jpg");
         let second = base.join("second.jpg");
         std::fs::write(&first, b"one")?;

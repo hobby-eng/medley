@@ -17,7 +17,8 @@ const TOOL_PERSPECTIVE: i32 = 9;
 /// The editor's Text tool, as ui/editor.slint numbers it; the library reads its settings only
 /// while it is open.
 pub(crate) const TOOL_TEXT: i32 = 10;
-const TOOL_DRAW: i32 = 11;
+/// The editor's Draw tool, where Add signature lays the signature.
+pub(crate) const TOOL_DRAW: i32 = 11;
 const TOOL_SELECT: i32 = 12;
 
 /// A step of the editor done at once, as `Main.edit-step` numbers its kind and value: 0 a turn
@@ -172,6 +173,28 @@ pub(super) const ENTRIES: &[Entry] = &[
              and Apply text as with Add text.",
         ),
         ..Entry::new(Command::AddWatermark, "Add watermark…")
+    },
+    Entry {
+        enabled: with_photo,
+        run: |ui, _| ui.invoke_add_signature(),
+        help: Help::Text(
+            "Image, Add signature lays your signature on the photo as one stroke of the Draw \
+             tool, at most a quarter of the photo wide and a sixth of it tall, in the bottom \
+             right corner, chosen at once: drag \
+             it where it belongs and drag a corner to resize it, as any stroke. It is a step \
+             that Undo takes back. With no signature kept yet, the signature pad opens first.",
+        ),
+        ..Entry::new(Command::AddSignature, "Add signature")
+    },
+    Entry {
+        run: |ui, _| ui.invoke_show_signature(false),
+        help: Help::Text(
+            "Image, Signature… opens the signature pad: sign once with the mouse or a pen, in \
+             black or blue ink, and keep it. Medley keeps it in your account's own settings \
+             folder, a file only you can read, and never sends it anywhere. Clear starts again; \
+             Forget kept signature removes the file.",
+        ),
+        ..Entry::new(Command::Signature, "Signature…")
     },
     Entry {
         needs: Needs::CHOOSER,

@@ -137,7 +137,7 @@ pub(super) fn forget_edit(ui: &Main) {
     });
 }
 
-fn send_change(ui: &Main, library: &Rc<RefCell<Library>>, change: session::Change) {
+pub(super) fn send_change(ui: &Main, library: &Rc<RefCell<Library>>, change: session::Change) {
     let library = library.borrow();
     if library.selected.is_none() {
         return;

@@ -438,6 +438,18 @@ Draw and text submenu
 
 Image, Add watermark… opens the Text tool set for a watermark: small, white at 40 % opacity in the bottom right corner, with © when no text was typed yet; change it and Apply text as with Add text.
 
+### Add signature
+
+Draw and text submenu
+
+Image, Add signature lays your signature on the photo as one stroke of the Draw tool, at most a quarter of the photo wide and a sixth of it tall, in the bottom right corner, chosen at once: drag it where it belongs and drag a corner to resize it, as any stroke. It is a step that Undo takes back. With no signature kept yet, the signature pad opens first.
+
+### Signature…
+
+Draw and text submenu
+
+Image, Signature… opens the signature pad: sign once with the mouse or a pen, in black or blue ink, and keep it. Medley keeps it in your account's own settings folder, a file only you can read, and never sends it anywhere. Clear starts again; Forget kept signature removes the file.
+
 ### Auto-crop borders…
 
 Scans submenu

@@ -32,7 +32,7 @@ mod image;
     not(test),
     allow(unused_imports, reason = "unused where the library is not built")
 )]
-pub(crate) use image::TOOL_TEXT;
+pub(crate) use image::{TOOL_DRAW, TOOL_TEXT};
 #[path = "commands/keys.rs"]
 mod keys;
 #[path = "commands/layout.rs"]

@@ -257,12 +257,7 @@ mod tests {
     use std::os::unix::fs::MetadataExt;
 
     fn folder(name: &str) -> PathBuf {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce).unwrap();
-        let path =
-            std::env::temp_dir().join(format!("medley-{name}-{:016x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&path).unwrap();
-        path
+        crate::files::scratch_folder(name)
     }
 
     #[test]

@@ -102,10 +102,7 @@ fn wheel(ui: &Main, modifiers: &[Key], up: bool) {
 
 /// A new folder of three small JPEG photos, two of them identical, and a subfolder.
 fn folder() -> Result<PathBuf, Box<dyn Error>> {
-    let mut nonce = [0_u8; 8];
-    getrandom::fill(&mut nonce)?;
-    let base = std::env::temp_dir().join(format!("medley-gui-{:x}", u64::from_le_bytes(nonce)));
-    std::fs::create_dir(&base)?;
+    let base = crate::files::scratch_folder("gui");
     std::fs::create_dir(base.join("Album"))?;
     let photo = |seed: u8| -> Result<Vec<u8>, Box<dyn Error>> {
         let image = image::RgbImage::from_fn(64, 48, |x, y| {
@@ -432,6 +429,55 @@ fn check_editing(ui: &Main) -> Outcome {
         1,
         "view commands do not leave unsaved edits"
     );
+    Ok(())
+}
+
+fn check_signature(ui: &Main) -> Outcome {
+    // A signature drawn on the pad is kept, then laid on the photo as a chosen stroke.
+    ui.invoke_run(Command::Signature);
+    ui.set_signature_path("M 10 10 L 100 60 M 20 60 L 110 10".into());
+    ui.set_signature_ink(1);
+    ui.invoke_keep_signature();
+    assert_eq!(ui.get_signature_error(), "");
+    assert!(ui.get_signature_kept(), "kept");
+    let steps = ui.get_edit_steps();
+    // From another tool with a live turn, which goes as the controls show.
+    ui.invoke_open_editor(1);
+    ui.set_edit_angle(5.0);
+    ui.invoke_edit_live();
+    ui.invoke_run(Command::AddSignature);
+    assert_eq!(ui.get_edit_tool(), 11, "in the Draw tool");
+    assert_eq!(ui.get_draw_settings().mode, 1, "ready to move it");
+    assert_eq!(ui.get_edit_angle(), 0.0, "the live turn let go");
+    wait(ui, "the signature laid and chosen", |ui| {
+        ui.get_edit_steps() == steps + 1 && ui.get_edit_chosen().place == steps
+    })?;
+    ui.invoke_run(Command::Undo);
+    wait(ui, "the signature taken back", |ui| {
+        ui.get_edit_steps() == steps
+    })?;
+    // Opened again, the pad shows the kept signature in its ink; forgotten, it is gone.
+    ui.invoke_run(Command::Signature);
+    assert!(ui.get_signature_path().starts_with("M "));
+    assert_eq!(ui.get_signature_ink(), 1);
+    assert!(ui.get_signature_points() >= 4, "its points counted");
+    ui.invoke_signature_forget();
+    assert!(!ui.get_signature_kept() && ui.get_signature_path().is_empty());
+    assert_eq!(ui.get_signature_points(), 0);
+    ui.invoke_close_signature();
+    // With none kept, Add signature opens the pad first and lays it once kept.
+    ui.invoke_run(Command::AddSignature);
+    assert!(ui.get_signature_then_add(), "the pad lays it next");
+    ui.invoke_keep_signature();
+    assert_eq!(ui.get_signature_error(), "Sign on the pad first.");
+    ui.set_signature_path("M 10 10 L 10 10".into());
+    ui.invoke_keep_signature();
+    wait(ui, "a dot laid as the signature", |ui| {
+        ui.get_edit_steps() == steps + 1 && ui.get_edit_chosen().place == steps
+    })?;
+    ui.invoke_run(Command::Undo);
+    wait(ui, "the dot taken back", |ui| ui.get_edit_steps() == steps)?;
+    ui.invoke_signature_forget();
     Ok(())
 }
 
@@ -1041,6 +1087,7 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         details::check_properties(&ui)?;
         check_keys(&ui)?;
         check_editing(&ui)?;
+        check_signature(&ui)?;
         check_rename(&ui, &base)?;
         details::check_properties_after_rename(&ui)?;
         check_selection(&ui)?;
@@ -1064,10 +1111,7 @@ const MANY: usize = 3000;
 /// A new folder of `MANY` tiny JPEG photos, photo `n` taken in month `n % 12 + 1` of 2024.
 fn many_photos() -> Result<PathBuf, Box<dyn Error>> {
     use crate::media::exif::tests::{text, tiff};
-    let mut nonce = [0_u8; 8];
-    getrandom::fill(&mut nonce)?;
-    let base = std::env::temp_dir().join(format!("medley-many-{:x}", u64::from_le_bytes(nonce)));
-    std::fs::create_dir(&base)?;
+    let base = crate::files::scratch_folder("many");
     let mut plain = std::io::Cursor::new(Vec::new());
     image::DynamicImage::new_rgb8(16, 12).write_to(&mut plain, image::ImageFormat::Jpeg)?;
     let plain = plain.into_inner();
