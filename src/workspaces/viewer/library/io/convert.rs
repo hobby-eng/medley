@@ -36,7 +36,7 @@ pub(super) fn clean(
 
 /// Writes one cleaned copy into `folder`, under the photo's own name when it is free.
 fn clean_one(path: &Path, folder: &Path, choice: Choice) -> Result<PathBuf, String> {
-    let bytes = files::read_preview(path)?;
+    let bytes = read(path)?;
     let cleaned = clean::clean(&bytes, choice)?;
     let stem = path
         .file_stem()
@@ -204,7 +204,7 @@ fn into_folder(
 }
 
 fn convert_one(path: &Path, folder: &Path, request: &SaveRequest) -> Result<(), String> {
-    let bytes = files::read_preview(path)?;
+    let bytes = read(path)?;
     let output = request.output_for(path, bytes.len() as u64, &bytes)?;
     let stepped = request.steps.recipe()?.render(&decode_bytes(&bytes)?)?;
     let output = if request.steps.turn % 2 == 1 {
@@ -225,6 +225,65 @@ fn convert_one(path: &Path, folder: &Path, request: &SaveRequest) -> Result<(), 
     files::publish_copy(&target, &encoded, path)
 }
 
+/// Writes Compare's view of `paths`, each photo in its pane as it shows, laid out as `layout`
+/// says, into a new PNG file where the person chooses. The sizes come from the headers first,
+/// and each photo is then decoded as its pane is drawn, so only one photo and the view are in
+/// memory.
+pub(super) fn save_view(
+    paths: &[PathBuf],
+    panes: &[crate::media::views::Pane],
+    layout: crate::media::views::Layout,
+) -> Result<String, String> {
+    let first = paths.first().ok_or("Compare shows no photos.")?;
+    let sizes = sizes_of(paths)?;
+    let suggested = files::free_name(first, "compared", "png");
+    let Some(target) = files::choose_new("png", &suggested)? else {
+        return Ok("Save view cancelled; nothing was written.".into());
+    };
+    let view = crate::media::views::render(&sizes, panes, layout, |i| {
+        decoded(&paths[i], sizes[i], "saving the view")
+    })?;
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    view.write_to(&mut bytes, image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    files::publish_copy(&target, bytes.get_ref(), first)?;
+    Ok(format!(
+        "Saved the view as {}, {} × {} px.",
+        files::label(&target),
+        view.width(),
+        view.height()
+    ))
+}
+
+/// A photo's bytes, read once StegoCode is closed.
+fn read(path: &Path) -> Result<Vec<u8>, String> {
+    super::thumbnails::read_when_free(path)
+}
+
+/// The upright size of each photo, from its header.
+fn sizes_of(paths: &[PathBuf]) -> Result<Vec<(u32, u32)>, String> {
+    paths
+        .iter()
+        .map(|path| {
+            super::upright_size(&read(path)?)
+                .ok_or_else(|| format!("{} could not be read.", files::label(path)))
+        })
+        .collect()
+}
+
+/// A photo decoded, which must still have the `size` its header gave before `doing`.
+fn decoded(path: &Path, size: (u32, u32), doing: &str) -> Result<image::DynamicImage, String> {
+    let name = files::label(path);
+    let image = decode_bytes(&read(path)?).map_err(|e| format!("{name} could not be read: {e}"))?;
+    if (image.width(), image.height()) == size {
+        Ok(image)
+    } else {
+        Err(format!(
+            "{name} changed while {doing}; nothing was written."
+        ))
+    }
+}
+
 /// Joins the photos on one sheet and writes it as a new file where the person chooses, PNG or
 /// JPEG. The file is chosen first; the sizes come from the headers, and each photo is then
 /// decoded and laid on the sheet in turn, so only one photo and the sheet are in memory.
@@ -237,12 +296,7 @@ pub(super) fn join(
     if !(2..=join::MOST).contains(&paths.len()) {
         return Err(format!("Join images takes 2 to {} photos.", join::MOST));
     }
-    let mut sizes = Vec::with_capacity(paths.len());
-    for path in paths {
-        let size = super::upright_size(&files::read_preview(path)?)
-            .ok_or_else(|| format!("{} could not be read.", files::label(path)))?;
-        sizes.push(size);
-    }
+    let sizes = sizes_of(paths)?;
     let plan = join::plan(&sizes, sheet).ok_or("These photos cannot be joined.")?;
     let first = &paths[0];
     let extension = if jpeg { "jpg" } else { "png" };
@@ -252,15 +306,7 @@ pub(super) fn join(
     };
     let mut canvas = join::canvas(&plan, sheet);
     for ((path, &place), &size) in paths.iter().zip(&plan.places).zip(&sizes) {
-        let name = files::label(path);
-        let image = decode_bytes(&files::read_preview(path)?)
-            .map_err(|e| format!("{name} could not be read: {e}"))?;
-        if (image.width(), image.height()) != size {
-            return Err(format!(
-                "{name} changed while joining; nothing was written."
-            ));
-        }
-        join::lay(&mut canvas, &image, place);
+        join::lay(&mut canvas, &decoded(path, size, "joining")?, place);
     }
     let mut bytes = std::io::Cursor::new(Vec::new());
     if jpeg {
@@ -291,12 +337,7 @@ pub(super) fn panorama(paths: &[PathBuf], said: &dyn Fn(String)) -> Result<Strin
     if !(2..=panorama::MOST).contains(&paths.len()) {
         return Err(format!("A panorama takes 2 to {} photos.", panorama::MOST));
     }
-    let mut sizes = Vec::with_capacity(paths.len());
-    for path in paths {
-        let size = super::upright_size(&files::read_preview(path)?)
-            .ok_or_else(|| format!("{} could not be read.", files::label(path)))?;
-        sizes.push(size);
-    }
+    let sizes = sizes_of(paths)?;
     let height = panorama::common_height(&sizes);
     let first = &paths[0];
     let suggested = files::free_name(first, "panorama", "jpg");
@@ -306,12 +347,7 @@ pub(super) fn panorama(paths: &[PathBuf], said: &dyn Fn(String)) -> Result<Strin
     let mut photos = Vec::with_capacity(paths.len());
     for (n, (path, &size)) in paths.iter().zip(&sizes).enumerate() {
         said(format!("Reading photo {} of {}…", n + 1, paths.len()));
-        let name = files::label(path);
-        let image = decode_bytes(&files::read_preview(path)?)
-            .map_err(|e| format!("{name} could not be read: {e}"))?;
-        if (image.width(), image.height()) != size {
-            return Err(format!("{name} changed meanwhile; nothing was written."));
-        }
+        let image = decoded(path, size, "making the panorama")?;
         photos.push(panorama::Photo::new(&image, height));
     }
     let (stitched, steps) = panorama::stitch(photos, said)?;

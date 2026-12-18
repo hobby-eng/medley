@@ -272,6 +272,12 @@ export component Viewer inherits Rectangle {
     in-out property <bool> more: true;
     in property <MenuState> state;
     in property <bool> folders-visible: true;
+    // The left panels' width as dragged; 0 follows the window's width.
+    in-out property <length> sidebar-width: 0px;
+    // A width kept from a larger window gives way to a third of this one.
+    property <length> sidebar-w: root.sidebar-width > 0 ? Math.min(root.sidebar-width, Math.max(150px, root.width / 3)) : (root.width < 1200px ? 184px : 208px);
+    // The border was let go: the width is kept.
+    callback sidebar-moved();
     in property <bool> collections-visible: true;
     in property <bool> details-visible: true;
     in property <bool> fullscreen-photo;
@@ -323,7 +329,7 @@ export component Viewer inherits Rectangle {
         width: root.width;
         height: root.height;
         if (root.folders-visible || root.collections-visible || Panels.shelves) && !root.bare: Sidebar {
-            width: root.width < 1200px ? 184px : 208px;
+            width: root.sidebar-w;
             folders: root.folders;
             folders-shown: root.folders-visible;
             collections-shown: root.collections-visible;
@@ -335,6 +341,31 @@ export component Viewer inherits Rectangle {
             tag(t) => { root.tag(t); }
             open-folder => { root.open-folder(); }
             search-changed => { root.search-changed(); }
+        }
+        // The border between the left panels and the photos drags; the width stays once let go.
+        if (root.folders-visible || root.collections-visible || Panels.shelves) && !root.bare: TouchArea {
+            width: 6px;
+            mouse-cursor: MouseCursor.col-resize;
+            accessible-role: slider;
+            accessible-label: "Width of the left panels";
+            accessible-value: Math.round(root.sidebar-w / 1px) + " pixels";
+            property <length> start;
+            // The border moves with the pointer: measured from where it was pressed against the
+            // pointer's place in the window, since the border itself moves as it is dragged.
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down { self.start = root.sidebar-w - (self.x + self.mouse-x); }
+                if e.kind == PointerEventKind.up { root.sidebar-moved(); }
+            }
+            moved => {
+                if self.pressed {
+                    root.sidebar-width = Math.clamp(self.start + self.x + self.mouse-x, 150px, Math.min(480px, root.width / 3));
+                }
+            }
+            Rectangle {
+                x: 2px;
+                width: 2px;
+                background: parent.has-hover || parent.pressed ? Theme.accent : transparent;
+            }
         }
         VerticalLayout {
             padding: root.bare ? 0px : 16px;
@@ -381,7 +412,7 @@ export component Viewer inherits Rectangle {
             if !root.bare && Organizer.browse == 0 && Filters.visible: FilterBar {
                 searching: root.query != "";
                 // The middle column without its padding, from the panels beside it.
-                narrow: root.width - 32px - ((root.folders-visible || root.collections-visible || Panels.shelves) ? (root.width < 1200px ? 184px : 208px) : 0px) - (root.details-visible ? (root.width < 1200px ? 244px : 272px) : 0px) < 880px;
+                narrow: root.width - 32px - ((root.folders-visible || root.collections-visible || Panels.shelves) ? root.sidebar-w + 6px : 0px) - (root.details-visible ? (root.width < 1200px ? 244px : 272px) : 0px) < 880px;
                 changed => { root.search-changed(); }
                 clear => { root.command(Command.clear-filters); }
             }

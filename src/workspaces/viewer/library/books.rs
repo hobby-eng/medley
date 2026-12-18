@@ -13,7 +13,6 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, mpsc},
-    time::Duration,
 };
 
 /// The widest page drawn, in pixels.
@@ -139,7 +138,7 @@ impl State {
                         while let Ok(newer) = wished.try_recv() {
                             wish = newer;
                         }
-                        wait_while_held();
+                        thumbnails::wait_while_held();
                         let drawn = std::panic::catch_unwind(|| {
                             book::page(&wish.path, &wish.book, wish.page, wish.width)
                         })
@@ -175,13 +174,6 @@ fn count_of(n: usize) -> String {
         "1 book".into()
     } else {
         format!("{n} books")
-    }
-}
-
-/// Waits while StegoCode is open, so nothing is read meanwhile.
-fn wait_while_held() {
-    while thumbnails::held() {
-        std::thread::sleep(Duration::from_millis(200));
     }
 }
 
@@ -236,7 +228,7 @@ impl Library {
         let _ = std::thread::Builder::new()
             .name("viewer-book-list".into())
             .spawn(move || {
-                wait_while_held();
+                thumbnails::wait_while_held();
                 let listed = read_folder(&folder);
                 let _ = news.send(News::Listed(folder.clone(), files::label(&folder), listed));
             });
@@ -358,7 +350,7 @@ impl Library {
         let _ = std::thread::Builder::new()
             .name("viewer-book-open".into())
             .spawn(move || {
-                wait_while_held();
+                thumbnails::wait_while_held();
                 let opened = std::panic::catch_unwind(|| book::open(&path))
                     .unwrap_or_else(|_| Err("This book broke the reader.".into()));
                 let _ = news.send(News::Opened(path, opened));

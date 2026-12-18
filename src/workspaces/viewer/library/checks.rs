@@ -71,6 +71,7 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         #[cfg(feature = "translate")]
         translation: super::translate::State::new(),
         printing: None,
+        compared: std::cell::RefCell::default(),
     }
 }
 

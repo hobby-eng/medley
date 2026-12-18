@@ -1,6 +1,6 @@
 //! The window's part of handing photos to the desktop: which system features show, the targets of
 //! Send to, and the commands that send, copy or set the background.
-use super::{AssociationRow, Command, ComparePhoto, Library, Main, Request, System};
+use super::{AssociationRow, Command, ComparePhoto, CompareView, Library, Main, Request, System};
 use crate::platform::{self, Target};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::{
@@ -91,6 +91,7 @@ impl Library {
 
 /// Tells the menus which features this system offers and connects their commands.
 pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
+    wire_views(ui, state);
     let features = platform::features();
     let system = ui.global::<System>();
     system.set_chooser(features.chooser);
@@ -315,6 +316,12 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                     return;
                 }
                 let g = library.comparison.fetch_add(1, Ordering::Relaxed) + 1;
+                library.compared.borrow_mut().clone_from(&photos);
+                // A new comparison starts fitted, the room shared half and half.
+                ui.set_compare_zoom(1.0);
+                ui.set_compare_cx(0.5);
+                ui.set_compare_cy(0.5);
+                ui.set_compare_share(0.5);
                 ui.set_compare_photos(ModelRc::default());
                 ui.set_compare_note(format!("Reading {} photos…", photos.len()).into());
                 ui.set_workspace(2);
@@ -358,10 +365,92 @@ pub(super) fn show_comparison(
                 changed.push_str("; the second photo was stretched to the first one's shape");
             }
             ui.set_compare_changed(changed.into());
+            let views = vec![
+                CompareView {
+                    zoom: 1.0,
+                    cx: 0.5,
+                    cy: 0.5,
+                };
+                photos.len()
+            ];
+            ui.set_compare_views(ModelRc::new(VecModel::from(views)));
             ui.set_compare_photos(ModelRc::new(VecModel::from(photos)));
         }
         Err(error) => ui.set_compare_note(error.into()),
     }
+}
+
+/// Compare's own views of each photo, and Save view.
+fn wire_views(ui: &Main, state: &Rc<RefCell<Library>>) {
+    // Every photo's own view becomes the shared one.
+    let weak = ui.as_weak();
+    ui.on_compare_views_reset(move || {
+        if let Some(ui) = weak.upgrade() {
+            let shared = CompareView {
+                zoom: ui.get_compare_zoom(),
+                cx: ui.get_compare_cx(),
+                cy: ui.get_compare_cy(),
+            };
+            let views = vec![shared; ui.get_compare_photos().row_count()];
+            ui.set_compare_views(ModelRc::new(VecModel::from(views)));
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_compare_views_zoom(move |factor| {
+        if let Some(ui) = weak.upgrade() {
+            let views = ui.get_compare_views();
+            for i in 0..views.row_count() {
+                if let Some(view) = views.row_data(i) {
+                    let zoom = (view.zoom * factor).clamp(1.0, 64.0);
+                    let fitted = zoom <= 1.0;
+                    views.set_row_data(
+                        i,
+                        CompareView {
+                            zoom,
+                            cx: if fitted { 0.5 } else { view.cx },
+                            cy: if fitted { 0.5 } else { view.cy },
+                        },
+                    );
+                }
+            }
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_compare_save(move |width, height| {
+        let Some(ui) = weak.upgrade() else { return };
+        let library = library.borrow();
+        let paths = library.compared.borrow().clone();
+        // The slider and the difference show both photos at the shared view.
+        let linked = ui.get_compare_linked() || ui.get_compare_mode() >= 2;
+        let shared = (
+            f64::from(ui.get_compare_zoom()),
+            f64::from(ui.get_compare_cx()),
+            f64::from(ui.get_compare_cy()),
+        );
+        let own = ui.get_compare_views();
+        let views: Vec<_> = (0..paths.len())
+            .map(|i| match own.row_data(i) {
+                Some(view) if !linked => {
+                    (f64::from(view.zoom), f64::from(view.cx), f64::from(view.cy))
+                }
+                _ => shared,
+            })
+            .collect();
+        let (panes, layout) = crate::media::views::panes(
+            ui.get_compare_mode(),
+            (f64::from(width), f64::from(height)),
+            f64::from(ui.get_compare_share()),
+            f64::from(ui.get_compare_gap()),
+            f64::from(ui.get_compare_split()),
+            &views,
+        );
+        let paths = match layout {
+            crate::media::views::Layout::Slider { .. } => paths.into_iter().take(2).collect(),
+            _ => paths,
+        };
+        ui.set_browser_status("Choose where the view goes…".into());
+        library.send(&ui, Request::SaveView(paths, panes, layout));
+    });
 }
 
 /// How much of the photo changed, as Compare's Difference says it.

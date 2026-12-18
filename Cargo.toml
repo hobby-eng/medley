@@ -114,6 +114,8 @@ libc = "=0.2.191"
 [target.'cfg(target_os = "linux")'.dependencies]
 # Already used by winit; add a file-only Wayland drop receiver on its connection.
 wayland-client = { version = "=0.31.15", features = ["system", "dlopen"] }
+# Already used by winit; its pointer gestures report a touchpad's pinch, which winit does not.
+wayland-protocols = { version = "=0.32.13", features = ["client", "unstable"] }
 # Slint 1.19's two Fontique versions share one fontconfig-sys build.
 fontique012 = { package = "fontique", version = "=0.12.0", features = ["fontconfig-dlopen"] }
 # Already in Slint's lockfile for the desktop portal; File → Print… asks the XDG Print portal.

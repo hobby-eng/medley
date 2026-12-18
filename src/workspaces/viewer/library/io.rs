@@ -118,6 +118,12 @@ pub(super) enum Request {
     /// Read these photos for comparison `g` and find where the second differs from the first;
     /// the counter moving past `g` stops it.
     Compare(u64, Vec<PathBuf>, Arc<AtomicU64>),
+    /// Saves Compare's view of these photos, each in its pane, laid out as shown.
+    SaveView(
+        Vec<PathBuf>,
+        Vec<crate::media::views::Pane>,
+        crate::media::views::Layout,
+    ),
     /// Find the photos on the selected scan, with its edits, and write each to a folder chosen.
     SplitScans(u64),
     /// Read the description, author, copyright, date and keywords of photo `g` at this path.
@@ -581,6 +587,17 @@ impl Worker {
                     .map_err(|e| e.to_string())?;
             }
             Request::Compare(g, paths, current) => compare::start(&self.events, g, paths, current),
+            Request::SaveView(paths, panes, layout) => {
+                let events = self.events.clone();
+                std::thread::Builder::new()
+                    .name("viewer-save-view".into())
+                    .spawn(move || {
+                        let message =
+                            convert::save_view(&paths, &panes, layout).unwrap_or_else(|e| e);
+                        let _ = send(&events, Event::Message(message));
+                    })
+                    .map_err(|e| e.to_string())?;
+            }
             Request::Print(g) => {
                 let events = self.events.clone();
                 let session = self.session(g)?;

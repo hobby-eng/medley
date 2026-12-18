@@ -47,6 +47,7 @@ pub(super) fn load(ui: &Main) {
     let settings = Settings::load(Settings::new(built_in()));
     ui.global::<Theme>().set_v(settings.theme);
     ui.set_details_more(settings.more_details);
+    ui.set_sidebar_width(f32_of(settings.sidebar_width));
     ui.set_menu_visible(settings.menu_visible);
     ui.set_slide_seconds(settings.slide_seconds);
     ui.set_slide_random(settings.slide_random);
@@ -120,6 +121,9 @@ fn current(ui: &Main) -> Settings {
     Settings {
         theme: ui.global::<Theme>().get_v(),
         more_details: ui.get_details_more(),
+        // Whole pixels; a width outside 150 to 480 is read back as following the window.
+        #[expect(clippy::cast_possible_truncation, reason = "a panel's width in pixels")]
+        sidebar_width: ui.get_sidebar_width().round() as i32,
         menu_visible: ui.get_menu_visible(),
         slide_seconds: ui.get_slide_seconds(),
         slide_random: ui.get_slide_random(),
@@ -262,4 +266,10 @@ fn wire_keys(ui: &Main) {
         }
     });
     ui.set_default_stegocode_keys(shortcut::built_in().into());
+}
+
+/// A whole number of pixels as the window takes a length.
+#[expect(clippy::cast_precision_loss, reason = "a panel's width in pixels")]
+fn f32_of(pixels: i32) -> f32 {
+    pixels as f32
 }

@@ -73,7 +73,7 @@ fn compare(paths: &[PathBuf], still: &dyn Fn() -> bool) -> Option<Result<Box<Com
             return None;
         }
         let name = files::label(path);
-        let read = files::read_preview(path)
+        let read = super::thumbnails::read_when_free(path)
             .map_err(|e| format!("{name}: {e}"))
             .and_then(|bytes| {
                 let image =

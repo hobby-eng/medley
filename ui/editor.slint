@@ -43,6 +43,8 @@ export struct Tone {
 // 1 to 3 for one of them.
 // A point of the curve: input and output value, 0 to 255.
 export struct CurvePoint { x: int, y: int }
+// Where the photo before editing lies in a room, and its size there.
+struct Placed { x: length, y: length, w: length, h: length }
 
 export struct LevelSettings { channel: int, black: float, white: float, gamma: float, out-black: float, out-white: float }
 
@@ -134,6 +136,10 @@ export component Editor inherits Rectangle {
     // The photo before editing beside the result, or the result alone.
     in-out property <bool> compare: true;
     callback compare-changed();
+    // Before and after: where the line divides them, a fraction of the stage, and how they lie: 0
+    // as shows them larger, 1 side by side, 2 one above the other.
+    in-out property <float> divide: 0.5;
+    in-out property <int> arrangement: 0;
     // Replace colour: the settings, live in the preview until applied; Rust reads typed colours.
     in-out property <ReplaceSettings> replace-values;
     callback replace-changed();
@@ -382,6 +388,13 @@ export component Editor inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                     Action { text: "Reset edits"; available: root.steps > 0; clicked => { root.reset(); } }
                     Action { text: "Before and after"; active: root.compare; available: root.selected >= 0 && root.tool != 5; clicked => { root.compare = !root.compare; root.before = false; root.compare-changed(); } }
+                    if root.compare: Seg {
+                        width: 210px;
+                        items: ["Auto", "Side", "Stacked"];
+                        current <=> root.arrangement;
+                        accessible-role: list;
+                        accessible-label: "How before and after lie";
+                    }
                     Action { text: "Show original"; active: root.before || root.tool == 5; available: root.selected >= 0 && root.tool != 5 && !root.compare; clicked => { root.before = !root.before; } }
                 }
                 stage := Rectangle { background: Theme.panel2; vertical-stretch: 1; clip: true;
@@ -393,12 +406,12 @@ export component Editor inherits Rectangle {
                     property <bool> split: root.compare && !root.before && root.tool != 5 && root.selected >= 0;
                     property <length> k-side: Math.min((self.width / 2 - 40px) / self.iw, (self.height - 40px) / self.ih);
                     property <length> k-stack: Math.min((self.width - 40px) / self.iw, (self.height / 2 - 40px) / self.ih);
-                    property <bool> stacked: self.split && self.k-stack > self.k-side;
-                    // The part that shows the result: the right or lower half when split.
-                    property <length> area-x: self.split && !self.stacked ? self.width / 2 : 0px;
-                    property <length> area-y: self.stacked ? self.height / 2 : 0px;
-                    property <length> area-w: self.split && !self.stacked ? self.width / 2 : self.width;
-                    property <length> area-h: self.stacked ? self.height / 2 : self.height;
+                    property <bool> stacked: self.split && (root.arrangement == 2 || (root.arrangement == 0 && self.k-stack > self.k-side));
+                    // The part that shows the result: right of or below the line when split.
+                    property <length> area-x: self.split && !self.stacked ? self.width * root.divide : 0px;
+                    property <length> area-y: self.stacked ? self.height * root.divide : 0px;
+                    property <length> area-w: self.split && !self.stacked ? self.width * (1 - root.divide) : self.width;
+                    property <length> area-h: self.stacked ? self.height * (1 - root.divide) : self.height;
                     // Length of one photo pixel on screen: the photo fits with a 20 px margin, times
                     // the zoom; the pan moves a photo larger than its area, within it. Every tool
                     // works through k, ox and oy, so it works zoomed as well. The pan is kept as a
@@ -442,8 +455,10 @@ export component Editor inherits Rectangle {
                     // same place of the result.
                     function zoom-at(z: float, x: length, y: length) {
                         let before = self.split && (self.stacked ? y < self.area-y : x < self.area-x);
-                        let mx = before && !self.stacked ? x + self.area-x : x;
-                        let my = before && self.stacked ? y + self.area-y : y;
+                        // A point in the part before editing stands for the same place of the
+                        // result, as a share of each photo shown, whatever size each part has.
+                        let mx = before ? self.ox + (x - self.before-x) / Math.max(1px, self.before-shown-w) * self.shown-w : x;
+                        let my = before ? self.oy + (y - self.before-y) / Math.max(1px, self.before-shown-h) * self.shown-h : y;
                         let next = Math.clamp(z, 1, self.most);
                         let u = (mx - self.ox) / self.k;
                         let v = (my - self.oy) / self.k;
@@ -471,13 +486,29 @@ export component Editor inherits Rectangle {
                     // \\ is held, follows the same zoom and the same place.
                     property <float> ow: Math.max(1, root.original.width);
                     property <float> oh: Math.max(1, root.original.height);
-                    property <length> before-w: self.split && !self.stacked ? self.width / 2 : self.width;
-                    property <length> before-h: self.stacked ? self.height / 2 : self.height;
-                    property <length> bk: Math.max(0.0001px, Math.min((self.area-w - 40px) / self.ow, (self.area-h - 40px) / self.oh)) * self.shown-zoom;
-                    property <length> before-shown-w: self.ow * self.bk;
-                    property <length> before-shown-h: self.oh * self.bk;
-                    property <length> before-x: (self.area-w - self.before-shown-w) / 2 + (self.before-shown-w > self.area-w - 40px ? Math.clamp(self.pan-u * self.before-shown-w, -self.room(self.before-shown-w, self.area-w), self.room(self.before-shown-w, self.area-w)) : 0px);
-                    property <length> before-y: (self.area-h - self.before-shown-h) / 2 + (self.before-shown-h > self.area-h - 40px ? Math.clamp(self.pan-v * self.before-shown-h, -self.room(self.before-shown-h, self.area-h), self.room(self.before-shown-h, self.area-h)) : 0px);
+                    property <length> before-w: self.split && !self.stacked ? self.width * root.divide : self.width;
+                    property <length> before-h: self.stacked ? self.height * root.divide : self.height;
+                    // The photo before editing fitted into a room of `rw` × `rh`, at the zoom and
+                    // pan the result has, from the room's top left corner.
+                    pure function before-in(rw: length, rh: length) -> Placed {
+                        let k = Math.max(0.0001px, Math.min((rw - 40px) / self.ow, (rh - 40px) / self.oh)) * self.shown-zoom;
+                        let w = self.ow * k;
+                        let h = self.oh * k;
+                        return {
+                            x: (rw - w) / 2 + (w > rw - 40px ? Math.clamp(self.pan-u * w, -self.room(w, rw), self.room(w, rw)) : 0px),
+                            y: (rh - h) / 2 + (h > rh - 40px ? Math.clamp(self.pan-v * h, -self.room(h, rh), self.room(h, rh)) : 0px),
+                            w: w,
+                            h: h,
+                        };
+                    }
+                    // Alone, the photo before editing fills the result's area; beside it, its own
+                    // part; over the result while \\ is held, the result's area again.
+                    property <Placed> before-part: self.split ? self.before-in(self.before-w, self.before-h) : self.before-in(self.area-w, self.area-h);
+                    property <Placed> peek-part: self.before-in(self.area-w, self.area-h);
+                    property <length> before-shown-w: self.before-part.w;
+                    property <length> before-shown-h: self.before-part.h;
+                    property <length> before-x: self.before-part.x;
+                    property <length> before-y: self.before-part.y;
                     if root.selected < 0: Text { text: "Select a photo to edit"; color: Theme.muted; horizontal-alignment: center; vertical-alignment: center; }
                     if (root.before || root.tool == 5) && root.selected >= 0 && !stage.split: Image {
                         x: stage.before-x; y: stage.before-y;
@@ -588,17 +619,17 @@ export component Editor inherits Rectangle {
                         clip: true;
                         background: Theme.panel2;
                         Image {
-                            x: stage.before-x; y: stage.before-y;
-                            width: stage.before-shown-w; height: stage.before-shown-h;
+                            x: stage.peek-part.x; y: stage.peek-part.y;
+                            width: stage.peek-part.w; height: stage.peek-part.h;
                             source: root.original; image-fit: fill;
                         }
                     }
                     if stage.split: Rectangle {
-                        x: stage.stacked ? 0px : stage.width / 2;
-                        y: stage.stacked ? stage.height / 2 : 0px;
+                        x: stage.stacked ? 0px : stage.width * root.divide;
+                        y: stage.stacked ? stage.height * root.divide : 0px;
                         width: stage.stacked ? stage.width : 1px;
                         height: stage.stacked ? 1px : stage.height;
-                        background: Theme.line;
+                        background: line.has-hover || line.pressed ? Theme.accent : Theme.line;
                     }
                     if stage.split: Caption { x: 12px; y: 4px; height: 16px; text: "Before"; }
                     if stage.split || root.peek: Caption { x: stage.area-x + 12px; y: stage.area-y + 4px; height: 16px; text: root.peek ? "Before" : "After"; }
@@ -797,6 +828,26 @@ export component Editor inherits Rectangle {
                                 root.crop-y = Math.max(0, Math.min(root.image-height - self.start-box.h, self.start-box.y + self.py - self.start-y));
                             } else {
                                 root.set-crop(root.drag-box(self.start-x, self.start-y, self.px, self.py));
+                            }
+                        }
+                    }
+                    // The line between before and after drags either way, above the tools' drag.
+                    line := TouchArea {
+                        visible: stage.split;
+                        enabled: stage.split;
+                        x: stage.stacked ? 0px : stage.width * root.divide - 6px;
+                        y: stage.stacked ? stage.height * root.divide - 6px : 0px;
+                        width: stage.stacked ? stage.width : 12px;
+                        height: stage.stacked ? 12px : stage.height;
+                        mouse-cursor: stage.stacked ? MouseCursor.row-resize : MouseCursor.col-resize;
+                        accessible-role: slider;
+                        accessible-label: "Line between before and after";
+                        accessible-value: Math.round(root.divide * 100) + " %";
+                        moved => {
+                            if self.pressed {
+                                root.divide = stage.stacked
+                                    ? Math.clamp((self.y + self.mouse-y) / stage.height, 0.15, 0.85)
+                                    : Math.clamp((self.x + self.mouse-x) / stage.width, 0.15, 0.85);
                             }
                         }
                     }

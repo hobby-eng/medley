@@ -26,6 +26,17 @@ use wayland_client::{
 };
 const MAX_BYTES: usize = 64 * 1024;
 const MAX_OFFERS: usize = 16;
+/// The most seats a connection of Medley's own looks at.
+pub(super) const MOST_SEATS: usize = 16;
+
+/// Gives back the seats bound on a connection of Medley's own.
+pub(super) fn release_seats(seats: &mut Vec<wl_seat::WlSeat>) {
+    for seat in seats.drain(..) {
+        if seat.version() >= 5 {
+            seat.release();
+        }
+    }
+}
 const MAX_FILES: usize = 256;
 const MIME: &str = "text/uri-list";
 
@@ -82,30 +93,45 @@ struct Transfer {
     bytes: Vec<u8>,
     started: Instant,
 }
+/// A connection of Medley's own over winit's live Wayland display, for the window's surface,
+/// and the surface's address; `None` off Wayland. The caller keeps `owner` for as long as the
+/// connection and its proxies live, and drops it after them.
+pub(super) fn guest(
+    window: &Window,
+    owner: &OwnedDisplayHandle,
+) -> Result<Option<(Connection, usize)>, String> {
+    let display = owner.display_handle().map_err(|e| e.to_string())?.as_raw();
+    let surface = window.window_handle().map_err(|e| e.to_string())?.as_raw();
+    let (RawDisplayHandle::Wayland(display), RawWindowHandle::Wayland(surface)) =
+        (display, surface)
+    else {
+        return Ok(None);
+    };
+    let window_display = window.display_handle().map_err(|e| e.to_string())?.as_raw();
+    if window_display != RawDisplayHandle::Wayland(display) {
+        return Err("Window and Wayland display do not match.".into());
+    }
+    // SAFETY: the caller's owner retains the live winit connection, including after an event-loop
+    // error; it drops after the guest queue, proxies and backend. Guest mode neither owns nor
+    // disconnects wl_display.
+    let backend = unsafe {
+        wayland_client::backend::Backend::from_foreign_display(display.display.as_ptr().cast())
+    };
+    Ok(Some((
+        Connection::from_backend(backend),
+        surface.surface.as_ptr() as usize,
+    )))
+}
+
 impl Receiver {
     pub fn new(
         window: &Window,
         owner: OwnedDisplayHandle,
         context: Context,
     ) -> Result<Option<Self>, String> {
-        let display = owner.display_handle().map_err(|e| e.to_string())?.as_raw();
-        let surface = window.window_handle().map_err(|e| e.to_string())?.as_raw();
-        let (RawDisplayHandle::Wayland(display), RawWindowHandle::Wayland(surface)) =
-            (display, surface)
-        else {
+        let Some((connection, surface)) = guest(window, &owner)? else {
             return Ok(None);
         };
-        let window_display = window.display_handle().map_err(|e| e.to_string())?.as_raw();
-        if window_display != RawDisplayHandle::Wayland(display) {
-            return Err("Window and file-drop display do not match.".into());
-        }
-        // SAFETY: owner retains the live winit connection, including after an event-loop
-        // error. It is stored last and drops after the guest queue, proxies and backend.
-        // Guest mode neither owns nor disconnects wl_display.
-        let backend = unsafe {
-            wayland_client::backend::Backend::from_foreign_display(display.display.as_ptr().cast())
-        };
-        let connection = Connection::from_backend(backend);
         let queue = connection.new_event_queue();
         connection.display().get_registry(&queue.handle(), ());
         connection.flush().map_err(|e| e.to_string())?;
@@ -113,7 +139,7 @@ impl Receiver {
             queue,
             state: State {
                 position: (0., 0.),
-                surface: surface.surface.as_ptr() as usize,
+                surface,
                 context,
                 accepting: true,
                 copy: HashSet::new(),
@@ -260,11 +286,7 @@ impl Drop for Receiver {
                 device.release();
             }
         }
-        for seat in self.state.seats.drain(..) {
-            if seat.version() >= 5 {
-                seat.release();
-            }
-        }
+        release_seats(&mut self.state.seats);
         let _ = self.connection.flush();
     }
 }
@@ -285,7 +307,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
         {
             if interface == "wl_data_device_manager" && state.manager.is_none() {
                 state.manager = Some(registry.bind(name, version.min(3), qh, ()));
-            } else if interface == "wl_seat" && state.seats.len() < 16 {
+            } else if interface == "wl_seat" && state.seats.len() < MOST_SEATS {
                 state
                     .seats
                     .push(registry.bind(name, version.min(7), qh, ()));

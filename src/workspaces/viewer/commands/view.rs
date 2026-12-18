@@ -221,8 +221,8 @@ pub(super) const ENTRIES: &[Entry] = &[
              preview, full screen and the editor, as a guide for straight lines and even spacing. \
              Show grid (Ctrl+') turns it on and off; 8 to 128 px or Custom… set the spacing, and \
              Smaller grid (Ctrl+[) and Larger grid (Ctrl+]), or Alt and the mouse wheel over the \
-             photo in the preview and full screen, halve and double it; there Ctrl and the wheel \
-             zoom the photo. Each line is \
+             photo in the preview and full screen, halve and double it; there Ctrl and the wheel, \
+             or two fingers pinched on a touchpad on Wayland, zoom the photo. Each line is \
              dark and light side by side, so it shows on any photo. The grid is remembered.",
         ),
         ..Entry::submenu(Command::GridSize, "Grid")
@@ -460,7 +460,11 @@ pub(super) const ENTRIES: &[Entry] = &[
             "View or a photo's menu, Compare shows two to four selected photos side by side, \
              one above the other or, for the first two, under a slider or as their difference. \
              The wheel zooms and dragging moves every photo together, so the same part of each \
-             shows; a double click fits them again. Difference shows where the second photo \
+             shows, or each photo on its own with Zoom together off; a double click fits them \
+             again, or with Zoom together off the photo clicked. Two photos side by side or one above the other share the room at a line \
+             that drags, and Gap sets the space between photos, down to none. Save view… writes \
+             what shows into a new PNG file on white, at the detail of the photo shown smallest, \
+             never below the screen's, within 40 megapixels. Difference shows where the second photo \
              differs from the first, brightened, and how much of it changed; a smaller or \
              recompressed copy is scaled to the first photo's size, and a photo of another \
              shape is stretched to it, which the line below says. Compare works on previews up \
@@ -557,7 +561,8 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, _| ui.set_folders_visible(!ui.get_folders_visible()),
         help: Help::Text(
             "View, Toolbars and panels: Folders panel (F9), Details panel (Ctrl+I) and Menu bar (Ctrl+M) show or hide \
-             the folder tree on the left, the photo's details on the right and the menu bar.",
+             the folder tree on the left, the photo's details on the right and the menu bar. The \
+             border between the left panels and the photos drags, and the width is kept.",
         ),
         ..Entry::new(Command::ToggleFolders, "Folders panel")
     },

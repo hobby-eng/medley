@@ -212,13 +212,13 @@ View, Slideshow (F5) shows the photos one after another on the whole screen, wit
 
 View menu, a photo's menu
 
-View or a photo's menu, Compare shows two to four selected photos side by side, one above the other or, for the first two, under a slider or as their difference. The wheel zooms and dragging moves every photo together, so the same part of each shows; a double click fits them again. Difference shows where the second photo differs from the first, brightened, and how much of it changed; a smaller or recompressed copy is scaled to the first photo's size, and a photo of another shape is stretched to it, which the line below says. Compare works on previews up to 2560 pixels a side. Keys 1 to 4 choose the layout, + and − zoom, 0 fits, ← and → move the slider, Esc goes back.
+View or a photo's menu, Compare shows two to four selected photos side by side, one above the other or, for the first two, under a slider or as their difference. The wheel zooms and dragging moves every photo together, so the same part of each shows, or each photo on its own with Zoom together off; a double click fits them again, or with Zoom together off the photo clicked. Two photos side by side or one above the other share the room at a line that drags, and Gap sets the space between photos, down to none. Save view… writes what shows into a new PNG file on white, at the detail of the photo shown smallest, never below the screen's, within 40 megapixels. Difference shows where the second photo differs from the first, brightened, and how much of it changed; a smaller or recompressed copy is scaled to the first photo's size, and a photo of another shape is stretched to it, which the line below says. Compare works on previews up to 2560 pixels a side. Keys 1 to 4 choose the layout, + and − zoom, 0 fits, ← and → move the slider, Esc goes back.
 
 ### Grid
 
 View menu
 
-View, Grid shows lines over the photo every so many of its own pixels, in the preview, full screen and the editor, as a guide for straight lines and even spacing. Show grid (Ctrl+') turns it on and off; 8 to 128 px or Custom… set the spacing, and Smaller grid (Ctrl+[) and Larger grid (Ctrl+]), or Alt and the mouse wheel over the photo in the preview and full screen, halve and double it; there Ctrl and the wheel zoom the photo. Each line is dark and light side by side, so it shows on any photo. The grid is remembered.
+View, Grid shows lines over the photo every so many of its own pixels, in the preview, full screen and the editor, as a guide for straight lines and even spacing. Show grid (Ctrl+') turns it on and off; 8 to 128 px or Custom… set the spacing, and Smaller grid (Ctrl+[) and Larger grid (Ctrl+]), or Alt and the mouse wheel over the photo in the preview and full screen, halve and double it; there Ctrl and the wheel, or two fingers pinched on a touchpad on Wayland, zoom the photo. Each line is dark and light side by side, so it shows on any photo. The grid is remembered.
 
 Also shown as: Show grid, 8 px, 16 px, 32 px, 64 px, 128 px, Custom…, Smaller grid, Larger grid.
 
@@ -242,7 +242,7 @@ Also shown as: Show all, Reset to default.
 
 Toolbars and panels submenu · keys `F9`
 
-View, Toolbars and panels: Folders panel (F9), Details panel (Ctrl+I) and Menu bar (Ctrl+M) show or hide the folder tree on the left, the photo's details on the right and the menu bar.
+View, Toolbars and panels: Folders panel (F9), Details panel (Ctrl+I) and Menu bar (Ctrl+M) show or hide the folder tree on the left, the photo's details on the right and the menu bar. The border between the left panels and the photos drags, and the width is kept.
 
 Also shown as: Details panel, Menu bar.
 
@@ -332,7 +332,7 @@ Browse, Books (Alt+9) lists the PDF, DjVu, comic (CBZ, CBR) and EPUB books of th
 
 Image menu, a photo's menu · keys `Ctrl+E`
 
-Image, Edit photo… opens the editor: crop, turns and flips, resize, colours, filters, effects, red eye and metadata cleaning, each step undoable. It shows the photo before editing beside the result, or one above the other where that shows both larger; Before and after switches to the result alone, where Show original compares, and holding \ shows the photo before editing over the result until it is let go, the tool in use left as it is. Ctrl and the mouse wheel zoom at the pointer, and the buttons at the lower right zoom out, back to the whole photo and in; a large photo zooms as far as the reduced copy the editor works on shows sharply, a smaller one up to 16 times. Zoomed, the wheel, the middle button or a drag where no tool draws moves the photo, and the photo before editing follows; a double click where no tool draws fits it again. The original never changes; Save a copy writes the result at full size.
+Image, Edit photo… opens the editor: crop, turns and flips, resize, colours, filters, effects, red eye and metadata cleaning, each step undoable. It shows the photo before editing beside the result, or one above the other where that shows both larger, or as Side or Stacked chooses; the line between them drags either way to give one more room. Before and after switches to the result alone, where Show original compares, and holding \ shows the photo before editing over the result until it is let go, the tool in use left as it is. Ctrl and the mouse wheel zoom at the pointer, and the buttons at the lower right zoom out, back to the whole photo and in; a large photo zooms as far as the reduced copy the editor works on shows sharply, a smaller one up to 16 times. Zoomed, the wheel, the middle button or a drag where no tool draws moves the photo, and the photo before editing follows; a double click where no tool draws fits it again. The original never changes; Save a copy writes the result at full size.
 
 ### Rotate left
 

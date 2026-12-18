@@ -17,7 +17,6 @@ use std::{
         atomic::{AtomicU64, Ordering},
         mpsc,
     },
-    time::Duration,
 };
 
 /// The most tracks one listing or playlist holds.
@@ -132,20 +131,13 @@ fn count_of(n: usize, one: &str, many: &str) -> String {
     }
 }
 
-/// Waits while StegoCode is open, so a listing reads nothing meanwhile.
-fn wait_while_held() {
-    while thumbnails::held() {
-        std::thread::sleep(Duration::from_millis(200));
-    }
-}
-
 /// The tags of each path, read while StegoCode is closed; a file that breaks the tag reader has
 /// none.
 fn with_facts(paths: Vec<PathBuf>) -> Vec<Track> {
     paths
         .into_iter()
         .map(|path| {
-            wait_while_held();
+            thumbnails::wait_while_held();
             let facts = std::panic::catch_unwind(|| audio::facts(&path)).unwrap_or_default();
             Track { path, facts }
         })
@@ -385,7 +377,7 @@ impl Library {
         let spawned = std::thread::Builder::new()
             .name("viewer-music-list".into())
             .spawn(move || {
-                wait_while_held();
+                thumbnails::wait_while_held();
                 let playlist = from.extension().and_then(|e| e.to_str()).is_some_and(|e| {
                     e.eq_ignore_ascii_case("m3u") || e.eq_ignore_ascii_case("m3u8")
                 });
@@ -432,7 +424,7 @@ impl Library {
         let spawned = std::thread::Builder::new()
             .name("viewer-music-list".into())
             .spawn(move || {
-                wait_while_held();
+                thumbnails::wait_while_held();
                 let listed = std::panic::catch_unwind(|| with_facts(paths))
                     .map_err(|_| format!("{name} could not be read."));
                 let _ = news.send(News::Listed(g, name, listed));
@@ -558,7 +550,7 @@ impl Library {
         let _ = std::thread::Builder::new()
             .name("viewer-music-cover".into())
             .spawn(move || {
-                wait_while_held();
+                thumbnails::wait_while_held();
                 let pixels = std::panic::catch_unwind(|| audio::cover(&path))
                     .ok()
                     .flatten()
@@ -861,7 +853,7 @@ impl Library {
         let spawned = std::thread::Builder::new()
             .name("viewer-music-tags".into())
             .spawn(move || {
-                wait_while_held();
+                thumbnails::wait_while_held();
                 let tagged = std::panic::catch_unwind(|| audio::write_copy(&path, &edit))
                     .unwrap_or_else(|_| Err("This file broke the tag writer.".into()));
                 let _ = news.send(News::Tagged(path, tagged));

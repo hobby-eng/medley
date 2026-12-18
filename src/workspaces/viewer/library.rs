@@ -40,9 +40,9 @@ use super::TextRecognition;
 #[cfg(feature = "translate")]
 use super::Translation;
 use super::{
-    AssociationRow, Cell, Command, ComparePhoto, Filters, FolderRow, Info, LineMetrics, Main,
-    MapMark, MapTile, MapView, Organizer, PhotoGroup, PhotoLine, PhotoRow, PropertyRow, SideTile,
-    Split, System,
+    AssociationRow, Cell, Command, ComparePhoto, CompareView, Filters, FolderRow, Info,
+    LineMetrics, Main, MapMark, MapTile, MapView, Organizer, PhotoGroup, PhotoLine, PhotoRow,
+    PropertyRow, SideTile, Split, System,
 };
 #[cfg(feature = "books")]
 use super::{BookRow, Books, MarkRow};
@@ -155,6 +155,8 @@ struct Library {
     translation: translate::State,
     /// The photo Medley's own print dialog prints, while it is open.
     printing: Option<io::PrintJob>,
+    /// The photos Compare shows, for Save view.
+    compared: std::cell::RefCell<Vec<PathBuf>>,
 }
 impl Library {
     fn send(&self, ui: &Main, request: Request) {
@@ -751,6 +753,7 @@ pub(super) fn wire(
         #[cfg(feature = "translate")]
         translation: translate::State::new(),
         printing: None,
+        compared: std::cell::RefCell::default(),
     }));
     state.borrow_mut().show_tree(ui);
     ui.set_browser_lines(ModelRc::from(state.borrow().lines.clone()));

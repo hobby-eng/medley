@@ -1,7 +1,6 @@
 //! Exact duplicates: listed photos whose bytes are identical. Files of different sizes are never
 //! read; files of the same size are compared by SHA-256.
 use super::{AtomicU64, Ordering};
-use crate::files;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -64,7 +63,7 @@ pub(super) fn find(
 
 /// The SHA-256 of a file read within the photo size limit.
 pub(super) fn digest(path: &Path) -> Result<[u8; 32], String> {
-    Ok(Sha256::digest(files::read_preview(path)?).into())
+    Ok(Sha256::digest(super::thumbnails::read_when_free(path)?).into())
 }
 
 #[cfg(test)]

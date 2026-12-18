@@ -122,7 +122,7 @@ fn run(
         }),
         Job::Upright(g, path) => Some(match loaded(models) {
             Ok(m) => {
-                wait_for_stegocode();
+                super::thumbnails::wait_while_held();
                 let turns = read(&path).and_then(|photo| m.upright_turns(&photo));
                 Said::Upright(g, path, turns)
             }
@@ -208,13 +208,6 @@ fn fetch(_: &AtomicBool, _: &mpsc::Sender<Event>) -> Result<(), String> {
     )
 }
 
-/// Waits while StegoCode is open: no viewer work reads photos then.
-fn wait_for_stegocode() {
-    while super::thumbnails::held() {
-        std::thread::sleep(std::time::Duration::from_millis(200));
-    }
-}
-
 /// The photos of each person, people with the most photos first. A photo counts once per person.
 fn people(found: &[(PathBuf, Vec<Found>)]) -> Vec<BTreeSet<PathBuf>> {
     let faces: Vec<(&PathBuf, &Found)> = found
@@ -264,7 +257,7 @@ fn index(
         Ok(())
     };
     for (n, path) in paths.iter().enumerate() {
-        wait_for_stegocode();
+        super::thumbnails::wait_while_held();
         if current.load(Ordering::Relaxed) != g {
             // What was read so far is kept, so the next search goes on from there.
             if changed {
@@ -294,7 +287,7 @@ fn index(
         }
     }
     if changed {
-        wait_for_stegocode();
+        super::thumbnails::wait_while_held();
         save(&cache)?;
     }
     Ok(found)

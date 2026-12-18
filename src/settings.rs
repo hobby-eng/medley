@@ -12,6 +12,8 @@ pub struct Settings {
     /// Photo details shows its further details (the camera's settings, the file's structure);
     /// they fold away otherwise.
     pub more_details: bool,
+    /// The left panels' width in pixels as dragged; 0 follows the window's width.
+    pub sidebar_width: i32,
     pub menu_visible: bool,
     /// Seconds between slides, 2 to 60.
     pub slide_seconds: i32,
@@ -79,6 +81,7 @@ impl Settings {
         Self {
             theme: 3,
             more_details: true,
+            sidebar_width: 0,
             menu_visible: true,
             slide_seconds: 5,
             slide_random: false,
@@ -120,6 +123,11 @@ impl Settings {
                 }
                 // The detail level of earlier versions is gone: every control shows.
                 "more-details" => settings.more_details = value != "hidden",
+                "sidebar-width" => {
+                    if let Ok(width @ (0 | 150..=480)) = value.parse() {
+                        settings.sidebar_width = width;
+                    }
+                }
                 "menu" => settings.menu_visible = value != "hidden",
                 "slide-seconds" => {
                     if let Ok(seconds @ 2..=60) = value.parse() {
@@ -194,9 +202,10 @@ impl Settings {
             format!("toolbar-buttons = {}\n", self.toolbar_buttons)
         };
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\n",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\n",
             self.theme,
             shown(self.more_details),
+            self.sidebar_width,
             shown(self.menu_visible),
             self.slide_seconds,
             if self.slide_random {
@@ -264,6 +273,7 @@ mod tests {
         let mut settings = Settings::new("Ctrl+F5");
         settings.theme = 4;
         settings.more_details = false;
+        settings.sidebar_width = 260;
         settings.menu_visible = false;
         settings.slide_seconds = 9;
         settings.slide_random = true;
@@ -287,6 +297,7 @@ mod tests {
         let read = Settings::parse(&text, Settings::new(""));
         assert!(read.slide_random && !read.slide_repeat && !read.slide_names);
         assert!(!read.more_details, "a folded panel stays folded");
+        assert_eq!(read.sidebar_width, 260);
         let earlier = Settings::parse("detail = advanced\ntheme = 4\n", Settings::new(""));
         assert!(
             earlier.more_details && earlier.theme == 4,

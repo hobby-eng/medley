@@ -41,8 +41,9 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::Text(
             "Image, Edit photo… opens the editor: crop, turns and flips, resize, colours, filters, \
              effects, red eye and metadata cleaning, each step undoable. It shows the photo before \
-             editing beside the result, or one above the other where that shows both larger; \
-             Before and after switches to the result alone, where Show original compares, and \
+             editing beside the result, or one above the other where that shows both larger, or \
+             as Side or Stacked chooses; the line between them drags either way to give one more \
+             room. Before and after switches to the result alone, where Show original compares, and \
              holding \\ shows the photo before editing over the result until it is let go, the \
              tool in use left as it is. Ctrl and the mouse wheel zoom at the pointer, and the \
              buttons at the lower right zoom out, back to the whole photo and in; a large photo \

@@ -17,7 +17,6 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
-    time::Duration,
 };
 
 enum Job {
@@ -84,17 +83,11 @@ impl State {
     }
 }
 
-fn wait_while_held() {
-    while thumbnails::held() {
-        std::thread::sleep(Duration::from_millis(200));
-    }
-}
-
 /// The thread: fetches models and translates; a panic ends the job, never the thread.
 fn work(jobs: &mpsc::Receiver<Job>, news: &mpsc::Sender<News>) {
     let mut translator = Translator::default();
     while let Ok(job) = jobs.recv() {
-        wait_while_held();
+        thumbnails::wait_while_held();
         let asked = match &job {
             Job::Translate(g, ..) => Some(*g),
             Job::Fetch(..) => None,
@@ -153,7 +146,7 @@ fn fetch(from: &str, to: &str, stop: &AtomicBool, news: &mpsc::Sender<News>) -> 
                     .ok()
                     .and_then(|meta| meta.modified().ok())
                     .and_then(|time| std::time::SystemTime::now().duration_since(time).ok())
-                    .is_some_and(|age| age > Duration::from_secs(24 * 3600));
+                    .is_some_and(|age| age > std::time::Duration::from_secs(24 * 3600));
                 if old && name.starts_with(".medley-") && name.ends_with(".part") {
                     let _ = std::fs::remove_file(entry.path());
                 }

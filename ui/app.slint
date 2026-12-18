@@ -22,9 +22,9 @@ import { Viewer } from "viewer.slint";
 import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, EffectSettings, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings, SelectSettings } from "editor.slint";
 import { Colours } from "common/colour.slint";
 import { Typing } from "common/typing.slint";
-import { Compare, ComparePhoto } from "compare.slint";
+import { Compare, ComparePhoto, CompareView } from "compare.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, FaceModelsDialog, PrintDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -63,6 +63,19 @@ export component Main inherits Window {
     in property <string> compare-changed;
     in property <string> compare-note;
     in-out property <int> compare-mode;
+    // Compare's zoom and point, shared or each photo's own, the slider's line, the first of two
+    // photos' share of the room and the gap between photos.
+    in-out property <float> compare-zoom: 1;
+    in-out property <float> compare-cx: 0.5;
+    in-out property <float> compare-cy: 0.5;
+    in-out property <bool> compare-linked: true;
+    in-out property <[CompareView]> compare-views;
+    in-out property <float> compare-split: 0.5;
+    in-out property <float> compare-share: 0.5;
+    in-out property <float> compare-gap: 12;
+    callback compare-views-reset();
+    callback compare-views-zoom(float);
+    callback compare-save(float, float);
     // Compare closed: Rust stops a comparison still reading.
     callback compare-left();
     public function leave-compare() {
@@ -363,6 +376,11 @@ export component Main inherits Window {
     in-out property <Quad> edit-quad;
     // The editor shows the photo before editing beside the result; saved with the preferences.
     in-out property <bool> edit-compare: true;
+    // Where the line divides before from after, and how they lie, while Medley runs.
+    in-out property <float> edit-divide: 0.5;
+    in-out property <int> edit-arrangement: 0;
+    // The left panels' width as dragged, kept in the settings; 0 follows the window.
+    in-out property <length> sidebar-width: 0px;
     // The Effects tool's previews, which Rust makes on `edit-looks`.
     in property <[EffectLook]> effect-looks;
     callback edit-looks();
@@ -829,6 +847,7 @@ export component Main inherits Window {
                 filter-label: root.browser-filter-label; clear-filter => { root.clear-filter(); }
                 path: root.browser-path; location: root.browser-location; structure: root.browser-structure; selected-tags: root.browser-tags; selected-caption: root.browser-caption;
                 more <=> root.details-more; more-facts: root.browser-more-facts; state: root.menu-state;
+                sidebar-width <=> root.sidebar-width; sidebar-moved => { root.preferences-changed(); }
                 view <=> root.browser-view; sort <=> root.browser-sort; group <=> root.browser-group;
                 folders-visible: root.folders-visible; collections-visible: root.collections-visible; details-visible: root.details-visible;
                 fullscreen-photo: root.photo-full; slideshow: root.slideshow;
@@ -853,6 +872,12 @@ export component Main inherits Window {
                 changed: root.compare-changed;
                 note: root.compare-note;
                 mode <=> root.compare-mode;
+                zoom <=> root.compare-zoom; cx <=> root.compare-cx; cy <=> root.compare-cy;
+                linked <=> root.compare-linked; views <=> root.compare-views;
+                split <=> root.compare-split; share <=> root.compare-share; gap <=> root.compare-gap;
+                views-reset => { root.compare-views-reset(); }
+                views-zoom(factor) => { root.compare-views-zoom(factor); }
+                save-view(width, height) => { root.compare-save(width, height); }
                 focus-request: root.compare-focus;
                 back => { root.leave-compare(); }
             }
@@ -865,6 +890,7 @@ export component Main inherits Window {
                 steps: root.edit-steps; can-undo: root.edit-can-undo; can-redo: root.edit-can-redo;
                 tool <=> root.edit-tool; before <=> root.edit-before; view-zoom <=> root.edit-zoom; peek: root.edit-peek;
                 compare <=> root.edit-compare; compare-changed => { root.preferences-changed(); }
+                divide <=> root.edit-divide; arrangement <=> root.edit-arrangement;
                 looks: root.effect-looks; looks-wanted => { root.edit-looks(); }
                 crop-x <=> root.crop-x; crop-y <=> root.crop-y; crop-w <=> root.crop-w; crop-h <=> root.crop-h;
                 preset <=> root.crop-preset; portrait <=> root.crop-portrait; eye <=> root.eye-box;

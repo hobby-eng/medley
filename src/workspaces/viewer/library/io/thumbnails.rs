@@ -46,6 +46,19 @@ pub(in super::super) fn held() -> bool {
     HELD.load(Ordering::Relaxed)
 }
 
+/// Waits on a worker's thread while StegoCode is open, so it reads nothing meanwhile.
+pub(in super::super) fn wait_while_held() {
+    while held() {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
+/// A photo's bytes for work that goes through many files, read once StegoCode is closed.
+pub(in super::super) fn read_when_free(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    wait_while_held();
+    crate::files::read_preview(path)
+}
+
 /// A thumbnail the window wants.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(in super::super) struct Job {

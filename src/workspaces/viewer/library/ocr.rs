@@ -18,7 +18,6 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
-    time::Duration,
 };
 
 /// The largest side a photo is read at; text this small in a larger photo is still legible.
@@ -82,18 +81,12 @@ impl State {
     }
 }
 
-fn wait_while_held() {
-    while thumbnails::held() {
-        std::thread::sleep(Duration::from_millis(200));
-    }
-}
-
 /// The reading thread: fetches the models, loads them once, and reads photos. A panic in a
 /// decoder or a model ends the job, never the thread.
 fn work(jobs: &mpsc::Receiver<Job>, news: &mpsc::Sender<News>) {
     let mut engine: Option<Engine> = None;
     while let Ok(job) = jobs.recv() {
-        wait_while_held();
+        thumbnails::wait_while_held();
         // A reading that panics reports for its photo; a fetch that panics, as a fetch.
         let reading = match &job {
             Job::Read(path, _) => Some(path.clone()),
@@ -168,7 +161,7 @@ fn fetch(stop: &AtomicBool, news: &mpsc::Sender<News>) -> Result<(), String> {
                 .ok()
                 .and_then(|meta| meta.modified().ok())
                 .and_then(|time| std::time::SystemTime::now().duration_since(time).ok())
-                .is_some_and(|age| age > Duration::from_secs(24 * 3600));
+                .is_some_and(|age| age > std::time::Duration::from_secs(24 * 3600));
             if old && name.starts_with(".medley-") && name.ends_with(".part") {
                 let _ = std::fs::remove_file(entry.path());
             }

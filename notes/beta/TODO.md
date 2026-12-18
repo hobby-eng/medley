@@ -823,10 +823,10 @@ already done in Settings.
      XMP tab with every property, and a block for each other kind the file keeps and Medley can
      write (IPTC, the JPEG comment, PNG text), each value editable.
 153. asked (2026-12-18). The toolbar's view buttons: Large left of Preview.
-154. asked (2026-12-18). Editor's Before and after: the line between the halves drags to
+154. done (2026-12-18). Editor's Before and after: the line between the halves drags to
      make one larger and the other smaller; side by side or one above the other is chosen, not
      only decided by the photo's shape.
-155. asked (2026-12-18). Two fingers spread or pinched on a touchpad over the photo zoom
+155. done (2026-12-18). Two fingers spread or pinched on a touchpad over the photo zoom
      it in and out, as the wheel does (preview, full screen, editor, Compare).
 156. done (2026-12-18). Effects did not change the photo on a click: the click only
      chose the effect, and Apply sat below every preview, out of view. A chosen effect shows on
@@ -869,12 +869,12 @@ already done in Settings.
      small dialog: printer, copies, paper, orientation. Then StegoCode runs as a process of its
      own, started when it opens, so its protections apply to it alone and the photo viewer stays
      an ordinary program with no restrictions at all; StegoCode's protections are not weakened.
-167. asked (2026-12-18). Compare, and every view split in halves: the line between drags to
+167. done (2026-12-18). Compare, and every view split in halves: the line between drags to
      make one side larger; Save view writes what shows, both photos at full size (the slider's
      halves, side by side, above and below); each photo zooms and moves on its own, and the gap
      between them closes down to none. Today both zoom together: a switch "Zoom together" stays
      for comparing the same spot, off for each on its own.
-168. asked (2026-12-18). The border between the left panels and the photos drags with the
+168. done (2026-12-18). The border between the left panels and the photos drags with the
      mouse to make the panels narrower or wider, as every split of the window does; the width
      stays for the next start.
 169. asked (2026-12-18). Group offers what Sort offers, not only None, Year, Month, Day

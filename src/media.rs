@@ -38,4 +38,5 @@ pub mod text;
 #[cfg(feature = "translate")]
 pub mod translate;
 pub mod video;
+pub mod views;
 pub mod xmp;
