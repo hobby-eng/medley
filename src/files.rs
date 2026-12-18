@@ -323,7 +323,7 @@ pub fn size_text(bytes: u64) -> String {
 
 /// The extensions that name a file of the same type as `extension`: `.jpg` and `.jpeg` are one
 /// type, and so are `.tif` and `.tiff`.
-fn same_type(extension: &str) -> Vec<&str> {
+pub fn same_type(extension: &str) -> Vec<&str> {
     match extension {
         "jpg" | "jpeg" => vec!["jpg", "jpeg"],
         "tif" | "tiff" => vec!["tif", "tiff"],
@@ -428,6 +428,99 @@ pub fn publish_copy(path: &Path, bytes: &[u8], source: &Path) -> Result<(), Stri
             "A file with that name already exists. Nothing was saved; choose another name.".into(),
         ),
         Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Puts `bytes` in place of the file at `path`, which Save over the original asks for: the new
+/// file is written first beside it under a hidden name, then `trash` takes the original to the
+/// desktop's trash, where it can be restored, and the new file takes its name in one step that
+/// never replaces another file. The sidecar keeps the name, and with it the photo's tags. While
+/// the trash refuses the original nothing changes; a later step that fails says where each file
+/// is.
+pub fn replace_via_trash(
+    path: &Path,
+    bytes: &[u8],
+    trash: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    // A link is no photo of its own to replace, and a file kept read-only stays as it is.
+    let info = std::fs::symlink_metadata(path)
+        .map_err(|e| format!("{} cannot be read: {e}", label(path)))?;
+    if info.file_type().is_symlink() {
+        return Err(format!(
+            "{} is a link to another file, so it was not replaced.",
+            label(path)
+        ));
+    }
+    if info.permissions().readonly() {
+        return Err(format!(
+            "{} is read-only, so it was not replaced.",
+            label(path)
+        ));
+    }
+    #[cfg(unix)]
+    let mode = {
+        use std::os::unix::fs::PermissionsExt;
+        info.permissions().mode()
+    };
+    #[cfg(not(unix))]
+    let mode = 0;
+    let name = path
+        .file_name()
+        .ok_or("A file name is needed.")?
+        .to_string_lossy()
+        .into_owned();
+    let mut nonce = [0_u8; 8];
+    getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
+    let temporary = path.with_file_name(format!(
+        ".{name}.medley-new-{:016x}",
+        u64::from_le_bytes(nonce)
+    ));
+    if let Err(e) = fresh::new_file_granting(&temporary, mode, |file| {
+        file.write_all(bytes)?;
+        file.sync_all()
+    }) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!(
+            "The new photo could not be written beside the original, so it stays as it was: {e}"
+        ));
+    }
+    if let Err(error) = trash(path) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!(
+            "The original could not go to the trash, so it stays as it was: {error}"
+        ));
+    }
+    let moved = rename_to(&temporary, path);
+    // The new name is kept on disk before Medley says it is done.
+    if let Some(folder) = path.parent() {
+        let _ = File::open(folder).and_then(|folder| folder.sync_all());
+    }
+    // The name may be the new photo's already, when a link was made and the hidden name could
+    // not be taken off; another file there is no such case.
+    let same_file = || {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            matches!(
+                (std::fs::metadata(path), std::fs::metadata(&temporary)),
+                (Ok(a), Ok(b)) if a.dev() == b.dev() && a.ino() == b.ino()
+            )
+        }
+        #[cfg(not(unix))]
+        false
+    };
+    match moved {
+        Ok(()) => Ok(()),
+        Err(error) if same_file() => Err(format!(
+            "The photo is saved under its name, but a hidden copy of it stays beside it, {}: \
+             {error}",
+            label(&temporary)
+        )),
+        Err(error) => Err(format!(
+            "The original is in the trash, but the new photo could not take its name ({error}); \
+             it is {} in the same folder.",
+            label(&temporary)
+        )),
     }
 }
 
@@ -640,6 +733,32 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn saving_over_the_original_trashes_it_first_and_takes_its_name() {
+        let base = std::env::temp_dir().join(format!("medley-replace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("trash")).unwrap();
+        let photo = base.join("sea.jpg");
+        std::fs::write(&photo, b"old").unwrap();
+        let trash = |path: &Path| {
+            std::fs::rename(path, base.join("trash").join(path.file_name().unwrap()))
+                .map_err(|e| e.to_string())
+        };
+        replace_via_trash(&photo, b"new", trash).unwrap();
+        assert_eq!(std::fs::read(&photo).unwrap(), b"new");
+        assert_eq!(std::fs::read(base.join("trash/sea.jpg")).unwrap(), b"old");
+        // A trash that refuses changes nothing and leaves no hidden file behind.
+        let refused = replace_via_trash(&photo, b"newer", |_| Err("no trash".into()));
+        assert!(refused.is_err());
+        assert_eq!(std::fs::read(&photo).unwrap(), b"new");
+        let names: Vec<_> = std::fs::read_dir(&base)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names.len(), 2, "the photo and the trash folder: {names:?}");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
     #[cfg(unix)]
     #[test]
     fn a_small_text_is_read_and_a_pipe_is_refused_without_waiting() {

@@ -119,7 +119,7 @@ impl Library {
         self.thumbnails.want(jobs, self.taken);
     }
 
-    fn drop_thumbnail(&mut self, item: usize) {
+    pub(super) fn drop_thumbnail(&mut self, item: usize) {
         self.holding.remove(&item);
         if item >= self.items.len() {
             return;

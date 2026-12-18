@@ -859,7 +859,7 @@ already done in Settings.
      pixels only when a copy is saved.
 164. asked (2026-12-18). Draw gains the usual tools: brush (soft edge), pencil (hard, thin),
      pen (smooth, even), marker (see-through) and an eraser that takes drawn strokes away.
-165. asked (2026-12-18; changes the rule that Medley never changes an original). Saving
+165. done (2026-12-18; changes the rule that Medley never changes an original). Saving
      offers Save, over the original, besides Save a copy…: the original goes to the desktop's
      trash first, so it can be restored; the first time asks, with "Do not ask again"; the new
      file is written beside it and moved into place in one step.

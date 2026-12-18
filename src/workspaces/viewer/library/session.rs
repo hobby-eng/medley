@@ -247,8 +247,9 @@ impl SaveRequest {
             },
             compression: self.compression,
             size,
+            // Only an RGB profile describes the RGB pixels a copy holds.
             profile: if self.keep_profile {
-                export::icc_profile(bytes)
+                export::icc_profile(bytes).filter(|profile| profile.get(16..20) == Some(b"RGB "))
             } else {
                 None
             },
@@ -295,10 +296,38 @@ impl SaveRequest {
     }
 }
 
+/// The namespaces of XMP that describe data a save does not keep, or edits it would make
+/// again: a phone's motion photo and its container, an HDR gain map, Camera Raw's settings and
+/// an extended packet in further segments.
+const STALE_XMP: [&str; 5] = [
+    "http://ns.google.com/photos/1.0/camera/",
+    "http://ns.google.com/photos/1.0/container/",
+    "http://ns.adobe.com/hdr-gain-map/",
+    "http://ns.adobe.com/camera-raw-settings/",
+    "HasExtendedXMP",
+];
+
+/// The file's own XMP as Save keeps it: its orientation, if it names one, set upright; none
+/// when it describes data the save drops, or when its form is not one Medley follows, so the
+/// orientation could not be set.
+fn kept_xmp(packet: &str) -> Option<String> {
+    if STALE_XMP.iter().any(|name| packet.contains(name)) {
+        return None;
+    }
+    let turned: Vec<_> = crate::media::xmp_list::properties(packet)?
+        .into_iter()
+        .filter(|p| p.path.ends_with("tiff:Orientation") && p.value != "1")
+        .map(|p| (p.at, "1".to_owned()))
+        .collect();
+    Some(crate::media::xmp_list::with_values(packet, &turned))
+}
+
 pub(super) struct Session {
     pub generation: u64,
     path: PathBuf,
     bytes: Arc<Vec<u8>>,
+    /// What the file was as it was read, which Save checks before it replaces the file.
+    stamp: Option<super::io::Stamp>,
     source: DynamicImage,
     copy: DynamicImage,
     shown: DynamicImage,
@@ -327,6 +356,7 @@ impl Session {
         };
         Self {
             generation,
+            stamp: super::io::stamp_of(&path),
             path,
             bytes,
             shown: copy.clone(),
@@ -343,6 +373,12 @@ impl Session {
             look: None,
             histogram: false,
         }
+    }
+
+    /// The session with what the file was before it was read, for Save to check against.
+    pub fn with_stamp(mut self, stamp: Option<super::io::Stamp>) -> Self {
+        self.stamp = stamp;
+        self
     }
 
     /// The file being edited.
@@ -735,6 +771,137 @@ impl Session {
         })
     }
 
+    /// The edited photo as `output` asks, at the resolution its edits give it.
+    fn encoded(&self, output: export::Output) -> Result<(Vec<u8>, DynamicImage), String> {
+        self.encoded_from(self.render()?, output)
+    }
+
+    /// `encoded`, from the photo already rendered.
+    fn encoded_from(
+        &self,
+        image: DynamicImage,
+        mut output: export::Output,
+    ) -> Result<(Vec<u8>, DynamicImage), String> {
+        if let Some(dpi) = self.recipe.resolution() {
+            output.dpi = Some((f64::from(dpi), f64::from(dpi)));
+        } else if self.recipe.turned() {
+            // The original's resolution turns with the photo.
+            output.dpi = output.dpi.map(|(x, y)| (y, x));
+        }
+        export::encode_fitting(output.size.apply(image)?, &output)
+    }
+
+    /// Why the edited photo cannot be saved over its original, or `None`: only a JPEG or a PNG,
+    /// whose camera data a save keeps, a still one of 8 bits a channel, and a JPEG only while
+    /// nothing in it was made see-through, which JPEG cannot hold.
+    fn refuses_save_over(&self, image: &DynamicImage) -> Option<String> {
+        let name = files::label(&self.path);
+        let extension = self
+            .path
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        let jpeg = files::same_type("jpg").contains(&extension.as_str())
+            && crate::media::container::is_jpeg(&self.bytes);
+        let png = extension == "png" && crate::media::container::is_png(&self.bytes);
+        if !jpeg && !png {
+            return Some(format!(
+                "Save writes over JPEG and PNG photos, whose camera data it keeps; {name} is \
+                 neither, so Save a copy… writes it as a new file."
+            ));
+        }
+        if png {
+            let Ok((chunks, _)) = crate::media::container::png_chunks(&self.bytes) else {
+                return Some(format!(
+                    "{name} does not read whole as a PNG, so it was not replaced."
+                ));
+            };
+            if chunks.iter().any(|c| &c.kind == b"acTL") {
+                return Some(format!(
+                    "{name} is animated; Save would keep only its first frame, so Save a copy… \
+                     writes it as a new file."
+                ));
+            }
+            if chunks
+                .first()
+                .is_some_and(|c| &c.kind == b"IHDR" && c.data.get(8) == Some(&16))
+            {
+                return Some(format!(
+                    "{name} keeps 16 bits a channel, more than Save writes, so Save a copy… \
+                     writes it as a new file."
+                ));
+            }
+        }
+        let clear = image.color().has_alpha() && image.to_rgba8().pixels().any(|p| p.0[3] < 255);
+        if jpeg && clear {
+            return Some(format!(
+                "Part of {name} is now see-through, which a JPEG cannot hold; Save a copy… \
+                 writes it as a PNG."
+            ));
+        }
+        None
+    }
+
+    /// Writes the edited photo in place of the original, in the original's own format: the
+    /// original goes to the desktop's trash first, where it can be restored, and its sidecar
+    /// stays with the name. Nothing is written while StegoCode is open.
+    pub fn save_over(
+        &self,
+        request: SaveRequest,
+        selection: &AtomicU64,
+        events: &std::sync::mpsc::Sender<Event>,
+    ) -> Result<(), String> {
+        // The edits saved, as the worker has them: with none there is nothing to save.
+        let steps = self.status().steps;
+        if steps == 0 {
+            return Err("The photo has no edits to save.".into());
+        }
+        let rendered = self.render()?;
+        if let Some(why) = self.refuses_save_over(&rendered) {
+            return Err(why);
+        }
+        let mut output = request.output_for(&self.path, self.bytes.len() as u64, &self.bytes)?;
+        let format = output.format.extension();
+        let extension = self
+            .path
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        if !files::same_type(format).contains(&extension.as_str()) {
+            return Err(format!(
+                "{} would change its format, so it was not replaced.",
+                files::label(&self.path)
+            ));
+        }
+        // The file's own XMP stays, its orientation upright as the pixels now are.
+        output.xmp =
+            crate::media::annotate::own_xmp(&self.bytes).and_then(|packet| kept_xmp(&packet));
+        send(events, Event::Message("Saving over the original…".into()))?;
+        let (bytes, image) = self.encoded_from(rendered, output)?;
+        super::io::thumbnails::wait_while_held();
+        self.still_selected(selection)?;
+        if super::io::stamp_of(&self.path) != self.stamp || self.stamp.is_none() {
+            return Err(format!(
+                "{} changed on disk since it was opened, so it was not replaced; open it again, \
+                 or Save a copy….",
+                files::label(&self.path)
+            ));
+        }
+        files::replace_via_trash(&self.path, &bytes, crate::platform::trash::trash)?;
+        send(
+            events,
+            Event::Message(format!(
+                "Saved {} · {} × {} px · {}. The original is in the trash, where it can be \
+                 restored.",
+                files::label(&self.path),
+                image.width(),
+                image.height(),
+                files::size_text(bytes.len() as u64)
+            )),
+        )?;
+        send(events, Event::Replaced(self.path.clone(), steps))
+    }
+
     /// Asks for a new file name and writes the edited photo there in the chosen format.
     pub fn save(
         &self,
@@ -765,14 +932,7 @@ impl Session {
         };
         self.still_selected(selection)?;
         send(events, Event::Message("Saving the copy…".into()))?;
-        let mut output = output;
-        if let Some(dpi) = self.recipe.resolution() {
-            output.dpi = Some((f64::from(dpi), f64::from(dpi)));
-        } else if self.recipe.turned() {
-            // The original's resolution turns with the photo.
-            output.dpi = output.dpi.map(|(x, y)| (y, x));
-        }
-        let (bytes, image) = export::encode_fitting(output.size.apply(self.render()?)?, &output)?;
+        let (bytes, image) = self.encoded(output)?;
         self.still_selected(selection)?;
         files::publish_copy(&path, &bytes, &self.path)?;
         send(
@@ -850,6 +1010,28 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn save_keeps_the_files_own_xmp_upright_unless_it_describes_what_is_dropped() {
+        let packet = |inner: &str| {
+            format!(
+                "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" {inner}/></rdf:RDF></x:xmpmeta>"
+            )
+        };
+        let turned = packet(
+            "xmlns:tiff=\"http://ns.adobe.com/tiff/1.0/\" tiff:Orientation=\"6\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"",
+        );
+        let kept = kept_xmp(&turned).unwrap();
+        assert!(kept.contains("tiff:Orientation=\"1\""));
+        let motion = packet(
+            "xmlns:GCamera=\"http://ns.google.com/photos/1.0/camera/\" GCamera:MotionPhoto=\"1\"",
+        );
+        assert!(
+            kept_xmp(&motion).is_none(),
+            "the video it names is not saved"
+        );
+        assert!(kept_xmp("<a><![CDATA[x]]></a>").is_none());
+    }
     use image::{GenericImageView, Rgb, RgbImage};
     use std::sync::mpsc;
 

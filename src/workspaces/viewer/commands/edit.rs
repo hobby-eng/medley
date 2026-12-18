@@ -50,8 +50,8 @@ pub(super) const ENTRIES: &[Entry] = &[
              zooms as far as the reduced copy the editor works on shows sharply, a smaller one \
              up to 16 times. Zoomed, the wheel, the middle button or a drag where no tool draws \
              moves the photo, and the photo before editing follows; a double click where no tool \
-             draws fits it again. The original never changes; Save a copy writes the result at \
-             full size.",
+             draws fits it again. The original changes only on Save, which moves it to the trash \
+             first; Save a copy writes the result at full size.",
         ),
         ..Entry::new(Command::EditPhoto, "Edit photo…")
     },

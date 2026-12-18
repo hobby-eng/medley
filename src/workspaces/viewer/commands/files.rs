@@ -99,6 +99,30 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::SaveCopy, "Save a copy…")
     },
     Entry {
+        needs: Needs {
+            trash: true,
+            ..Needs::NOTHING
+        },
+        // A JPEG or PNG with an edit: with none there is nothing to save, and a JPEG would only
+        // lose quality.
+        enabled: |s| with_photo(s) && s.state.save_over,
+        run: |ui, _| ui.invoke_save_over(),
+        help: Help::Text(
+            "File or the editor, Save puts a JPEG or PNG photo with its edits in place of the \
+             original, in the same format, a JPEG at quality 92. The original goes to the \
+             desktop's trash first, where it can be restored, and the new file takes its name \
+             in one step. The camera data, author, copyright, place, an RGB colour profile and \
+             the file's own XMP stay (not XMP describing a motion photo, an HDR gain map or Camera \
+             Raw settings, which the save drops), and the tags kept beside it stay with the name; \
+             IPTC data, JPEG comments, PNG text and the camera maker's own notes do not. It is there once the photo has an edit, and it \
+             refuses, saying why, an animated or 16-bit PNG, a JPEG made partly see-through, a \
+             link, a read-only file, or a file changed on disk since it was opened. It asks \
+             first, unless Do not ask again was ticked; Settings, Saving over the original makes \
+             it ask again. Save a copy… keeps the original as it is.",
+        ),
+        ..Entry::new(Command::SaveOver, "Save")
+    },
+    Entry {
         keys: &[ctrl(Key::Letter('p'))],
         needs: Needs {
             print: true,

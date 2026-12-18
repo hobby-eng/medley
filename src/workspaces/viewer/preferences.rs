@@ -23,11 +23,17 @@ pub(super) fn map_allowed() -> bool {
     MAP_ALLOWED.load(Ordering::Relaxed)
 }
 
-/// Whether Move to trash asks first, for every window: Do not ask again in one stops it in all.
+/// Whether Move to trash and Save over the original ask first, for every window: Do not ask
+/// again in one stops it in all.
 static ASK_TRASH: AtomicBool = AtomicBool::new(true);
+static ASK_REPLACE: AtomicBool = AtomicBool::new(true);
 
 pub(super) fn ask_trash() -> bool {
     ASK_TRASH.load(Ordering::Relaxed)
+}
+
+pub(super) fn ask_replace() -> bool {
+    ASK_REPLACE.load(Ordering::Relaxed)
 }
 
 /// The sequence a build starts with: StegoCode's default, or none without StegoCode.
@@ -68,7 +74,9 @@ pub(super) fn load(ui: &Main) {
     }
     ui.set_remember_recent(settings.remember_recent);
     ASK_TRASH.store(settings.ask_trash, Ordering::Relaxed);
+    ASK_REPLACE.store(settings.ask_replace, Ordering::Relaxed);
     ui.set_ask_trash(settings.ask_trash);
+    ui.set_ask_replace(settings.ask_replace);
     let grid = ui.global::<PhotoGrid>();
     grid.set_shown(settings.grid);
     grid.set_size(settings.grid_size);
@@ -142,6 +150,7 @@ fn current(ui: &Main) -> Settings {
         thumbnail_cache: crate::files::thumbnails::switched_on(),
         remember_recent: super::recent::remembered(),
         ask_trash: ask_trash(),
+        ask_replace: ask_replace(),
         grid: ui.global::<PhotoGrid>().get_shown(),
         grid_size: ui.global::<PhotoGrid>().get_size(),
         compare: ui.get_edit_compare(),
@@ -177,6 +186,13 @@ pub(super) fn wire(ui: &Main) {
             ASK_TRASH.store(ui.get_ask_trash(), Ordering::Relaxed);
         }
     });
+    let weak = ui.as_weak();
+    ui.on_ask_replace_switched(move || {
+        if let Some(ui) = weak.upgrade() {
+            ASK_REPLACE.store(ui.get_ask_replace(), Ordering::Relaxed);
+        }
+    });
+    ui.on_asks_replace(ask_replace);
     let weak = ui.as_weak();
     ui.on_map_switched(move || {
         if let Some(ui) = weak.upgrade() {
@@ -227,6 +243,7 @@ pub(super) fn wire_recent(ui: &Main) {
             ui.set_thumbnail_cache(crate::files::thumbnails::switched_on());
             ui.set_remember_recent(super::recent::remembered());
             ui.set_ask_trash(ask_trash());
+            ui.set_ask_replace(ask_replace());
         }
     });
 }

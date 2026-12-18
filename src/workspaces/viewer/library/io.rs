@@ -83,6 +83,8 @@ pub(super) enum Request {
     Gather(Vec<PathBuf>),
     Edit(u64, Change),
     Save(u64, SaveRequest),
+    /// Save the edited photo over the original, which goes to the trash first.
+    SaveOver(u64, SaveRequest),
     Clean(u64, Choice),
     /// Write the plainest JPEG StegoCode takes.
     Plain(u64),
@@ -316,6 +318,8 @@ pub(super) enum Event {
     ),
     /// How a move to the trash went.
     Trashed(Trashed),
+    /// The photo at this path was saved over with this many edits, which are now in the file.
+    Replaced(PathBuf, usize),
     /// The labels the sidecars of these photos hold after a change, and how it went.
     Labelled(Vec<Labelled>, String),
     Listed(u64, Vec<PathBuf>),
@@ -422,9 +426,9 @@ struct Ahead {
 /// What a file was: its size and time of change, and on Unix also its inode and the time its
 /// entry changed, which an edit in place that keeps the time of change still moves.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Stamp(u64, std::time::SystemTime, u64, i64, i64);
+pub(super) struct Stamp(u64, std::time::SystemTime, u64, i64, i64);
 
-fn stamp_of(path: &std::path::Path) -> Option<Stamp> {
+pub(super) fn stamp_of(path: &std::path::Path) -> Option<Stamp> {
     let info = std::fs::metadata(path).ok()?;
     #[cfg(unix)]
     let more = {
@@ -605,6 +609,11 @@ impl Worker {
                 let selection = self.selection.clone();
                 let events = self.events.clone();
                 self.session(g)?.save(request, &selection, &events)?;
+            }
+            Request::SaveOver(g, request) => {
+                let selection = self.selection.clone();
+                let events = self.events.clone();
+                self.session(g)?.save_over(request, &selection, &events)?;
             }
             Request::Clean(g, choice) => {
                 let selection = self.selection.clone();
@@ -911,6 +920,8 @@ impl Worker {
                 Event::Inspected(g, Box::new(other::inspection(&path, kind))),
             );
         }
+        // What the file is before it is read, which Save checks before it replaces the file.
+        let stamp = stamp_of(&path);
         let (bytes, image) = match Self::decoded(&path, ahead) {
             Ok(decoded) => decoded,
             Err(error) => {
@@ -935,7 +946,7 @@ impl Worker {
             Event::Native(g, native, (image.width(), image.height())),
         )?;
         let pixels = (image.width(), image.height());
-        let session = Session::new(g, path.clone(), bytes.clone(), image);
+        let session = Session::new(g, path.clone(), bytes.clone(), image).with_stamp(stamp);
         send(&self.events, Event::Edited(g, session.status()))?;
         send(
             &self.events,

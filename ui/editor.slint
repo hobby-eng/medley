@@ -304,6 +304,9 @@ export component Editor inherits Rectangle {
     callback redo();
     callback reset();
     callback save();
+    // Saves over the original, which goes to the trash first, when it can.
+    callback save-over();
+    in property <bool> can-save-over;
     callback clean-save();
     // Writes the plainest JPEG StegoCode takes, for a JPEG only.
     callback clean-plain();
@@ -1140,7 +1143,8 @@ export component Editor inherits Rectangle {
         Rectangle { height: 1px; background: Theme.line; }
         Rectangle { height: Theme.control-height + 24px; background: Theme.panel2;
             HorizontalLayout { padding: 12px; spacing: 8px;
-                Caption { text: "Edits stay in Medley until you save a copy. The original file never changes."; horizontal-stretch: 1; }
+                Caption { text: "Edits stay in Medley until you save. Save puts the original in the trash first."; horizontal-stretch: 1; overflow: elide; }
+                Action { text: "Save"; available: root.can-save-over; clicked => { root.save-over(); } }
                 Action { text: "Save a copy…"; primary: true; available: root.selected >= 0; clicked => { root.save(); } }
             }
         }

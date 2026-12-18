@@ -124,6 +124,16 @@ export component Main inherits Window {
     // Move to trash asks first; Do not ask again turns it off, in every window.
     in-out property <bool> ask-trash: true;
     callback ask-trash-switched();
+    // Save over the original asks first; Do not ask again turns it off, in every window, which
+    // Rust keeps: each switch says so, and Save asks Rust whether to ask.
+    in-out property <bool> ask-replace: true;
+    callback ask-replace-switched();
+    pure callback asks-replace() -> bool;
+    property <bool> replace-quiet;
+    // Save works on a JPEG or PNG with an edit.
+    property <bool> can-save-over: root.has-photo && root.edit-steps > 0
+        && (root.browser-rows[root.browser-selected].format == "JPG" || root.browser-rows[root.browser-selected].format == "JPEG"
+            || root.browser-rows[root.browser-selected].format == "PNG");
     callback remember-recent-switched();
     // Settings chose OpenStreetMap for Browse → Map, or the plain grid.
     callback map-switched();
@@ -462,7 +472,7 @@ export component Main inherits Window {
         album-sort: Organizer.album-sort, starred: Organizer.starred, collections: root.collections-visible,
         descending: root.browser-descending, then: root.browser-then, then-descending: root.browser-then-descending,
         filter-bar: Filters.visible, filtered: Filters.any || root.query != "",
-        alpha: root.edit-alpha,
+        alpha: root.edit-alpha, save-over: root.can-save-over,
     };
     // Rust opens the dialogs that name albums and collections and that confirm a plan.
     public function show-names() { names-popup.show(); }
@@ -529,6 +539,24 @@ export component Main inherits Window {
     function source-format() -> int {
         let f = root.has-photo ? root.browser-rows[root.browser-selected].format : "";
         return f == "PNG" ? 1 : f == "WEBP" ? 2 : f == "TIF" || f == "TIFF" ? 3 : f == "GIF" ? 4 : f == "BMP" ? 5 : 0;
+    }
+    // Save: the edited photo in place of the original, in its own format at the usual quality,
+    // asked about first unless not wanted.
+    public function save-over() {
+        // With no edit there is nothing to save, and a JPEG would only lose quality.
+        if !root.can-save-over { return; }
+        root.save-purpose = 1;
+        root.export-format = root.source-format();
+        root.export-mode = 0;
+        root.export-value = 92;
+        root.export-megabytes = false;
+        root.export-resize = 0;
+        if root.asks-replace() {
+            root.replace-quiet = false;
+            replace-popup.show();
+        } else {
+            root.edit-save();
+        }
     }
     public function show-save(purpose: int) {
         if root.has-photo || (purpose == 2 && root.browser-rows.length > 0) {
@@ -958,6 +986,8 @@ export component Main inherits Window {
                 redo => { root.run(Command.redo); }
                 reset => { root.run(Command.reset-edits); }
                 save => { root.show-save(0); }
+                save-over => { root.save-over(); }
+                can-save-over: root.can-save-over;
                 clean-save => { root.clean-metadata(); }
                 clean-plain => { root.clean-plain(); }
                 clean-rows <=> root.clean-rows; clean-orientation: root.clean-orientation; clean-supported: root.clean-supported;
@@ -1155,7 +1185,9 @@ export component Main inherits Window {
             cache-switched => { root.thumbnail-cache-switched(); root.preferences-changed(); }
             remember-recent <=> root.remember-recent;
             ask-trash <=> root.ask-trash;
+            ask-replace <=> root.ask-replace;
             trash-switched => { root.ask-trash-switched(); root.preferences-changed(); }
+            replace-switched => { root.ask-replace-switched(); root.preferences-changed(); }
             recent-switched => { root.remember-recent-switched(); root.preferences-changed(); }
             map-tiles <=> MapView.online;
             map-online-built: MapView.can-go-online;
@@ -1176,6 +1208,26 @@ export component Main inherits Window {
             confirm-text: "Move to trash";
             cancel => { trash-popup.close(); root.refocus(); }
             confirm => { trash-popup.close(); root.refocus(); root.trash-copies(); }
+        }
+    }
+    replace-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(72px, (root.height - 300px) / 2); width: 520px;
+        PlanDialog {
+            title: "Save over " + (root.has-photo ? root.browser-rows[root.browser-selected].name : "the photo") + "?";
+            text: "The edited photo takes the original's name and place, in its own format at the usual quality. The original goes to the desktop's trash first, where you can restore it; its tags stay with the name. Save a copy… keeps the original as it is.";
+            confirm-text: "Save";
+            offer-quiet: true;
+            quiet <=> root.replace-quiet;
+            cancel => { replace-popup.close(); root.refocus(); }
+            confirm => {
+                replace-popup.close();
+                root.refocus();
+                if root.replace-quiet {
+                    root.ask-replace = false;
+                    root.ask-replace-switched();
+                    root.preferences-changed();
+                }
+                root.edit-save();
+            }
         }
     }
     trash-files-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(72px, (root.height - 440px) / 2); width: 520px;

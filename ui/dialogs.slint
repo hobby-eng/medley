@@ -464,7 +464,9 @@ export component SettingsDialog inherits DialogFrame {
     in-out property <bool> remember-recent;
     callback recent-switched();
     in-out property <bool> ask-trash;
+    in-out property <bool> ask-replace;
     callback trash-switched();
+    callback replace-switched();
     // Browse → Map's background from OpenStreetMap; shown when this Medley can go online.
     in-out property <bool> map-tiles;
     in property <bool> map-online-built;
@@ -533,6 +535,14 @@ export component SettingsDialog inherits DialogFrame {
             changed => { root.ask-trash = self.current == 0; root.trash-switched(); }
             accessible-role: list;
             accessible-label: "Move to trash";
+        }
+        Caption { text: "Saving over the original"; height: 16px; font-size: 11px; }
+        Seg {
+            items: ["Ask first", "Save at once"];
+            current: root.ask-replace ? 0 : 1;
+            changed => { root.ask-replace = self.current == 0; root.replace-switched(); }
+            accessible-role: list;
+            accessible-label: "Save over the original";
         }
         if root.map-online-built: Caption { text: "Map"; height: 16px; font-size: 11px; }
         if root.map-online-built: Seg {

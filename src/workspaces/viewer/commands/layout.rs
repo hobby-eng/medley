@@ -56,7 +56,7 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::AddPhotos),
                 row(C::Recent),
             ],
-            &[row(C::SaveCopy)],
+            &[row(C::SaveOver), row(C::SaveCopy)],
             &[row(C::Print)],
             &[
                 row(C::SendTo),

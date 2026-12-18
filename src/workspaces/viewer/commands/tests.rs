@@ -141,6 +141,7 @@ fn the_file_menu_and_a_photos_menu_keep_their_rows_and_order() {
             "Open file…",
             "Add photos…",
             "Recent",
+            "Save",
             "Save a copy…",
             "Print…",
             "Send to",

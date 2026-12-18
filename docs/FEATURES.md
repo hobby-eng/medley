@@ -42,6 +42,12 @@ File, Recent lists the last ten folders and photos opened in the viewer, newest 
 
 Also shown as: Clear list.
 
+### Save
+
+File menu · Linux, with the trash
+
+File or the editor, Save puts a JPEG or PNG photo with its edits in place of the original, in the same format, a JPEG at quality 92. The original goes to the desktop's trash first, where it can be restored, and the new file takes its name in one step. The camera data, author, copyright, place, an RGB colour profile and the file's own XMP stay (not XMP describing a motion photo, an HDR gain map or Camera Raw settings, which the save drops), and the tags kept beside it stay with the name; IPTC data, JPEG comments, PNG text and the camera maker's own notes do not. It is there once the photo has an edit, and it refuses, saying why, an animated or 16-bit PNG, a JPEG made partly see-through, a link, a read-only file, or a file changed on disk since it was opened. It asks first, unless Do not ask again was ticked; Settings, Saving over the original makes it ask again. Save a copy… keeps the original as it is.
+
 ### Save a copy…
 
 File menu, a photo's menu · keys `Ctrl+S` · Linux, with the file chooser
@@ -338,7 +344,7 @@ Browse, Books (Alt+9) lists the PDF, DjVu, comic (CBZ, CBR) and EPUB books of th
 
 Image menu, a photo's menu · keys `Ctrl+E`
 
-Image, Edit photo… opens the editor: crop, turns and flips, resize, colours, filters, effects, red eye and metadata cleaning, each step undoable. It shows the photo before editing beside the result, or one above the other where that shows both larger, or as Side or Stacked chooses; the line between them drags either way to give one more room. Before and after switches to the result alone, where Show original compares, and holding \ shows the photo before editing over the result until it is let go, the tool in use left as it is. Ctrl and the mouse wheel zoom at the pointer, and the buttons at the lower right zoom out, back to the whole photo and in; a large photo zooms as far as the reduced copy the editor works on shows sharply, a smaller one up to 16 times. Zoomed, the wheel, the middle button or a drag where no tool draws moves the photo, and the photo before editing follows; a double click where no tool draws fits it again. The original never changes; Save a copy writes the result at full size.
+Image, Edit photo… opens the editor: crop, turns and flips, resize, colours, filters, effects, red eye and metadata cleaning, each step undoable. It shows the photo before editing beside the result, or one above the other where that shows both larger, or as Side or Stacked chooses; the line between them drags either way to give one more room. Before and after switches to the result alone, where Show original compares, and holding \ shows the photo before editing over the result until it is let go, the tool in use left as it is. Ctrl and the mouse wheel zoom at the pointer, and the buttons at the lower right zoom out, back to the whole photo and in; a large photo zooms as far as the reduced copy the editor works on shows sharply, a smaller one up to 16 times. Zoomed, the wheel, the middle button or a drag where no tool draws moves the photo, and the photo before editing follows; a double click where no tool draws fits it again. The original changes only on Save, which moves it to the trash first; Save a copy writes the result at full size.
 
 ### Rotate left
 
@@ -608,7 +614,7 @@ Tools, File associations… shows which program opens JPEG, PNG, WebP, TIFF, GIF
 
 Tools menu · keys `Ctrl+,`
 
-Tools, Settings… sets the theme, the slideshow (seconds, order, end and file name), the shared thumbnail cache, whether File → Recent keeps its list, whether Move to trash asks first and the key sequence that opens StegoCode.
+Tools, Settings… sets the theme, the slideshow (seconds, order, end and file name), the shared thumbnail cache, whether File → Recent keeps its list, whether Move to trash and Save ask first and the key sequence that opens StegoCode.
 
 ## Help
 

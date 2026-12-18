@@ -494,6 +494,7 @@ impl Library {
             }
             // Files already moved are reported even when another folder opened meanwhile.
             Event::Trashed(report) => self.trashed(ui, report),
+            Event::Replaced(path, steps) => self.replaced(ui, &path, steps),
             Event::Labelled(labels, message) => self.labelled(ui, labels, &message),
             Event::Listed(g, paths) if g == self.scan_id() => self.add_listed(ui, paths),
             Event::Gathered(links, unreadable) => self.gathered(ui, links, unreadable),
@@ -640,6 +641,25 @@ impl Library {
             }
             .into(),
         );
+    }
+    /// A photo saved over with `steps` edits: its thumbnail and facts are read anew and, when
+    /// it is the one selected with no edit made since, it is read again, its edits now in the
+    /// file. Edits made while it saved stay, unsaved, on the photo as it was.
+    fn replaced(&mut self, ui: &Main, path: &std::path::Path, steps: usize) {
+        if let Some(item) = self.items.find(path) {
+            self.drop_thumbnail(item);
+            self.items[item].known = false;
+        }
+        self.relist_unknown(&[path.to_path_buf()]);
+        self.hold_thumbnails(ui);
+        let now = usize::try_from(ui.get_edit_steps()).unwrap_or(usize::MAX);
+        if self.selected.as_deref() == Some(path) && now == steps {
+            let index = self.selected_photo().and_then(|i| i32::try_from(i).ok());
+            self.selected = None;
+            if let Some(index) = index {
+                self.select_mode(ui, index, true);
+            }
+        }
     }
     /// Gives the selected file a new name on disk and in the list.
     fn rename(&mut self, ui: &Main, name: &str) -> Result<(), String> {

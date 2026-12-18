@@ -139,8 +139,9 @@ preview, apply black and white, sepia, warm, cool and negative filters, remove r
 the levels. Every change is a step: **Ctrl+Z** and **Ctrl+Y** take steps back and forward, and
 **Show original** compares with the file as it is.
 
-Edits never change the original. Leaving the editor or choosing another photo asks before unsaved
-edits are dropped.
+Edits change the original only on **Save**, which first moves the original to the desktop's trash,
+where it can be restored; **Save a copy…** leaves it as it is. Leaving the editor or choosing
+another photo asks before unsaved edits are dropped.
 
 ## Saving and converting
 

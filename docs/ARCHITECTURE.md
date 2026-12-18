@@ -69,11 +69,11 @@ thumbnail is decoded at full size once and then read from the shared thumbnail c
 
 ## Workspace contracts
 
-| Workspace | Operations                                                                      | Persistent state                                                        | Processing                                                   |
-| --------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------ |
-| View      | Folders, thumbnails, zoom, fullscreen, comparison, metadata and JPEG structure. | Recent folders, view preferences; the shared thumbnail cache if chosen. | Media worker.                                                |
-| Edit      | Rotation, crop, resize, brightness, cleaning, reset, recompression and export.  | Edit recipes keyed by source fingerprint. Originals remain unchanged.   | Media worker.                                                |
-| StegoCode | All core operations, Simple/Advanced controls, secret and decoy inputs.         | None by default; session memory is cleared on close.                    | Core worker; media worker receives only public carrier data. |
+| Workspace | Operations                                                                      | Persistent state                                                         | Processing                                                   |
+| --------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| View      | Folders, thumbnails, zoom, fullscreen, comparison, metadata and JPEG structure. | Recent folders, view preferences; the shared thumbnail cache if chosen.  | Media worker.                                                |
+| Edit      | Rotation, crop, resize, brightness, cleaning, reset, recompression and export.  | Edit recipes keyed by source fingerprint. Originals change only on Save. | Media worker.                                                |
+| StegoCode | All core operations, Simple/Advanced controls, secret and decoy inputs.         | None by default; session memory is cleared on close.                     | Core worker; media worker receives only public carrier data. |
 
 Registry requirements:
 
@@ -215,7 +215,7 @@ records separately. Unexplained differences block the no-private-persistence cla
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Browse/display                | Reduced decoding for thumbnails and fitted views; tiled full-resolution display at 100%. Measure 4K interaction performance.                                    |
 | Compare                       | Side-by-side or overlay, synchronized zoom and pan.                                                                                                             |
-| Edit                          | Non-destructive recipe; source unchanged; export to a new file.                                                                                                 |
+| Edit                          | Non-destructive recipe; export to a new file, or Save over the original after the original went to the desktop's trash.                                         |
 | Inspect                       | Reuse core findings; expose offsets, sizes and camera deviations. Estimate JPEG quality from quantization tables. GPS is numeric here; the map is Browse → Map. |
 | Selective cleaning            | Remove selected metadata without recompressing the scan; presets for location, personal data and embedded copies.                                               |
 | Full reset                    | Apply an allowlist; discard unknown data. Specify color and orientation handling before implementation.                                                         |

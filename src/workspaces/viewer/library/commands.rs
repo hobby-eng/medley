@@ -482,6 +482,19 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
             }
             ui.set_browser_status("Choose the folder for the converted photos…".into());
             library.send(&ui, Request::Convert(library.scan_id(), paths, request));
+        } else if library.selected.is_some() && purpose == 1 {
+            // Save keeps what the file holds: its camera data, author, place and colours.
+            let request = session::SaveRequest {
+                keep_profile: true,
+                keep: crate::media::carry::Keep {
+                    camera: true,
+                    author: true,
+                    tags: false,
+                    place: true,
+                },
+                ..request
+            };
+            library.send(&ui, Request::SaveOver(library.selection_id(), request));
         } else if library.selected.is_some() {
             ui.set_browser_status("Choose a name for the new file…".into());
             library.send(&ui, Request::Save(library.selection_id(), request));
