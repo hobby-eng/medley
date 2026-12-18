@@ -179,6 +179,34 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
             let books = ui.global::<Books>();
             books.get_page() == 1 && !books.get_busy()
         })?;
+        // Continuous: the chapter after is read in beside the one shown, and turning to it
+        // brings the one before.
+        books.set_mode(2);
+        books.invoke_mode_changed();
+        wait(&ui, "the chapter after read in", |ui| {
+            ui.global::<Books>().get_after().as_str() == "Far away, a dragon slept."
+        })?;
+        assert_eq!(books.get_before(), "", "nothing before the first chapter");
+        press(&ui, &[], Key::RightArrow);
+        wait(&ui, "the chapter before read in", |ui| {
+            let books = ui.global::<Books>();
+            books.get_text_page() == 2 && books.get_before().as_str() == "Once upon a time."
+        })?;
+        assert_eq!(books.get_after(), "", "nothing after the last chapter");
+        press(&ui, &[], Key::LeftArrow);
+        wait(&ui, "the first chapter again", |ui| {
+            let books = ui.global::<Books>();
+            books.get_text_page() == 1 && books.get_after().as_str() == "Far away, a dragon slept."
+        })?;
+        // Both chapters fit in the view: Page Down at the scroll's end turns on, Page Up back.
+        press(&ui, &[], Key::PageDown);
+        wait(&ui, "the next chapter by Page Down", |ui| {
+            ui.global::<Books>().get_text_page() == 2
+        })?;
+        press(&ui, &[], Key::PageUp);
+        wait(&ui, "the chapter before by Page Up", |ui| {
+            ui.global::<Books>().get_text_page() == 1
+        })?;
         // The reader's menu: Find chooses the match, the contents name the chapter, and a
         // bookmark comes and goes.
         books.set_find_text("UPON".into());

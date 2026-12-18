@@ -6,12 +6,13 @@
 mod reading;
 
 use super::{BookRow, Books, Library, Main, MarkRow, Organizer, io::thumbnails};
-use crate::books::{Mark, Shelf};
+use crate::books::{CONTINUOUS, MODES, Mark, Shelf};
 use crate::files;
 use crate::media::books::{self as book, Book, Page};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 use std::{
     cell::RefCell,
+    collections::BTreeMap,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, mpsc},
@@ -40,6 +41,10 @@ struct Wish {
     book: Arc<Book>,
     page: usize,
     width: u32,
+    /// Whether the page itself is drawn; it is not when its text was read in already.
+    draw: bool,
+    /// Pages read in besides as text, for Continuous.
+    near: Vec<usize>,
 }
 
 /// What the book threads report.
@@ -50,6 +55,8 @@ enum News {
     Opened(PathBuf, Result<Book, String>),
     /// A drawn page of a book.
     Drawn(PathBuf, usize, Result<DrawnPage, String>),
+    /// The chapters read in beside a page, for Continuous.
+    Near(PathBuf, Vec<(usize, String)>),
     Chosen(PathBuf),
     Exported(Result<PathBuf, String>),
     /// Reading aloud ended, or why it could not.
@@ -74,6 +81,32 @@ struct Open {
     page: usize,
     /// A page was asked for since the book opened.
     shown: bool,
+    /// The page drawn last, which shows, or 0.
+    drawn: usize,
+    /// The text of the page shown and of the chapters beside it, for Continuous.
+    texts: BTreeMap<usize, String>,
+}
+
+impl Open {
+    /// What to draw for the page asked for, with the chapters beside it that Continuous needs
+    /// and the book has not read in yet.
+    fn wish(&self, width: u32, mode: i32) -> Wish {
+        let continuous = mode == i32::from(CONTINUOUS) && self.book.kind.is_text();
+        let near = [self.page.checked_sub(1), self.page.checked_add(1)]
+            .into_iter()
+            .flatten()
+            .filter(|near| continuous && (1..=self.book.pages).contains(near))
+            .filter(|near| !self.texts.contains_key(near))
+            .collect();
+        Wish {
+            path: self.path.clone(),
+            book: Arc::clone(&self.book),
+            page: self.page,
+            width,
+            draw: !self.texts.contains_key(&self.page),
+            near,
+        }
+    }
 }
 
 /// The books of one window.
@@ -188,17 +221,27 @@ impl State {
             let started = std::thread::Builder::new()
                 .name("viewer-book-pages".into())
                 .spawn(move || {
-                    while let Ok(mut wish) = wished.recv() {
-                        // Only the newest wish is drawn.
-                        while let Ok(newer) = wished.try_recv() {
+                    // A wish that came while the chapters beside a page were read in.
+                    let mut next: Option<Wish> = None;
+                    loop {
+                        let Some(mut wish) = next.take().or_else(|| wished.recv().ok()) else {
+                            return;
+                        };
+                        // Only the newest wish is drawn; a draw of the same page it replaces
+                        // still happens.
+                        while let Ok(mut newer) = wished.try_recv() {
+                            newer.draw |=
+                                wish.draw && newer.page == wish.page && newer.path == wish.path;
                             wish = newer;
                         }
+                        if !wish.draw {
+                            if read_near(&wish, &wished, &mut next, &news).is_err() {
+                                return;
+                            }
+                            continue;
+                        }
                         thumbnails::wait_while_held();
-                        let drawn = std::panic::catch_unwind(|| {
-                            book::page(&wish.path, &wish.book, wish.page, wish.width)
-                        })
-                        .unwrap_or_else(|_| Err("This page broke the reader.".into()))
-                        .map(|page| match page {
+                        let drawn = read_page(&wish, wish.page).map(|page| match page {
                             Page::Picture(image) => {
                                 DrawnPage::Picture(slint::SharedPixelBuffer::clone_from_slice(
                                     image.as_raw(),
@@ -208,7 +251,11 @@ impl State {
                             }
                             Page::Text(text) => DrawnPage::Text(text),
                         });
-                        if news.send(News::Drawn(wish.path, wish.page, drawn)).is_err() {
+                        if news
+                            .send(News::Drawn(wish.path.clone(), wish.page, drawn))
+                            .is_err()
+                            || read_near(&wish, &wished, &mut next, &news).is_err()
+                        {
                             return;
                         }
                     }
@@ -221,6 +268,38 @@ impl State {
             let _ = wishes.send(wish);
         }
     }
+}
+
+/// Reads in the chapters beside the wish's page and sends them, those read before a newer wish
+/// comes, which is kept in `next`. An error: the reader is gone.
+fn read_near(
+    wish: &Wish,
+    wished: &mpsc::Receiver<Wish>,
+    next: &mut Option<Wish>,
+    news: &mpsc::Sender<News>,
+) -> Result<(), ()> {
+    let mut near = Vec::new();
+    for page in &wish.near {
+        if let Ok(newer) = wished.try_recv() {
+            *next = Some(newer);
+            break;
+        }
+        thumbnails::wait_while_held();
+        if let Ok(Page::Text(text)) = read_page(wish, *page) {
+            near.push((*page, text));
+        }
+    }
+    if near.is_empty() {
+        return Ok(());
+    }
+    news.send(News::Near(wish.path.clone(), near))
+        .map_err(|_| ())
+}
+
+/// Page `page` of the wish's book, drawn or read as text, or why not.
+fn read_page(wish: &Wish, page: usize) -> Result<Page, String> {
+    std::panic::catch_unwind(|| book::page(&wish.path, &wish.book, page, wish.width))
+        .unwrap_or_else(|_| Err("This page broke the reader.".into()))
 }
 
 /// The books of a folder, without its subfolders and hidden files, by name.
@@ -413,18 +492,23 @@ impl Library {
         let turned = open.page != page || !open.shown;
         open.page = page;
         open.shown = true;
-        let wish = Wish {
-            path: open.path.clone(),
-            book: Arc::clone(&open.book),
-            page,
-            width,
-        };
-        let path = open.path.clone();
         let books = ui.global::<Books>();
+        let wish = open.wish(width, books.get_mode());
+        // A chapter read in already shows at once.
+        if let Some(text) = open.texts.get(&page).filter(|_| !wish.draw) {
+            let drawn = Ok(DrawnPage::Text(text.clone()));
+            let _ = self
+                .books
+                .news
+                .send(News::Drawn(open.path.clone(), page, drawn));
+        }
+        let path = open.path.clone();
         books.set_page(i32::try_from(page).unwrap_or(i32::MAX));
         books.set_page_entry(page.to_string().into());
         books.set_busy(true);
-        self.books.draw(wish);
+        if wish.draw || !wish.near.is_empty() {
+            self.books.draw(wish);
+        }
         // A redraw for a new width is no turn: the keys and the scroll stay.
         if !turned {
             return;
@@ -526,11 +610,46 @@ impl Library {
         let Some(path) = self.books.open.as_ref().map(|open| open.path.clone()) else {
             return;
         };
-        let mode = u8::try_from(ui.global::<Books>().get_mode().clamp(0, 1)).unwrap_or(0);
+        let last = MODES.len() - 1;
+        let mode =
+            usize::try_from(ui.global::<Books>().get_mode()).map_or(0, |mode| mode.min(last));
+        let mode = u8::try_from(mode).unwrap_or(0);
         let kept = self
             .books
             .change(|shelf| shelf.books.entry(path).or_default().mode = mode);
         self.keep_problem(&ui.global::<Books>(), kept);
+        self.read_near(ui);
+    }
+
+    /// Reads in the chapters beside the page shown that Continuous needs, without turning.
+    fn read_near(&mut self, ui: &Main) {
+        let width = self.books.width;
+        let Some(open) = &self.books.open else {
+            return;
+        };
+        let mut wish = open.wish(width, ui.global::<Books>().get_mode());
+        wish.draw = false;
+        if !wish.near.is_empty() {
+            self.books.draw(wish);
+        }
+    }
+
+    /// The chapters beside the page shown, as far as they are read in, for Continuous; the
+    /// others are let go.
+    fn show_near(&mut self, ui: &Main) {
+        let Some(open) = &mut self.books.open else {
+            return;
+        };
+        let (page, drawn) = (open.page, open.drawn);
+        open.texts
+            .retain(|near, _| near.abs_diff(page) <= 1 || near.abs_diff(drawn) <= 1);
+        let text = |near: Option<usize>| {
+            near.and_then(|near| open.texts.get(&near))
+                .map_or("", String::as_str)
+        };
+        let books = ui.global::<Books>();
+        books.set_before(text(drawn.checked_sub(1).filter(|_| drawn > 1)).into());
+        books.set_after(text(drawn.checked_add(1).filter(|_| drawn > 0)).into());
     }
 
     /// Takes away the bookmark of the page shown.
@@ -698,14 +817,15 @@ impl Library {
                     books.set_finding(false);
                     self.forget_find(ui);
                     self.end_signing(ui);
-                    books.set_picture(Image::default());
-                    books.set_text("".into());
+                    clear_page(&books);
                     books.set_reading(true);
                     self.books.open = Some(Open {
                         path,
                         book: Arc::new(opened),
                         page: start,
                         shown: false,
+                        drawn: 0,
+                        texts: BTreeMap::new(),
                     });
                     self.go_to(ui, start);
                     self.show_marks(ui);
@@ -727,6 +847,15 @@ impl Library {
                     }
                     books.set_busy(false);
                     books.set_drawn(books.get_drawn().wrapping_add(1));
+                    // A page that could not be drawn leaves the one shown, and its neighbours.
+                    if let Some(open) = self.books.open.as_mut().filter(|_| drawn.is_ok()) {
+                        open.drawn = page;
+                        if let Ok(DrawnPage::Text(text)) = &drawn {
+                            open.texts.insert(page, text.clone());
+                        }
+                        books.set_text_page(i32::try_from(page).unwrap_or(i32::MAX));
+                        self.show_near(ui);
+                    }
                     match drawn {
                         Ok(DrawnPage::Picture(pixels)) => {
                             books.set_problem(
@@ -748,6 +877,12 @@ impl Library {
                             }
                         }
                         Err(error) => books.set_problem(error.into()),
+                    }
+                }
+                News::Near(path, texts) => {
+                    if let Some(open) = self.books.open.as_mut().filter(|open| open.path == path) {
+                        open.texts.extend(texts);
+                        self.show_near(ui);
                     }
                 }
                 News::Chosen(folder) => {
@@ -932,6 +1067,15 @@ impl Library {
     }
 }
 
+/// The reader shows no page, nor chapters beside one.
+fn clear_page(books: &Books) {
+    books.set_picture(Image::default());
+    books.set_text("".into());
+    books.set_text_page(0);
+    books.set_before("".into());
+    books.set_after("".into());
+}
+
 /// Lines of the same text, as many as a long chapter holds, which the reader lays out to know a
 /// line's height to a small part of a pixel.
 fn line_probe() -> String {
@@ -976,8 +1120,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         let books = ui.global::<Books>();
         books.set_reading(false);
         library.end_signing(&ui);
-        books.set_picture(Image::default());
-        books.set_text("".into());
+        clear_page(&books);
         library.book_rows(&ui);
     });
     on!(on_go, |library, ui, page| {

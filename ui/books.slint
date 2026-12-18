@@ -98,8 +98,13 @@ export global Books {
     callback voice-chosen(int);
     callback try-voice();
     // How a book read as text shows, kept for each book: 0 a chapter that scrolls, 1 pages
-    // that fit the reader with no scrolling.
+    // that fit the reader with no scrolling, 2 the book as one scroll.
     in-out property <int> mode;
+    // The page whose text shows, and in Continuous the chapters before and after it, as far as
+    // they are read in.
+    in property <int> text-page;
+    in property <string> before;
+    in property <string> after;
     // Lines of the same text, which the reader lays out to measure a line's height.
     in property <string> line-probe: "Ag\nAg";
     callback mode-changed();
@@ -162,6 +167,19 @@ component ReaderEdge inherits TouchArea {
             self.right-pressed(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
         }
     }
+}
+
+// Continuous: a chapter beside the one read, laid out as its text.
+component ReaderNeighbour inherits Text {
+    height: self.preferred-height;
+    wrap: word-wrap;
+    font-size: Books.font-size * 1px;
+}
+
+// Continuous: the short rule between two chapters.
+component ReaderRule inherits Rectangle {
+    height: 1px;
+    opacity: 0.3;
 }
 
 component BookLine inherits Rectangle {
@@ -232,7 +250,140 @@ export component BooksPane inherits VerticalLayout {
             if !Books.finding { self.focus(); }
             // The caret goes to the top too, so the next page's text does not scroll to it.
             words.set-selection-offsets(0, 0);
-            if !Books.is-text { pictures.content-y = 0; } else { self.screen = 0; self.share = 0; words-view.content-y = 0; }
+            if !Books.is-text {
+                pictures.content-y = 0;
+            } else if self.flowing {
+                // Continuous: the page turned to shows from its top, unless the scroll came to it;
+                // another book's page always does.
+                if self.anchor-page != Books.page || Books.text-page == 0 {
+                    self.anchor-page = Books.page;
+                    self.anchor-share = 0;
+                    self.anchor-lift = 24px;
+                    self.place-view();
+                }
+            } else {
+                self.screen = 0;
+                self.share = 0;
+                words-view.content-y = 0;
+            }
+        }
+        // Continuous: the chapter shown between the one before and the one after, as one scroll.
+        // The chapter at the reading line, a third down the view, is the page shown; its
+        // neighbours are read in as it changes.
+        property <bool> flowing: Books.is-text && Books.mode == 2;
+        property <length> gap: 64px;
+        // Where the chapter shown and the one after start in the scroll.
+        property <length> words-top: self.flowing && Books.before != "" ? 24px + before-words.preferred-height + self.gap : 24px;
+        property <length> after-top: self.words-top + words.preferred-height + self.gap;
+        // The view's place: the top lies `lift` above the share of the chapter `page`.
+        property <int> anchor-page;
+        property <float> anchor-share;
+        property <length> anchor-lift;
+        // Where the reader last put the view itself, which notes no place.
+        property <length> placed: 1px;
+        // The chapter read: -1 the one before, 0 the one shown, 1 the one after; the one at the
+        // reading line, or at either end of the scroll the one there. The space between two
+        // chapters belongs to the second.
+        function reading-part() -> int {
+            let top = -words-view.content-y;
+            if top >= words-view.content-height - words-view.visible-height - 1px && Books.after != "" { return 1; }
+            if top <= 1px && Books.before != "" { return -1; }
+            let line = top + words-view.visible-height / 3;
+            if Books.after != "" && line >= self.after-top - self.gap { return 1; }
+            if Books.before != "" && line < self.words-top - self.gap { return -1; }
+            return 0;
+        }
+        function part-top(part: int) -> length {
+            return part < 0 ? 24px : part > 0 ? self.after-top : self.words-top;
+        }
+        function part-height(part: int) -> length {
+            return Math.max(1px, part < 0 ? before-words.preferred-height : part > 0 ? after-words.preferred-height : words.preferred-height);
+        }
+        // Notes where the view is, and turns to the chapter read when it is the one after while
+        // the reader scrolls down (`way` 1), or the one before while they scroll up (-1). While a
+        // page is being turned to, only that page's place is noted.
+        function note-place(way: int) {
+            let part = self.reading-part();
+            if self.pending() && Books.text-page + part != Books.page { return; }
+            self.anchor-page = Books.text-page + part;
+            self.anchor-share = (-words-view.content-y - self.part-top(part)) / self.part-height(part);
+            self.anchor-lift = 0;
+            if part != 0 && part == way { self.turn-to(Books.text-page + part); }
+        }
+        // A page turned to is being drawn. One that could not be drawn is not waited for.
+        function pending() -> bool {
+            return Books.busy && Books.page != Books.text-page;
+        }
+        // Turns to `page` when it is in the book and no turn is pending.
+        function can-turn(page: int) -> bool {
+            return !self.pending() && page >= 1 && page <= Books.pages && page != Books.page;
+        }
+        function turn-to(page: int) {
+            if self.can-turn(page) { Books.go(page); }
+        }
+        // A push at the scroll's end turns on past the page shown and one asked for that could
+        // not be drawn; back, the chapter before shows from its end.
+        function end-turn(way: int) {
+            let shown = Books.text-page == 0 ? Books.page : Books.text-page;
+            let page = way > 0 ? Math.max(Books.page, shown) + 1 : Math.min(Books.page, shown) - 1;
+            if !self.can-turn(page) { return; }
+            if way < 0 {
+                self.anchor-page = page;
+                self.anchor-share = 1;
+                self.anchor-lift = words-view.visible-height - 24px;
+            }
+            Books.go(page);
+        }
+        // Continuous: `step` down (1) or up (-1), or pushed at the scroll's end, the chapter on.
+        function flow(way: int, step: length) {
+            if self.at-end(way) { self.end-turn(way); } else { self.scroll(way * step); }
+        }
+        // Whether the scroll can go no further down (1) or up (-1).
+        function at-end(way: int) -> bool {
+            return way > 0 ? -words-view.content-y >= words-view.content-height - words-view.visible-height - 1px : words-view.content-y >= -1px;
+        }
+        // Puts the view back on the place noted, as the chapters around it are laid out anew.
+        function place-view() {
+            // Only once the mode has taken up the place read.
+            if self.shown-mode != 2 { return; }
+            let part = self.anchor-page - Books.text-page;
+            if part < -1 || part > 1 || (part < 0 && Books.before == "") || (part > 0 && Books.after == "") { return; }
+            let y = self.part-top(part) + self.anchor-share * self.part-height(part) - self.anchor-lift;
+            self.placed = Math.min(0px, Math.max(words-view.visible-height - words-view.content-height, -y));
+            words-view.content-y = self.placed;
+            // The way the reader scrolls is reckoned from here on, the scroll's place being new.
+            self.last-y = self.placed;
+        }
+        property <length> view-height: words-view.visible-height;
+        changed view-height => { if self.flowing { self.place-view(); } }
+        property <length> after-laid: self.flowing ? after-words.preferred-height : 0px;
+        property <int> text-page: Books.text-page;
+        changed words-top => { if self.flowing { self.place-view(); } }
+        changed after-top => { if self.flowing { self.place-view(); } }
+        changed after-laid => { if self.flowing { self.place-view(); } }
+        changed text-page => { if self.flowing { self.place-view(); } }
+        // Another mode keeps the place read: where the view's top lies below the chapter's text
+        // top, as the mode left gives it.
+        property <int> shown-mode;
+        changed flowing => { self.settle-mode(); }
+        function settle-mode() {
+            let mode = self.paged ? 1 : self.flowing ? 2 : 0;
+            if mode == self.shown-mode { return; }
+            if !Books.is-text { self.shown-mode = mode; return; }
+            let part = self.anchor-page - Books.text-page;
+            let y = self.shown-mode != 2 ? -words-view.content-y - 24px : part < 0 ? -24px : part > 0 ? words.preferred-height : self.anchor-share * words.preferred-height - self.anchor-lift;
+            self.shown-mode = mode;
+            if mode == 1 {
+                self.show-screen(Math.floor((y + 24px + self.line / 2) / self.page-step));
+            } else if mode == 2 {
+                // A book just opened shows its page from the top once drawn.
+                self.anchor-page = Books.text-page == 0 ? Books.page : Books.text-page;
+                self.anchor-share = Books.text-page == 0 ? 0 : Math.max(0px, y + 24px) / Math.max(1px, words.preferred-height);
+                self.anchor-lift = 24px;
+                self.place-view();
+            } else {
+                words-view.content-y = Math.min(0px, Math.max(words-view.visible-height - words-view.content-height, -(y + 24px)));
+            }
         }
         // Pages: the chapter cut into screens that fit the reader, each a whole number of lines,
         // which the keys, the wheel and a click on a side turn.
@@ -281,20 +432,18 @@ export component BooksPane inherits VerticalLayout {
         changed page-step => { self.keep-place(); }
         property <length> laid: words.preferred-height;
         changed laid => { self.keep-place(); }
-        // Pages takes up the screen at the top of the chapter's view; Chapter keeps the view
-        // within its shorter text.
-        changed paged => {
-            if self.paged {
-                self.show-screen(Math.floor(-words-view.content-y / self.page-step));
-            } else if Books.is-text {
-                words-view.content-y = Math.max(words-view.visible-height - words-view.content-height, words-view.content-y);
-            }
-        }
+        changed paged => { self.settle-mode(); }
         // Anything else that moves the view, such as the text field bringing the caret into view
         // while the mouse chooses text, is undone.
         property <length> view-y: words-view.content-y;
+        // Where the view was, to know which way the reader scrolls.
+        property <length> last-y;
         changed view-y => {
             if self.paged && self.view-y != -self.screen * self.page-step { self.put-view(); }
+            // Continuous: the scroll moved by the reader turns to the chapter it brings.
+            let way = self.view-y < self.last-y ? 1 : -1;
+            self.last-y = self.view-y;
+            if self.flowing && self.view-y != self.placed { self.note-place(way); }
         }
         // The chapter turned back to is drawn: its last screen shows. Another page drawn, or
         // none, lets go of the wish.
@@ -310,7 +459,13 @@ export component BooksPane inherits VerticalLayout {
         changed signing => {
             if self.signing { pictures.content-y = Math.min(0, pictures.visible-height - pictures.content-height); }
         }
-        init => { self.focus(); }
+        init => {
+            self.focus();
+            self.shown-mode = self.paged ? 1 : self.flowing ? 2 : 0;
+            // Continuous: the page opened shows from its top once drawn.
+            self.anchor-page = Books.page;
+            self.anchor-lift = 24px;
+        }
         // The text pages' paper and ink as the theme chosen gives them.
         property <color> paper: Books.theme == 1 ? #fbfaf6 : Books.theme == 2 ? #f3ead6 : Books.theme == 3 ? #1d1e20 : Theme.panel;
         property <color> ink: Books.theme == 1 ? #1d1d1f : Books.theme == 2 ? #5b4636 : Books.theme == 3 ? #d6d6d2 : Theme.text;
@@ -328,6 +483,10 @@ export component BooksPane inherits VerticalLayout {
         function turn(e: KeyEvent) -> bool {
             if self.paged && (e.text == Key.RightArrow || e.text == Key.PageDown || e.text == " " || e.text == Key.DownArrow) { self.next-screen(); return true; }
             if self.paged && (e.text == Key.LeftArrow || e.text == Key.PageUp || e.text == Key.UpArrow) { self.previous-screen(); return true; }
+            if self.flowing && (e.text == Key.PageDown || e.text == " ") { self.flow(1, words-view.visible-height - 48px); return true; }
+            if self.flowing && e.text == Key.PageUp { self.flow(-1, words-view.visible-height - 48px); return true; }
+            if self.flowing && e.text == Key.DownArrow { self.flow(1, 60px); return true; }
+            if self.flowing && e.text == Key.UpArrow { self.flow(-1, 60px); return true; }
             if e.text == Key.RightArrow || e.text == Key.PageDown || e.text == " " { Books.go(Books.page + 1); return true; }
             if e.text == Key.LeftArrow || e.text == Key.PageUp { Books.go(Books.page - 1); return true; }
             if e.text == Key.Home { Books.go(1); return true; }
@@ -521,7 +680,7 @@ export component BooksPane inherits VerticalLayout {
                         vertical-scrollbar-policy: reader.paged ? always-off : as-needed;
                         content-width: self.visible-width;
                         // Pages: room for the last screen at the top of the view.
-                        content-height: Math.max(self.visible-height, words.preferred-height + 48px, reader.paged ? (reader.screens - 1) * reader.page-step + self.visible-height : 0px);
+                        content-height: Math.max(self.visible-height, (reader.flowing && Books.after != "" ? reader.after-top + after-words.preferred-height : reader.words-top + words.preferred-height) + 24px, reader.paged ? (reader.screens - 1) * reader.page-step + self.visible-height : 0px);
                         // Beneath the text, which passes it the right button and the wheel: the
                         // menu, with the text chosen; in Pages, a screen each notch of the wheel.
                         ReaderEdge {
@@ -530,6 +689,9 @@ export component BooksPane inherits VerticalLayout {
                             clicked => { reader.focus(); }
                             right-pressed(x, y) => { reader.menu-at(x, y); }
                             scroll-event(e) => {
+                                // Continuous: the wheel at the scroll's end turns to the chapter on.
+                                let way = e.delta-y < 0px ? 1 : -1;
+                                if reader.flowing && e.delta-y != 0 && reader.at-end(way) { reader.end-turn(way); return accept; }
                                 if !reader.paged || e.delta-y == 0 { return reject; }
                                 if (reader.wheeled > 0px && e.delta-y < 0px) || (reader.wheeled < 0px && e.delta-y > 0px) { reader.wheeled = 0px; }
                                 reader.wheeled += e.delta-y;
@@ -541,9 +703,24 @@ export component BooksPane inherits VerticalLayout {
                             }
                         }
                         // The page's text, read only, chosen with the mouse as in a text field.
+                        // Continuous: the chapter before, read only, and a rule between.
+                        before-words := ReaderNeighbour {
+                            x: 32px;
+                            width: parent.width - 64px;
+                            y: 24px;
+                            visible: reader.flowing && Books.before != "";
+                            text: Books.before;
+                            color: reader.ink;
+                        }
+                        if reader.flowing && Books.before != "": ReaderRule {
+                            x: (parent.width - self.width) / 2;
+                            y: reader.words-top - reader.gap / 2;
+                            width: 80px;
+                            background: reader.ink;
+                        }
                         words := TextInput {
                             x: 32px;
-                            y: 24px;
+                            y: reader.words-top;
                             width: parent.width - 64px;
                             height: self.preferred-height;
                             text: Books.text;
@@ -572,6 +749,8 @@ export component BooksPane inherits VerticalLayout {
                                     }
                                     return;
                                 }
+                                // Continuous: the scroll moves by itself only for text Rust chose.
+                                if reader.flowing && !reader.follow { return; }
                                 let top = self.y + point.y;
                                 let bottom = top + Books.font-size * 1.6px;
                                 if top < -words-view.content-y {
@@ -579,7 +758,27 @@ export component BooksPane inherits VerticalLayout {
                                 } else if bottom > -words-view.content-y + words-view.visible-height {
                                     words-view.content-y = Math.max(words-view.visible-height - words-view.content-height, -(bottom + 12px - words-view.visible-height));
                                 }
+                                if reader.flowing {
+                                    reader.placed = words-view.content-y;
+                                    reader.last-y = words-view.content-y;
+                                    reader.note-place(0);
+                                }
                             }
+                        }
+                        // Continuous: a rule, and the chapter after, read only.
+                        if reader.flowing && Books.after != "": ReaderRule {
+                            x: (parent.width - self.width) / 2;
+                            y: reader.after-top - reader.gap / 2;
+                            width: 80px;
+                            background: reader.ink;
+                        }
+                        after-words := ReaderNeighbour {
+                            x: 32px;
+                            width: parent.width - 64px;
+                            y: reader.after-top;
+                            visible: reader.flowing && Books.after != "";
+                            text: Books.after;
+                            color: reader.ink;
                         }
                     }
                     // Pages: the paper hides the parts of lines at the screen's edges, and the sides
@@ -737,7 +936,7 @@ export component BooksPane inherits VerticalLayout {
                     spacing: 4px;
                     padding-left: 10px;
                     Caption { text: "Reading"; width: 48px; }
-                    for name[i] in ["Chapter", "Pages"]: Action {
+                    for name[i] in ["Chapter", "Pages", "Continuous"]: Action {
                         text: name;
                         compact: true;
                         focus-on-click: false;

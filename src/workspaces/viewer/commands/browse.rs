@@ -119,9 +119,11 @@ pub(super) const ENTRIES: &[Entry] = &[
              books.txt beside the albums (by default ~/.local/share/medley) for this account, \
              never in the book, and Export notes… writes them to a new text file. In an EPUB or \
              FB2 the text can be chosen with the mouse; a right click opens the reader's menu: \
-             Reading (Chapter, a chapter that scrolls, or Pages, screens that fit the reader \
-             with no scrolling, turned by the arrow keys, Page Up and Down, Space, the wheel or \
-             a click on a side; kept for each book), Copy, Copy as quote (with the author, \
+             Reading (Chapter, a chapter that scrolls; Pages, screens that fit the reader with \
+             no scrolling, turned by the arrow keys, Page Up and Down, Space, the wheel or a \
+             click on a side; or Continuous, the book as one scroll, the chapters before and \
+             after read in as the one read changes; kept for each book), Copy, Copy as quote \
+             (with the author, \
              title and page), Search in the book, Search \
              the web (in a build that may go online, in the browser, only on a click), \
              Highlight in yellow, green, blue or pink, Add note… on the text chosen (both kept \

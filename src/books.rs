@@ -34,7 +34,10 @@ pub struct Highlight {
 }
 
 /// The reading modes' names as the file keeps them, from 0.
-pub const MODES: [&str; 2] = ["chapter", "pages"];
+pub const MODES: [&str; 3] = ["chapter", "pages", "continuous"];
+
+/// The mode that shows the book as one scroll, the chapters beside the one read read in.
+pub const CONTINUOUS: u8 = 2;
 
 /// The highlight colours' names, from 1.
 pub const COLOURS: [&str; 4] = ["yellow", "green", "blue", "pink"];
@@ -50,7 +53,8 @@ impl Highlight {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reading {
     pub last_page: Option<usize>,
-    /// How the book shows when read as text: 0 a chapter that scrolls, 1 pages.
+    /// How the book shows when read as text: 0 a chapter that scrolls, 1 pages, 2 the book as
+    /// one scroll.
     pub mode: u8,
     pub bookmarks: Vec<Mark>,
     pub notes: Vec<Mark>,

@@ -518,6 +518,25 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        name: "books-continuous",
+        setup: |ui| {
+            let books = ui.global::<Books>();
+            books.set_title("A Story.epub".into());
+            books.set_reading(true);
+            books.set_is_text(true);
+            books.set_page(2);
+            books.set_pages(12);
+            books.set_text_page(2);
+            books.set_page_entry("2".into());
+            books.set_before("The end of the first chapter: the boats came home.".into());
+            books.set_text("Chapter Two\n\nThe harbour was quiet in the early light.".into());
+            books.set_after("Chapter Three\n\nBy noon the wind had turned.".into());
+            books.set_font_size(17);
+            books.set_mode(2);
+            ui.global::<Organizer>().set_browse(8);
+        },
+    },
+    Screen {
         name: "books-signing",
         setup: |ui| {
             let books = ui.global::<Books>();
