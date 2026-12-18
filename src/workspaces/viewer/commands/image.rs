@@ -192,7 +192,8 @@ pub(super) const ENTRIES: &[Entry] = &[
             "Image, Signature… opens the signature pad: sign once with the mouse or a pen, in \
              black or blue ink, and keep it. Medley keeps it in your account's own settings \
              folder, a file only you can read, and never sends it anywhere. Clear starts again; \
-             Forget kept signature removes the file.",
+             Forget kept signature removes the file. Browse, Books lays it on a page of a PDF \
+             with Sign page….",
         ),
         ..Entry::new(Command::Signature, "Signature…")
     },

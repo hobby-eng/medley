@@ -27,6 +27,8 @@ pub mod models;
 pub mod ocr;
 pub mod panorama;
 pub mod pdf;
+#[cfg(feature = "books")]
+pub mod pdf_sign;
 pub mod perspective;
 pub mod picture;
 pub mod recipe;

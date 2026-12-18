@@ -336,7 +336,7 @@ Browse, Music (Alt+8) lists the music of the open folder, or of another folder o
 
 Browse menu · keys `Alt+9`
 
-Browse, Books (Alt+9) lists the PDF, DjVu, comic (CBZ, CBR) and EPUB books of the open folder, or of another folder, and reads one: a double click opens it where reading stopped. The arrow keys and Page Up and Down turn the pages; Bookmark marks the page, and a note can be added to it. Places, bookmarks and notes stay in books.txt beside the albums (by default ~/.local/share/medley) for this account, never in the book, and Export notes… writes them to a new text file. On Linux, PDF pages are drawn by Poppler, DjVu by DjVuLibre and CBR archives read by unrar, where installed.
+Browse, Books (Alt+9) lists the PDF, DjVu, comic (CBZ, CBR) and EPUB books of the open folder, or of another folder, and reads one: a double click opens it where reading stopped. The arrow keys and Page Up and Down turn the pages; Bookmark marks the page, and a note can be added to it. Places, bookmarks and notes stay in books.txt beside the albums (by default ~/.local/share/medley) for this account, never in the book, and Export notes… writes them to a new text file. Sign page… lays your kept signature (Image, Signature…) on the page of a PDF shown: drag it where it belongs and its corner to resize it, then Save signed copy writes book-signed.pdf beside it, the signature added at the end so every byte of the book stays; the book itself never changes. A digital signature made before shows the document as changed since; an encrypted, damaged or certified PDF is refused. On Linux, PDF pages are drawn by Poppler, DjVu by DjVuLibre and CBR archives read by unrar, where installed.
 
 ## Image
 
@@ -448,7 +448,7 @@ Image, Add signature lays your signature on the photo as one stroke of the Draw 
 
 Draw and text submenu
 
-Image, Signature… opens the signature pad: sign once with the mouse or a pen, in black or blue ink, and keep it. Medley keeps it in your account's own settings folder, a file only you can read, and never sends it anywhere. Clear starts again; Forget kept signature removes the file.
+Image, Signature… opens the signature pad: sign once with the mouse or a pen, in black or blue ink, and keep it. Medley keeps it in your account's own settings folder, a file only you can read, and never sends it anywhere. Clear starts again; Forget kept signature removes the file. Browse, Books lays it on a page of a PDF with Sign page….
 
 ### Auto-crop borders…
 

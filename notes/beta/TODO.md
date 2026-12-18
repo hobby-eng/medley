@@ -848,11 +848,12 @@ already done in Settings.
 160. done (2026-12-18). Add text reworked: a click on the photo places the text there (its
      box then drags); the size is a font size; every font of the system can be chosen; bold,
      italic and underline; alignment left, centre, right and justified for text of several lines.
-161. part done (2026-12-18): photos. Signature: draw a signature with the mouse or a pen
-     once, keep it, and place it on a photo or on a page of a PDF, as signing a document.
-     Image → Signature… is the pad (black or blue ink), kept in the settings folder for this
-     account alone; Add signature lays it as one Draw stroke with the pen lifted between its
-     lines, chosen to move and resize. A page of a PDF is still to come.
+161. done (2026-12-18). Signature: draw a signature with the mouse or a pen once, keep it,
+     and place it on a photo or on a page of a PDF, as signing a document. Image →
+     Signature… is the pad (black or blue ink), kept in the settings folder for this account
+     alone; Add signature lays it as one Draw stroke with the pen lifted between its lines,
+     chosen to move and resize. Browse → Books, Sign page… places it on a PDF page and Save
+     signed copy writes name-signed.pdf as an incremental update (lopdf).
 162. done (2026-12-18). Draw and Text panels get Undo and Redo of their own, one step at
      a time, besides the ones above the photo; the status line drops the last tool's hint
      ("Put the four corners…") when the tool changes.

@@ -32,11 +32,13 @@ pub fn pdf_info(path: &Path) -> Result<crate::media::books::PdfInfo, String> {
     ))
 }
 
-/// Page `page` (from 1) of a PDF as a PNG file `width` pixels wide.
+/// Page `page` (from 1) of a PDF as a PNG file `width` pixels wide: the part of it shown, its
+/// crop box, as other readers show it.
 pub fn pdf_page(path: &Path, page: usize, width: u32) -> Result<Vec<u8>, String> {
     let page = page.to_string();
     let width = width.to_string();
-    let arguments: [&std::ffi::OsStr; 9] = [
+    let arguments: [&std::ffi::OsStr; 10] = [
+        "-cropbox".as_ref(),
         "-f".as_ref(),
         page.as_ref(),
         "-l".as_ref(),

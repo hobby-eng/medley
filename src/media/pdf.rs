@@ -144,6 +144,24 @@ pub fn jpeg_of(image: &image::DynamicImage) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// A one-page PDF of a white photo filling a page of `width` × `height` points, for the tests
+/// of signing and reading books.
+#[cfg(all(test, feature = "books"))]
+pub fn blank_page(width: f64, height: f64) -> Vec<u8> {
+    let white = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        40,
+        40,
+        image::Rgb([255, 255, 255]),
+    ));
+    let jpeg = jpeg_of(&white).unwrap();
+    let page = Page {
+        width,
+        height,
+        margins: [0.0; 4],
+    };
+    photo_page(&jpeg, 40, 40, page).unwrap()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

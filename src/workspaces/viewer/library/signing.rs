@@ -41,6 +41,22 @@ fn show_on_pad(ui: &Main, shown: Option<&Signature>) {
     ui.set_signature_lines(count(lines));
 }
 
+/// The kept signature; with none, the pad opens to draw one, and while StegoCode is open,
+/// nothing is read.
+#[cfg(feature = "books")]
+pub(super) fn kept_or_pad(ui: &Main) -> Option<Signature> {
+    if let Some(why) = busy() {
+        ui.set_browser_status(why.into());
+        return None;
+    }
+    let kept = signature::load();
+    if kept.is_none() {
+        show_pad(ui, false);
+        ui.set_browser_status("Sign once on the pad and keep it; then sign the page.".into());
+    }
+    kept
+}
+
 /// Lays the signature on the photo in the editor's Draw tool, chosen to be moved.
 fn add(ui: &Main, library: &Rc<RefCell<Library>>, kept: Signature) {
     ui.invoke_open_editor(crate::workspaces::viewer::commands::TOOL_DRAW);

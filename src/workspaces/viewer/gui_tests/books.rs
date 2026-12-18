@@ -41,11 +41,7 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
         Ok(()) | Err(slint::platform::SetPlatformError::AlreadySet) => {}
         Err(error) => return Err(error.into()),
     }
-    let mut nonce = [0_u8; 8];
-    getrandom::fill(&mut nonce)?;
-    let base =
-        std::env::temp_dir().join(format!("medley-books-gui-{:x}", u64::from_le_bytes(nonce)));
-    std::fs::create_dir(&base)?;
+    let base = crate::files::scratch_folder("books-gui");
     let result = (|| -> Outcome {
         let mut png = std::io::Cursor::new(Vec::new());
         image::RgbaImage::from_pixel(60, 90, image::Rgba([200, 100, 50, 255]))
@@ -67,6 +63,10 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
                 ("a.xhtml", b"<html><body><p>Once upon a time.</p></body></html>"),
             ])?,
         )?;
+        // A one-page PDF, last by name; Poppler draws it where it is installed.
+        let poppler = std::path::Path::new("/usr/bin/pdftoppm").exists();
+        let pdf = crate::media::pdf::blank_page(300.0, 400.0);
+        std::fs::write(base.join("zz-paper.pdf"), &pdf)?;
         let ui = Main::new()?;
         ui.set_thumbnail_cache(false);
         ui.show()?;
@@ -111,7 +111,7 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
         }
         ui.invoke_run(Command::BrowseBooks);
         assert_eq!(ui.global::<Organizer>().get_browse(), 8);
-        wait(&ui, "the books", |ui| rows(ui).len() == 2)?;
+        wait(&ui, "the books", |ui| rows(ui).len() == 3)?;
         assert_eq!(rows(&ui)[0], ("comic.cbz".into(), String::new()));
         books.invoke_open(0);
         wait(&ui, "the first page", |ui| {
@@ -152,6 +152,36 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
             ui.global::<Books>().get_text().as_str() == "Once upon a time."
         })?;
         assert!(books.get_is_text());
+        assert!(!books.get_can_sign(), "only a PDF is signed");
+        if poppler {
+            // A PDF page is signed into a new copy; the book stays as it was.
+            books.invoke_open(2);
+            wait(&ui, "the PDF's page", |ui| {
+                let books = ui.global::<Books>();
+                books.get_can_sign() && !books.get_busy() && books.get_picture().size().width > 0
+            })?;
+            books.invoke_sign_page();
+            assert!(!books.get_signing(), "none kept yet: the pad opens");
+            ui.set_signature_path("M 10 10 L 100 60 M 20 60 L 110 10".into());
+            ui.invoke_keep_signature();
+            assert_eq!(ui.get_signature_error(), "");
+            books.invoke_sign_page();
+            assert!(books.get_signing(), "placed over the page");
+            assert!(books.get_sign_x() + books.get_sign_w() <= 1.0);
+            books.invoke_save_signed();
+            assert!(books.get_saving(), "one copy at a time");
+            let signed = base.join("zz-paper-signed.pdf");
+            wait(&ui, "the signed copy", |ui| {
+                !ui.global::<Books>().get_signing() && signed.is_file()
+            })?;
+            assert!(std::fs::read(&signed)?.starts_with(&pdf), "an update added");
+            assert_eq!(
+                std::fs::read(base.join("zz-paper.pdf"))?,
+                pdf,
+                "the book stays"
+            );
+            ui.invoke_signature_forget();
+        }
         Ok(())
     })();
     std::fs::remove_dir_all(&base)?;

@@ -79,6 +79,8 @@ fxtranslate = { version = "=0.5.1", optional = true, default-features = false, f
 ] }
 # FictionBook files name their encoding, often windows-1251; already in the lock through symphonia.
 encoding_rs = { version = "=0.8.44", optional = true }
+# Lays a signature on a page of a PDF, as an update added to the end of a new copy.
+lopdf = { version = "=0.48.0", optional = true, default-features = false }
 zip = { version = "=9.9.0", optional = true, default-features = false, features = [
   "deflate-flate2-zlib-rs",
 ] }
@@ -106,7 +108,7 @@ ocr = ["dep:rten", "dep:rten-tensor"]
 translate = ["dep:fxtranslate"]
 # Books in Browse: a reading mode for PDF, DjVu, comic archives and EPUB, with bookmarks, notes
 # and the last place kept in Medley's own data. Without it Medley holds no book code.
-books = ["dep:zip", "dep:encoding_rs"]
+books = ["dep:zip", "dep:encoding_rs", "dep:lopdf"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

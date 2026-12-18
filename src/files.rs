@@ -117,9 +117,25 @@ fn regular(path: &Path, limit: u64) -> io::Result<(File, u64)> {
 }
 
 fn read_photo(path: &Path, reserved: &mut u64, budget: u64) -> Result<Vec<u8>, String> {
+    read_within(path, MAX_PHOTO_BYTES, reserved, budget)
+}
+
+/// A document's bytes, read as a photo's are, up to `limit` bytes.
+#[cfg(feature = "books")]
+pub fn read_document(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
+    read_within(path, limit, &mut 0, limit)
+}
+
+/// A regular file of at most `limit` bytes, counted against `budget` with what `reserved`
+/// already holds.
+fn read_within(
+    path: &Path,
+    limit: u64,
+    reserved: &mut u64,
+    budget: u64,
+) -> Result<Vec<u8>, String> {
     let label = displayable_os(path.as_os_str());
-    let (file, expected) =
-        regular(path, MAX_PHOTO_BYTES).map_err(|error| format!("{label}: {error}"))?;
+    let (file, expected) = regular(path, limit).map_err(|error| format!("{label}: {error}"))?;
     *reserved = reserved
         .checked_add(expected)
         .ok_or_else(|| "The selected photo set is too large.".to_owned())?;

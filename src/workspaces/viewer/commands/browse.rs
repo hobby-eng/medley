@@ -117,9 +117,13 @@ pub(super) const ENTRIES: &[Entry] = &[
              reading stopped. The arrow keys and Page Up and Down turn the pages; Bookmark marks \
              the page, and a note can be added to it. Places, bookmarks and notes stay in \
              books.txt beside the albums (by default ~/.local/share/medley) for this account, \
-             never in the book, and Export notes… writes them to a new text file. On Linux, \
-             PDF pages are drawn by Poppler, DjVu by DjVuLibre and CBR archives read by unrar, \
-             where installed.",
+             never in the book, and Export notes… writes them to a new text file. Sign page… \
+             lays your kept signature (Image, Signature…) on the page of a PDF shown: drag it \
+             where it belongs and its corner to resize it, then Save signed copy writes \
+             book-signed.pdf beside it, the signature added at the end so every byte of the \
+             book stays; the book itself never changes. A digital signature made before shows \
+             the document as changed since; an encrypted, damaged or certified PDF is refused. On Linux, PDF pages are drawn by Poppler, DjVu by \
+             DjVuLibre and CBR archives read by unrar, where installed.",
         ),
         ..Entry::new(Command::BrowseBooks, "Books")
     },

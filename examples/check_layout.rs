@@ -445,6 +445,29 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        name: "books-signing",
+        setup: |ui| {
+            let books = ui.global::<Books>();
+            books.set_title("Lease agreement.pdf".into());
+            books.set_reading(true);
+            books.set_page(3);
+            books.set_pages(4);
+            books.set_page_entry("3".into());
+            books.set_picture(picture(600, 840, 9));
+            books.set_can_sign(true);
+            books.set_sign_path(
+                "M 0 180 L 120 20 L 200 120 L 300 60 L 420 160 M 500 200 L 1000 200".into(),
+            );
+            books.set_sign_aspect(4.5);
+            books.set_sign_ink(slint::Color::from_rgb_u8(22, 46, 128));
+            books.set_sign_x(0.58);
+            books.set_sign_y(0.25);
+            books.set_sign_w(0.32);
+            books.set_signing(true);
+            ui.global::<Organizer>().set_browse(8);
+        },
+    },
+    Screen {
         name: "browse-collections",
         setup: |ui| ui.global::<Organizer>().set_browse(2),
     },

@@ -17,6 +17,17 @@ use std::{
 
 /// The widest page drawn, in pixels.
 const WIDEST: u32 = 2400;
+/// The largest PDF signed, in bytes.
+const LARGEST_PDF: u64 = 256 * 1024 * 1024;
+/// A signature's shape, width over height, as the box on the page keeps it.
+fn shape(signature: &crate::media::signature::Signature) -> Option<f64> {
+    signature.normalized().map(|(aspect, _)| aspect)
+}
+
+/// A signature box's height for its width, both shares of a page of `page` pixels shown.
+fn sign_height(width: f64, page: (f64, f64), aspect: f64) -> f64 {
+    width * page.0 / page.1 / aspect
+}
 
 /// A page asked of the drawing thread.
 struct Wish {
@@ -37,6 +48,8 @@ enum News {
     Drawn(PathBuf, usize, Result<DrawnPage, String>),
     Chosen(PathBuf),
     Exported(Result<PathBuf, String>),
+    /// The signed copy of a PDF written, or why not.
+    Signed(u64, Result<PathBuf, String>),
 }
 
 enum DrawnPage {
@@ -78,6 +91,12 @@ pub(super) struct State {
     told: mpsc::Receiver<News>,
     rows: Rc<VecModel<BookRow>>,
     marks: Rc<VecModel<MarkRow>>,
+    /// The signature shown over the page while it is placed.
+    signature: Option<crate::media::signature::Signature>,
+    /// Counts each placing of a signature, so that a copy written ends only its own.
+    placing: u64,
+    /// A signed copy is being written, for this placing.
+    writing: Option<u64>,
 }
 
 impl State {
@@ -101,6 +120,9 @@ impl State {
             told,
             rows: Rc::new(VecModel::default()),
             marks: Rc::new(VecModel::default()),
+            signature: None,
+            placing: 0,
+            writing: None,
         }
     }
 
@@ -374,6 +396,8 @@ impl Library {
         if !turned {
             return;
         }
+        // A signature is placed on the page it was begun on.
+        self.end_signing(ui);
         books.set_turned(books.get_turned().wrapping_add(1));
         let kept = self
             .books
@@ -533,6 +557,8 @@ impl Library {
                         .unwrap_or(1);
                     books.set_pages(i32::try_from(opened.pages).unwrap_or(i32::MAX));
                     books.set_is_text(opened.kind.is_text());
+                    books.set_can_sign(opened.kind == book::Kind::Pdf);
+                    self.end_signing(ui);
                     books.set_picture(Image::default());
                     books.set_text("".into());
                     books.set_reading(true);
@@ -586,12 +612,131 @@ impl Library {
                     );
                 }
                 News::Exported(Err(error)) => ui.set_browser_status(error.into()),
+                News::Signed(placing, written) => {
+                    self.books.writing = None;
+                    books.set_saving(false);
+                    match written {
+                        Ok(path) => {
+                            // The placing it was written for ends; one begun since stays.
+                            if placing == self.books.placing {
+                                self.end_signing(ui);
+                            }
+                            ui.set_browser_status(
+                                format!("Saved the signed copy as {}.", files::label(&path)).into(),
+                            );
+                        }
+                        Err(error) => ui.set_browser_status(error.into()),
+                    }
+                }
             }
         }
         if ui.global::<Organizer>().get_browse() == super::organize::Pane::Books as i32
             && !books.get_reading()
         {
             self.show_books(ui);
+        }
+    }
+
+    /// Sign page…: shows the kept signature over the page to be placed, a third of the page
+    /// wide and no taller than a fifth, in its lower right; with none kept, the pad opens.
+    fn begin_signing(&mut self, ui: &Main) {
+        let books = ui.global::<Books>();
+        if !books.get_can_sign() {
+            return;
+        }
+        let Some(page) = self.shown_page(ui) else {
+            ui.set_browser_status("Wait for the page to be drawn.".into());
+            return;
+        };
+        let Some(kept) = super::signing::kept_or_pad(ui) else {
+            return;
+        };
+        let Some(aspect) = shape(&kept) else {
+            return;
+        };
+        let mut wide = 0.3;
+        if sign_height(wide, page, aspect) > 0.2 {
+            wide = 0.2 * page.1 / page.0 * aspect;
+        }
+        let share = |v: f64| v.clamp(0.0, 1.0) as f32;
+        books.set_sign_path(kept.path_in(1000.0).into());
+        books.set_sign_aspect(aspect as f32);
+        let [r, g, b] = kept.ink.colour();
+        books.set_sign_ink(slint::Color::from_rgb_u8(r, g, b));
+        books.set_sign_w(share(wide));
+        books.set_sign_x(share(1.0 - wide - 0.06));
+        books.set_sign_y(share(1.0 - sign_height(wide, page, aspect) - 0.06));
+        books.set_signing(true);
+        self.books.placing += 1;
+        self.books.signature = Some(kept);
+    }
+
+    /// The page shown, in pixels, once it is drawn: not while the next one is still coming.
+    fn shown_page(&self, ui: &Main) -> Option<(f64, f64)> {
+        let books = ui.global::<Books>();
+        let size = books.get_picture().size();
+        (self.books.open.is_some() && !books.get_busy() && size.width > 0 && size.height > 0)
+            .then(|| (f64::from(size.width), f64::from(size.height)))
+    }
+
+    /// Leaves placing a signature.
+    fn end_signing(&mut self, ui: &Main) {
+        self.books.signature = None;
+        ui.global::<Books>().set_signing(false);
+    }
+
+    /// Save signed copy: the PDF with the signature shown laid where it was placed on the page,
+    /// written beside it as a new file; the book itself never changes.
+    fn save_signed(&mut self, ui: &Main) {
+        let books = ui.global::<Books>();
+        if self.books.writing.is_some() {
+            ui.set_browser_status("A signed copy is still being written.".into());
+            return;
+        }
+        let Some(page) = self.shown_page(ui) else {
+            ui.set_browser_status("Wait for the page to be drawn.".into());
+            return;
+        };
+        let (Some(open), Some(kept)) = (&self.books.open, self.books.signature.clone()) else {
+            return;
+        };
+        let Some(aspect) = shape(&kept) else {
+            return;
+        };
+        let width = f64::from(books.get_sign_w());
+        let at = crate::media::pdf_sign::Placement {
+            page: open.page,
+            left: f64::from(books.get_sign_x()),
+            top: f64::from(books.get_sign_y()),
+            width,
+            height: sign_height(width, page, aspect),
+        };
+        let (path, news, placing) = (
+            open.path.clone(),
+            self.books.news.clone(),
+            self.books.placing,
+        );
+        self.books.writing = Some(placing);
+        books.set_saving(true);
+        ui.set_browser_status("Signing the page…".into());
+        let started = std::thread::Builder::new()
+            .name("viewer-book-sign".into())
+            .spawn(move || {
+                thumbnails::wait_while_held();
+                let signed = std::panic::catch_unwind(|| {
+                    let bytes = files::read_document(&path, LARGEST_PDF)?;
+                    let out = crate::media::pdf_sign::sign(bytes, &kept, &at)?;
+                    let target = files::free_name(&path, "signed", "pdf");
+                    files::publish_copy(&target, &out, &path)?;
+                    Ok(target)
+                })
+                .unwrap_or_else(|_| Err("This PDF broke the signing.".into()));
+                let _ = news.send(News::Signed(placing, signed));
+            });
+        if started.is_err() {
+            self.books.writing = None;
+            books.set_saving(false);
+            ui.set_browser_status("The signed copy could not be started.".into());
         }
     }
 
@@ -664,6 +809,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         library.books.opening = None;
         let books = ui.global::<Books>();
         books.set_reading(false);
+        library.end_signing(&ui);
         books.set_picture(Image::default());
         books.set_text("".into());
         library.book_rows(&ui);
@@ -679,6 +825,8 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     on!(on_export_notes, |library, ui| library.export_notes(&ui));
+    on!(on_sign_page, |library, ui| library.begin_signing(&ui));
+    on!(on_save_signed, |library, ui| library.save_signed(&ui));
     on!(on_remove_from_album, |library, ui, index| {
         if let Ok(index) = usize::try_from(index) {
             library.book_out_of_album(&ui, index);

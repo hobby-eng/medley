@@ -11,6 +11,11 @@ const MOST_LINES: usize = 256;
 const LARGEST: f64 = 8192.0;
 /// The longest signature file read, in bytes.
 const MAX_FILE: u64 = 256 * 1024;
+/// A signature's line is its height over this thick, on a photo and on a page.
+pub const THICKNESS: f64 = 25.0;
+/// The narrowest a signature's shape is taken to be, width over height: a single upright
+/// stroke gets a box of its own.
+const NARROWEST: f64 = 0.01;
 
 /// The ink a signature is laid in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -30,7 +35,7 @@ impl Ink {
         i32::from(self == Self::Blue)
     }
 
-    fn colour(self) -> [u8; 3] {
+    pub fn colour(self) -> [u8; 3] {
         match self {
             Self::Black => [16, 16, 20],
             Self::Blue => [22, 46, 128],
@@ -45,10 +50,13 @@ impl Ink {
     }
 }
 
+/// Lines of points, the pen lifted between them.
+pub type Lines = Vec<Vec<(f64, f64)>>;
+
 /// A signature: its lines in the pad's pixels and its ink.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Signature {
-    lines: Vec<Vec<(f64, f64)>>,
+    lines: Lines,
     pub ink: Ink,
 }
 
@@ -57,7 +65,7 @@ impl Signature {
     /// each M. A dot, a line of one point, is kept as a point twice. `None` without any line,
     /// past `MOST_POINTS` points or `MOST_LINES` lines, or with a place off the pad.
     pub fn from_path(path: &str, ink: Ink) -> Option<Self> {
-        let mut lines: Vec<Vec<(f64, f64)>> = Vec::new();
+        let mut lines: Lines = Vec::new();
         let mut words = path.split_ascii_whitespace();
         while let Some(word) = words.next() {
             let begins = match word {
@@ -89,25 +97,40 @@ impl Signature {
     /// The pad's path for the signature, fitted into a pad of `width` × `height` pixels with a
     /// margin, its shape kept.
     pub fn path(&self, (width, height): (f64, f64)) -> String {
-        let Some((x0, y0, w, h)) = self.extent() else {
-            return String::new();
-        };
         let margin = 12.0;
         let room = (
             (width - 2.0 * margin).max(1.0),
             (height - 2.0 * margin).max(1.0),
         );
-        let scale = (room.0 / w.max(1.0)).min(room.1 / h.max(1.0));
-        let left = (width - w * scale) / 2.0;
-        let top = (height - h * scale) / 2.0;
+        self.path_fitted(|aspect| {
+            let box_w = room.0.min(room.1 * aspect);
+            let box_h = box_w / aspect;
+            ((width - box_w) / 2.0, (height - box_h) / 2.0, box_w, box_h)
+        })
+    }
+
+    /// The window's path for the signature filling a box `width` wide and as tall as its shape
+    /// asks, from the top left.
+    #[cfg(feature = "books")]
+    pub fn path_in(&self, width: f64) -> String {
+        self.path_fitted(|aspect| (0.0, 0.0, width, width / aspect))
+    }
+
+    /// The window's path, `M x y L x y …`, for the signature in the box `place` gives for its
+    /// shape: left, top, width and height.
+    fn path_fitted(&self, place: impl FnOnce(f64) -> (f64, f64, f64, f64)) -> String {
+        let Some((aspect, lines)) = self.normalized() else {
+            return String::new();
+        };
+        let (left, top, width, height) = place(aspect);
         let mut text = String::new();
-        for line in &self.lines {
+        for line in &lines {
             for (n, &(x, y)) in line.iter().enumerate() {
                 let word = if n == 0 { "M" } else { "L" };
                 text.push_str(&format!(
                     "{word} {:.1} {:.1} ",
-                    left + (x - x0) * scale,
-                    top + (y - y0) * scale
+                    left + x * width,
+                    top + y * height
                 ));
             }
         }
@@ -121,6 +144,24 @@ impl Signature {
         Some((x0, y0, x1 - x0, y1 - y0))
     }
 
+    /// Its shape, width over height but no narrower than `NARROWEST`, and its lines with each
+    /// point a share of the box the points span, 0 to 1 across and down; a side of under a pixel
+    /// counts as one.
+    pub fn normalized(&self) -> Option<(f64, Lines)> {
+        let (x0, y0, w, h) = self.extent()?;
+        let (w, h) = (w.max(1.0), h.max(1.0));
+        let lines = self
+            .lines
+            .iter()
+            .map(|line| {
+                line.iter()
+                    .map(|&(x, y)| ((x - x0) / w, (y - y0) / h))
+                    .collect()
+            })
+            .collect();
+        Some(((w / h).max(NARROWEST), lines))
+    }
+
     /// Its points and lines, as the pad counts them.
     pub fn counts(&self) -> (usize, usize) {
         (self.lines.iter().map(Vec::len).sum(), self.lines.len())
@@ -130,34 +171,34 @@ impl Signature {
     /// photo wide and a sixth of it tall, in the bottom right corner, in its ink with a pen's even
     /// line a twenty-fifth of its height thick, at least a pixel.
     pub fn stroke(&self, (width, height): (u32, u32)) -> Option<Stroke> {
-        let (x0, y0, w, h) = self.extent()?;
+        let (aspect, lines) = self.normalized()?;
         if width == 0 || height == 0 {
             return None;
         }
         let (pw, ph) = (f64::from(width), f64::from(height));
-        let (w, h) = (w.max(1.0), h.max(1.0));
-        let scale = (pw * 0.25 / w).min(ph / 6.0 / h);
+        let box_w = (pw * 0.25).min(ph / 6.0 * aspect);
+        let box_h = box_w / aspect;
         let margin = pw.min(ph) * 0.04;
-        let (left, top) = (pw - margin - w * scale, ph - margin - h * scale);
+        let (left, top) = (pw - margin - box_w, ph - margin - box_h);
         let shorter = pw.min(ph);
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "between 1 and 100"
         )]
-        let thick = ((h * scale / 25.0) / shorter * 1000.0)
+        let thick = (box_h / THICKNESS / shorter * 1000.0)
             .round()
             .clamp(1.0, 100.0) as u16;
         let mut points = Vec::new();
         let mut lifts = Vec::new();
-        for line in &self.lines {
+        for line in &lines {
             if !points.is_empty() {
                 lifts.push(points.len());
             }
             points.extend(line.iter().map(|&(x, y)| {
                 (
-                    ((left + (x - x0) * scale) / pw).clamp(0.0, 1.0),
-                    ((top + (y - y0) * scale) / ph).clamp(0.0, 1.0),
+                    ((left + x * box_w) / pw).clamp(0.0, 1.0),
+                    ((top + y * box_h) / ph).clamp(0.0, 1.0),
                 )
             }));
         }
