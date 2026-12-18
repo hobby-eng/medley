@@ -144,7 +144,19 @@ pub mod scanner {
 
 /// The desktop's print dialog, which prints a PDF Medley writes.
 pub mod print {
-    pub use super::system::print::print;
+    pub use super::system::print::{lp, print, printers};
+
+    /// Why the desktop's print dialog did not print.
+    #[cfg_attr(
+        not(target_os = "linux"),
+        allow(dead_code, reason = "only Linux has a print dialog yet")
+    )]
+    pub enum Refused {
+        /// The dialog is not there or would not open: Medley asks itself and CUPS prints.
+        NoDialog(String),
+        /// Printing failed after the dialog.
+        Failed(String),
+    }
 }
 
 /// The trash, from where files can be restored.

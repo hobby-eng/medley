@@ -31,13 +31,6 @@ slint::slint! {
 /// The main window with its library, opened on `paths`, and what keeps them working.
 struct Opened {
     ui: Main,
-    #[cfg_attr(
-        not(feature = "stegocode"),
-        expect(
-            dead_code,
-            reason = "kept so the windows of single photos live as long as the loop"
-        )
-    )]
     windows: Windows,
     _viewer: Timer,
     _drops: Timer,
@@ -65,7 +58,7 @@ fn open(paths: Vec<PathBuf>) -> Result<Opened, slint::PlatformError> {
     let viewer = library::wire(&ui, paths, windows.opener(&ui), albums)
         .map_err(slint::PlatformError::Other)?;
     let drops = desktop::wire(&ui);
-    wire_exit(&ui);
+    wire_exit(&ui, &windows);
     Ok(Opened {
         ui,
         windows,
@@ -74,15 +67,19 @@ fn open(paths: Vec<PathBuf>) -> Result<Opened, slint::PlatformError> {
     })
 }
 
-/// Exit hides the window, which ends the event loop; closing the window asks first when edits
-/// are unsaved.
-fn wire_exit(ui: &Main) {
-    let weak = ui.as_weak();
+/// Exit hides the window; Medley ends with its last window, not when its windows hide while
+/// StegoCode runs. The windows of single photos stay until they close. Closing the window asks
+/// first when edits are unsaved.
+fn wire_exit(ui: &Main, windows: &Windows) {
+    let (weak, others) = (ui.as_weak(), windows.clone());
     ui.on_quit_viewer(move || {
-        if let Some(ui) = weak.upgrade()
-            && let Err(error) = ui.hide()
-        {
+        let Some(ui) = weak.upgrade() else { return };
+        if let Err(error) = ui.hide() {
             ui.set_browser_status(error.to_string().into());
+            return;
+        }
+        if !others.any_open() {
+            let _ = slint::quit_event_loop();
         }
     });
     let weak = ui.as_weak();
@@ -96,19 +93,16 @@ fn wire_exit(ui: &Main) {
     });
 }
 
-/// Runs the viewer with StegoCode, which a prepared process opens at once.
-#[cfg(feature = "stegocode")]
-pub fn run(mut desktop: ::stegocode::Desktop) -> Result<(), slint::PlatformError> {
-    let opened = open(desktop.take_paths())?;
-    super::stegocode::show(&opened.ui, desktop, opened.windows)
-}
-
-/// Runs the viewer alone, on the paths of the command line.
-#[cfg(not(feature = "stegocode"))]
+/// Runs the viewer on the paths of the command line; with StegoCode built in, its key sequence
+/// opens StegoCode in a process of its own.
 pub fn run(paths: Vec<PathBuf>) -> Result<(), slint::PlatformError> {
     let opened = open(paths)?;
+    #[cfg(feature = "stegocode")]
+    super::stegocode::show(&opened.ui, opened.windows.clone())?;
+    #[cfg(not(feature = "stegocode"))]
     opened.ui.show()?;
-    slint::run_event_loop()
+    let _windows = opened.windows;
+    slint::run_event_loop_until_quit()
 }
 
 fn names(items: impl Iterator<Item = String>) -> ModelRc<SharedString> {
@@ -138,8 +132,6 @@ mod tests {
         slint::platform::set_platform(Box::new(PlatformStub))?;
         let ui = Main::new()?;
         library::check_immediate_preview(&ui);
-        #[cfg(feature = "stegocode")]
-        crate::workspaces::stegocode::check_return(&ui)?;
         Ok(())
     }
 }

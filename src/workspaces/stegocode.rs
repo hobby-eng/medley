@@ -1,8 +1,7 @@
-//! The adapter to the shared StegoCode workspace: the key sequence that opens it, and the viewer
-//! kept alive and held while the StegoCode window owns the desktop.
+//! StegoCode beside the viewer: the key sequence that opens it, and StegoCode in a process of
+//! its own while the viewer waits hidden.
 mod host;
 pub(in crate::workspaces) mod shortcut;
 
-#[cfg(test)]
-pub(in crate::workspaces) use host::check_return;
+pub use host::is_stegocode_process;
 pub(in crate::workspaces) use host::show;

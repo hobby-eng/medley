@@ -25,6 +25,11 @@ struct List {
 pub(in crate::workspaces) struct Windows(Rc<RefCell<List>>);
 
 impl Windows {
+    /// Whether a window of a single photo is open.
+    pub fn any_open(&self) -> bool {
+        !self.0.borrow().open.is_empty()
+    }
+
     /// Records the main window; StegoCode always opens there, whichever window asks.
     pub fn set_main(&self, ui: &Main) {
         self.0.borrow_mut().main = Some(ui.as_weak());
@@ -78,6 +83,16 @@ impl Windows {
             Timer::single_shot(std::time::Duration::ZERO, move || {
                 if let Some(list) = later.upgrade() {
                     list.borrow_mut().open.retain(|extra| extra.id != id);
+                    // The last window closed ends Medley, once the main window has gone.
+                    let list = list.borrow();
+                    let main_gone = list
+                        .main
+                        .as_ref()
+                        .and_then(slint::Weak::upgrade)
+                        .is_none_or(|main| !main.window().is_visible());
+                    if list.open.is_empty() && main_gone {
+                        let _ = slint::quit_event_loop();
+                    }
                 }
             });
         });

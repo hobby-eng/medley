@@ -101,7 +101,15 @@ pub mod print {
     pub fn print(
         _title: &str,
         _make: impl FnOnce(crate::media::pdf::Page) -> Option<Vec<u8>>,
-    ) -> Result<String, String> {
+    ) -> Result<String, crate::platform::print::Refused> {
+        Err(crate::platform::print::Refused::Failed(MISSING.into()))
+    }
+
+    pub fn printers() -> Result<Vec<String>, String> {
+        Err(MISSING.into())
+    }
+
+    pub fn lp(_printer: &str, _copies: u32, _title: &str, _pdf: Vec<u8>) -> Result<String, String> {
         Err(MISSING.into())
     }
 }

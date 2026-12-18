@@ -104,8 +104,16 @@ pub(super) fn open_hex(events: &mpsc::Sender<Event>, photo: PathBuf) -> Result<(
     })
 }
 
+/// A photo kept for Medley's own print dialog: its JPEG and its size.
+pub(in crate::workspaces::viewer::library) struct PrintJob {
+    pub jpeg: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
 /// Prints the photo, with the editor's edits, through the desktop's print dialog, on a thread of
-/// its own: the dialog may stay open as long as the person likes.
+/// its own: the dialog may stay open as long as the person likes. Where the dialog is not there
+/// or does not open, the photo comes back for Medley's own dialog, with the printers CUPS knows.
 pub(super) fn print(
     events: &mpsc::Sender<Event>,
     name: String,
@@ -114,14 +122,45 @@ pub(super) fn print(
     on_thread(events, "viewer-print", move || {
         let (width, height) = (image.width(), image.height());
         // Only the JPEG stays while the dialog is open.
-        let jpeg = crate::media::pdf::jpeg_of(&image);
+        let jpeg = match crate::media::pdf::jpeg_of(&image) {
+            Ok(jpeg) => jpeg,
+            Err(error) => return Event::Message(error),
+        };
         drop(image);
-        let result = jpeg.and_then(|jpeg| {
-            platform::print::print(&name, |page| {
-                crate::media::pdf::photo_page(&jpeg, width, height, page)
-            })
+        let printed = platform::print::print(&name, |page| {
+            crate::media::pdf::photo_page(&jpeg, width, height, page)
         });
-        Event::Message(result.unwrap_or_else(|error| error))
+        match printed {
+            Ok(message) | Err(platform::print::Refused::Failed(message)) => Event::Message(message),
+            Err(platform::print::Refused::NoDialog(why)) => Event::PrintHere(
+                Box::new(PrintJob {
+                    jpeg,
+                    width,
+                    height,
+                }),
+                platform::print::printers(),
+                why,
+            ),
+        }
+    })
+}
+
+/// Prints a photo kept for Medley's own dialog through CUPS, on `page`, on a thread of its own.
+pub(super) fn print_through(
+    events: &mpsc::Sender<Event>,
+    job: PrintJob,
+    printer: String,
+    copies: u32,
+    page: crate::media::pdf::Page,
+) -> Result<(), String> {
+    on_thread(events, "viewer-print", move || {
+        Event::Message(
+            match crate::media::pdf::photo_page(&job.jpeg, job.width, job.height, page) {
+                Some(pdf) => platform::print::lp(&printer, copies, "Photo from Medley", pdf)
+                    .unwrap_or_else(|error| error),
+                None => "The photo does not fit the page chosen.".into(),
+            },
+        )
     })
 }
 

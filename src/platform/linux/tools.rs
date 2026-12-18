@@ -3,7 +3,7 @@
 //! file's absolute path among its arguments, and writes its answer to Medley through a pipe,
 //! read up to a limit within a deadline; one that takes longer is stopped.
 use super::desktop::detached;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -48,11 +48,25 @@ impl From<Failure> for String {
 const DEADLINE: Duration = Duration::from_secs(30);
 /// The most a program may answer: a page or a frame drawn at a reading size, or a list of names.
 const LIMIT: u64 = 96 * 1024 * 1024;
+/// The most of what a program says on its error output that is kept.
+const SAID_LIMIT: u64 = 64 * 1024;
 
 /// Runs a program and returns what it wrote, or why it failed.
 pub(super) fn run(
     program: &str,
     arguments: &[&std::ffi::OsStr],
+    missing: &str,
+) -> Result<Vec<u8>, Failure> {
+    run_fed(program, arguments, None, missing)
+}
+
+/// Runs a program with `input`, if any, on its standard input, written from a thread of its own
+/// so a full pipe never blocks the wait, and returns what it wrote, or why it failed: what it
+/// said on its error output where it said anything.
+pub(super) fn run_fed(
+    program: &str,
+    arguments: &[&std::ffi::OsStr],
+    input: Option<Vec<u8>>,
     missing: &str,
 ) -> Result<Vec<u8>, Failure> {
     let last = |message: String| Failure::Final(message);
@@ -62,23 +76,50 @@ pub(super) fn run(
     if !Path::new(program).is_file() {
         return Err(last(missing.into()));
     }
-    let mut child = detached(program)
+    let mut command = detached(program);
+    command
         .args(arguments)
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if input.is_some() {
+        command.stdin(Stdio::piped());
+    }
+    let mut child = command
         .spawn()
         .map_err(|e| last(format!("{program} could not start: {e}")))?;
-    let mut stdout = child
+    if let (Some(bytes), Some(mut stdin)) = (input, child.stdin.take()) {
+        // The pipe closes when the thread ends; a program that stops reading ends the write.
+        std::thread::Builder::new()
+            .name("viewer-tool-input".into())
+            .spawn(move || {
+                let _ = stdin.write_all(&bytes);
+            })
+            .map_err(|e| last(e.to_string()))?;
+    }
+    let read_all = |pipe: Option<Box<dyn Read + Send>>, limit: u64| {
+        std::thread::Builder::new()
+            .name("viewer-tool-answer".into())
+            .spawn(move || {
+                let mut bytes = Vec::new();
+                if let Some(mut pipe) = pipe {
+                    (&mut pipe).take(limit + 1).read_to_end(&mut bytes)?;
+                    // The rest is read and dropped: a closed pipe would stop the program.
+                    std::io::copy(&mut pipe, &mut std::io::sink())?;
+                }
+                Ok::<_, std::io::Error>(bytes)
+            })
+            .map_err(|e| last(e.to_string()))
+    };
+    let stdout = child
         .stdout
         .take()
-        .ok_or_else(|| last("No output.".into()))?;
-    let reader = std::thread::Builder::new()
-        .name("viewer-tool-answer".into())
-        .spawn(move || {
-            let mut bytes = Vec::new();
-            let read = (&mut stdout).take(LIMIT + 1).read_to_end(&mut bytes);
-            read.map(|_| bytes)
-        })
-        .map_err(|e| last(e.to_string()))?;
+        .map(|p| Box::new(p) as Box<dyn Read + Send>);
+    let stderr = child
+        .stderr
+        .take()
+        .map(|p| Box::new(p) as Box<dyn Read + Send>);
+    let answer = read_all(stdout, LIMIT)?;
+    let said = read_all(stderr, SAID_LIMIT)?;
     let started = Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -101,7 +142,7 @@ pub(super) fn run(
             }
         }
     };
-    let bytes = reader
+    let bytes = answer
         .join()
         .map_err(|_| last(format!("The answer of {program} could not be read.")))?
         .map_err(|e| last(e.to_string()))?;
@@ -109,9 +150,27 @@ pub(super) fn run(
         return Err(last(format!("{program} answered more than Medley reads.")));
     }
     if !status.success() {
-        return Err(last(format!(
-            "{program} could not read the file ({status})."
-        )));
+        let said = said.join().ok().and_then(Result::ok).unwrap_or_default();
+        let first = String::from_utf8_lossy(&said)
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .map(|line| line.chars().take(200).collect::<String>());
+        return Err(last(match first {
+            // Programs often begin their message with their own name.
+            Some(line) => {
+                let name = Path::new(program)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(program);
+                if line.starts_with(&format!("{name}:")) {
+                    line
+                } else {
+                    format!("{name}: {line}")
+                }
+            }
+            None => format!("{program} could not read the file ({status})."),
+        }));
     }
     Ok(bytes)
 }

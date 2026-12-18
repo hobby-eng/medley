@@ -1,13 +1,18 @@
 //! Printing through the desktop's print dialog: the XDG Print portal over D-Bus. The portal
 //! shows the system's own dialog (printer, copies, paper, orientation), then takes the PDF as an
 //! open file. Medley writes nothing to disk for it: the PDF lives in a memory file
-//! (`memfd_create`, no name in any folder) handed over as its descriptor.
+//! (`memfd_create`, no name in any folder) handed over as its descriptor. Where the portal is not
+//! there or will not open its dialog, Medley asks the same in a dialog of its own and hands the
+//! PDF to CUPS's `lp` through a pipe; `lpstat` names the printers.
 #![allow(
     unsafe_code,
     reason = "memfd_create is a foreign function; each call has its SAFETY comment"
 )]
+use super::tools::{Failure, run, run_fed};
 use crate::media::pdf::Page;
+use crate::platform::print::Refused;
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::io::Write;
 use zbus::blocking::{Connection, Proxy, proxy::Builder};
 use zbus::proxy::CacheProperties;
@@ -15,31 +20,50 @@ use zbus::zvariant::{Fd, ObjectPath, OwnedObjectPath, OwnedValue, Value};
 
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const DESKTOP: &str = "/org/freedesktop/portal/desktop";
+const LPSTAT: &str = "/usr/bin/lpstat";
+const LP: &str = "/usr/bin/lp";
+const NO_CUPS: &str = "Printing without the desktop's dialog needs CUPS: install cups-client.";
 
 /// Shows the print dialog; when the person prints, `make` writes the PDF for the page chosen
-/// there and the portal prints it. The message tells what happened.
-pub fn print(title: &str, make: impl FnOnce(Page) -> Option<Vec<u8>>) -> Result<String, String> {
-    let failed = |e: zbus::Error| format!("Printing through the desktop's dialog failed: {e}");
-    let connection = Connection::session().map_err(failed)?;
-    let portal =
-        Proxy::new(&connection, PORTAL, DESKTOP, "org.freedesktop.portal.Print").map_err(failed)?;
-    let options = HashMap::from([("handle_token", Value::from(token()?))]);
+/// there and the portal prints it. The message tells what happened; `Refused::NoDialog` when the
+/// dialog is not there or would not open, so Medley can ask itself.
+pub fn print(title: &str, make: impl FnOnce(Page) -> Option<Vec<u8>>) -> Result<String, Refused> {
+    let no_dialog = |e: zbus::Error| {
+        Refused::NoDialog(format!("The desktop's print dialog did not open: {e}."))
+    };
+    let failed = |e: zbus::Error| {
+        Refused::Failed(format!("Printing through the desktop's dialog failed: {e}"))
+    };
+    let connection = Connection::session().map_err(no_dialog)?;
+    let portal = Proxy::new(&connection, PORTAL, DESKTOP, "org.freedesktop.portal.Print")
+        .map_err(no_dialog)?;
+    let options = HashMap::from([(
+        "handle_token",
+        Value::from(token().map_err(Refused::Failed)?),
+    )]);
     let empty: HashMap<&str, Value> = HashMap::new();
     let prepared = ask(&connection, &options, |options| {
         portal.call::<_, _, OwnedObjectPath>("PreparePrint", &("", title, &empty, &empty, options))
     })
-    .map_err(failed)?;
+    .map_err(no_dialog)?;
     let Some(results) = prepared else {
         return Ok("Printing was cancelled.".into());
     };
     let page = page_of(&results).unwrap_or(Page::A4);
     let Some(token) = results.get("token").and_then(|v| u32::try_from(v).ok()) else {
-        return Err("The print dialog gave no answer Medley can use.".into());
+        return Err(Refused::Failed(
+            "The print dialog gave no answer Medley can use.".into(),
+        ));
     };
-    let pdf = make(page).ok_or("The photo does not fit the page chosen.")?;
-    let file = memory_file(&pdf).map_err(|e| format!("The photo could not be printed: {e}"))?;
+    let pdf = make(page)
+        .ok_or_else(|| Refused::Failed("The photo does not fit the page chosen.".into()))?;
+    let file = memory_file(&pdf)
+        .map_err(|e| Refused::Failed(format!("The photo could not be printed: {e}")))?;
     let options = HashMap::from([
-        ("handle_token", Value::from(self::token()?)),
+        (
+            "handle_token",
+            Value::from(self::token().map_err(Refused::Failed)?),
+        ),
         ("token", Value::from(token)),
     ]);
     let printed = ask(&connection, &options, |options| {
@@ -50,6 +74,64 @@ pub fn print(title: &str, make: impl FnOnce(Page) -> Option<Vec<u8>>) -> Result<
     Ok(match printed {
         Some(_) => format!("Sent {title} to the printer."),
         None => "Printing was cancelled.".into(),
+    })
+}
+
+/// The printers CUPS has set up, its default first, asked of the local CUPS alone; why there are none where CUPS is not installed or says so.
+pub fn printers() -> Result<Vec<String>, String> {
+    let answer = |option: &str| {
+        run(LPSTAT, &[OsStr::new(option)], NO_CUPS)
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    };
+    // "NAME accepting requests since …", one printer a line.
+    let mut names: Vec<String> = answer("-a")?
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .map(str::to_owned)
+        .collect();
+    // "system default destination: NAME", in any language.
+    let default = answer("-d").ok().and_then(|text| {
+        text.lines().find_map(|line| {
+            line.rsplit_once(": ")
+                .map(|(_, name)| name.trim().to_owned())
+        })
+    });
+    if let Some(default) = default
+        && let Some(at) = names.iter().position(|name| *name == default)
+    {
+        let name = names.remove(at);
+        names.insert(0, name);
+    }
+    Ok(names)
+}
+
+/// Sends a PDF to `printer`, one CUPS has set up, `copies` times, named `title` in the queue,
+/// through `lp` reading it from a pipe, with the deadline and the StegoCode hold of every program
+/// run for a file.
+pub fn lp(printer: &str, copies: u32, title: &str, pdf: Vec<u8>) -> Result<String, String> {
+    if !printers()?.iter().any(|name| name == printer) {
+        return Err(format!("CUPS takes no jobs for a printer named {printer}."));
+    }
+    let copies = copies.clamp(1, 99).to_string();
+    let arguments: [&OsStr; 6] = [
+        "-d".as_ref(),
+        printer.as_ref(),
+        "-n".as_ref(),
+        copies.as_ref(),
+        "-t".as_ref(),
+        title.as_ref(),
+    ];
+    let said = run_fed(LP, &arguments, Some(pdf), NO_CUPS).map_err(|failure| match failure {
+        Failure::Later(_) if super::tools::held() => {
+            "StegoCode opened, so the photo was not printed; print it again later.".to_owned()
+        }
+        other => other.into(),
+    })?;
+    let said = String::from_utf8_lossy(&said).trim().to_owned();
+    Ok(if said.is_empty() {
+        format!("Sent the photo to {printer}.")
+    } else {
+        format!("Sent the photo to {printer}: {said}.")
     })
 }
 

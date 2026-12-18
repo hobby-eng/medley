@@ -773,6 +773,40 @@ export component ScanDialog inherits DialogFrame {
     }
 }
 
+// File → Print… where the desktop's print dialog is not there: the printers CUPS knows, the
+// copies, the paper and the orientation, and why Medley asks.
+export component PrintDialog inherits DialogFrame {
+    in property <[string]> printers;
+    in-out property <int> printer;
+    in-out property <int> copies;
+    in-out property <int> paper;
+    in-out property <int> orientation;
+    in property <string> note;
+    callback print();
+    callback cancel();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Print"; height: 28px; }
+        if root.note != "": Text { text: root.note; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        if root.printers.length > 0: Picker { label: "Printer"; options: root.printers; current <=> root.printer; }
+        if root.printers.length == 0: Text {
+            text: "No printer is set up. Add one in the system's printer settings, then print again.";
+            color: Theme.text; wrap: word-wrap;
+        }
+        Caption { text: "Copies"; height: 16px; font-size: 11px; }
+        SpinBox { minimum: 1; maximum: 99; value <=> root.copies; }
+        Caption { text: "Paper"; height: 16px; font-size: 11px; }
+        Seg { items: ["A4", "Letter", "A5", "A3", "10 × 15 cm"]; current <=> root.paper; }
+        Caption { text: "Orientation"; height: 16px; font-size: 11px; }
+        Seg { items: ["As the photo", "Portrait", "Landscape"]; current <=> root.orientation; }
+        Buttons {
+            confirm-text: "Print";
+            available: root.printers.length > 0;
+            cancel => { root.cancel(); }
+            confirm => { root.print(); }
+        }
+    }
+}
+
 // Edit metadata: the fields as typed, and whether the photo has XMP, which a copy updates.
 export struct MetaFields { description: string, author: string, copyright: string, taken: string, keywords: string, place: string, has-xmp: bool }
 

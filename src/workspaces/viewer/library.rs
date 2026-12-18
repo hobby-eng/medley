@@ -25,6 +25,7 @@ mod ocr;
 mod order;
 mod organize;
 mod pixels;
+mod printing;
 mod relocate;
 mod residency;
 mod selection;
@@ -152,6 +153,8 @@ struct Library {
     /// Tools → Translate….
     #[cfg(feature = "translate")]
     translation: translate::State,
+    /// The photo Medley's own print dialog prints, while it is open.
+    printing: Option<io::PrintJob>,
 }
 impl Library {
     fn send(&self, ui: &Main, request: Request) {
@@ -478,6 +481,7 @@ impl Library {
                 commands::show_histogram(ui, channel, &counts);
             }
             Event::Message(message) => ui.set_browser_status(message.into()),
+            Event::PrintHere(job, printers, why) => self.offer_print(ui, *job, printers, &why),
             Event::Targets(targets) => self.show_targets(ui, targets),
             // The paths are absolute, so a plan holds whatever the list shows now.
             Event::MovePlan(folder, plan) => self.plan_move(ui, &folder, plan),
@@ -742,6 +746,7 @@ pub(super) fn wire(
         ocr: ocr::State::new(),
         #[cfg(feature = "translate")]
         translation: translate::State::new(),
+        printing: None,
     }));
     state.borrow_mut().show_tree(ui);
     ui.set_browser_lines(ModelRc::from(state.borrow().lines.clone()));
@@ -753,6 +758,7 @@ pub(super) fn wire(
     selection::wire(ui, &state);
     info::wire(ui);
     share::wire(ui, &state);
+    printing::wire(ui, &state);
     #[cfg(feature = "faces")]
     faces::wire(ui, &state);
     pixels::wire(ui, &state);

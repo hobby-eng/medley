@@ -43,8 +43,9 @@ pub fn features() -> super::Features {
         background: background::available(),
         hex: desktop::hex_editor().is_some(),
         web: std::path::Path::new("/usr/bin/gio").exists(),
-        // The portal answers on the session bus; a desktop without it says so on the click.
-        print: std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some(),
+        // The portal answers on the session bus; without it, or when it refuses, CUPS prints.
+        print: std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some()
+            || std::path::Path::new("/usr/bin/lp").is_file(),
         scanner: scanner::available(),
         associations: associations::available(),
     }

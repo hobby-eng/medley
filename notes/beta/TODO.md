@@ -863,7 +863,7 @@ already done in Settings.
      offers Save, over the original, besides Save a copy…: the original goes to the desktop's
      trash first, so it can be restored; the first time asks, with "Do not ask again"; the new
      file is written beside it and moved into place in one step.
-166. reported (2026-12-18). Print failed: the desktop's portal refuses a process that is
+166. done (2026-12-18). Print failed: the desktop's portal refuses a process that is
      not dumpable, and StegoCode's start makes the whole Medley process so ("Unable to open
      /proc/…/root"). First, when the portal refuses, Medley prints through CUPS (lp) with its own
      small dialog: printer, copies, paper, orientation. Then StegoCode runs as a process of its

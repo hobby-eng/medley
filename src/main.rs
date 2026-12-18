@@ -1,5 +1,6 @@
-//! One entry point. A worker process serves the core before anything else starts; the window
-//! process protects itself before the toolkit starts any thread or takes any key.
+//! One entry point for the photo viewer and for StegoCode, which runs in a process of its own:
+//! StegoCode's process and its helpers protect themselves before the toolkit starts any thread or
+//! takes any key; the viewer's process is an ordinary program.
 
 mod albums;
 #[cfg(feature = "books")]
@@ -22,17 +23,16 @@ use std::error::Error;
 static ALLOCATOR: secret_protection_core::ZeroingAllocator =
     secret_protection_core::ZeroingAllocator;
 
-#[cfg(feature = "stegocode")]
 fn main() -> Result<(), Box<dyn Error>> {
-    if let Some(desktop) = stegocode::Desktop::start()? {
-        workspaces::viewer::run(desktop)?;
+    // StegoCode runs in a process of its own, protected as StegoCode asks: the one the viewer
+    // starts for it, and StegoCode's own helpers. The viewer stays an ordinary program.
+    #[cfg(feature = "stegocode")]
+    if workspaces::stegocode::is_stegocode_process() {
+        if let Some(desktop) = stegocode::Desktop::start()? {
+            desktop.run()?;
+        }
+        return Ok(());
     }
-    Ok(())
-}
-
-#[cfg(not(feature = "stegocode"))]
-fn main() -> Result<(), Box<dyn Error>> {
-    // The same toolkit choice StegoCode's start makes, without its worker roles.
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("software".into())

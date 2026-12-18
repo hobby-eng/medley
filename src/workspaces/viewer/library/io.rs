@@ -17,6 +17,7 @@ use crate::albums;
 use crate::files;
 use crate::media::clean::{Choice, Survey};
 use image::{DynamicImage, ImageReader, metadata::Orientation};
+pub(super) use share::PrintJob;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::{
     io::Cursor,
@@ -91,6 +92,8 @@ pub(super) enum Request {
     CopySelection(u64, super::session::Outlined),
     /// Print the selected photo, with its edits, through the desktop's print dialog.
     Print(u64),
+    /// Prints a photo kept for Medley's own dialog through CUPS: the printer, copies and page.
+    PrintThrough(share::PrintJob, String, u32, crate::media::pdf::Page),
     /// Open this photo in the hex editor installed.
     OpenHex(PathBuf),
     /// Join these photos on one sheet, as a PNG or else a JPEG, written where the person
@@ -256,6 +259,9 @@ pub(super) struct Inspection {
     pub properties: Vec<properties::Line>,
 }
 pub(super) enum Event {
+    /// The desktop's print dialog did not open: the photo for Medley's own, the printers CUPS
+    /// knows and why.
+    PrintHere(Box<share::PrintJob>, Result<Vec<String>, String>, String),
     /// A photo to show in a window of its own.
     Open(PathBuf),
     /// Each photo type: its type, name, the program that opens it and whether that is Medley;
@@ -577,6 +583,9 @@ impl Worker {
                 let session = self.session(g)?;
                 // A plain title: the print queue shows it to others who can see the printer.
                 share::print(&events, "Photo from Medley".into(), session.render()?)?;
+            }
+            Request::PrintThrough(job, printer, copies, page) => {
+                share::print_through(&self.events, job, printer, copies, page)?;
             }
             Request::ChooseArrangeFolder(placed) => {
                 match files::choose(files::role::ARRANGE, 0)?.into_iter().next() {

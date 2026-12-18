@@ -110,7 +110,8 @@ pub(super) const ENTRIES: &[Entry] = &[
             "File or a photo's menu, Print… (Ctrl+P) prints the photo, with the edits made in \
              the editor, through the desktop's own print dialog, where the printer, copies, \
              paper and orientation are chosen; the photo fills the page inside its margins, its \
-             shape kept. Medley writes no file for it.",
+             shape kept. Where that dialog is not there or does not open, Medley asks the same \
+             in a dialog of its own and prints through CUPS. Medley writes no file for it.",
         ),
         ..Entry::new(Command::Print, "Print…")
     },
