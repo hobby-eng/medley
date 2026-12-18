@@ -33,8 +33,8 @@ struct Line {
 pub(super) struct Layout {
     /// `None` until the view has reported its sizes.
     metrics: Option<LineMetrics>,
-    /// Title and photo count of each group.
-    groups: Vec<(SharedString, usize)>,
+    /// Title, photo count and whether it is folded, of each group.
+    groups: Vec<(SharedString, usize, bool)>,
     lines: Vec<Line>,
     /// The indices in `lines` of the photo lines, in order.
     photo_lines: Vec<usize>,
@@ -54,11 +54,12 @@ impl Layout {
                 (
                     g.title.clone(),
                     usize::try_from(g.count).unwrap_or_default(),
+                    g.folded,
                 )
             })
             .collect();
         if self.groups.is_empty() && photos > 0 {
-            self.groups.push((SharedString::new(), photos));
+            self.groups.push((SharedString::new(), photos, false));
         }
         self.arrange();
         self.clamp();
@@ -135,12 +136,14 @@ impl Layout {
             .iter()
             .map(|line| match &line.kind {
                 Kind::Heading(group) => {
-                    let (title, count) = &self.groups[*group];
+                    let (title, count, folded) = &self.groups[*group];
                     PhotoLine {
                         y: line.y,
                         heading: true,
                         title: title.clone(),
                         photos: int(*count),
+                        group: int(*group),
+                        folded: *folded,
                         ..Default::default()
                     }
                 }
@@ -209,7 +212,7 @@ impl Layout {
         let columns = usize::try_from(m.columns).unwrap_or(1).max(1);
         let mut y = m.top;
         let mut first = 0;
-        for (n, (title, count)) in self.groups.iter().enumerate() {
+        for (n, (title, count, folded)) in self.groups.iter().enumerate() {
             if n > 0 {
                 y += m.group_gap;
             }
@@ -220,6 +223,10 @@ impl Layout {
                     kind: Kind::Heading(n),
                 });
                 y += m.heading + m.heading_gap;
+            }
+            // A folded group shows its heading alone; its photos are not in the shown order.
+            if *folded {
+                continue;
             }
             let end = first + count;
             for start in (first..end).step_by(columns) {
@@ -302,6 +309,7 @@ mod tests {
             title: title.into(),
             first,
             count,
+            folded: false,
         }
     }
 
@@ -310,6 +318,35 @@ mod tests {
         layout.set_groups(groups, photos);
         layout.set_view(grid(), 0.0, visible);
         layout
+    }
+
+    #[test]
+    fn a_folded_group_shows_its_heading_alone() {
+        let mut folded = group("2025", 0, 7);
+        folded.folded = true;
+        let groups = [folded, group("2026", 0, 2)];
+        let layout = layout(&groups, 2, 2000.0);
+        let lines = layout.shown();
+        let headings: Vec<(String, i32, bool, i32)> = lines
+            .iter()
+            .filter(|line| line.heading)
+            .map(|line| (line.title.to_string(), line.photos, line.folded, line.group))
+            .collect();
+        assert_eq!(
+            headings,
+            [("2025".into(), 7, true, 0), ("2026".into(), 2, false, 1)]
+        );
+        let photos: Vec<(i32, i32)> = lines
+            .iter()
+            .filter(|line| !line.heading)
+            .map(|line| (line.first, line.count))
+            .collect();
+        assert_eq!(
+            photos.iter().map(|(_, count)| count).sum::<i32>(),
+            2,
+            "only 2026's photos"
+        );
+        assert_eq!(photos[0].0, 0);
     }
 
     #[test]

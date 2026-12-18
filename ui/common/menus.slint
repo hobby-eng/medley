@@ -82,6 +82,8 @@ export struct MenuState {
     theme: int, can-undo: bool, can-redo: bool, pending: bool, stegocode-keys: string,
     // Copies a shown duplicate search would move to the trash.
     extra-copies: int,
+    // Some group is folded under its heading.
+    folded: bool,
     // Shown photos marked by Ctrl+click, Shift+click or Select all.
     marked: int,
     // What the main area lists (0 photos, 1 albums, 2 collections, 3 tags, 4 dates), whether the

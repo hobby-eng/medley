@@ -178,6 +178,56 @@ fn check_listing_and_grouping(ui: &Main, base: &Path) -> Outcome {
     let groups = ui.get_browser_groups();
     assert_eq!(groups.row_count(), 1);
     assert_eq!(groups.row_data(0).map(|g| g.count), Some(3));
+    // A heading folds its group away and unfolds it; Collapse all and Expand all do it for
+    // every group, and a folded group stays folded under another grouping and back.
+    ui.invoke_browser_fold(0);
+    assert_eq!(
+        ui.get_browser_rows().row_count(),
+        0,
+        "the folded group shows no photo"
+    );
+    assert_eq!(
+        ui.get_browser_groups()
+            .row_data(0)
+            .map(|g| (g.count, g.folded)),
+        Some((3, true))
+    );
+    ui.invoke_run(Command::GroupFormat);
+    assert_eq!(
+        ui.get_browser_rows().row_count(),
+        3,
+        "another grouping's groups are open"
+    );
+    ui.invoke_run(Command::GroupFolder);
+    assert_eq!(
+        ui.get_browser_rows().row_count(),
+        0,
+        "and the folder's stays folded"
+    );
+    ui.invoke_run(Command::GroupsExpand);
+    assert_eq!(ui.get_browser_rows().row_count(), 3);
+    // Drawn, the gallery reports its size and gets its lines.
+    render(ui)?;
+    ui.invoke_run(Command::GroupsCollapse);
+    assert_eq!(ui.get_browser_rows().row_count(), 0);
+    render(ui)?;
+    assert!(
+        ui.get_browser_lines()
+            .iter()
+            .any(|line| line.heading && line.folded),
+        "the folded heading still shows, to unfold it"
+    );
+    ui.invoke_browser_fold(0);
+    assert_eq!(
+        ui.get_browser_rows().row_count(),
+        3,
+        "a second click unfolds it"
+    );
+    // A folded group hid the selected photo, as a filter does; it is chosen again.
+    ui.invoke_browser_select(2);
+    wait(ui, "the selected photo again", |ui| {
+        ui.get_browser_path().ends_with("forest.jpg")
+    })?;
     ui.invoke_run(Command::SortSize);
     ui.invoke_run(Command::GroupNone);
     assert_eq!(

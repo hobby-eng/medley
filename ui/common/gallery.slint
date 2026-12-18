@@ -14,10 +14,11 @@ import { Organizer } from "organize.slint";
 // `kind`: 0 a photo, 1 a book, 2 music, 3 a video.
 export struct PhotoRow { thumb: image, name: string, format: string, size: string, dims: string, date: string, marked: bool, favorite: bool, kind: int }
 // A run of rows under one heading; `first` indexes the rows. An empty title draws no heading.
-export struct PhotoGroup { title: string, first: int, count: int }
+export struct PhotoGroup { title: string, first: int, count: int, folded: bool }
 // One line of the gallery at `y`: a group's heading with its title and photo count, or the
 // `count` photos from row `first` on.
-export struct PhotoLine { y: length, heading: bool, title: string, photos: int, first: int, count: int }
+// A heading names its group's number and whether the group is folded.
+export struct PhotoLine { y: length, heading: bool, title: string, photos: int, first: int, count: int, group: int, folded: bool }
 // The sizes Rust stacks a view's lines with: photos per line, line and heading heights, the gaps
 // after them and between groups, the padding above and below, and the margin kept when the
 // view scrolls to a photo.
@@ -109,14 +110,24 @@ export component Filmstrip inherits ScrollView {
 }
 
 // A group's title above its photos.
-component GroupHeading inherits HorizontalLayout {
+// A group's heading: a click on it folds the group away under it, or unfolds it.
+component GroupHeading inherits Rectangle {
     in property <string> text;
     in property <int> count;
+    in property <bool> folded;
+    callback toggled();
     height: 28px;
-    padding-left: 8px;
-    spacing: 8px;
-    Text { text: root.text; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-    Caption { text: root.count == 1 ? "1 photo" : root.count + " photos"; font-size: 11px; horizontal-stretch: 1; }
+    accessible-role: button;
+    accessible-label: (root.folded ? "Unfold " : "Fold ") + root.text;
+    accessible-action-default => { root.toggled(); }
+    HorizontalLayout {
+        padding-left: 8px;
+        spacing: 8px;
+        Text { text: root.folded ? "+" : "−"; width: 12px; color: Theme.soft; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+        Text { text: root.text; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        Caption { text: root.count == 1 ? "1 photo" : root.count + " photos"; font-size: 11px; horizontal-stretch: 1; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
 }
 
 // A table column title; a click sorts by the column when `key` is a sort order, and a click on the
@@ -220,6 +231,8 @@ export component Gallery inherits FocusScope {
     in property <[PhotoRow]> rows;
     // The lines near the visible part and the height of all lines, from Rust.
     in property <[PhotoLine]> lines;
+    // Some group is folded: its heading shows even when no photo does.
+    in property <bool> folded;
     in property <length> lines-height;
     // How far the lines are scrolled, as the scroll view's `content-y`: zero or negative.
     in-out property <length> scroll;
@@ -246,6 +259,8 @@ export component Gallery inherits FocusScope {
     callback lines-wanted(LineMetrics, length, length);
     // Moves the selection by lines and by pages of lines, keeping its column.
     callback go-lines(int, int);
+    // A group's heading was clicked: its group folds or unfolds.
+    callback fold(int);
     property <length> pad: 12px;
     property <length> gap: 12px;
     property <bool> tiles: root.view == 2 || root.view == 4;
@@ -287,8 +302,10 @@ export component Gallery inherits FocusScope {
     }
     Rectangle {
         clip: true;
-        if root.rows.length == 0: Text {
-            text: "Open a folder with Ctrl+O, or drop photos here.";
+        // With every group folded, the headings show, to unfold them.
+        if root.rows.length == 0 && (!root.folded || root.view == 3): Text {
+            text: !root.folded ? "Open a folder with Ctrl+O, or drop photos here." : "Every group is folded: a heading's + unfolds it, as View, Group by, Expand all unfolds them all.";
+            wrap: word-wrap;
             color: Theme.muted;
             horizontal-alignment: center;
             vertical-alignment: center;
@@ -405,7 +422,7 @@ export component Gallery inherits FocusScope {
                 }
             }
         }
-        if root.view != 3 && root.rows.length > 0: VerticalLayout {
+        if root.view != 3 && (root.rows.length > 0 || root.folded): VerticalLayout {
             padding-top: root.view == 1 ? 8px : 0px;
             if root.view == 1: HorizontalLayout {
                 height: 28px;
@@ -436,7 +453,13 @@ export component Gallery inherits FocusScope {
                     y: line.y;
                     width: lines-view.visible-width - root.pad - lines-view.right;
                     height: line.heading ? lines-view.metrics.heading : lines-view.metrics.line;
-                    if line.heading: GroupHeading { width: parent.width; text: line.title; count: line.photos; }
+                    if line.heading: GroupHeading {
+                        width: parent.width;
+                        text: line.title;
+                        count: line.photos;
+                        folded: line.folded;
+                        toggled => { root.fold(line.group); }
+                    }
                     if !line.heading && root.tiles: Rectangle {
                         for k in line.count: tile := PhotoCell {
                             index: line.first + k;

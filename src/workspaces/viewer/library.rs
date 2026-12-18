@@ -129,6 +129,10 @@ struct Library {
     duplicates: Option<Vec<Vec<PathBuf>>>,
     /// A tag or a date chosen in the Browse lists.
     narrow: Option<order::Narrow>,
+    /// The groups folded under their heading while the folder stays open, by `order::fold_key`.
+    folded: HashSet<String>,
+    /// The `order::fold_key` of each group shown, in order.
+    group_keys: Vec<String>,
     /// Albums, collections and favorites.
     organizing: organize::Organizing,
     /// Shows one photo in a window of its own.
@@ -328,9 +332,16 @@ impl Library {
     /// Redoes the search, the order and the groups. A photo the user selected keeps its place on
     /// screen while it shows; otherwise the view keeps its scroll position.
     fn refresh(&mut self, ui: &Main) {
-        let anchor = self
-            .anchor()
-            .filter(|(path, _)| self.chosen && self.selected.as_deref() == Some(path.as_path()));
+        self.reorder(ui, true, 0);
+    }
+
+    /// The list redone. With `anchored`, the chosen photo stays where it was on the screen;
+    /// else the scroll stays. A selected photo that no longer shows gives way to the photo at
+    /// `fallback`, or the last.
+    fn reorder(&mut self, ui: &Main, anchored: bool, fallback: usize) {
+        let anchor = self.anchor().filter(|(path, _)| {
+            anchored && self.chosen && self.selected.as_deref() == Some(path.as_path())
+        });
         // The tags first: a tag filter whose tag is gone falls back to any tag before it filters.
         let mut tags = self
             .items
@@ -348,12 +359,16 @@ impl Library {
             settings: &settings,
             duplicates: self.duplicates.as_deref(),
             narrow: self.narrow.as_ref(),
+            folded: Some(&self.folded),
         };
         let order::Ordered {
             shown: visible,
             groups,
+            keys,
             considered,
         } = order::order(self.items.iter(), &query);
+        self.group_keys = keys;
+        ui.set_browser_folded(groups.iter().any(|group| group.folded));
         ui.global::<Filters>()
             .set_total(i32::try_from(considered).unwrap_or(i32::MAX));
         self.visible = visible;
@@ -395,10 +410,11 @@ impl Library {
         ui.set_browser_filter_label(label.into());
         let index = self
             .selected_photo()
-            .or(if self.visible.is_empty() {
-                None
-            } else {
-                Some(0)
+            .or_else(|| {
+                self.visible
+                    .len()
+                    .checked_sub(1)
+                    .map(|last| fallback.min(last))
             })
             .and_then(|i| i32::try_from(i).ok())
             .unwrap_or(-1);
@@ -448,11 +464,38 @@ impl Library {
         }
     }
 
+    /// Folds group `group` under its heading, or unfolds it; -1 folds every group shown, -2
+    /// unfolds every group. The heading stays under the pointer, and a selected photo folded
+    /// away gives way to the photo after its group.
+    fn fold(&mut self, ui: &Main, group: i32) {
+        let mut after = 0;
+        match group {
+            -1 => self.folded.extend(self.group_keys.iter().cloned()),
+            -2 => self.folded.clear(),
+            n => {
+                let Some(n) = usize::try_from(n).ok() else {
+                    return;
+                };
+                let Some(key) = self.group_keys.get(n) else {
+                    return;
+                };
+                if !self.folded.remove(key) {
+                    self.folded.insert(key.clone());
+                }
+                after = slint::Model::row_data(&ui.get_browser_groups(), n)
+                    .and_then(|group| usize::try_from(group.first).ok())
+                    .unwrap_or(0);
+            }
+        }
+        self.reorder(ui, false, after);
+    }
+
     /// Lists a newly opened folder. Its subfolders come from the tree, which reads them itself.
     fn show_folder(&mut self, ui: &Main, path: &std::path::Path) {
         self.items.clear();
         self.holding.clear();
         self.duplicates = None;
+        self.folded.clear();
         self.leave_references(ui);
         self.layout.scroll_to(0.0);
         self.refresh(ui);
@@ -883,6 +926,8 @@ pub(super) fn wire(
         showing: true,
         duplicates: None,
         narrow: None,
+        folded: HashSet::new(),
+        group_keys: Vec::new(),
         organizing: organize::Organizing::new(store),
         opener,
         programs: actions::Programs::default(),
@@ -988,6 +1033,12 @@ fn wire_gallery(ui: &Main, state: &Rc<RefCell<Library>>) {
     ui.on_browser_go_lines(move |lines, pages| {
         if let Some(ui) = weak.upgrade() {
             library.borrow_mut().go_lines(&ui, lines, pages);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_browser_fold(move |group| {
+        if let Some(ui) = weak.upgrade() {
+            library.borrow_mut().fold(&ui, group);
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());

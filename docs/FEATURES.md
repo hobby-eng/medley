@@ -196,9 +196,9 @@ Also shown as: Name, Date taken, Date modified, File size, Format, Path, Pixel s
 
 View menu
 
-View, Group by puts the photos under headings: by the year, month or day they were taken (else the day the file last changed), or by folder; photos without a date come last. Sorting by a date from the newest puts the newest years, months and days first.
+View, Group by puts the photos under headings: by the year, month or day they were taken (else the day the file last changed), or the file last changed; by folder, format, kind (photos, books, music, video) or the name's first letter; by file size, pixel size, orientation or aspect ratio, in bands. Photos without a date, or whose size is not known yet, come last. Sorting by a date from the newest puts the newest years, months and days first. A click on a heading folds its photos away under it, and another unfolds them; Collapse all and Expand all do it for every group. Folded groups stay folded while the folder is open; as a filter does, a folded group leaves its photos out of the list, the count and the marks.
 
-Also shown as: No groups, Year, Month, Day, Folder.
+Also shown as: No groups, Year, Month, Day, Folder, Year modified, Month modified, Day modified, File size, Format, Pixel size, Orientation, Aspect ratio, First letter, Kind, Collapse all, Expand all.
 
 ### Sort albums by
 

@@ -309,6 +309,7 @@ impl Library {
         self.position.clear();
         self.duplicates = None;
         self.narrow = None;
+        self.folded.clear();
         self.layout.scroll_to(0.0);
         let mut present = Vec::new();
         let mut missing = 0;

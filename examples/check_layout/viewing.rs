@@ -296,6 +296,7 @@ pub(super) const SCREENS: &[Screen] = &[
                 title: title.into(),
                 first,
                 count,
+                folded: false,
             };
             ui.set_browser_groups(ModelRc::new(VecModel::from(vec![
                 group("2025", 0, 4),

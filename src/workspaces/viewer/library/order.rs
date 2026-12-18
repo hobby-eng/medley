@@ -31,6 +31,16 @@ pub(super) mod groupings {
     pub const MONTH: i32 = 2;
     pub const DAY: i32 = 3;
     pub const FOLDER: i32 = 4;
+    pub const MODIFIED_YEAR: i32 = 5;
+    pub const MODIFIED_MONTH: i32 = 6;
+    pub const MODIFIED_DAY: i32 = 7;
+    pub const FILE_SIZE: i32 = 8;
+    pub const FORMAT: i32 = 9;
+    pub const PIXEL_SIZE: i32 = 10;
+    pub const ORIENTATION: i32 = 11;
+    pub const ASPECT: i32 = 12;
+    pub const LETTER: i32 = 13;
+    pub const KIND: i32 = 14;
 }
 
 /// Whether a sort order compares pixel sizes.
@@ -43,11 +53,24 @@ fn by_date(key: i32) -> bool {
     matches!(key, keys::DATE_TAKEN | keys::DATE_MODIFIED)
 }
 
-/// Whether a grouping groups by dates.
+/// Whether a grouping groups by dates: the date taken, or the day the file last changed.
 fn date_grouping(grouping: i32) -> bool {
     matches!(
         grouping,
-        groupings::YEAR | groupings::MONTH | groupings::DAY
+        groupings::YEAR
+            | groupings::MONTH
+            | groupings::DAY
+            | groupings::MODIFIED_YEAR
+            | groupings::MODIFIED_MONTH
+            | groupings::MODIFIED_DAY
+    )
+}
+
+/// Whether a grouping groups by the pixel size.
+fn pixel_grouping(grouping: i32) -> bool {
+    matches!(
+        grouping,
+        groupings::PIXEL_SIZE | groupings::ORIENTATION | groupings::ASPECT
     )
 }
 
@@ -79,7 +102,7 @@ pub(super) struct Settings {
     pub sort: Sort,
     /// The order of photos equal in the first one.
     pub then: Option<Sort>,
-    /// 0 no groups, 1 by year, 2 by month, 3 by day, 4 by folder.
+    /// 0 no groups, else one of `groupings`.
     pub grouping: i32,
     pub filter: Filter,
 }
@@ -116,12 +139,16 @@ impl Settings {
         self.sorts()
             .any(|sort| by_date(sort.key) || by_size(sort.key) || sort.key == keys::FILE_SIZE)
             || date_grouping(self.grouping)
+            || pixel_grouping(self.grouping)
+            || self.grouping == groupings::FILE_SIZE
             || self.filter.uses_facts()
     }
 
     /// Whether they depend on the pixel size, which a thumbnail may bring late.
     pub fn uses_pixels(&self) -> bool {
-        self.sorts().any(|sort| by_size(sort.key)) || self.filter.uses_pixels()
+        self.sorts().any(|sort| by_size(sort.key))
+            || pixel_grouping(self.grouping)
+            || self.filter.uses_pixels()
     }
 }
 
@@ -132,6 +159,29 @@ pub(super) struct Query<'a> {
     pub duplicates: Option<&'a [Vec<PathBuf>]>,
     /// A tag or a date chosen in the Browse lists.
     pub narrow: Option<&'a Narrow>,
+    /// The groups folded under their heading, by `fold_key`.
+    pub folded: Option<&'a std::collections::HashSet<String>>,
+}
+
+/// What names a group for folding: the grouping and the group's key, so that a group folded
+/// under one grouping is folded again when the person comes back to it.
+pub(super) fn fold_key(grouping: i32, key: &str) -> String {
+    format!("{grouping}:{key}")
+}
+
+/// The name of group `key` for folding; a set of identical files goes by its first file, since
+/// the sets are numbered anew when extra copies leave.
+fn fold_name(query: &Query<'_>, key: &str) -> String {
+    let first = query.duplicates.and_then(|all| {
+        key.parse::<usize>()
+            .ok()
+            .and_then(|set| all.get(set))
+            .and_then(|set| set.first())
+    });
+    first.map_or_else(
+        || fold_key(query.settings.grouping, key),
+        |path| format!("identical:{}", path.display()),
+    )
 }
 
 /// A narrower photo list chosen in the Tags or Dates list of the Browse menu.
@@ -175,8 +225,11 @@ impl Narrow {
 pub(super) struct Ordered {
     /// The indices of the items to show, in order.
     pub shown: Vec<usize>,
-    /// The groups they fall into; without grouping, all form one group without a title.
+    /// The groups they fall into; without grouping, all form one group without a title. A
+    /// folded group counts its photos but shows none.
     pub groups: Vec<PhotoGroup>,
+    /// Each group's `fold_key`.
+    pub keys: Vec<String>,
     /// How many photos the list holds before the search text and the filters.
     pub considered: usize,
 }
@@ -214,22 +267,34 @@ pub(super) fn order<'a>(items: impl Iterator<Item = &'a Item>, query: &Query<'_>
             .then_with(|| compare(items[a.0], items[b.0], settings))
     });
     let mut groups: Vec<PhotoGroup> = Vec::new();
+    let mut keys: Vec<String> = Vec::new();
+    let mut shown: Vec<usize> = Vec::new();
     for (n, (i, key)) in keyed.iter().enumerate() {
-        let first = i32::try_from(n).unwrap_or(i32::MAX);
         let same = n > 0 && keyed.get(n - 1).is_some_and(|previous| previous.1 == *key);
-        match groups.last_mut() {
-            Some(last) if same => last.count += 1,
+        if !same {
             // The title comes from the group's first photo, once per group.
-            _ => groups.push(PhotoGroup {
+            let folded_as = fold_name(query, key);
+            groups.push(PhotoGroup {
                 title: title(items[*i], key, query).into(),
-                first,
-                count: 1,
-            }),
+                first: i32::try_from(shown.len()).unwrap_or(i32::MAX),
+                count: 0,
+                folded: query
+                    .folded
+                    .is_some_and(|folded| folded.contains(&folded_as)),
+            });
+            keys.push(folded_as);
+        }
+        if let Some(group) = groups.last_mut() {
+            group.count += 1;
+            if !group.folded {
+                shown.push(*i);
+            }
         }
     }
     Ordered {
-        shown: keyed.into_iter().map(|(i, _)| i).collect(),
+        shown,
         groups,
+        keys,
         considered: count,
     }
 }
@@ -257,13 +322,94 @@ fn group(item: &Item, query: &Query<'_>, sets: &HashMap<&Path, usize>) -> Option
         groupings::YEAR => date_key(&item.date, 4),
         groupings::MONTH => date_key(&item.date, 7),
         groupings::DAY => date_key(&item.date, 10),
+        groupings::MODIFIED_YEAR => date_key(&item.modified, 4),
+        groupings::MODIFIED_MONTH => date_key(&item.modified, 7),
+        groupings::MODIFIED_DAY => date_key(&item.modified, 10),
         groupings::FOLDER => item
             .path()
             .parent()
             .map(|parent| parent.to_string_lossy().into_owned())
             .unwrap_or_default(),
-        _ => String::new(),
+        groupings::FORMAT if item.row.format.is_empty() => UNKNOWN.into(),
+        groupings::FORMAT => item.row.format.to_uppercase(),
+        groupings::LETTER => letter(&item.key),
+        // Photos, then books, music and video.
+        groupings::KIND => match item.kind {
+            files::FileKind::Photo => "0",
+            files::FileKind::Book => "1",
+            files::FileKind::Music => "2",
+            files::FileKind::Video => "3",
+        }
+        .into(),
+        grouping => band(item, grouping).map_or_else(|| UNKNOWN.into(), |band| band.to_string()),
     })
+}
+
+/// The key of a group whose fact is not known yet; it sorts after every other key.
+const UNKNOWN: &str = "~";
+
+/// The band of a photo's file size or pixel size, for the groupings by them: its place in
+/// `BANDS`. `None` while the fact is not known, and for a grouping without bands.
+fn band(item: &Item, grouping: i32) -> Option<usize> {
+    let below =
+        |value: u64, limits: &[u64]| limits.iter().take_while(|limit| value >= **limit).count();
+    match grouping {
+        groupings::FILE_SIZE => item.known.then(|| {
+            below(
+                item.size_bytes,
+                &[100_000, 1_000_000, 10_000_000, 100_000_000],
+            )
+        }),
+        groupings::PIXEL_SIZE => pixels(item).map(|(width, height)| {
+            below(
+                u64::from(width) * u64::from(height),
+                &[1_000_000, 4_000_000, 12_000_000, 24_000_000],
+            )
+        }),
+        groupings::ORIENTATION => pixels(item).map(|size| usize::from(orientation(size))),
+        // The long side over the short one, in hundredths: square, 5:4, 4:3, 3:2, 16:9, wider.
+        groupings::ASPECT => pixels(item).map(|(width, height)| {
+            let (long, short) = (width.max(height), width.min(height));
+            below(
+                u64::from(long) * 100 / u64::from(short),
+                &[106, 130, 143, 161, 186],
+            )
+        }),
+        _ => None,
+    }
+}
+
+/// The titles of the bands `band` gives, by grouping.
+fn band_titles(grouping: i32) -> &'static [&'static str] {
+    match grouping {
+        groupings::FILE_SIZE => &[
+            "Under 100 KB",
+            "100 KB to 1 MB",
+            "1 to 10 MB",
+            "10 to 100 MB",
+            "100 MB and more",
+        ],
+        groupings::PIXEL_SIZE => &[
+            "Under 1 megapixel",
+            "1 to 4 megapixels",
+            "4 to 12 megapixels",
+            "12 to 24 megapixels",
+            "24 megapixels and more",
+        ],
+        groupings::ORIENTATION => &["Landscape", "Square", "Portrait"],
+        groupings::ASPECT => &["1:1", "5:4", "4:3", "3:2", "16:9", "Wider than 16:9"],
+        _ => &[],
+    }
+}
+
+/// The group of a name by its first character: digits first (`0`), then each letter (`1` and
+/// the letter), then the rest (`2`).
+fn letter(name: &str) -> String {
+    match name.chars().next() {
+        Some(c) if c.is_ascii_digit() => "0".into(),
+        Some(c) if c.is_alphabetic() => format!("1{}", c.to_uppercase()),
+        _ => "2".into(),
+    }
 }
 
 /// The title above a group, from its key and its first photo.
@@ -278,13 +424,34 @@ fn title(first: &Item, key: &str, query: &Query<'_>) -> String {
             .unwrap_or_default();
         return format!("Identical to {shown}");
     }
-    match query.settings.grouping {
-        groupings::YEAR | groupings::MONTH | groupings::DAY => browse::title(key),
+    let grouping = query.settings.grouping;
+    match grouping {
+        grouping if date_grouping(grouping) => browse::title(key),
         groupings::FOLDER => first
             .path()
             .parent()
             .map_or_else(|| "No folder".into(), files::label),
-        _ => String::new(),
+        groupings::FORMAT if key == UNKNOWN => "No format".into(),
+        groupings::FORMAT => key.to_owned(),
+        groupings::LETTER => match key {
+            "0" => "0–9".into(),
+            "2" => "Other".into(),
+            letter => letter.get(1..).unwrap_or_default().to_owned(),
+        },
+        groupings::KIND => match first.kind {
+            files::FileKind::Photo => "Photos",
+            files::FileKind::Book => "Books",
+            files::FileKind::Music => "Music",
+            files::FileKind::Video => "Video",
+        }
+        .into(),
+        groupings::FILE_SIZE if key == UNKNOWN => "Size not read yet".into(),
+        grouping if key == UNKNOWN && pixel_grouping(grouping) => "Pixel size not known".into(),
+        grouping => key
+            .parse::<usize>()
+            .ok()
+            .and_then(|band| band_titles(grouping).get(band))
+            .map_or_else(String::new, |title| (*title).to_owned()),
     }
 }
 
@@ -412,9 +579,19 @@ mod tests {
                 groupings::YEAR,
                 groupings::MONTH,
                 groupings::DAY,
-                groupings::FOLDER
+                groupings::FOLDER,
+                groupings::MODIFIED_YEAR,
+                groupings::MODIFIED_MONTH,
+                groupings::MODIFIED_DAY,
+                groupings::FILE_SIZE,
+                groupings::FORMAT,
+                groupings::PIXEL_SIZE,
+                groupings::ORIENTATION,
+                groupings::ASPECT,
+                groupings::LETTER,
+                groupings::KIND,
             ],
-            [1, 2, 3, 4]
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
         );
     }
 
@@ -448,6 +625,7 @@ mod tests {
             settings,
             duplicates: None,
             narrow: None,
+            folded: None,
         };
         order(items.iter(), &query)
     }
@@ -535,6 +713,88 @@ mod tests {
             vec![0, 1, 2],
             "a name order keeps the months rising"
         );
+    }
+
+    #[test]
+    fn the_new_groupings_name_their_groups_and_put_the_unknown_last() {
+        let mut items = [
+            item("/p/apple.jpg", "2025-03-01 10:00", 50_000),
+            item("/p/Berry.png", "2025-03-01 10:00", 3_000_000),
+            item("/p/7.jpg", "2025-03-01 10:00", 500_000),
+        ];
+        items[0].row.format = "JPEG".into();
+        items[1].row.format = "PNG".into();
+        items[2].row.format = "JPEG".into();
+        items[0].pixels = Some((4000, 3000));
+        items[1].pixels = Some((1000, 1000));
+        items[0].modified = "2026-01-02 08:00".into();
+        for item in &mut items {
+            item.known = true;
+        }
+        let names = |items: &[Item], grouping| -> Vec<String> {
+            titles(&shown(items, &settings(keys::NAME, grouping)).groups)
+                .into_iter()
+                .map(|g| g.0)
+                .collect()
+        };
+        assert_eq!(
+            names(&items, groupings::FILE_SIZE),
+            ["Under 100 KB", "100 KB to 1 MB", "1 to 10 MB"]
+        );
+        assert_eq!(names(&items, groupings::FORMAT), ["JPEG", "PNG"]);
+        assert_eq!(names(&items, groupings::LETTER), ["0–9", "A", "B"]);
+        assert_eq!(names(&items, groupings::KIND), ["Photos"]);
+        assert_eq!(
+            names(&items, groupings::PIXEL_SIZE),
+            [
+                "1 to 4 megapixels",
+                "12 to 24 megapixels",
+                "Pixel size not known"
+            ]
+        );
+        assert_eq!(
+            names(&items, groupings::ORIENTATION),
+            ["Landscape", "Square", "Pixel size not known"]
+        );
+        assert_eq!(
+            names(&items, groupings::ASPECT),
+            ["1:1", "4:3", "Pixel size not known"]
+        );
+        assert_eq!(names(&items, groupings::MODIFIED_YEAR), ["2026", "No date"]);
+        // A size not read yet has a group of its own, last.
+        items[2].known = false;
+        assert_eq!(
+            names(&items, groupings::FILE_SIZE)
+                .last()
+                .map(String::as_str),
+            Some("Size not read yet")
+        );
+    }
+
+    #[test]
+    fn a_folded_group_counts_its_photos_but_shows_none() {
+        let items = [
+            item("/p/a.jpg", "2025-03-01 10:00", 1),
+            item("/p/b.jpg", "2025-03-02 10:00", 1),
+            item("/p/c.jpg", "2026-01-01 10:00", 1),
+        ];
+        let settings = settings(keys::NAME, groupings::YEAR);
+        let folded: std::collections::HashSet<String> =
+            [fold_key(groupings::YEAR, "2025")].into_iter().collect();
+        let query = Query {
+            settings: &settings,
+            duplicates: None,
+            narrow: None,
+            folded: Some(&folded),
+        };
+        let ordered = order(items.iter(), &query);
+        assert_eq!(ordered.shown, vec![2], "only 2026's photo shows");
+        assert_eq!(
+            titles(&ordered.groups),
+            [("2025".into(), 0, 2), ("2026".into(), 0, 1)]
+        );
+        assert!(ordered.groups[0].folded && !ordered.groups[1].folded);
+        assert_eq!(ordered.keys, ["1:2025", "1:2026"]);
     }
 
     #[test]
@@ -666,6 +926,7 @@ mod tests {
                 settings: &plain,
                 duplicates: None,
                 narrow: Some(&narrow),
+                folded: None,
             };
             let ordered = order(items.iter(), &query);
             assert_eq!(ordered.considered, ordered.shown.len());
@@ -698,6 +959,7 @@ mod tests {
             settings: &grouped,
             duplicates: Some(&sets),
             narrow: None,
+            folded: None,
         };
         let ordered = order(items.iter(), &query);
         assert_eq!(ordered.shown, vec![0, 1]);

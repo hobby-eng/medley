@@ -53,6 +53,8 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         showing: true,
         duplicates: None,
         narrow: None,
+        folded: std::collections::HashSet::new(),
+        group_keys: Vec::new(),
         organizing: organize::Organizing::new(None),
         opener: Rc::new(|_| {}),
         programs: actions::Programs::default(),

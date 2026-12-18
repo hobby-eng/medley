@@ -383,6 +383,7 @@ fn group_by_month(ui: &Main) {
         title: title.into(),
         first,
         count,
+        folded: false,
     };
     ui.set_browser_groups(ModelRc::new(VecModel::from(vec![
         group("April 2026", 0, 6),

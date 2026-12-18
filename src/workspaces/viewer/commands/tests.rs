@@ -225,10 +225,28 @@ fn the_sort_orders_and_groupings_keep_the_numbers_the_library_uses() {
     assert_eq!(group(Command::GroupMonth), Some(2));
     assert_eq!(group(Command::GroupDay), Some(3));
     assert_eq!(group(Command::GroupFolder), Some(4));
+    assert_eq!(group(Command::GroupModifiedYear), Some(5));
+    assert_eq!(group(Command::GroupKind), Some(14));
     assert_eq!(ALBUM_SORTS.first(), Some(&Command::AlbumSortName));
     assert_eq!(
         titles(Slot::Choice(Command::GroupBy)),
-        ["None", "Year", "Month", "Day", "Folder"],
+        [
+            "None",
+            "Year",
+            "Month",
+            "Day",
+            "Folder",
+            "Year modified",
+            "Month modified",
+            "Day modified",
+            "File size",
+            "Format",
+            "Pixel size",
+            "Orientation",
+            "Aspect ratio",
+            "First letter",
+            "Kind"
+        ],
         "the Group choice lists the groupings at their numbers"
     );
 }

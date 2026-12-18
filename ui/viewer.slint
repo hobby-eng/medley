@@ -260,6 +260,7 @@ export component Viewer inherits Rectangle {
     in-out property <length> scroll;
     callback lines-wanted(LineMetrics, length, length);
     callback go-lines(int, int);
+    callback fold(int);
     callback strip-shown(int, int);
     in property <[FolderRow]> folders;
     in property <[string]> tags;
@@ -444,7 +445,7 @@ export component Viewer inherits Rectangle {
                         if root.filter-label != "": VerticalLayout { alignment: center; Action { text: "Show all photos"; clicked => { root.clear-filter(); } } }
                         if Organizer.in-album && Organizer.missing > 0: VerticalLayout { alignment: center; Action { text: "Find " + Organizer.missing + " missing…"; clicked => { root.command(Command.find-missing); } } }
                         Caption {
-                            text: (root.state.filtered ? root.rows.length + " of " + Filters.total + " photos" : root.rows.length == 1 ? "1 photo" : root.rows.length + " photos")
+                            text: (root.state.filtered || root.state.folded ? root.rows.length + " of " + Filters.total + " photos" : root.rows.length == 1 ? "1 photo" : root.rows.length + " photos")
                                 + (root.state.marked > 0 ? " · " + root.state.marked + " selected" : root.selected >= 0 ? " · photo " + (root.selected + 1) : "");
                             font-size: 12px;
                             horizontal-alignment: right;
@@ -457,6 +458,7 @@ export component Viewer inherits Rectangle {
                     private property <bool> split: Split.mode != 0 && !root.bare;
                     private property <length> gap: 8px;
                     gallery := Gallery {
+                        folded: root.state.folded;
                         x: 0px;
                         y: 0px;
                         width: split-area.split && Split.mode == 1 ? (split-area.width - split-area.gap) / 2 : split-area.width;
@@ -467,6 +469,7 @@ export component Viewer inherits Rectangle {
                         scroll <=> root.scroll;
                         lines-wanted(metrics, top, visible) => { root.lines-wanted(metrics, top, visible); }
                         go-lines(lines, pages) => { root.go-lines(lines, pages); }
+                        fold(group) => { root.fold(group); }
                         selected: root.selected;
                         preview: root.preview;
                         preview-pending: root.preview-pending;

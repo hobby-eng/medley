@@ -286,7 +286,24 @@ pub(super) const LAYOUT: &[Layout] = &[
         &[
             &[row(C::GroupNone)],
             &[row(C::GroupYear), row(C::GroupMonth), row(C::GroupDay)],
-            &[row(C::GroupFolder)],
+            &[
+                row(C::GroupModifiedYear),
+                row(C::GroupModifiedMonth),
+                row(C::GroupModifiedDay),
+            ],
+            &[
+                row(C::GroupFolder),
+                row(C::GroupFormat),
+                row(C::GroupKind),
+                row(C::GroupLetter),
+            ],
+            &[
+                row(C::GroupSize),
+                row(C::GroupPixels),
+                row(C::GroupOrientation),
+                row(C::GroupAspect),
+            ],
+            &[row(C::GroupsCollapse), row(C::GroupsExpand)],
         ],
     ),
     // The Group choice beside the search field: the groupings at their numbers.
@@ -298,6 +315,16 @@ pub(super) const LAYOUT: &[Layout] = &[
             row(C::GroupMonth),
             row(C::GroupDay),
             row(C::GroupFolder),
+            row(C::GroupModifiedYear),
+            row(C::GroupModifiedMonth),
+            row(C::GroupModifiedDay),
+            row(C::GroupSize),
+            row(C::GroupFormat),
+            row(C::GroupPixels),
+            row(C::GroupOrientation),
+            row(C::GroupAspect),
+            row(C::GroupLetter),
+            row(C::GroupKind),
         ]],
     ),
     list(

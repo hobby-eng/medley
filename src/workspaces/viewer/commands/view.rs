@@ -34,12 +34,22 @@ const THENS: [Command; 9] = [
 ];
 /// The groupings as `Main.browser-group` numbers them. Deliberate copy of the numbers of
 /// `library::order::groupings`, pinned by tests as `SORTS` is.
-pub(super) const GROUPS: [Command; 5] = [
+pub(super) const GROUPS: [Command; 15] = [
     Command::GroupNone,
     Command::GroupYear,
     Command::GroupMonth,
     Command::GroupDay,
     Command::GroupFolder,
+    Command::GroupModifiedYear,
+    Command::GroupModifiedMonth,
+    Command::GroupModifiedDay,
+    Command::GroupSize,
+    Command::GroupFormat,
+    Command::GroupPixels,
+    Command::GroupOrientation,
+    Command::GroupAspect,
+    Command::GroupLetter,
+    Command::GroupKind,
 ];
 /// The orders of the Albums list as `Organizer.album-sort` numbers them.
 pub(super) const ALBUM_SORTS: [Command; 4] = [
@@ -69,6 +79,14 @@ fn set_sort(ui: &Main, order: i32) {
 fn set_then(ui: &Main, order: i32) {
     ui.set_browser_then(order);
     ui.invoke_browser_filter();
+}
+/// The photos are under headings that fold: a grouping, or the sets of a duplicate search.
+fn grouped(s: &Situation) -> bool {
+    in_viewer(s) && (s.state.group > 0 || s.state.extra_copies > 0)
+}
+/// Some group is folded, or could be.
+fn unfoldable(s: &Situation) -> bool {
+    in_viewer(s) && (grouped(s) || s.state.folded)
 }
 fn set_group(ui: &Main, group: i32) {
     ui.set_browser_group(group);
@@ -365,8 +383,14 @@ pub(super) const ENTRIES: &[Entry] = &[
     Entry {
         help: Help::Text(
             "View, Group by puts the photos under headings: by the year, month or day they were \
-             taken (else the day the file last changed), or by folder; photos without a date come \
-             last. Sorting by a date from the newest puts the newest years, months and days first.",
+             taken (else the day the file last changed), or the file last changed; by folder, \
+             format, kind (photos, books, music, video) or the name's first letter; by file \
+             size, pixel size, orientation or aspect ratio, in bands. Photos without a date, or \
+             whose size is not known yet, come last. Sorting by a date from the newest puts the \
+             newest years, months and days first. A click on a heading folds its photos away \
+             under it, and another unfolds them; Collapse all and Expand all do it for every \
+             group. Folded groups stay folded while the folder is open; as a filter does, a \
+             folded group leaves its photos out of the list, the count and the marks.",
         ),
         ..Entry::submenu(Command::GroupBy, "Group by")
     },
@@ -375,6 +399,28 @@ pub(super) const ENTRIES: &[Entry] = &[
     group!(GroupMonth, "Month"),
     group!(GroupDay, "Day"),
     group!(GroupFolder, "Folder"),
+    group!(GroupModifiedYear, "Year modified"),
+    group!(GroupModifiedMonth, "Month modified"),
+    group!(GroupModifiedDay, "Day modified"),
+    group!(GroupSize, "File size"),
+    group!(GroupFormat, "Format"),
+    group!(GroupPixels, "Pixel size"),
+    group!(GroupOrientation, "Orientation"),
+    group!(GroupAspect, "Aspect ratio"),
+    group!(GroupLetter, "First letter"),
+    group!(GroupKind, "Kind"),
+    Entry {
+        enabled: grouped,
+        run: |ui, _| ui.invoke_browser_fold(-1),
+        help: Help::With(Command::GroupBy),
+        ..Entry::new(Command::GroupsCollapse, "Collapse all")
+    },
+    Entry {
+        enabled: unfoldable,
+        run: |ui, _| ui.invoke_browser_fold(-2),
+        help: Help::With(Command::GroupBy),
+        ..Entry::new(Command::GroupsExpand, "Expand all")
+    },
     Entry {
         help: Help::Text(
             "Albums sort by name, by the date they were made, by the folder that holds most of \

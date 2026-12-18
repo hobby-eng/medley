@@ -100,8 +100,10 @@ export component Main inherits Window {
     in-out property <string> query;
     in-out property <int> browser-view: 2;
     in-out property <int> browser-sort;
-    // 0 no groups, 1 by year, 2 by month, 3 by day, 4 by folder.
+    // 0 no groups, else a grouping as `library::order::groupings` numbers them.
     in-out property <int> browser-group;
+    // Some group is folded under its heading: the list shows fewer photos than it holds.
+    in property <bool> browser-folded;
     // The sort's direction, the second sort order for equal photos (-1 none) and its direction.
     in-out property <bool> browser-descending;
     in-out property <int> browser-then: -1;
@@ -117,6 +119,8 @@ export component Main inherits Window {
     callback browser-lines-wanted(LineMetrics, length, length);
     // Moves the selection by lines and by screens of lines, in its column.
     callback browser-go-lines(int, int);
+    // Folds group `n` or unfolds it; -1 folds every group, -2 unfolds them all.
+    callback browser-fold(int);
     // The first photo the filmstrip shows and how many.
     callback browser-strip-shown(int, int);
     // Thumbnails are read from and kept in the shared cache, ~/.cache/thumbnails; off unless chosen.
@@ -493,7 +497,7 @@ export component Main inherits Window {
         browse: Organizer.browse, in-album: Organizer.in-album, missing: Organizer.missing,
         album-sort: Organizer.album-sort, starred: Organizer.starred, collections: root.collections-visible,
         descending: root.browser-descending, then: root.browser-then, then-descending: root.browser-then-descending,
-        filter-bar: Filters.visible, filtered: Filters.any || root.query != "",
+        filter-bar: Filters.visible, filtered: Filters.any || root.query != "", folded: root.browser-folded,
         alpha: root.edit-alpha, save-over: root.can-save-over,
     };
     // Rust opens the dialogs that name albums and collections and that confirm a plan.
@@ -962,6 +966,7 @@ export component Main inherits Window {
                 lines: root.browser-lines; lines-height: root.browser-lines-height; scroll <=> root.browser-scroll;
                 lines-wanted(metrics, top, visible) => { root.browser-lines-wanted(metrics, top, visible); }
                 go-lines(lines, pages) => { root.browser-go-lines(lines, pages); }
+                fold(group) => { root.browser-fold(group); }
                 strip-shown(first, count) => { root.browser-strip-shown(first, count); }
                 selected: root.browser-selected; preview: root.browser-preview; preview-pending: root.browser-preview-pending; photo-width: root.photo-width;
                 query <=> root.query; search-request: root.search-request;

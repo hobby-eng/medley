@@ -824,7 +824,7 @@ already done in Settings.
      every piece of metadata the file holds: an EXIF tab with every tag of every directory, an
      XMP tab with every property, and a block for each other kind the file keeps and Medley can
      write (IPTC, the JPEG comment, PNG text), each value editable.
-153. asked (2026-12-18). The toolbar's view buttons: Large left of Preview.
+153. done (2026-12-18). The toolbar's view buttons: Large left of Preview (the default order).
 154. done (2026-12-18). Editor's Before and after: the line between the halves drags to
      make one larger and the other smaller; side by side or one above the other is chosen, not
      only decided by the photo's shape.
@@ -883,7 +883,10 @@ already done in Settings.
 168. done (2026-12-18). The border between the left panels and the photos drags with the
      mouse to make the panels narrower or wider, as every split of the window does; the width
      stays for the next start.
-169. asked (2026-12-18). Group offers what Sort offers, not only None, Year, Month, Day
+169. done (2026-12-18): Group by and the Group choice offer the date modified (year, month,
+     day), file size, format, pixel size, orientation, aspect ratio (bands), the first letter
+     and the kind; a heading's − / + folds its group, Collapse all and Expand all fold every
+     group, and folded groups stay folded while the folder is open. As asked: Group offers what Sort offers, not only None, Year, Month, Day
      and Folder: also Date modified (year, month, day), File size (bands), Format, Pixel size
      (bands), Orientation, Aspect ratio, first letter of the name, and the file kind (photo,
      book, music, video). Each group's header folds and unfolds with a + / − sign, hiding its
