@@ -23,6 +23,13 @@ pub(super) fn map_allowed() -> bool {
     MAP_ALLOWED.load(Ordering::Relaxed)
 }
 
+/// Whether Move to trash asks first, for every window: Do not ask again in one stops it in all.
+static ASK_TRASH: AtomicBool = AtomicBool::new(true);
+
+pub(super) fn ask_trash() -> bool {
+    ASK_TRASH.load(Ordering::Relaxed)
+}
+
 /// The sequence a build starts with: StegoCode's default, or none without StegoCode.
 fn built_in() -> &'static str {
     #[cfg(feature = "stegocode")]
@@ -60,6 +67,8 @@ pub(super) fn load(ui: &Main) {
         ui.set_browser_status(error.into());
     }
     ui.set_remember_recent(settings.remember_recent);
+    ASK_TRASH.store(settings.ask_trash, Ordering::Relaxed);
+    ui.set_ask_trash(settings.ask_trash);
     let grid = ui.global::<PhotoGrid>();
     grid.set_shown(settings.grid);
     grid.set_size(settings.grid_size);
@@ -132,6 +141,7 @@ fn current(ui: &Main) -> Settings {
         stegocode_keys: shared_keys(),
         thumbnail_cache: crate::files::thumbnails::switched_on(),
         remember_recent: super::recent::remembered(),
+        ask_trash: ask_trash(),
         grid: ui.global::<PhotoGrid>().get_shown(),
         grid_size: ui.global::<PhotoGrid>().get_size(),
         compare: ui.get_edit_compare(),
@@ -159,6 +169,12 @@ pub(super) fn wire(ui: &Main) {
             && let Err(error) = super::recent::remember(ui.get_remember_recent())
         {
             ui.set_browser_status(error.into());
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_ask_trash_switched(move || {
+        if let Some(ui) = weak.upgrade() {
+            ASK_TRASH.store(ui.get_ask_trash(), Ordering::Relaxed);
         }
     });
     let weak = ui.as_weak();
@@ -210,6 +226,7 @@ pub(super) fn wire_recent(ui: &Main) {
         if let Some(ui) = weak.upgrade() {
             ui.set_thumbnail_cache(crate::files::thumbnails::switched_on());
             ui.set_remember_recent(super::recent::remembered());
+            ui.set_ask_trash(ask_trash());
         }
     });
 }

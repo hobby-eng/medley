@@ -284,6 +284,11 @@ fn with_photo(s: &Situation) -> bool {
 fn viewer_photo(s: &Situation) -> bool {
     s.viewer() && s.photo()
 }
+/// A photo is selected in the list that shows, or full screen: not behind albums, tags, a book
+/// or a track.
+fn listed_photo(s: &Situation) -> bool {
+    viewer_photo(s) && (s.state.browse == 0 || s.state.full)
+}
 fn idle(_: &Main, _: &Situation) {}
 
 /// One command.

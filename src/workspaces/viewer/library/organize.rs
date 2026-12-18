@@ -405,9 +405,23 @@ impl Library {
         ui.set_browser_status(message.into());
     }
 
-    /// Takes photos out of the list, as when they left the album it shows.
-    fn drop_listed(&mut self, ui: &Main, paths: &[PathBuf]) {
+    /// Takes photos out of the list, as when they left the album it shows or went to the trash.
+    /// A selected photo that goes gives the selection to the next that stays, else the one
+    /// before.
+    pub(super) fn drop_listed(&mut self, ui: &Main, paths: &[PathBuf]) {
         let gone: HashSet<&std::path::Path> = paths.iter().map(PathBuf::as_path).collect();
+        // The selected photo's place, and the photo after it that stays, else the one before.
+        let mut successor = None;
+        if self.selected.as_deref().is_some_and(|p| gone.contains(p)) {
+            let at = self.selected_photo().unwrap_or(0).min(self.visible.len());
+            let stays = |item: &&usize| !gone.contains(self.items[**item].path());
+            let next = self.visible[at..]
+                .iter()
+                .find(stays)
+                .or_else(|| self.visible[..at].iter().rev().find(stays))
+                .map(|&item| self.items[item].path().to_path_buf());
+            successor = Some((at, next));
+        }
         self.items.retain(|item| !gone.contains(item.path()));
         self.holding = (0..self.items.len())
             .filter(|i| self.items[*i].thumb.is_some())
@@ -415,6 +429,18 @@ impl Library {
         self.visible.clear();
         self.position.clear();
         self.refresh(ui);
+        // The list fell back to its first photo; the photo that took the place is chosen
+        // instead, read and shown as any photo chosen is, or the same place when it went too.
+        if let Some((at, next)) = successor {
+            let index = next
+                .as_deref()
+                .and_then(|path| self.photo_at(path))
+                .or_else(|| self.visible.len().checked_sub(1).map(|last| at.min(last)));
+            // Chosen as a key would choose it: brought into view and read at once.
+            if let Some(index) = index.and_then(|i| i32::try_from(i).ok()) {
+                self.select_mode(ui, index, true);
+            }
+        }
     }
 
     /// The album chosen in the Add to album menu.

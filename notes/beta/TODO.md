@@ -805,7 +805,7 @@ already done in Settings.
 147. asked (2026-12-18). Join images opens a canvas instead of saving at once: the photos
      side by side, each can be selected, moved, made larger or smaller, put above or below the
      others, turned, flipped, made see-through and cropped; Save writes the result.
-148. asked (2026-12-18). Keys in the viewer: Del asks whether to delete the file (to the
+148. done (2026-12-18). Keys in the viewer: Del asks whether to delete the file (to the
      trash), with "Do not ask again", then deletes; F2 renames; other usual keys alike.
 149. asked (2026-12-18). With a collection or album of the Photos shelf open, files
      dragged into the window go into it and show at once. A photo goes into a collection itself

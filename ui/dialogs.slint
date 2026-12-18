@@ -343,6 +343,9 @@ export component PlanDialog inherits DialogFrame {
     in property <string> text;
     in property <[string]> lines;
     in property <string> confirm-text;
+    // A "Do not ask again" box, for a question that may stop being asked.
+    in property <bool> offer-quiet;
+    in-out property <bool> quiet;
     callback cancel();
     callback confirm();
     VerticalLayout { padding: 20px; spacing: 12px;
@@ -362,6 +365,7 @@ export component PlanDialog inherits DialogFrame {
                 }
             }
         }
+        if root.offer-quiet: CheckBox { text: "Do not ask again"; checked <=> root.quiet; }
         Buttons { confirm-text: root.confirm-text; available: root.confirm-text != ""; cancel => { root.cancel(); } confirm => { root.confirm(); } }
     }
 }
@@ -456,6 +460,8 @@ export component SettingsDialog inherits DialogFrame {
     callback cache-switched();
     in-out property <bool> remember-recent;
     callback recent-switched();
+    in-out property <bool> ask-trash;
+    callback trash-switched();
     // Browse → Map's background from OpenStreetMap; shown when this Medley can go online.
     in-out property <bool> map-tiles;
     in property <bool> map-online-built;
@@ -478,7 +484,14 @@ export component SettingsDialog inherits DialogFrame {
         root.recording = true;
         recorder.focus();
     }
-    VerticalLayout { padding: 20px; spacing: 12px;
+    // The most height the dialog takes; the rest scrolls.
+    in property <length> room: 10000px;
+    property <length> fitted: Math.min(content.preferred-height, root.room);
+    min-height: self.fitted;
+    preferred-height: self.fitted;
+    max-height: self.fitted;
+    ScrollView {
+      content := VerticalLayout { padding: 20px; spacing: 12px;
         Heading { text: "Settings"; height: 28px; }
         Caption { text: "Theme"; height: 16px; font-size: 11px; }
         Seg {
@@ -510,6 +523,14 @@ export component SettingsDialog inherits DialogFrame {
             changed => { root.remember-recent = self.current == 0; root.recent-switched(); }
         }
         Text { text: "File → Recent lists the last ten folders and photos opened, kept in ~/.config/medley/recent.txt. Off empties the list."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Caption { text: "Deleting"; height: 16px; font-size: 11px; }
+        Seg {
+            items: ["Ask first", "Straight to the trash"];
+            current: root.ask-trash ? 0 : 1;
+            changed => { root.ask-trash = self.current == 0; root.trash-switched(); }
+            accessible-role: list;
+            accessible-label: "Move to trash";
+        }
         if root.map-online-built: Caption { text: "Map"; height: 16px; font-size: 11px; }
         if root.map-online-built: Seg {
             items: ["OpenStreetMap", "Plain grid"];
@@ -559,6 +580,7 @@ export component SettingsDialog inherits DialogFrame {
         if root.problem != "": Text { text: root.problem; color: Theme.bad; wrap: word-wrap; font-size: 12px; }
         Text { text: "Settings are kept in ~/.config/medley/settings.txt."; color: Theme.muted; wrap: word-wrap; font-size: 11px; }
         HorizontalLayout { alignment: end; Action { text: "Close"; width: 96px; clicked => { root.close(); } } }
+      }
     }
 }
 

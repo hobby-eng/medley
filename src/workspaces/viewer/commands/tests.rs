@@ -172,6 +172,7 @@ fn the_file_menu_and_a_photos_menu_keep_their_rows_and_order() {
             "Print…",
             "Set as desktop background",
             "Rename…",
+            "Move to trash…",
             "Move files to folder…",
             "Copy to other side",
             "Move to other side",

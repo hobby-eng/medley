@@ -1,7 +1,7 @@
 //! File: opening, saving, renaming and handing photos to the desktop, with their rows in a
 //! photo's menu.
 use super::keys::{Key, alt, ctrl, ctrl_shift, plain};
-use super::{Command, Entry, Fill, Help, Kind, Needs, System, in_viewer, viewer_photo, with_photo};
+use super::{Command, Entry, Fill, Help, Kind, Needs, System, in_viewer, listed_photo, with_photo};
 use slint::ComponentHandle;
 
 // The purposes of `Main.show-save`: 0 a copy, 2 converting the list, 3 converting one photo.
@@ -127,7 +127,7 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         keys: &[plain(Key::F(2))],
-        enabled: viewer_photo,
+        enabled: listed_photo,
         run: |ui, s| {
             // One photo keeps the plain Rename dialog, also while it is the only one marked.
             if s.state.marked > 1 {
@@ -141,6 +141,22 @@ pub(super) const ENTRIES: &[Entry] = &[
              them by a pattern. A name another file has is refused, never replaced.",
         ),
         ..Entry::new(Command::Rename, "Rename…")
+    },
+    Entry {
+        keys: &[plain(Key::Delete)],
+        needs: Needs {
+            trash: true,
+            ..Needs::NOTHING
+        },
+        enabled: listed_photo,
+        run: |ui, _| ui.invoke_move_to_trash(),
+        help: Help::Text(
+            "Edit or a photo's menu, Move to trash… (Del) moves the selected files, or the one \
+             shown, to the system trash with their sidecars, where they can be restored; albums \
+             keep their links. It asks first, unless Do not ask again was ticked; Settings, \
+             Deleting makes it ask again.",
+        ),
+        ..Entry::new(Command::MoveToTrash, "Move to trash…")
     },
     Entry {
         keys: &[ctrl_shift(Key::Letter('c'))],

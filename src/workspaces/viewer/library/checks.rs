@@ -72,6 +72,8 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         translation: super::translate::State::new(),
         printing: None,
         compared: std::cell::RefCell::default(),
+        to_trash: Vec::new(),
+        trashing: std::collections::HashSet::new(),
     }
 }
 

@@ -81,7 +81,12 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::InvertSelection),
             ],
             &[row(C::Find)],
-            &[row(C::Rename), row(C::EditTags), row(C::EditMetadata)],
+            &[
+                row(C::Rename),
+                row(C::MoveToTrash),
+                row(C::EditTags),
+                row(C::EditMetadata),
+            ],
         ],
     ),
     list(
@@ -178,6 +183,7 @@ pub(super) const LAYOUT: &[Layout] = &[
             &[row(C::SendTo), row(C::Print), row(C::SetBackground)],
             &[
                 row(C::Rename),
+                row(C::MoveToTrash),
                 row(C::MoveFiles),
                 row(C::CopyAcross),
                 row(C::MoveAcross),

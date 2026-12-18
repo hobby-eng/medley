@@ -30,6 +30,8 @@ pub struct Settings {
     pub bars: Bars,
     /// File → Recent keeps the folders and photos opened; off empties it.
     pub remember_recent: bool,
+    /// Move to trash asks first; off once Do not ask again was ticked.
+    pub ask_trash: bool,
     /// View → Grid: shown or not, and its spacing in photo pixels, 2 to 1024.
     pub grid: bool,
     pub grid_size: i32,
@@ -91,6 +93,7 @@ impl Settings {
             thumbnail_cache: false,
             bars: Bars::default(),
             remember_recent: true,
+            ask_trash: true,
             grid: false,
             grid_size: 32,
             compare: true,
@@ -140,6 +143,7 @@ impl Settings {
                 "stegocode-keys" if !value.is_empty() => settings.stegocode_keys = value.to_owned(),
                 "thumbnail-cache" => settings.thumbnail_cache = value == "shared",
                 "recent" => settings.remember_recent = value != "off",
+                "ask-before-trash" => settings.ask_trash = value != "off",
                 "grid" => settings.grid = value == "shown",
                 "shelves-panel" => settings.bars.shelves = value != "hidden",
                 "map-tiles" => settings.map_tiles = value == "openstreetmap",
@@ -202,7 +206,7 @@ impl Settings {
             format!("toolbar-buttons = {}\n", self.toolbar_buttons)
         };
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\n",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\nask-before-trash = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\n",
             self.theme,
             shown(self.more_details),
             self.sidebar_width,
@@ -221,6 +225,7 @@ impl Settings {
                 "off"
             },
             if self.remember_recent { "on" } else { "off" },
+            if self.ask_trash { "on" } else { "off" },
             shown(self.grid),
             self.grid_size,
             if self.compare {
@@ -282,6 +287,7 @@ mod tests {
         settings.stegocode_keys = "Ctrl+F5, P".into();
         settings.thumbnail_cache = true;
         settings.remember_recent = false;
+        settings.ask_trash = false;
         settings.grid = true;
         settings.grid_size = 48;
         settings.compare = false;
@@ -298,6 +304,7 @@ mod tests {
         assert!(read.slide_random && !read.slide_repeat && !read.slide_names);
         assert!(!read.more_details, "a folded panel stays folded");
         assert_eq!(read.sidebar_width, 260);
+        assert!(!read.ask_trash, "Do not ask again holds");
         let earlier = Settings::parse("detail = advanced\ntheme = 4\n", Settings::new(""));
         assert!(
             earlier.more_details && earlier.theme == 4,

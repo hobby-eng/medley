@@ -50,7 +50,7 @@ use super::{BookRow, Books, MarkRow};
 use super::{Music, TrackRow};
 use crate::files;
 use catalogue::Catalogue;
-use io::{Counters, Event, Pick, Request, thumbnails::Thumbnails};
+use io::{Counters, Event, Pick, Request, Trashing, thumbnails::Thumbnails};
 use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode, VecModel};
 use std::{
     cell::RefCell,
@@ -157,6 +157,9 @@ struct Library {
     printing: Option<io::PrintJob>,
     /// The photos Compare shows, for Save view.
     compared: std::cell::RefCell<Vec<PathBuf>>,
+    /// The photos Move to trash asks about, while it asks, and those on their way to the trash.
+    to_trash: Vec<PathBuf>,
+    trashing: HashSet<PathBuf>,
 }
 impl Library {
     fn send(&self, ui: &Main, request: Request) {
@@ -429,7 +432,7 @@ impl Library {
                 share::show_comparison(ui, result);
             }
             // Files already moved are reported even when another folder opened meanwhile.
-            Event::Trashed(moved, error) => self.trashed(ui, &moved, error),
+            Event::Trashed(report) => self.trashed(ui, report),
             Event::Labelled(labels, message) => self.labelled(ui, labels, &message),
             Event::Listed(g, paths) if g == self.scan_id() => self.add_listed(ui, paths),
             Event::Duplicates(g, sets, skipped, compared) if g == self.scan_id() => {
@@ -531,15 +534,19 @@ impl Library {
         self.refresh(ui);
     }
     /// Drops the files moved to the trash from the list and from the duplicate search.
-    fn trashed(&mut self, ui: &Main, moved: &[PathBuf], error: Option<String>) {
-        let moved_set: HashSet<&std::path::Path> = moved.iter().map(PathBuf::as_path).collect();
-        self.items.retain(|item| !moved_set.contains(item.path()));
-        // Positions moved down: the held thumbnails and the order are counted again.
-        self.holding = (0..self.items.len())
-            .filter(|i| self.items[*i].thumb.is_some())
-            .collect();
-        self.visible.clear();
-        self.position.clear();
+    fn trashed(&mut self, ui: &Main, report: io::Trashed) {
+        let io::Trashed {
+            asked,
+            moved,
+            error,
+            what,
+        } = report;
+        // Only chosen files are kept from being sent twice; extra copies go once by their plan.
+        if what == Trashing::Photos {
+            for path in &asked {
+                self.trashing.remove(path);
+            }
+        }
         if let Some(sets) = self.duplicates.as_mut() {
             for set in sets.iter_mut() {
                 set.retain(|path| !moved.contains(path));
@@ -549,11 +556,12 @@ impl Library {
         if self.duplicates.as_ref().is_some_and(Vec::is_empty) {
             self.duplicates = None;
         }
-        self.refresh(ui);
-        let done = match moved.len() {
-            1 => "Moved 1 copy to the trash.".to_owned(),
-            n => format!("Moved {n} copies to the trash."),
+        self.drop_listed(ui, &moved);
+        let things = match what {
+            Trashing::Copies => organize::count(moved.len(), "copy", "copies"),
+            Trashing::Photos => organize::count(moved.len(), "file", "files"),
         };
+        let done = format!("Moved {things} to the trash.");
         ui.set_browser_status(
             match error {
                 Some(error) => format!("{done} {error}"),
@@ -598,6 +606,20 @@ impl Library {
         Ok(())
     }
 }
+/// Sends the chosen files to the trash, leaving out those on their way there already.
+fn trash_files(ui: &Main, library: &mut Library, paths: Vec<PathBuf>) {
+    let paths: Vec<PathBuf> = paths
+        .into_iter()
+        .filter(|path| library.trashing.insert(path.clone()))
+        .collect();
+    if paths.is_empty() {
+        return;
+    }
+    ui.set_browser_status("Moving to the trash…".into());
+    let pairs = paths.into_iter().map(|path| (None, path)).collect();
+    library.send(ui, Request::Trash(pairs, Trashing::Photos));
+}
+
 /// For each set of identical files, the copy that stays and each copy that goes. The copy with
 /// the shortest name stays, since added copies usually get longer names.
 fn extra_copies(sets: &[Vec<PathBuf>]) -> Vec<(PathBuf, PathBuf)> {
@@ -754,6 +776,8 @@ pub(super) fn wire(
         translation: translate::State::new(),
         printing: None,
         compared: std::cell::RefCell::default(),
+        to_trash: Vec::new(),
+        trashing: HashSet::new(),
     }));
     state.borrow_mut().show_tree(ui);
     ui.set_browser_lines(ModelRc::from(state.borrow().lines.clone()));
@@ -915,9 +939,42 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
     ui.on_trash_copies(move || {
         if let Some(ui) = weak.upgrade() {
             let s = library.borrow();
-            let extra = extra_copies(s.duplicates.as_deref().unwrap_or_default());
+            let extra = extra_copies(s.duplicates.as_deref().unwrap_or_default())
+                .into_iter()
+                .map(|(keep, path)| (Some(keep), path))
+                .collect();
             ui.set_browser_status("Moving the extra copies to the trash…".into());
-            s.send(&ui, Request::Trash(extra));
+            s.send(&ui, Request::Trash(extra, Trashing::Copies));
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_move_to_trash(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut s = library.borrow_mut();
+        let paths = s.targets();
+        if paths.is_empty() {
+            return;
+        }
+        if super::preferences::ask_trash() {
+            let n = paths.len();
+            ui.set_trash_title(
+                format!("Move {} to the trash?", organize::count(n, "file", "files")).into(),
+            );
+            let lines: Vec<slint::SharedString> =
+                paths.iter().map(|p| files::label(p).into()).collect();
+            ui.set_trash_lines(ModelRc::new(VecModel::from(lines)));
+            s.to_trash = paths;
+            ui.invoke_show_trash_files();
+        } else {
+            trash_files(&ui, &mut s, paths);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_trash_files(move || {
+        if let Some(ui) = weak.upgrade() {
+            let mut s = library.borrow_mut();
+            let paths = std::mem::take(&mut s.to_trash);
+            trash_files(&ui, &mut s, paths);
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());

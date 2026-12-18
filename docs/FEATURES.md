@@ -140,6 +140,12 @@ Edit menu, a photo's menu · keys `F2`
 
 Edit, Rename… gives the photo a new name; with several photos selected it renames them by a pattern. A name another file has is refused, never replaced.
 
+### Move to trash…
+
+Edit menu, a photo's menu · keys `Del` · Linux, with the trash
+
+Edit or a photo's menu, Move to trash… (Del) moves the selected files, or the one shown, to the system trash with their sidecars, where they can be restored; albums keep their links. It asks first, unless Do not ask again was ticked; Settings, Deleting makes it ask again.
+
 ### Edit tags…
 
 Edit menu, Tags submenu · keys `Ctrl+T`
@@ -602,7 +608,7 @@ Tools, File associations… shows which program opens JPEG, PNG, WebP, TIFF, GIF
 
 Tools menu · keys `Ctrl+,`
 
-Tools, Settings… sets the theme, the slideshow (seconds, order, end and file name), the shared thumbnail cache, whether File → Recent keeps its list and the key sequence that opens StegoCode.
+Tools, Settings… sets the theme, the slideshow (seconds, order, end and file name), the shared thumbnail cache, whether File → Recent keeps its list, whether Move to trash asks first and the key sequence that opens StegoCode.
 
 ## Help
 

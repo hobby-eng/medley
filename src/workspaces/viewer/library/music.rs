@@ -122,15 +122,6 @@ impl State {
     }
 }
 
-/// "1 track" or "3 tracks".
-fn count_of(n: usize, one: &str, many: &str) -> String {
-    if n == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{n} {many}")
-    }
-}
-
 /// The tags of each path, read while StegoCode is closed; a file that breaks the tag reader has
 /// none.
 fn with_facts(paths: Vec<PathBuf>) -> Vec<Track> {
@@ -726,7 +717,7 @@ impl Library {
                     music.set_note(
                         format!(
                             "{} of the album could not be found where it says.",
-                            count_of(self.music.missing, "track", "tracks")
+                            super::organize::count(self.music.missing, "track", "tracks")
                         )
                         .into(),
                     );

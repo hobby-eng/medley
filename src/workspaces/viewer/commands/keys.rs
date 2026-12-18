@@ -22,6 +22,7 @@ pub(super) enum Key {
     F(u8),
     Enter,
     Escape,
+    Delete,
 }
 
 /// A key with its modifiers.
@@ -96,6 +97,7 @@ impl Chord {
             Key::F(n) => mods == self.mods && function_text(n).is_some_and(|f| f == text),
             Key::Enter => mods == self.mods && text == "\n",
             Key::Escape => mods == self.mods && slint::SharedString::from(SlintKey::Escape) == text,
+            Key::Delete => mods == self.mods && slint::SharedString::from(SlintKey::Delete) == text,
         }
     }
 
@@ -119,6 +121,7 @@ impl Chord {
             Key::F(n) => text.push_str(&format!("F{n}")),
             Key::Enter => text.push_str("Enter"),
             Key::Escape => text.push_str("Esc"),
+            Key::Delete => text.push_str("Del"),
         }
         text
     }

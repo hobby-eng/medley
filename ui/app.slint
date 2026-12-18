@@ -120,6 +120,9 @@ export component Main inherits Window {
     callback thumbnail-cache-switched();
     // File → Recent keeps the folders and photos opened; off empties it.
     in-out property <bool> remember-recent: true;
+    // Move to trash asks first; Do not ask again turns it off, in every window.
+    in-out property <bool> ask-trash: true;
+    callback ask-trash-switched();
     callback remember-recent-switched();
     // Settings chose OpenStreetMap for Browse → Map, or the plain grid.
     callback map-switched();
@@ -160,6 +163,12 @@ export component Main inherits Window {
     // One line per extra copy a shown duplicate search would move to the trash.
     in property <[string]> duplicate-plan;
     callback trash-copies();
+    // Move to trash: the photos it would move, asked about first unless not wanted.
+    callback move-to-trash();
+    in property <string> trash-title;
+    in property <[string]> trash-lines;
+    property <bool> trash-quiet;
+    callback trash-files();
     // Programs that can open the selected photo, and the actions that hand it to the desktop.
     in property <[string]> open-with-apps;
     callback open-app(int);
@@ -653,6 +662,7 @@ export component Main inherits Window {
     public function toggle-slideshow() { if root.slideshow { root.stop-slideshow(); } else { root.start-slideshow(); } }
     public function show-structure() { structure-popup.show(); }
     public function show-trash() { trash-popup.show(); }
+    public function show-trash-files() { root.trash-quiet = false; trash-files-popup.show(); }
     public function show-shortcuts() { shortcuts-popup.show(); }
     public function show-manual() { manual-popup.show(); }
     public function show-about() { about-popup.show(); }
@@ -1113,13 +1123,16 @@ export component Main inherits Window {
             }
         }
     }
-    settings-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(48px, (root.height - 660px) / 2); width: 520px;
+    settings-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(16px, (root.height - 840px) / 2); width: 520px;
         SettingsDialog {
+            room: root.height - 32px;
             theme: Theme.v; slide-seconds <=> root.slide-seconds; thumbnail-cache <=> root.thumbnail-cache;
             slide-random <=> root.slide-random; slide-repeat <=> root.slide-repeat; slide-names <=> root.slide-names;
             stegocode: root.stegocode-built;
             cache-switched => { root.thumbnail-cache-switched(); root.preferences-changed(); }
             remember-recent <=> root.remember-recent;
+            ask-trash <=> root.ask-trash;
+            trash-switched => { root.ask-trash-switched(); root.preferences-changed(); }
             recent-switched => { root.remember-recent-switched(); root.preferences-changed(); }
             map-tiles <=> MapView.online;
             map-online-built: MapView.can-go-online;
@@ -1140,6 +1153,27 @@ export component Main inherits Window {
             confirm-text: "Move to trash";
             cancel => { trash-popup.close(); root.refocus(); }
             confirm => { trash-popup.close(); root.refocus(); root.trash-copies(); }
+        }
+    }
+    trash-files-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(72px, (root.height - 440px) / 2); width: 520px;
+        PlanDialog {
+            title: root.trash-title;
+            text: "Files go to the system trash with their sidecars, where you can restore them. Albums keep their links.";
+            lines: root.trash-lines;
+            confirm-text: "Move to trash";
+            offer-quiet: true;
+            quiet <=> root.trash-quiet;
+            cancel => { trash-files-popup.close(); root.refocus(); }
+            confirm => {
+                trash-files-popup.close();
+                root.refocus();
+                if root.trash-quiet {
+                    root.ask-trash = false;
+                    root.ask-trash-switched();
+                    root.preferences-changed();
+                }
+                root.trash-files();
+            }
         }
     }
     plan-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 560px) / 2; y: Math.max(72px, (root.height - 440px) / 2); width: 560px;

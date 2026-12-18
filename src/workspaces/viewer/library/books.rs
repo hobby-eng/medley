@@ -168,15 +168,6 @@ impl State {
     }
 }
 
-/// "1 book" or "3 books".
-fn count_of(n: usize) -> String {
-    if n == 1 {
-        "1 book".into()
-    } else {
-        format!("{n} books")
-    }
-}
-
 /// The books of a folder, without its subfolders and hidden files, by name.
 fn read_folder(folder: &Path) -> Result<Vec<PathBuf>, String> {
     let entries =
@@ -519,7 +510,7 @@ impl Library {
                         books.set_note(
                             format!(
                                 "{} of the album could not be found where it says.",
-                                count_of(self.books.missing)
+                                super::organize::count(self.books.missing, "book", "books")
                             )
                             .into(),
                         );

@@ -285,7 +285,7 @@ impl Library {
         self.photo_at(self.selected.as_deref()?)
     }
 
-    fn photo_at(&self, path: &std::path::Path) -> Option<usize> {
+    pub(super) fn photo_at(&self, path: &std::path::Path) -> Option<usize> {
         self.photo_of(self.items.find(path)?)
     }
 

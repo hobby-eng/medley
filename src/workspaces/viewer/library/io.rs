@@ -36,6 +36,24 @@ pub(super) enum Pick {
     Open,
     Add,
 }
+/// How a move to the trash went: the files asked for, those moved, and why one stayed.
+#[derive(Debug)]
+pub(super) struct Trashed {
+    pub asked: Vec<PathBuf>,
+    pub moved: Vec<PathBuf>,
+    pub error: Option<String>,
+    pub what: Trashing,
+}
+
+/// What Move to trash moves, which its message names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Trashing {
+    /// Extra copies of identical files.
+    Copies,
+    /// Photos chosen in the list.
+    Photos,
+}
+
 pub(super) enum Request {
     /// Writes the colours Pixel info picked to a text file the person names, starting in this
     /// folder.
@@ -47,9 +65,9 @@ pub(super) enum Request {
     Pick(u64, Pick),
     /// Find files with the same content among these listed photos.
     Duplicates(u64, Vec<PathBuf>),
-    /// Move each extra copy to the desktop trash, after checking it still equals the copy that
-    /// stays, given first in each pair.
-    Trash(Vec<(PathBuf, PathBuf)>),
+    /// Move files to the desktop trash with their sidecars. An extra copy goes only while it
+    /// still equals the copy that stays, given first in its pair.
+    Trash(Vec<(Option<PathBuf>, PathBuf)>, Trashing),
     /// Convert these photos into new files in a folder the user chooses.
     Convert(u64, Vec<PathBuf>, SaveRequest),
     /// Writes cleaned copies of these photos into a folder the person chooses.
@@ -288,8 +306,8 @@ pub(super) enum Event {
         PathBuf,
         Result<Box<crate::media::annotate::Found>, String>,
     ),
-    /// Files moved to the trash, and why the rest stayed when one could not be moved.
-    Trashed(Vec<PathBuf>, Option<String>),
+    /// How a move to the trash went.
+    Trashed(Trashed),
     /// The labels the sidecars of these photos hold after a change, and how it went.
     Labelled(Vec<Labelled>, String),
     Listed(u64, Vec<PathBuf>),
@@ -452,19 +470,25 @@ impl Worker {
                 let compared = paths.len().saturating_sub(skipped);
                 send(&self.events, Event::Duplicates(g, sets, skipped, compared))?;
             }
-            Request::Trash(pairs) => {
+            Request::Trash(pairs, what) => {
+                let asked = pairs.iter().map(|(_, path)| path.clone()).collect();
                 let mut moved = Vec::new();
                 let mut error = None;
                 for (keep, path) in pairs {
                     // A copy edited or replaced since the search is no longer a copy.
-                    let same = matches!((duplicates::digest(&keep), duplicates::digest(&path)), (Ok(a), Ok(b)) if a == b);
+                    let same = keep.as_ref().is_none_or(|keep| {
+                        matches!((duplicates::digest(keep), duplicates::digest(&path)), (Ok(a), Ok(b)) if a == b)
+                    });
                     if !same {
-                        error = Some(format!(
-                            "{} changed since the search and stays.",
-                            files::label(&path)
-                        ));
+                        error.get_or_insert_with(|| {
+                            format!(
+                                "{} changed since the search and stays.",
+                                files::label(&path)
+                            )
+                        });
                         continue;
                     }
+                    thumbnails::wait_while_held();
                     match crate::platform::trash::trash(&path) {
                         Ok(()) => {
                             // Its sidecar goes too, so the two come back together.
@@ -472,17 +496,25 @@ impl Worker {
                             if sidecar.symlink_metadata().is_ok_and(|info| info.is_file())
                                 && let Err(problem) = crate::platform::trash::trash(&sidecar)
                             {
-                                error = Some(problem);
+                                error.get_or_insert(problem);
                             }
                             moved.push(path);
                         }
+                        // The others are still tried: a missing file stops none of them.
                         Err(problem) => {
-                            error = Some(problem);
-                            break;
+                            error.get_or_insert(problem);
                         }
                     }
                 }
-                send(&self.events, Event::Trashed(moved, error))?;
+                send(
+                    &self.events,
+                    Event::Trashed(Trashed {
+                        asked,
+                        moved,
+                        error,
+                        what,
+                    }),
+                )?;
             }
             Request::Convert(g, paths, request) => {
                 convert::convert(g, &paths, request, &self.scan, &self.events)?;
