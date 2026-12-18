@@ -35,6 +35,13 @@ pub mod chooser {
     }
 }
 
+pub mod mounts {
+    /// No table of mounts is read here.
+    pub fn points() -> std::collections::HashSet<std::path::PathBuf> {
+        std::collections::HashSet::new()
+    }
+}
+
 pub mod desktop {
     use super::{App, MISSING, Path};
 

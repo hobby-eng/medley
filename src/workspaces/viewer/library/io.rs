@@ -1068,52 +1068,6 @@ fn folder_files(
     Ok((listed, note))
 }
 
-/// Where the system mounts drives and shares, as `/proc/self/mountinfo` lists them on Linux
-/// (`\040` and the like stand for spaces and other bytes); empty elsewhere.
-fn mount_points() -> std::collections::HashSet<PathBuf> {
-    #[cfg(target_os = "linux")]
-    {
-        let Ok(text) = std::fs::read_to_string("/proc/self/mountinfo") else {
-            return std::collections::HashSet::new();
-        };
-        text.lines()
-            .filter_map(|line| line.split(' ').nth(4))
-            .map(|field| PathBuf::from(unescape_octal(field)))
-            .collect()
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        std::collections::HashSet::new()
-    }
-}
-
-/// A mount table field with its `\ooo` escapes read back.
-#[cfg(target_os = "linux")]
-fn unescape_octal(field: &str) -> std::ffi::OsString {
-    use std::os::unix::ffi::OsStringExt;
-    let bytes = field.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let code = bytes
-            .get(at + 1..at + 4)
-            .filter(|_| bytes[at] == b'\\')
-            .and_then(|digits| std::str::from_utf8(digits).ok())
-            .and_then(|digits| u8::from_str_radix(digits, 8).ok());
-        match code {
-            Some(byte) => {
-                out.push(byte);
-                at += 4;
-            }
-            None => {
-                out.push(bytes[at]);
-                at += 1;
-            }
-        }
-    }
-    std::ffi::OsString::from_vec(out)
-}
-
 /// How far a listing with subfolders reads: how deep, how many folders and how many files, and
 /// how the person is told.
 struct Reach {
@@ -1145,7 +1099,12 @@ fn listed_under(
     reach: &Reach,
     still: impl Fn() -> bool,
 ) -> Result<Option<(Vec<PathBuf>, bool)>, String> {
-    let mounts = mount_points();
+    // The mount points below the folder, named as the folder was opened, through a link or not.
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let mounts: std::collections::HashSet<PathBuf> = crate::platform::mounts::points()
+        .into_iter()
+        .filter_map(|mount| mount.strip_prefix(&real).ok().map(|below| path.join(below)))
+        .collect();
     let mut files = Vec::new();
     let mut folders = std::collections::VecDeque::from([(path.to_path_buf(), 0)]);
     let mut seen = 1;
@@ -1161,6 +1120,10 @@ fn listed_under(
                 return Ok(None);
             }
             let Ok(entry) = entry else { continue };
+            // A mount point before anything that could look at it.
+            if mounts.contains(&entry.path()) {
+                continue;
+            }
             // The entry's own type: a link is neither a file nor a folder here.
             let Ok(kind) = entry.file_type() else {
                 continue;
@@ -1173,10 +1136,7 @@ fn listed_under(
                 files.push(entry.path());
             } else if kind.is_dir() {
                 let name = entry.file_name().to_string_lossy().to_lowercase();
-                if name.starts_with('.')
-                    || PASSED_OVER.contains(&name.as_str())
-                    || mounts.contains(&entry.path())
-                {
+                if name.starts_with('.') || PASSED_OVER.contains(&name.as_str()) {
                     continue;
                 }
                 if depth == reach.deepest || seen == reach.folders {
@@ -1590,18 +1550,6 @@ mod tests {
         ));
         drop(send);
         assert!(next_work(&receive, &mut deferred).is_none());
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn the_mount_table_reads_its_escapes_back() {
-        assert_eq!(unescape_octal("/media/My\\040Disk"), "/media/My Disk");
-        assert_eq!(unescape_octal("/a\\134b"), "/a\\b");
-        assert_eq!(unescape_octal("/plain\\9"), "/plain\\9", "not an escape");
-        assert!(
-            mount_points().contains(std::path::Path::new("/")),
-            "the root is mounted"
-        );
     }
 
     #[test]

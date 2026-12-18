@@ -18,6 +18,8 @@ pub mod chooser;
 pub mod desktop;
 #[path = "linux/fonts.rs"]
 pub mod fonts;
+#[path = "linux/mounts.rs"]
+pub mod mounts;
 #[path = "linux/print.rs"]
 pub mod print;
 #[path = "linux/scanner.rs"]

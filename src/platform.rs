@@ -147,6 +147,11 @@ pub mod chooser {
     pub use super::system::chooser::{choose, choose_new};
 }
 
+/// Where drives and shares are mounted, so that a walk through folders can pass them over.
+pub mod mounts {
+    pub use super::system::mounts::points;
+}
+
 /// The programs that open a photo, and the file manager.
 pub mod desktop {
     pub use super::system::desktop::{apps_for, hex_editor, launch, open_web, show_in_folder};

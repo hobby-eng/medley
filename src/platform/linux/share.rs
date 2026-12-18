@@ -532,7 +532,7 @@ fn removable(mountinfo: &str, user: &str) -> Vec<Target> {
         .lines()
         .filter_map(|line| {
             let fields: Vec<&str> = line.split(' ').collect();
-            let folder = unescape(fields.get(4)?);
+            let folder = super::mounts::unescape(fields.get(4)?);
             if fields.get(5)?.split(',').any(|option| option == "ro") {
                 return None;
             }
@@ -553,28 +553,6 @@ fn removable(mountinfo: &str, user: &str) -> Vec<Target> {
             way: Way::Folder(folder),
         })
         .collect()
-}
-
-/// A `mountinfo` path with its octal escapes (`\040` for a space) decoded, byte for byte.
-fn unescape(field: &str) -> PathBuf {
-    use std::os::unix::ffi::OsStringExt;
-    let bytes = field.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'\\'
-            && let Some(code) = field
-                .get(i + 1..i + 4)
-                .and_then(|digits| u8::from_str_radix(digits, 8).ok())
-        {
-            out.push(code);
-            i += 4;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    PathBuf::from(OsString::from_vec(out))
 }
 
 #[cfg(test)]
