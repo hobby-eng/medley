@@ -15,6 +15,8 @@ pub(super) struct Item {
     /// The name in lowercase, which search and sorting compare.
     pub key: String,
     pub row: PhotoRow,
+    /// A photo, or a book, music or video listed with the photos.
+    pub kind: crate::files::FileKind,
     pub tags: Vec<String>,
     /// The caption of its sidecar, or the one typed.
     pub caption: String,
@@ -50,16 +52,30 @@ impl Item {
             .and_then(|e| e.to_str())
             .unwrap_or("Image")
             .to_uppercase();
+        let kind = files::kind_of(&path).unwrap_or(files::FileKind::Photo);
+        // A file that is not a photo shows its kind where a photo shows its pixel size.
+        let dims = if kind == files::FileKind::Photo {
+            "Loading…".to_owned()
+        } else {
+            super::io::other::kind_name(&path, kind)
+        };
         Self {
             key: name.to_lowercase(),
             row: PhotoRow {
                 name: name.into(),
                 format: format.into(),
-                dims: "Loading…".into(),
+                dims: dims.into(),
+                kind: match kind {
+                    files::FileKind::Photo => 0,
+                    files::FileKind::Book => 1,
+                    files::FileKind::Music => 2,
+                    files::FileKind::Video => 3,
+                },
                 size: "—".into(),
                 ..Default::default()
             },
             path,
+            kind,
             tags: Vec::new(),
             caption: String::new(),
             foreign: false,

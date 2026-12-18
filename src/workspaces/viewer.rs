@@ -51,6 +51,10 @@ fn open(paths: Vec<PathBuf>) -> Result<Opened, slint::PlatformError> {
             let _ = crate::platform::fonts::sans();
         });
     let ui = Main::new()?;
+    // The desktop finds Medley's entry and icon by this name, for the dock and the window list.
+    slint::set_xdg_app_id(crate::platform::APP_ID)?;
+    // Where the icon or the entry cannot be written, the windows keep the desktop's own icon.
+    let _ = crate::platform::associations::describe();
     preferences::load(&ui);
     preferences::wire(&ui);
     let windows = windows::Windows::default();

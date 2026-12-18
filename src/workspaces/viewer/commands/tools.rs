@@ -243,7 +243,9 @@ pub(super) const ENTRIES: &[Entry] = &[
              desktop, and keeps the programs it replaces. With nothing ticked it only writes \
              its entry again, for a copy of Medley that moved. Put back earlier programs \
              restores them for the types Medley still opens; a type that had no program before \
-             stays Medley's, and the entry stays for Open with. Nothing changes until you \
+             stays Medley's, and the entry stays for Open with. At start Medley puts its icon \
+             among the account's icons and, when it has no entry yet, writes one for this copy, \
+             so the dock shows Medley's icon; which program opens a type changes only when you \
              click, and only for this account.",
         ),
         ..Entry::new(Command::FileAssociations, "File associations…")

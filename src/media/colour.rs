@@ -37,6 +37,32 @@ pub fn hsl([r, g, b]: [u8; 3]) -> (f64, f64, f64) {
     (hue, saturation, light)
 }
 
+/// A colour in CIELAB under daylight (D65): lightness 0 to 100 and the two colour axes, so
+/// distances follow how far apart colours look.
+pub fn lab([r, g, b]: [u8; 3]) -> (f64, f64, f64) {
+    let linear = |c: u8| {
+        let c = f64::from(c) / 255.0;
+        if c <= 0.040_45 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let (r, g, b) = (linear(r), linear(g), linear(b));
+    let x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.950_47;
+    let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    let z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.088_83;
+    let f = |t: f64| {
+        if t > 0.008_856 {
+            t.cbrt()
+        } else {
+            7.787 * t + 16.0 / 116.0
+        }
+    };
+    let (fx, fy, fz) = (f(x), f(y), f(z));
+    (116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz))
+}
+
 /// The 8-bit colour of a hue, saturation and lightness.
 pub fn from_hsl(hue: f64, saturation: f64, light: f64) -> [u8; 3] {
     let chroma = (1.0 - (2.0 * light - 1.0).abs()) * saturation;

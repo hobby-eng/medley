@@ -12,7 +12,7 @@ use std::{
     cell::RefCell,
     path::{Path, PathBuf},
     rc::Rc,
-    sync::mpsc,
+    sync::{Arc, mpsc},
     time::Duration,
 };
 
@@ -22,7 +22,8 @@ const WIDEST: u32 = 2400;
 /// A page asked of the drawing thread.
 struct Wish {
     path: PathBuf,
-    book: Book,
+    /// Shared with the open book: a FictionBook holds its whole text.
+    book: Arc<Book>,
     page: usize,
     width: u32,
 }
@@ -47,7 +48,7 @@ enum DrawnPage {
 /// The open book.
 struct Open {
     path: PathBuf,
-    book: Book,
+    book: Arc<Book>,
     page: usize,
     /// A page was asked for since the book opened.
     shown: bool,
@@ -64,6 +65,8 @@ pub(super) struct State {
     open: Option<Open>,
     /// The book asked to open last, whose opening is still under way.
     opening: Option<PathBuf>,
+    /// A book chosen in the main list, which opens once its folder is listed here.
+    asked: Option<PathBuf>,
     /// Why the shelf could not be written, which stays in view over the page's messages.
     kept_problem: Option<String>,
     /// The page area's width in pixels.
@@ -89,6 +92,7 @@ impl State {
             missing: 0,
             open: None,
             opening: None,
+            asked: None,
             kept_problem: None,
             width: 900,
             shelf: None,
@@ -309,6 +313,38 @@ impl Library {
         }
     }
 
+    /// Opens a book chosen elsewhere, in the main list or File, Open file: Browse, Books shows
+    /// its folder and the book opens there.
+    pub(in super::super) fn read_book(&mut self, ui: &Main, path: PathBuf) {
+        let listed = self.books.books.contains(&path);
+        let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        self.books.asked = Some(path);
+        if !listed && self.open_folder.as_ref() != Some(&folder) {
+            // Browse, Books lists the book's folder, not the main side's.
+            self.books.follows_main = false;
+        }
+        // Straight to the pane: the menu's callback would borrow the library again.
+        self.show_pane(ui, super::organize::Pane::Books);
+        if listed {
+            self.open_asked(ui);
+        } else {
+            self.list_books(ui, folder);
+        }
+    }
+
+    /// The book chosen elsewhere, once the list holds it.
+    fn open_asked(&mut self, ui: &Main) {
+        let Some(path) = self.books.asked.take() else {
+            return;
+        };
+        match self.books.books.iter().position(|book| *book == path) {
+            Some(index) => self.open_book(ui, index),
+            None => ui
+                .global::<Books>()
+                .set_note(format!("{} could not be found.", files::label(&path)).into()),
+        }
+    }
+
     fn open_book(&mut self, ui: &Main, index: usize) {
         let Some(path) = self.books.books.get(index).cloned() else {
             return;
@@ -341,7 +377,7 @@ impl Library {
         open.shown = true;
         let wish = Wish {
             path: open.path.clone(),
-            book: open.book.clone(),
+            book: Arc::clone(&open.book),
             page,
             width,
         };
@@ -478,9 +514,12 @@ impl Library {
                                 .into(),
                             );
                             self.books.books = found;
+                            self.open_asked(ui);
                         }
                         Err(error) => {
                             self.books.books.clear();
+                            // A book asked for from elsewhere is not opened by a later list.
+                            self.books.asked = None;
                             books.set_note(error.into());
                         }
                     }
@@ -510,13 +549,13 @@ impl Library {
                         .and_then(|reading| reading.last_page)
                         .unwrap_or(1);
                     books.set_pages(i32::try_from(opened.pages).unwrap_or(i32::MAX));
-                    books.set_is_text(opened.kind == book::Kind::Epub);
+                    books.set_is_text(opened.kind.is_text());
                     books.set_picture(Image::default());
                     books.set_text("".into());
                     books.set_reading(true);
                     self.books.open = Some(Open {
                         path,
-                        book: opened,
+                        book: Arc::new(opened),
                         page: start,
                         shown: false,
                     });

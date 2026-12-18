@@ -143,6 +143,7 @@ fn fill(ui: &Main) {
             date: format!("2026-0{}-1{} 10:3{}", 4 + n / 6, n % 9, n % 6).into(),
             marked: false,
             favorite: false,
+            kind: 0,
         })
         .collect::<Vec<_>>();
     ui.set_browser_rows(ModelRc::new(VecModel::from(rows)));

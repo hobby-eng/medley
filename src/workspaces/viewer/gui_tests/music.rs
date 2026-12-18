@@ -66,8 +66,9 @@ fn music_lists_tags_a_copy_and_plays_through() -> Outcome {
         let music = ui.global::<Music>();
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
         let folder = base.to_string_lossy().into_owned();
+        // The status names the folder, or the first of its files once one is chosen.
         wait(&ui, "the folder", |ui| {
-            ui.get_browser_status().as_str() == folder
+            ui.get_browser_status().starts_with(folder.as_str())
         })?;
         ui.invoke_run(Command::BrowseMusic);
         assert_eq!(ui.global::<Organizer>().get_browse(), 7);

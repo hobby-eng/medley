@@ -1,4 +1,4 @@
-//! Image → Replace colour…: every pixel near one colour moves to another, fully at the colour
+//! Image → Replace colour…: every pixel near one colour moves to another, fully near the colour
 //! itself and less towards the edge of the tolerance, so the change has no hard border.
 use super::colour;
 use image::DynamicImage;
@@ -16,21 +16,23 @@ pub struct Replace {
     pub keep_shading: bool,
 }
 
-/// How far a tolerance of 100 reaches in `difference`, which runs from 0 to about 1.
+/// How far a tolerance of 100 reaches in `difference`: about as far as a colour looks from its
+/// neighbours on the colour wheel.
 const WIDEST: f32 = 0.6;
 
 /// Replaces the colour; transparency stays.
 pub fn replace(image: &DynamicImage, settings: Replace) -> DynamicImage {
     let reach = reach(settings.tolerance);
+    let from_lab = colour::lab(settings.from);
     let from_hsl = colour::hsl(settings.from);
     let to_hsl = colour::hsl(settings.to);
     let change = |rgb: [u8; 3]| -> [u8; 3] {
-        let d = difference(rgb, settings.from);
+        let d = difference(rgb, from_lab);
         // At the colour itself fully; within the reach less and less; beyond it not at all.
         if d >= reach {
             return rgb;
         }
-        let weight = 1.0 - d / reach;
+        let weight = weight(d, reach);
         let target = if settings.keep_shading {
             let (_, _, l) = colour::hsl(rgb);
             let light = (l + (to_hsl.2 - from_hsl.2)).clamp(0.0, 1.0);
@@ -61,13 +63,29 @@ pub fn replace(image: &DynamicImage, settings: Replace) -> DynamicImage {
     }
 }
 
+/// How much of the change a colour `d` from the one replaced takes: all of it up to `CORE` of
+/// the reach, so near shades change whole, then less and less to nothing at the reach, so the
+/// change has no hard border.
+fn weight(d: f32, reach: f32) -> f32 {
+    let core = reach * CORE;
+    if d <= core {
+        1.0
+    } else {
+        (1.0 - (d - core) / (reach - core)).clamp(0.0, 1.0)
+    }
+}
+
+/// The share of the reach that changes fully.
+const CORE: f32 = 0.6;
+
 /// The pixels the replacement changes, for the preview's highlight: those within the reach in
 /// a strong pink, the rest as they are.
 pub fn highlight(image: &DynamicImage, settings: Replace) -> DynamicImage {
     let reach = reach(settings.tolerance);
+    let from_lab = colour::lab(settings.from);
     let mut pixels = image.to_rgba8();
     for pixel in pixels.pixels_mut() {
-        let d = difference([pixel[0], pixel[1], pixel[2]], settings.from);
+        let d = difference([pixel[0], pixel[1], pixel[2]], from_lab);
         if d < reach {
             pixel[0] = 255;
             pixel[1] = 0;
@@ -83,26 +101,36 @@ pub fn highlight(image: &DynamicImage, settings: Replace) -> DynamicImage {
 
 /// The least reach, at a tolerance of 0: that colour and shades too close to tell apart, which a
 /// reduced preview or a saved file's rounding may have made of it.
-const NEAREST: f32 = 0.02;
+const NEAREST: f32 = 0.03;
 
 /// How far a tolerance from 0 to 100 reaches.
 fn reach(tolerance: u8) -> f32 {
     NEAREST + f32::from(tolerance.min(100)) / 100.0 * (WIDEST - NEAREST)
 }
 
-/// How different a colour `a` is from the colour to replace `b`, 0 alike to about 1: mostly by
-/// hue, where both have colour, then by saturation, and least by lightness, so lighter and darker
-/// shades of one colour count as near and a red shadow changes with the red it belongs to. The
-/// less colour `b` has, the more lightness counts, so a grey does not take every other grey.
-fn difference(a: [u8; 3], b: [u8; 3]) -> f32 {
-    let (ha, sa, la) = colour::hsl(a);
-    let (hb, sb, lb) = colour::hsl(b);
-    let turn = (ha - hb).abs() % 360.0;
-    let hue = turn.min(360.0 - turn) / 180.0 * (sa * sb).sqrt();
-    let saturation = (sa - sb).abs() * 0.7;
-    let light = (la - lb).abs() * (0.4 + 1.6 * (1.0 - sb).powi(2));
-    // A distance within 0..~2, well inside f32.
-    (hue * hue + saturation * saturation + light * light).sqrt() as f32
+/// How different a colour `a` looks from the colour to replace, `b` in CIELAB, 0 alike, as
+/// people tell a colour apart: by its hue first; a colour with little colour of its own (a grey, a
+/// white) has no hue to share, so it stays apart; the same hue with less colour, as in shadow or
+/// mist, stays near; lightness counts little. A grey or near-grey `b` is matched by its whole
+/// CIELAB distance instead, so it takes its own shades of grey and no others.
+fn difference(a: [u8; 3], (lb, ab, bb): (f64, f64, f64)) -> f32 {
+    let (la, aa, ba) = colour::lab(a);
+    let (ca, cb) = (aa.hypot(ba), ab.hypot(bb));
+    let distance = if cb < 10.0 {
+        ((la - lb).powi(2) + (aa - ab).powi(2) + (ba - bb).powi(2)).sqrt() / 100.0
+    } else {
+        let turn = (ba.atan2(aa) - bb.atan2(ab)).abs().to_degrees() % 360.0;
+        let turn = turn.min(360.0 - turn) / 180.0;
+        // A colour with little colour of its own counts as far in hue.
+        let coloured = (ca / 15.0).min(1.0);
+        let hue = turn * coloured + (1.0 - coloured);
+        let ratio = if ca > 0.0 { ca / cb } else { 0.0 };
+        let chroma = (1.0 - ratio.min(1.0 / ratio.max(f64::MIN_POSITIVE))) * 0.5;
+        let light = (la - lb).abs() / 100.0 * 0.3;
+        (hue * hue + chroma * chroma + light * light).sqrt()
+    };
+    // Within 0..~2, well inside f32.
+    distance as f32
 }
 
 /// A colour typed as `#RRGGBB`, `RRGGBB`, `#RGB` or three numbers 0 to 255 such as
@@ -168,7 +196,7 @@ mod tests {
     #[test]
     fn the_colour_and_its_near_shades_change_and_others_stay() {
         let red = [200, 30, 30];
-        let photo = row(&[red, [190, 40, 35], [20, 120, 200]]);
+        let photo = row(&[red, [190, 40, 35], [200, 70, 30], [20, 120, 200]]);
         let flat = Replace {
             from: red,
             to: [30, 160, 60],
@@ -181,9 +209,14 @@ mod tests {
             [30, 160, 60],
             "the colour itself becomes the new one"
         );
-        assert_ne!(done[1], [190, 40, 35], "a near shade moves");
-        assert_ne!(done[1], [30, 160, 60], "but not all the way");
-        assert_eq!(done[2], [20, 120, 200], "a far colour stays");
+        assert_eq!(
+            done[1],
+            [30, 160, 60],
+            "a near shade changes as the colour does"
+        );
+        assert_ne!(done[2], [200, 70, 30], "a shade at the edge moves");
+        assert_ne!(done[2], [30, 160, 60], "but not all the way");
+        assert_eq!(done[3], [20, 120, 200], "a far colour stays");
         let exact = Replace {
             tolerance: 0,
             ..flat
@@ -194,6 +227,27 @@ mod tests {
             [190, 40, 35],
             "a tolerance of 0 changes that colour alone"
         );
+    }
+
+    #[test]
+    fn a_pink_takes_pink_letters_and_leaves_skin_and_wood() {
+        let (pink, letters, skin, wood) = (
+            [0xB0, 0x3F, 0x79],
+            [160, 48, 112],
+            [222, 172, 146],
+            [196, 158, 110],
+        );
+        let photo = row(&[letters, skin, wood]);
+        let settings = Replace {
+            from: pink,
+            to: [0x4F, 0x58, 0x7F],
+            tolerance: 45,
+            keep_shading: false,
+        };
+        let out = pixels(&replace(&photo, settings));
+        assert_ne!(out[0], letters, "the letters change");
+        assert_eq!(out[1], skin, "skin stays");
+        assert_eq!(out[2], wood, "wood stays");
     }
 
     #[test]

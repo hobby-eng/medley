@@ -152,11 +152,7 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
             background,
         };
         let library = library.borrow();
-        let paths: Vec<_> = library
-            .batch_items()
-            .iter()
-            .map(|i| library.items[*i].path().to_path_buf())
-            .collect();
+        let paths: Vec<_> = library.batch_paths();
         if !(2..=crate::media::join::MOST).contains(&paths.len()) {
             ui.set_browser_status(
                 format!("Select 2 to {} photos to join.", crate::media::join::MOST).into(),
@@ -418,11 +414,11 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
         };
         let library = library.borrow();
         if purpose == 2 {
-            let paths = library
-                .batch_items()
-                .iter()
-                .map(|i| library.items[*i].path().to_path_buf())
-                .collect::<Vec<_>>();
+            let paths = library.batch_paths();
+            if paths.is_empty() {
+                ui.set_browser_status("There are no photos here to convert.".into());
+                return;
+            }
             ui.set_browser_status("Choose the folder for the converted photos…".into());
             library.send(&ui, Request::Convert(library.scan_id(), paths, request));
         } else if library.selected.is_some() {
@@ -481,11 +477,11 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
             return;
         }
         let library = library.borrow();
-        let paths = library
-            .batch_items()
-            .iter()
-            .map(|i| library.items[*i].path().to_path_buf())
-            .collect::<Vec<_>>();
+        let paths = library.batch_paths();
+        if paths.is_empty() {
+            ui.set_browser_status("There are no photos here to clean.".into());
+            return;
+        }
         ui.set_browser_status("Choose the folder for the cleaned photos…".into());
         library.send(&ui, Request::CleanAll(library.scan_id(), paths, choice));
     });

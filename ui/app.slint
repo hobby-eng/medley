@@ -26,6 +26,7 @@ export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, E
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
+    icon: @image-url("assets/medley.svg");
     no-frame: true;
     resize-border-width: root.full-photo ? 0px : 6px;
     callback window-control(int);
@@ -158,6 +159,8 @@ export component Main inherits Window {
     callback rename-all();
     // The tags typed, and for one photo its caption.
     callback tags-save(string, string);
+    // The listed book, track or video at this place opens in its own mode.
+    callback browser-open-file(int);
     callback edit-reset();
     callback edit-save();
     in-out property <int> export-mode;
@@ -723,7 +726,10 @@ export component Main inherits Window {
         if e.text == Key.Home && root.browser-rows.length > 0 { root.browser-select(0); return true; }
         if e.text == Key.End && root.browser-rows.length > 0 { root.browser-select(root.browser-rows.length - 1); return true; }
         if e.text == " " && root.slideshow { root.slide-toggle(); return true; }
-        if e.text == "\n" && root.has-photo && root.browser-view != 3 && !root.full-photo { root.run(Command.view-preview); return true; }
+        if e.text == "\n" && root.has-photo && root.browser-view != 3 && !root.full-photo {
+            if root.browser-rows[root.browser-selected].kind == 0 { root.run(Command.view-preview); } else { root.browser-open-file(root.browser-selected); }
+            return true;
+        }
         return false;
     }
     forward-focus: shortcuts;
@@ -765,7 +771,7 @@ export component Main inherits Window {
                             VerticalLayout {
                                 width: 24px;
                                 alignment: center;
-                                Image { width: 24px; height: 24px; source: @image-url("assets/imgIconImage.svg"); }
+                                Image { width: 24px; height: 24px; source: @image-url("assets/medley.svg"); }
                             }
                             Text { text: "Medley"; color: Theme.text; font-size: 24px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
                         }
@@ -826,6 +832,7 @@ export component Main inherits Window {
                 tag(t) => { root.query = t; root.browser-filter(); }
                 command(c) => { root.run(c); }
                 stop-slideshow => { root.stop-slideshow(); }
+                open-file(i) => { root.browser-open-file(i); }
             }
             if root.workspace == 2: Compare {
                 vertical-stretch: 1;

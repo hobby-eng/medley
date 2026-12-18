@@ -10,7 +10,8 @@ import { PixelInfo, PixelProbe } from "pixels.slint";
 // One listed photo. `date` is when it was taken, else when the file last changed. `thumb` is
 // empty while the photo is far from the view. `marked` photos make the selection; a `favorite`
 // has a star.
-export struct PhotoRow { thumb: image, name: string, format: string, size: string, dims: string, date: string, marked: bool, favorite: bool }
+// `kind`: 0 a photo, 1 a book, 2 music, 3 a video.
+export struct PhotoRow { thumb: image, name: string, format: string, size: string, dims: string, date: string, marked: bool, favorite: bool, kind: int }
 // A run of rows under one heading; `first` indexes the rows. An empty title draws no heading.
 export struct PhotoGroup { title: string, first: int, count: int }
 // One line of the gallery at `y`: a group's heading with its title and photo count, or the

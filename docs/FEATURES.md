@@ -20,19 +20,19 @@ Every command of Medley's viewer and editor: where it is, its keys, the systems 
 
 File menu · keys `Ctrl+O` · Linux, with the file chooser
 
-File, Open folder… shows the photos of a folder; the folder tree on the left opens any folder too. Medley reads JPEG, PNG, WebP, TIFF, GIF and BMP.
+File, Open folder… shows every file of a folder that Medley opens: photos (JPEG, PNG, WebP, TIFF, GIF and BMP), books (EPUB, FB2, PDF, DjVu, CBZ and CBR), music and video, each with its tile; the folder tree on the left opens any folder too.
 
 ### Open file…
 
 File menu · keys `Ctrl+Shift+O` · Linux, with the file chooser
 
-File, Open file… shows one file in a window of its own, which closes without changing the folder or collection the main window shows.
+File, Open file… opens one file: a photo in a window of its own, which closes without changing the folder or collection the main window shows; a book in Browse, Books; a track in Browse, Music; a video in the program that plays it.
 
 ### Add photos…
 
 File menu · keys `Ctrl+Shift+A` · Linux, with the file chooser
 
-File, Add photos… adds chosen photos to the list that shows.
+File, Add photos… adds chosen files to the list that shows: photos, books, music and video.
 
 ### Recent
 
@@ -596,7 +596,7 @@ Tools, Face models… shows the two files the face features use, YuNet (MIT) and
 
 Tools menu
 
-Tools, File associations… shows which program opens JPEG, PNG, WebP, TIFF, GIF and BMP photos for this account, on Linux. Tick the types Medley should open and Make Medley the default: Medley writes its own entry among the account's programs, hidden from the menus and starting this copy of Medley, sets itself through the desktop, and keeps the programs it replaces. With nothing ticked it only writes its entry again, for a copy of Medley that moved. Put back earlier programs restores them for the types Medley still opens; a type that had no program before stays Medley's, and the entry stays for Open with. Nothing changes until you click, and only for this account.
+Tools, File associations… shows which program opens JPEG, PNG, WebP, TIFF, GIF and BMP photos for this account, on Linux. Tick the types Medley should open and Make Medley the default: Medley writes its own entry among the account's programs, hidden from the menus and starting this copy of Medley, sets itself through the desktop, and keeps the programs it replaces. With nothing ticked it only writes its entry again, for a copy of Medley that moved. Put back earlier programs restores them for the types Medley still opens; a type that had no program before stays Medley's, and the entry stays for Open with. At start Medley puts its icon among the account's icons and, when it has no entry yet, writes one for this copy, so the dock shows Medley's icon; which program opens a type changes only when you click, and only for this account.
 
 ### Settings…
 

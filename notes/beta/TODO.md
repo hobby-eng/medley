@@ -791,3 +791,154 @@ already done in Settings.
      v2 with a key, no glossary; Microsoft 2 M characters free, text not stored; Anthropic and
      OpenAI not used for training (OpenAI: send store false); LLM translation costs about $0.20
      per million characters on the smallest models.
+144. done (2026-12-17, from 143). Tools > Translate…: offline translation of typed or pasted
+     text in a window of its own, with fxtranslate's built-in models; 146 asks for translation
+     where the text is instead.
+145. asked (2026-12-18). The folder shows every file Medley can open, not only photos:
+     books (EPUB, FB2 and fb2.zip, PDF, DjVu, CBZ, CBR), music and video, each with its tile;
+     a book or a track opens in its own mode from the list, and File > Open file… offers and
+     opens them too. FB2 reads.
+146. asked (2026-12-18; corrects 144). Translation where the text is: click a photo,
+     Medley recognises its text and draws the translation over it, line by line; in the book
+     reader, translate the page or a selection. The separate Translate window alone is not what
+     was asked.
+147. asked (2026-12-18). Join images opens a canvas instead of saving at once: the photos
+     side by side, each can be selected, moved, made larger or smaller, put above or below the
+     others, turned, flipped, made see-through and cropped; Save writes the result.
+148. asked (2026-12-18). Keys in the viewer: Del asks whether to delete the file (to the
+     trash), with "Do not ask again", then deletes; F2 renames; other usual keys alike.
+149. asked (2026-12-18). With a collection or album of the Photos shelf open, files
+     dragged into the window go into it and show at once. A photo goes into a collection itself
+     or into an album, not only into an album inside a collection. What goes in stays, kept
+     automatically, with no Save: only the list of links is kept; the files stay where they are.
+     Later: this works in every album and collection that is open, on every shelf (Photos,
+     Video, Music, Books) and in Favorites, from the file manager and from Medley's own list.
+150. asked (2026-12-18). Preview, Large and full screen show a photo only at the quality its size needs:
+     the previous one stays until it is ready, never a blurred thumbnail first; the neighbour in
+     the direction of travel is prepared ahead. The grid keeps its quick small thumbnails.
+151. reported (2026-12-18). Save a copy "no larger than 500 KB" gave 507,058 bytes:
+     KB counted 1024 bytes; services and file managers count 1000. KB and MB count 1000.
+152. asked (2026-12-18; replaces the few-fields form of 79). Edit metadata shows and edits
+     every piece of metadata the file holds: an EXIF tab with every tag of every directory, an
+     XMP tab with every property, and a block for each other kind the file keeps and Medley can
+     write (IPTC, the JPEG comment, PNG text), each value editable.
+153. asked (2026-12-18). The toolbar's view buttons: Large left of Preview.
+154. asked (2026-12-18). Editor's Before and after: the line between the halves drags to
+     make one larger and the other smaller; side by side or one above the other is chosen, not
+     only decided by the photo's shape.
+155. asked (2026-12-18). Two fingers spread or pinched on a touchpad over the photo zoom
+     it in and out, as the wheel does (preview, full screen, editor, Compare).
+156. reported (2026-12-18). Effects did not change the photo on a click: the click only
+     chose the effect, and Apply sat below every preview, out of view. A chosen effect shows on
+     the result at once with its strength and size, live as they move; Apply and the sliders stay fixed outside the scrolling area, always in view;
+     only the previews scroll; another effect or tool drops one not applied.
+157. reported (2026-12-18). Replace colour: an empty "With" showed as a white square, so
+     Apply looked broken. An empty colour shows as empty with "Choose a colour", Apply says what
+     it waits for, and a click on a colour square opens one colour picker shared by every
+     colour field (Replace colour, text, drawing, Join's background), with two tabs: Simple, the
+     main colours as plain swatches, and Palette, the whole spectrum (a saturation and brightness
+     square, a hue strip) with #RRGGBB.
+158. reported (2026-12-18). Ctrl+C and Ctrl+V did not work in a field (a colour code):
+     in every text field of Medley the usual editing keys (copy, cut, paste, select all, undo)
+     work, before any command of the window.
+159. reported (2026-12-18). Replace colour #B03F79 with #4F587F at tolerance 45 on a photo
+     did not turn the pink MYPLAYROOM letters blue; something else seemed to change. Check the
+     colour distance, the live preview and what the tolerance means; the result must change the
+     colour picked.
+160. asked (2026-12-18). Add text reworked: a click on the photo places the text there (its
+     box then drags); the size is a font size; every font of the system can be chosen; bold,
+     italic and underline; alignment left, centre, right and justified for text of several lines.
+161. asked (2026-12-18). Signature: draw a signature with the mouse or a pen once, keep it,
+     and place it on a photo or on a page of a PDF, as signing a document.
+162. asked (2026-12-18). Draw and Text panels get Undo and Redo of their own, one step at
+     a time, besides the ones above the photo; the status line drops the last tool's hint
+     ("Put the four corners…") when the tool changes.
+163. asked (2026-12-18). What is drawn stays objects: a shape, line, arrow or stroke is
+     selected with a click, then moved, resized by its handles or removed; box and ellipse can be
+     filled (outline, fill or both), so data on a photo can be covered. Objects join the photo's
+     pixels only when a copy is saved.
+164. asked (2026-12-18). Draw gains the usual tools: brush (soft edge), pencil (hard, thin),
+     pen (smooth, even), marker (see-through) and an eraser that takes drawn strokes away.
+165. asked (2026-12-18; changes the rule that Medley never changes an original). Saving
+     offers Save, over the original, besides Save a copy…: the original goes to the desktop's
+     trash first, so it can be restored; the first time asks, with "Do not ask again"; the new
+     file is written beside it and moved into place in one step.
+166. reported (2026-12-18). Print failed: the desktop's portal refuses a process that is
+     not dumpable, and StegoCode's start makes the whole Medley process so ("Unable to open
+     /proc/…/root"). First, when the portal refuses, Medley prints through CUPS (lp) with its own
+     small dialog: printer, copies, paper, orientation. Then StegoCode runs as a process of its
+     own, started when it opens, so its protections apply to it alone and the photo viewer stays
+     an ordinary program with no restrictions at all; StegoCode's protections are not weakened.
+167. asked (2026-12-18). Compare, and every view split in halves: the line between drags to
+     make one side larger; Save view writes what shows, both photos at full size (the slider's
+     halves, side by side, above and below); each photo zooms and moves on its own, and the gap
+     between them closes down to none. Today both zoom together: a switch "Zoom together" stays
+     for comparing the same spot, off for each on its own.
+168. asked (2026-12-18). The border between the left panels and the photos drags with the
+     mouse to make the panels narrower or wider, as every split of the window does; the width
+     stays for the next start.
+169. asked (2026-12-18). Group offers what Sort offers, not only None, Year, Month, Day
+     and Folder: also Date modified (year, month, day), File size (bands), Format, Pixel size
+     (bands), Orientation, Aspect ratio, first letter of the name, and the file kind (photo,
+     book, music, video). Each group's header folds and unfolds with a + / − sign, hiding its
+     photos; Expand all and Collapse all; folded groups stay folded while the folder is open.
+170. asked (2026-12-18). Settings, and View, choose which files a folder shows: only the
+     folder's own, or also every file in all its subfolders. With subfolders, the list reads them
+     on a thread with a limit on depth and count, skips links that loop, shows each file's
+     subfolder (and can group by it), and stops when another folder opens; the choice stays.
+171. decided (2026-12-18). Simple and Advanced go: the two buttons in the title bar, the
+     View rows and the Settings choice. Everything Advanced offered shows always: the file
+     structure in Photo details, Open in hex editor, the plain JPEG for StegoCode in Clean
+     metadata, the EXIF and XMP tabs of Edit metadata. Photo details shows every fact; the
+     extended ones (file structure and the camera's further data) sit under a heading that folds
+     with + / −, and the fold stays for the next start. The saved `depth` setting is read and
+     ignored.
+172. asked (2026-12-18). People get names. From Find photos of this person, or a Person in
+     Browse > People, mark all or some of the photos found and name the person: first name, last
+     name, a comment and tags. The name stays with the face descriptions kept in Medley's data
+     folder (never written into the photos unless asked), so a later search recognizes the
+     person and Browse > People lists people by name; the search box finds photos by a person's
+     name. A wrong photo can be taken out of a person; two people can be merged; a name can be
+     changed or forgotten. Everything stays on this computer.
+173. next (2026-12-18, from review). Tiles of books, music and video are drawn again on every
+     scroll back (a whole FB2 or EPUB read, or pdftoppm started again): keep the last few hundred
+     in memory per window, keyed by path, modification time and size. They stay out of the shared
+     thumbnail cache, which other programs read.
+174. reported (2026-12-18). The details panel says "Photo details" for a book and shows a
+     photo's rows: Dimensions holds the kind, File size shows twice, File structure stays at
+     "Reading the file…", and Edit photo… and Clean metadata… are offered. Each kind gets its own
+     panel: Book details, first the pages (PDF, DjVu and comics their own count; EPUB and FB2,
+     whose pages depend on the screen, the pages the reader shows and the printed pages their
+     text would fill), the language, the format and the authors; then title, series, publisher,
+     year, ISBN, annotation, file size and place, from the EPUB's package or the FB2's
+     title-info; the cover shows on top as the book's picture, and no row describes the cover
+     image itself (its pixel size is no fact of the book); with Read and Open with; Track details (the album cover on top; title, artist,
+     album, track number, year, genre, length, bitrate, sample rate, channels, format, file size)
+     with Play; Video details (length, picture size, frame rate, video and audio codecs, bitrate,
+     format, file size), read by Medley itself from the container with no program installed:
+     MP4, MOV, M4V and 3GP boxes, Matroska and WebM elements, AVI headers, each bounded against
+     broken or hostile files; other containers through ffprobe where installed. On top the cover
+     the file carries (an MP4 covr, a Matroska attachment), else a frame where ffmpeg is
+     installed (a frame needs a video decoder, which comes with the video stage), else the
+     tile; with Play in its program. Photo rows and actions only for
+     photos.
+175. asked (2026-12-18; extends 146). Reading modes for EPUB and FB2, chosen in the reader's bar
+     and kept per book: Pages, the text cut into pages that fit the reader with no scrolling,
+     turned with the arrow keys, Page Up/Down, Space and a click on the page's edge, cut again
+     when the window or the font size changes, with the place kept; Chapter, as now, a chapter
+     that scrolls; Continuous, the whole book as one scroll with no page breaks, chapters read
+     in as they come near. Text can be selected: a word, a sentence or the whole page, then
+     Look up (a dictionary) or Translate. Offline first (fxtranslate, an offline dictionary
+     pack); online, like Google Translate, only where the build has the network feature, only
+     on a click, sending only the chosen text, with the service chosen in Settings: Google Cloud
+     Translation, DeepL or Microsoft with the person's own key, LibreTranslate at an address they
+     give, Wiktionary for words; or Open in the browser at translate.google.com. Nothing goes out
+     while StegoCode is open. A decision of the owner, recorded in DECISIONS, against the rule
+     of no new network behaviour.
+176. asked (2026-12-18; with 175). A right click in the reader opens a context menu. On chosen
+     text: Copy; Copy as quote (with the book, author and page); Look up; Translate; Search in
+     the book; Search the web; Highlight in one of four colours; Add note; Read aloud from here
+     (the system's speech, where installed). Anywhere on the page: Bookmark this page (or remove
+     it); Select the page; Go to page…; Contents; Find…; Reading mode (Pages, Chapter,
+     Continuous); Font size larger or smaller; Theme (light, sepia, dark); Full screen. Notes and
+     highlights stay with the book's bookmarks and go out with Export notes….

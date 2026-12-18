@@ -170,7 +170,89 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
 /// File name extensions of the photos Medley opens, in lowercase.
 pub const PHOTO_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "tif", "tiff", "gif", "bmp"];
 
-/// Whether the path ends in an extension Medley opens.
+/// What a listed file is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FileKind {
+    Photo,
+    /// An e-book, a document or a comic for Browse, Books.
+    #[cfg_attr(not(feature = "books"), allow(dead_code))]
+    Book,
+    /// A track for Browse, Music.
+    #[cfg_attr(not(feature = "music"), allow(dead_code))]
+    Music,
+    /// A video, which the system's own program plays for now.
+    Video,
+}
+
+/// File name extensions of the videos Medley lists, in lowercase.
+pub const VIDEO_EXTENSIONS: &[&str] = &[
+    "mp4", "m4v", "mov", "mkv", "webm", "avi", "mpg", "mpeg", "wmv", "3gp", "mts", "m2ts", "ogv",
+];
+
+/// The double extension of a zipped FictionBook.
+pub const ZIPPED_FB2: &str = "fb2.zip";
+
+/// A file's type as its name gives it, in lowercase: its extension, or `fb2.zip` for a zipped
+/// FictionBook.
+pub fn extension_of(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_str()?.to_ascii_lowercase();
+    if name.ends_with(&format!(".{ZIPPED_FB2}")) {
+        return Some(ZIPPED_FB2.to_owned());
+    }
+    Some(path.extension()?.to_str()?.to_ascii_lowercase())
+}
+
+/// What kind of file Medley takes this one for, by its name; `None` for a file it neither
+/// shows nor opens. Books and music count only where this Medley reads them.
+pub fn kind_of(path: &Path) -> Option<FileKind> {
+    if is_photo(path) {
+        return Some(FileKind::Photo);
+    }
+    #[cfg(feature = "books")]
+    if crate::media::books::Kind::of(path).is_some() {
+        return Some(FileKind::Book);
+    }
+    #[cfg(feature = "music")]
+    if crate::media::audio::is_music(path) {
+        return Some(FileKind::Music);
+    }
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    VIDEO_EXTENSIONS
+        .contains(&extension.as_str())
+        .then_some(FileKind::Video)
+}
+
+/// The name patterns of every file a folder lists, by kind, for a file chooser's filters.
+#[cfg_attr(
+    not(target_os = "linux"),
+    allow(dead_code, reason = "only the Linux file chooser takes filters yet")
+)]
+pub fn listed_patterns() -> Vec<(&'static str, Vec<String>)> {
+    let patterns = |extensions: &[&str]| -> Vec<String> {
+        extensions
+            .iter()
+            .flat_map(|e| [format!("*.{e}"), format!("*.{}", e.to_ascii_uppercase())])
+            .collect()
+    };
+    let mut kinds = vec![("Photos", patterns(PHOTO_EXTENSIONS))];
+    #[cfg(feature = "books")]
+    {
+        let mut books = patterns(crate::media::books::EXTENSIONS);
+        books.extend(patterns(&[ZIPPED_FB2]));
+        kinds.push(("Books", books));
+    }
+    #[cfg(feature = "music")]
+    kinds.push(("Music", patterns(crate::media::audio::EXTENSIONS)));
+    kinds.push(("Video", patterns(VIDEO_EXTENSIONS)));
+    kinds
+}
+
+/// Whether a folder lists this file: a photo, a book, music or a video.
+pub fn is_listed(path: &Path) -> bool {
+    kind_of(path).is_some()
+}
+
+/// Whether the path ends in the extension of a photo Medley reads.
 pub fn is_photo(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())

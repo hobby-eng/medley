@@ -72,8 +72,9 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
         let books = ui.global::<Books>();
         let folder = base.to_string_lossy().into_owned();
         ui.invoke_browser_drop(folder.as_str().into());
+        // The status names the folder, or the first of its files once one is chosen.
         wait(&ui, "the folder", |ui| {
-            ui.get_browser_status().as_str() == folder
+            ui.get_browser_status().starts_with(folder.as_str())
         })?;
         ui.invoke_run(Command::BrowseBooks);
         assert_eq!(ui.global::<Organizer>().get_browse(), 8);

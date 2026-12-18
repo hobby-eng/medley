@@ -9,6 +9,7 @@
 //! when there is one, else on every shown photo; commands for "these photos" act on the
 //! selection, else on the current photo.
 use super::{Library, Main};
+use crate::files::{self, FileKind};
 use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
@@ -122,14 +123,45 @@ impl Library {
             .collect()
     }
 
-    /// The items a command for many photos acts on: the selection, else every shown photo.
+    /// The photos a command for many photos acts on: the marked ones, else every shown one.
+    /// Books, music and video are left out: these commands read or rename photos.
     pub(super) fn batch_items(&self) -> Vec<usize> {
         let marked = self.marked();
-        if marked.is_empty() {
+        let items = if marked.is_empty() {
             self.visible.clone()
         } else {
             marked
-        }
+        };
+        items
+            .into_iter()
+            .filter(|item| self.items[*item].kind == FileKind::Photo)
+            .collect()
+    }
+
+    /// The paths of `batch_items`, in the order shown.
+    pub(super) fn batch_paths(&self) -> Vec<PathBuf> {
+        self.batch_items()
+            .iter()
+            .map(|item| self.items[*item].path().to_path_buf())
+            .collect()
+    }
+
+    /// Every listed photo, shown or not, in the list's order; books, music and video left out.
+    #[cfg(feature = "faces")]
+    pub(super) fn photo_paths(&self) -> Vec<PathBuf> {
+        self.items
+            .iter()
+            .filter(|item| item.kind == FileKind::Photo)
+            .map(|item| item.path().to_path_buf())
+            .collect()
+    }
+
+    /// The photos among `targets`, for a command that reads their pixels.
+    pub(super) fn photo_targets(&self) -> Vec<PathBuf> {
+        self.targets()
+            .into_iter()
+            .filter(|path| files::kind_of(path) == Some(FileKind::Photo))
+            .collect()
     }
 
     /// Whether photos are marked, so commands act on them.

@@ -2617,6 +2617,7 @@ version = "0.1.0"
 dependencies = [
  "ab_glyph",
  "arboard",
+ "encoding_rs",
  "fontique",
  "fxtranslate",
  "getrandom 0.4.4",

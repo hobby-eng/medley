@@ -371,7 +371,7 @@ fn read_folder(folder: &Path) -> Result<Vec<Photo>, String> {
         let path = entry.path();
         let hidden = entry.file_name().as_encoded_bytes().starts_with(b".");
         let Ok(meta) = entry.metadata() else { continue };
-        if hidden || !meta.is_file() || !files::is_photo(&path) {
+        if hidden || !meta.is_file() || !files::is_listed(&path) {
             continue;
         }
         photos.push(Photo {
@@ -773,8 +773,9 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     on!(on_click, |library, ui, index, ctrl, shift| library
         .side_click(&ui, index, ctrl, shift));
     on!(on_go, |library, ui, to| library.side_go(&ui, to));
-    // The photo opens in a window of its own once the library is free again.
-    let state_for_open = state.clone();
+    // A photo opens in a window of its own once the library is free again; a book, a track
+    // or a video opens in its own mode, as from the main list.
+    let (weak, state_for_open) = (ui.as_weak(), state.clone());
     split.on_open(move |index| {
         let opened = {
             let library = state_for_open.borrow();
@@ -783,7 +784,14 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                 .and_then(|i| library.side.photos.get(i))
                 .map(|photo| (library.opener.clone(), photo.path.clone()))
         };
-        if let Some((opener, path)) = opened {
+        let Some((opener, path)) = opened else {
+            return;
+        };
+        if files::kind_of(&path).is_some_and(|kind| kind != files::FileKind::Photo) {
+            if let Some(ui) = weak.upgrade() {
+                state_for_open.borrow_mut().open_file(&ui, path);
+            }
+        } else {
             opener(path);
         }
     });

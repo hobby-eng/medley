@@ -33,7 +33,7 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
     let output = matches!(role, 4 | 8);
     match role {
         role::PHOTOS => {
-            command.args(["--title=Choose photos", "--multiple", "--separator=\u{1f}"]);
+            command.args(["--title=Choose files", "--multiple", "--separator=\u{1f}"]);
         }
         1 => {
             command.arg("--title=Choose the additional JPEG");
@@ -88,8 +88,19 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
             command.arg("--file-filter=Playlists | *.m3u *.m3u8 *.M3U *.M3U8");
         }
         role::PHOTO => {
-            command.arg("--title=Open a photo");
-            command.arg(format!("--file-filter=Photos | {}", photo_patterns()));
+            command.arg("--title=Open a file");
+            let kinds = crate::files::listed_patterns();
+            let all: Vec<&str> = kinds
+                .iter()
+                .flat_map(|(_, patterns)| patterns.iter().map(String::as_str))
+                .collect();
+            command.arg(format!(
+                "--file-filter=Photos, books, music and video | {}",
+                all.join(" ")
+            ));
+            for (name, patterns) in &kinds {
+                command.arg(format!("--file-filter={name} | {}", patterns.join(" ")));
+            }
         }
         4 | 8 if matches!(operation, 3 | 4) => {
             command.args(["--directory", "--title=Choose recovery folder"]);
@@ -175,15 +186,6 @@ pub fn choose_new(title: &str, initial: &Path, filter: &str) -> Result<Option<St
     let chosen = String::from_utf8(result.stdout).map_err(|_| "Choose a UTF-8 file path.")?;
     let chosen = chosen.trim_end_matches('\n');
     Ok((!chosen.is_empty()).then(|| chosen.to_owned()))
-}
-
-/// Glob patterns of the photo extensions in both cases, for a file chooser filter.
-fn photo_patterns() -> String {
-    crate::files::PHOTO_EXTENSIONS
-        .iter()
-        .flat_map(|e| [format!("*.{e}"), format!("*.{}", e.to_ascii_uppercase())])
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 fn suggested_name(operation: i32) -> &'static str {

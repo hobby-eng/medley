@@ -159,7 +159,7 @@ impl Library {
     }
 
     /// Shows a Browse list, or the photos again.
-    fn show_pane(&mut self, ui: &Main, pane: Pane) {
+    pub(super) fn show_pane(&mut self, ui: &Main, pane: Pane) {
         match pane {
             Pane::Albums => {
                 self.organizing.collection = None;

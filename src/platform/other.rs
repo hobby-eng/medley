@@ -195,6 +195,11 @@ pub mod associations {
         None
     }
 
+    /// Nothing to write here: the window's own icon is what the system shows.
+    pub fn describe() -> Result<(), String> {
+        Ok(())
+    }
+
     pub fn name_of(id: &str) -> String {
         id.to_owned()
     }

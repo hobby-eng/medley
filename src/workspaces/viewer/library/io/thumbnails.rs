@@ -337,6 +337,16 @@ fn finish(
 /// matching one, else decoded, made upright and kept in the cache. Whether the cache may be
 /// used is asked again right before each use.
 fn make(path: &Path, size: Size, shared: &Shared) -> Result<Made, String> {
+    // A book, a track or a video shows its cover, or a plain picture of its kind. Neither goes
+    // into the shared cache: other programs read their thumbnails from it, and a drawn tile is no
+    // picture of the file.
+    if let Some(kind) = files::kind_of(path).filter(|k| *k != files::FileKind::Photo) {
+        return Ok(Made {
+            image: super::other::tile(path, kind, size.pixels()),
+            dims: None,
+            unkept: None,
+        });
+    }
     // The photo is identified before it is read, so a change meanwhile makes the entry stale.
     let original = shared.cache().and_then(|_| Original::of(path).ok());
     if let (Some(cache), Some(original)) = (shared.cache(), original.as_ref())

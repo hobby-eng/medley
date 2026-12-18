@@ -334,10 +334,42 @@ impl Library {
         ui.set_folders(ModelRc::new(VecModel::from(rows)));
     }
     /// Opens a photo in a window of its own and keeps it in File → Recent.
-    fn open_photo(&self, path: PathBuf) {
+    fn open_photo(&mut self, ui: &Main, path: PathBuf) {
+        if files::kind_of(&path).is_some_and(|kind| kind != files::FileKind::Photo) {
+            self.open_file(ui, path);
+            return;
+        }
         super::recent::opened(crate::recent::Kind::Photo, &path);
         (self.opener)(path);
     }
+
+    /// Opens a book, a track or a video in its own mode: a book in Browse, Books, a track in
+    /// Browse, Music, a video in the program the desktop plays it with.
+    fn open_file(&mut self, ui: &Main, path: PathBuf) {
+        match files::kind_of(&path) {
+            #[cfg(feature = "books")]
+            Some(files::FileKind::Book) => self.read_book(ui, path),
+            #[cfg(feature = "music")]
+            Some(files::FileKind::Music) => self.play_file(ui, path),
+            Some(_) | None => {
+                let program = crate::platform::mime(&path)
+                    .and_then(|mime| crate::platform::desktop::apps_for(mime).into_iter().next());
+                let said = match program {
+                    Some(app) => match crate::platform::desktop::launch(&app, &path) {
+                        Ok(()) => format!("{} opens in {}.", files::label(&path), app.name),
+                        Err(error) => error,
+                    },
+                    None => format!(
+                        "No program on this computer opens {}; Medley plays video in a later \
+                         stage.",
+                        files::label(&path)
+                    ),
+                };
+                ui.set_browser_status(said.into());
+            }
+        }
+    }
+
     /// Lists a newly opened folder. Its subfolders come from the tree, which reads them itself.
     fn show_folder(&mut self, ui: &Main, path: &std::path::Path) {
         self.items.clear();
@@ -382,7 +414,7 @@ impl Library {
                 ui.set_browser_status(message.as_str().into());
                 self.resume_opening(ui, message);
             }
-            Event::Open(path) => self.open_photo(path),
+            Event::Open(path) => self.open_photo(ui, path),
             Event::Associations(rows, earlier, said) => {
                 self.show_associations(ui, rows, earlier, said);
             }
@@ -808,6 +840,21 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
                 Request::Files(s.scan_id(), vec![path])
             };
             s.send(&ui, request);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    // A listed book, track or video, double-clicked or chosen with Enter, opens in its mode.
+    ui.on_browser_open_file(move |index| {
+        let Some(ui) = weak.upgrade() else { return };
+        let path = {
+            let s = library.borrow();
+            usize::try_from(index)
+                .ok()
+                .and_then(|i| s.visible.get(i))
+                .map(|&item| s.items[item].path().to_path_buf())
+        };
+        if let Some(path) = path {
+            library.borrow_mut().open_file(&ui, path);
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());

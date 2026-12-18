@@ -28,6 +28,7 @@ pub mod ocr;
 pub mod panorama;
 pub mod pdf;
 pub mod perspective;
+pub mod picture;
 pub mod recipe;
 pub mod replace;
 pub mod resolution;

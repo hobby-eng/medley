@@ -143,7 +143,9 @@ pub(super) fn quality(
             .map(Quality::Fixed)
             .ok_or_else(|| "Choose a quality from 1 to 100.".into()),
         1 if (1..=65536).contains(&value) => {
-            let unit: u64 = if megabytes { 1024 * 1024 } else { 1024 };
+            // As services and file managers count them: a kilobyte is 1000 bytes, so a file
+            // under 500 KB here is under 500 KB there, whichever way they count.
+            let unit: u64 = if megabytes { 1_000_000 } else { 1000 };
             Ok(Quality::MaxBytes(u64::from(value.unsigned_abs()) * unit))
         }
         2 if (1..=99).contains(&value) => {
@@ -469,8 +471,8 @@ mod tests {
         assert!(jpeg(&image, Quality::MaxBytes(1), None).is_err());
         assert_eq!(jpeg(&image, Quality::Fixed(95), None)?, large);
         assert_eq!(quality(2, 75, false, 10000)?, Quality::MaxBytes(2500));
-        assert_eq!(quality(1, 2, true, 0)?, Quality::MaxBytes(2 * 1024 * 1024));
-        assert_eq!(quality(1, 300, false, 0)?, Quality::MaxBytes(300 * 1024));
+        assert_eq!(quality(1, 2, true, 0)?, Quality::MaxBytes(2_000_000));
+        assert_eq!(quality(1, 500, false, 0)?, Quality::MaxBytes(500_000));
         assert_eq!(quality(0, 80, false, 0)?, Quality::Fixed(80));
         assert!(quality(0, 0, false, 0).is_err() && quality(0, 101, false, 0).is_err());
         assert!(quality(2, 100, false, 10000).is_err() && quality(2, 50, false, 0).is_err());

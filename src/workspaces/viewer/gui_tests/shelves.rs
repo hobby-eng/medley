@@ -69,8 +69,9 @@ fn files_go_onto_their_shelves_which_count_them() -> Outcome {
         );
         let folder = base.to_string_lossy().into_owned();
         ui.invoke_browser_drop(folder.as_str().into());
+        // The status names the folder, or the first of its files once one is chosen.
         wait(&ui, "the folder", |ui| {
-            ui.get_browser_status().as_str() == folder
+            ui.get_browser_status().starts_with(folder.as_str())
         })?;
         // A track into a new album of the Music shelf.
         ui.invoke_run(Command::BrowseMusic);

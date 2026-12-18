@@ -60,6 +60,8 @@ pub(super) struct State {
     /// The album of the Music shelf the list shows, and how many of its tracks are missing.
     album: Option<crate::albums::Id>,
     missing: usize,
+    /// A track chosen in the main list, which plays once its folder is listed here.
+    asked: Option<PathBuf>,
     /// The track playing or paused, with its length, and tracks that failed one after another.
     playing: Option<PathBuf>,
     length: Option<u64>,
@@ -84,6 +86,7 @@ impl State {
             follows_main: true,
             album: None,
             missing: 0,
+            asked: None,
             playing: None,
             length: None,
             paused: false,
@@ -491,6 +494,26 @@ impl Library {
         ui.set_browser_status(said.into());
     }
 
+    /// Plays a track chosen elsewhere, in the main list or File, Open file: Browse, Music lists
+    /// its folder and the track plays there.
+    pub(in super::super) fn play_file(&mut self, ui: &Main, path: PathBuf) {
+        let index = self.music.index_of(&path);
+        let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        if index.is_none() && self.open_folder.as_ref() != Some(&folder) {
+            // Browse, Music lists the track's folder, not the main side's.
+            self.music.follows_main = false;
+        }
+        // Straight to the pane: the menu's callback would borrow the library again.
+        self.show_pane(ui, super::organize::Pane::Music);
+        match index {
+            Some(index) => self.play_track(ui, index),
+            None => {
+                self.music.asked = Some(path);
+                self.list_music(ui, folder);
+            }
+        }
+    }
+
     /// Browse → Music opened: it lists the main side's folder, unless another folder or a
     /// playlist was chosen.
     pub(super) fn show_music(&mut self, ui: &Main) {
@@ -730,6 +753,14 @@ impl Library {
                 }
                 music.set_source(name.into());
                 self.order_music(ui);
+                if let Some(path) = self.music.asked.take() {
+                    match self.music.index_of(&path) {
+                        Some(index) => self.play_track(ui, index),
+                        None => music.set_note(
+                            format!("{} could not be found.", files::label(&path)).into(),
+                        ),
+                    }
+                }
             }
             News::Listed(..) => {}
             News::Chosen(Choice::Folder(path) | Choice::Playlist(path)) => {

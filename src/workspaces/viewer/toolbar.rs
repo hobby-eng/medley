@@ -199,11 +199,23 @@ impl Layout {
     }
 }
 
+/// The button a first run lays out at `place`: the numbers of `BUTTONS`, with Large (4) before
+/// Preview (3).
+fn first_place(place: usize) -> usize {
+    match place {
+        3 => 4,
+        4 => 3,
+        other => other,
+    }
+}
+
 impl Default for Layout {
     fn default() -> Self {
         Self(
             (0..BUTTONS.len())
-                .map(|index| (index, index < DEFAULT))
+                .map(first_place)
+                .enumerate()
+                .map(|(place, index)| (index, place < DEFAULT))
                 .collect(),
         )
     }
@@ -217,7 +229,10 @@ mod tests {
     fn a_layout_reads_back_what_it_writes_and_skips_strange_names() {
         assert_eq!(Layout::parse(""), Layout::default());
         assert_eq!(Layout::default().text(), "");
-        assert_eq!(Layout::default().shown(), (0..12).collect::<Vec<i32>>());
+        assert_eq!(
+            Layout::default().shown(),
+            vec![0, 1, 2, 4, 3, 5, 6, 7, 8, 9, 10, 11]
+        );
         let read = Layout::parse("slideshow grid unknown grid print");
         assert_eq!(read.shown(), vec![11, 0, 16]);
         assert_eq!(

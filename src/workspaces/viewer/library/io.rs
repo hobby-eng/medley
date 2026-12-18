@@ -7,6 +7,7 @@ mod duplicates;
 #[cfg(feature = "faces")]
 pub(super) mod faces;
 mod inspect;
+pub(super) mod other;
 pub(super) mod properties;
 pub(super) mod scan;
 mod share;
@@ -15,7 +16,7 @@ use super::session::{Change, SaveRequest, Session, Status};
 use crate::albums;
 use crate::files;
 use crate::media::clean::{Choice, Survey};
-use image::{DynamicImage, ImageReader, Limits, metadata::Orientation};
+use image::{DynamicImage, ImageReader, metadata::Orientation};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::{
     io::Cursor,
@@ -409,15 +410,15 @@ impl Worker {
     /// Lists chosen or dropped files, leaving out what the viewer cannot show.
     fn add_files(&mut self, g: u64, paths: Vec<PathBuf>) -> Result<(), String> {
         let total = paths.len();
-        let photos: Vec<_> = paths.into_iter().filter(|p| files::is_photo(p)).collect();
+        let photos: Vec<_> = paths.into_iter().filter(|p| files::is_listed(p)).collect();
         if photos.len() < total {
             let skipped = total - photos.len();
             send(
                 &self.events,
                 Event::Message(format!(
-                    "Skipped {skipped} {} that {} not JPEG or PNG.",
+                    "Skipped {skipped} {} that Medley {} not open.",
                     if skipped == 1 { "file" } else { "files" },
-                    if skipped == 1 { "is" } else { "are" }
+                    if skipped == 1 { "does" } else { "do" }
                 )),
             )?;
         }
@@ -715,6 +716,21 @@ impl Worker {
         if self.selection.load(Ordering::Relaxed) != g {
             return Ok(());
         }
+        // A book, a track or a video shows its cover large, with its kind, size and date.
+        if let Some(kind) = files::kind_of(&path).filter(|k| *k != files::FileKind::Photo) {
+            let tile = other::tile(&path, kind, 1600);
+            let (w, h) = tile.dimensions();
+            let shown = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(tile.as_raw(), w, h);
+            if self.selection.load(Ordering::Relaxed) != g {
+                return Ok(());
+            }
+            send(&self.events, Event::Preview(g, shown, true))?;
+            self.editing = None;
+            return send(
+                &self.events,
+                Event::Inspected(g, Box::new(other::inspection(&path, kind))),
+            );
+        }
         let bytes = Arc::new(files::read_preview(&path)?);
         let image = decode_bytes(&bytes)?;
         // Photos up to 40 megapixels show every pixel; larger ones show at 4K screen size.
@@ -749,8 +765,9 @@ impl Worker {
     }
 }
 
-/// The photos of a folder, sorted by path. There is no limit on their number: the window holds
-/// little per photo, and a newer scan (another folder) stops the listing.
+/// The files of a folder that Medley lists (photos, books, music and video), sorted by path.
+/// There is no limit on their number: the window holds little per file, and a newer scan
+/// (another folder) stops the listing.
 fn folder_files(
     g: u64,
     path: PathBuf,
@@ -764,7 +781,7 @@ fn folder_files(
         }
         let entry = entry.map_err(|e| e.to_string())?;
         let kind = entry.file_type().map_err(|e| e.to_string())?;
-        if kind.is_file() && files::is_photo(&entry.path()) {
+        if kind.is_file() && files::is_listed(&entry.path()) {
             files.push(entry.path());
         }
     }
@@ -789,15 +806,7 @@ pub(super) fn read_upright(path: &std::path::Path, side: u32) -> Result<image::R
 
 /// Decodes within memory limits and turns the photo upright as its EXIF orientation says.
 fn decode_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
-    let mut reader = ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
-        .map_err(|e| e.to_string())?;
-    let mut limits = Limits::default();
-    limits.max_alloc = Some(256 * 1024 * 1024);
-    limits.max_image_width = Some(32768);
-    limits.max_image_height = Some(32768);
-    reader.limits(limits);
-    let mut image = reader.decode().map_err(|e| e.to_string())?;
+    let mut image = crate::media::picture::decode(bytes, 32768, 256 * 1024 * 1024)?;
     if let Some(orientation) = crate::media::container::exif_block(bytes)
         .and_then(crate::media::exif::parse)
         .and_then(|exif| exif.orientation)

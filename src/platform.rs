@@ -14,6 +14,9 @@ mod system;
 #[path = "platform/other.rs"]
 mod system;
 
+/// The name the desktop knows Medley by: its windows carry it, and its entry and icon have it.
+pub const APP_ID: &str = "medley";
+
 /// Which system features this build offers on this system.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Features {
@@ -57,16 +60,38 @@ pub struct Target {
     pub(crate) way: system::share::Way,
 }
 
-/// The MIME type of a photo path, from its extension.
+/// The MIME type of a listed file, from its name: photos, books, music and video.
 pub fn mime(path: &Path) -> Option<&'static str> {
-    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-    Some(match extension.as_str() {
+    Some(match crate::files::extension_of(path)?.as_str() {
+        crate::files::ZIPPED_FB2 => "application/x-zip-compressed-fb2",
         "jpg" | "jpeg" => "image/jpeg",
         "png" => "image/png",
         "webp" => "image/webp",
         "tif" | "tiff" => "image/tiff",
         "gif" => "image/gif",
         "bmp" => "image/bmp",
+        "epub" => "application/epub+zip",
+        "fb2" => "application/x-fictionbook+xml",
+        "pdf" => "application/pdf",
+        "djvu" | "djv" => "image/vnd.djvu",
+        "cbz" => "application/vnd.comicbook+zip",
+        "cbr" => "application/vnd.comicbook-rar",
+        "mp3" => "audio/mpeg",
+        "m4a" | "aac" => "audio/mp4",
+        "flac" => "audio/flac",
+        "ogg" | "oga" => "audio/ogg",
+        "wav" => "audio/x-wav",
+        "aif" | "aiff" => "audio/x-aiff",
+        "mp4" | "m4v" => "video/mp4",
+        "mov" => "video/quicktime",
+        "mkv" => "video/x-matroska",
+        "webm" => "video/webm",
+        "avi" => "video/x-msvideo",
+        "mpg" | "mpeg" => "video/mpeg",
+        "wmv" => "video/x-ms-wmv",
+        "3gp" => "video/3gpp",
+        "mts" | "m2ts" => "video/mp2t",
+        "ogv" => "video/ogg",
         _ => return None,
     })
 }
@@ -92,8 +117,8 @@ pub mod fonts {
 /// File associations: the program that opens each photo type, and Medley as that program.
 pub mod associations {
     pub use super::system::associations::{
-        ENTRY, TYPES, default_for, earlier, entry_current, entry_program, make_default, name_of,
-        put_back,
+        ENTRY, TYPES, default_for, describe, earlier, entry_current, entry_program, make_default,
+        name_of, put_back,
     };
 }
 

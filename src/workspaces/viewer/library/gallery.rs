@@ -223,6 +223,7 @@ impl Library {
             }
             if let Some(dims) = fact.dims
                 && !entry.failed
+                && entry.kind == files::FileKind::Photo
             {
                 entry.row.dims = dims_text(dims).into();
                 entry.pixels = Some(dims);

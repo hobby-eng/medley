@@ -33,8 +33,9 @@ pub(super) const ENTRIES: &[Entry] = &[
         enabled: in_viewer,
         run: |ui, _| ui.invoke_open_folder(),
         help: Help::Text(
-            "File, Open folder… shows the photos of a folder; the folder tree on the left opens \
-             any folder too. Medley reads JPEG, PNG, WebP, TIFF, GIF and BMP.",
+            "File, Open folder… shows every file of a folder that Medley opens: photos (JPEG, \
+             PNG, WebP, TIFF, GIF and BMP), books (EPUB, FB2, PDF, DjVu, CBZ and CBR), music and \
+             video, each with its tile; the folder tree on the left opens any folder too.",
         ),
         ..Entry::new(Command::OpenFolder, "Open folder…")
     },
@@ -44,8 +45,9 @@ pub(super) const ENTRIES: &[Entry] = &[
         enabled: in_viewer,
         run: |ui, _| ui.invoke_open_photo(),
         help: Help::Text(
-            "File, Open file… shows one file in a window of its own, which closes without \
-             changing the folder or collection the main window shows.",
+            "File, Open file… opens one file: a photo in a window of its own, which closes \
+             without changing the folder or collection the main window shows; a book in Browse, \
+             Books; a track in Browse, Music; a video in the program that plays it.",
         ),
         ..Entry::new(Command::OpenPhoto, "Open file…")
     },
@@ -54,7 +56,10 @@ pub(super) const ENTRIES: &[Entry] = &[
         needs: Needs::CHOOSER,
         enabled: in_viewer,
         run: |ui, _| ui.invoke_browser_add(),
-        help: Help::Text("File, Add photos… adds chosen photos to the list that shows."),
+        help: Help::Text(
+            "File, Add photos… adds chosen files to the list that shows: photos, books, music \
+             and video.",
+        ),
         ..Entry::new(Command::AddPhotos, "Add photos…")
     },
     Entry {

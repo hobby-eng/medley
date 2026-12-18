@@ -271,6 +271,8 @@ export component Viewer inherits Rectangle {
     callback tag(string);
     callback command(Command);
     callback stop-slideshow();
+    // A listed book, track or video opens in its own mode.
+    callback open-file(int);
     callback clear-filter();
     // Seconds between slides, 2 to 60.
     in property <int> slide-seconds: 5;
@@ -401,7 +403,8 @@ export component Viewer inherits Rectangle {
                         zoom: root.slideshow ? 0 : root.zoom;
                         select(i) => { root.select(i); }
                         choose(i, ctrl, shift) => { root.pick(i, ctrl, shift); }
-                        open(i) => { root.select(i); root.view = 3; }
+                        // A photo opens in Preview; a book, a track or a video in its own mode.
+                        open(i) => { root.select(i); if root.rows[i].kind == 0 { root.view = 3; } else { root.open-file(i); } }
                         // A click on the sorted column turns the direction round.
                         sort-by(key) => { root.command(key == root.sort ? (root.state.descending ? Command.sort-ascending : Command.sort-descending) : Choices.sort-commands[key]); }
                         context(i, x, y) => { root.photo-menu(i, x, y); }

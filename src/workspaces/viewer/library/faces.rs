@@ -89,11 +89,7 @@ impl Library {
 
     /// Looks for faces in every listed photo, for `intent`.
     fn search_faces(&mut self, ui: &Main, intent: Intent) {
-        let paths: Vec<PathBuf> = self
-            .items
-            .iter()
-            .map(|item| item.path().to_path_buf())
-            .collect();
+        let paths = self.photo_paths();
         if paths.is_empty() {
             ui.global::<Organizer>()
                 .set_people_note("Open a folder or an album to find the people in it.".into());
@@ -184,8 +180,7 @@ impl Library {
             Said::Indexed(g, found) if self.current_search(g) => {
                 let intent = self.faces.intent.take();
                 // Another folder or album opened while the search ran.
-                let listed = self.items.iter().map(|item| item.path());
-                if !listed.eq(self.faces.listing.iter().map(PathBuf::as_path)) {
+                if self.photo_paths() != self.faces.listing {
                     let note = "The list changed while Medley looked for faces; open People again.";
                     ui.global::<Organizer>().set_people_note(note.into());
                     ui.set_browser_status(note.into());

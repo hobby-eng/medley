@@ -1,7 +1,9 @@
 //! Books for the reading mode: PDF and DjVu pages drawn by the system's programs
 //! (`platform::books`), comic archives (CBZ read with `zip`, CBR through `unrar`) whose pictures
-//! are the pages in natural name order, and EPUB books whose chapters, in their reading order,
-//! are shown as text. Every size read from a book is capped; nothing is written to a book.
+//! are the pages in natural name order, EPUB books whose chapters, in their reading order, are
+//! shown as text, and FictionBook (FB2, also zipped as .fb2.zip) books whose top-level sections
+//! are the chapters, read in the encoding the file names. Every size read from a book is
+//! capped; nothing is written to a book.
 use std::io::Read;
 use std::path::Path;
 
@@ -13,6 +15,10 @@ const ENTRIES: usize = 20_000;
 const TEXT_LIMIT: usize = 200_000;
 const PICTURES: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "bmp"];
 
+/// File name extensions of the books Medley reads, in lowercase; FB2 also zipped, as
+/// `.fb2.zip`.
+pub const EXTENSIONS: &[&str] = &["epub", "fb2", "pdf", "djvu", "djv", "cbz", "cbr"];
+
 /// What kind of book a file is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -23,12 +29,14 @@ pub enum Kind {
     /// A RAR comic archive.
     Cbr,
     Epub,
+    /// A FictionBook, plain or zipped.
+    Fb2,
 }
 
 impl Kind {
     pub fn of(path: &Path) -> Option<Self> {
-        let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-        Some(match extension.as_str() {
+        Some(match crate::files::extension_of(path)?.as_str() {
+            "fb2" | crate::files::ZIPPED_FB2 => Self::Fb2,
             "pdf" => Self::Pdf,
             "djvu" | "djv" => Self::Djvu,
             "cbz" => Self::Cbz,
@@ -38,12 +46,18 @@ impl Kind {
         })
     }
 
+    /// Whether its pages are text, laid out by the window, rather than pictures.
+    pub fn is_text(self) -> bool {
+        matches!(self, Self::Epub | Self::Fb2)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Pdf => "PDF",
             Self::Djvu => "DjVu",
             Self::Cbz | Self::Cbr => "Comic",
             Self::Epub => "EPUB",
+            Self::Fb2 => "FB2",
         }
     }
 }
@@ -60,7 +74,8 @@ pub enum Page {
 pub struct Book {
     pub kind: Kind,
     pub pages: usize,
-    /// The archive's pictures, or the EPUB's chapters, in reading order.
+    /// The archive's pictures or the EPUB's chapters, in reading order; a FictionBook's
+    /// chapters themselves, as text.
     pub parts: Vec<String>,
 }
 
@@ -85,6 +100,10 @@ pub fn open(path: &Path) -> Result<Book, String> {
             let parts = spine(path)?;
             (parts.len(), parts)
         }
+        Kind::Fb2 => {
+            let parts = in_parts(fb2_chapters(&fb2_text(&fb2_bytes(path)?)));
+            (parts.len(), parts)
+        }
     };
     if pages == 0 {
         return Err("The book has no pages Medley can show.".into());
@@ -99,16 +118,7 @@ pub fn page(path: &Path, book: &Book, page: usize, width: u32) -> Result<Page, S
     }
     let part = || book.parts.get(page - 1).ok_or("There is no such page.");
     let picture = |bytes: Vec<u8>| -> Result<Page, String> {
-        let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
-            .with_guessed_format()
-            .map_err(|e| e.to_string())?;
-        let mut limits = image::Limits::default();
-        limits.max_alloc = Some(512 * 1024 * 1024);
-        limits.max_image_width = Some(20_000);
-        limits.max_image_height = Some(20_000);
-        reader.limits(limits);
-        let image = reader
-            .decode()
+        let image = super::picture::decode(&bytes, 20_000, 512 * 1024 * 1024)
             .map_err(|e| format!("The page could not be read: {e}"))?;
         let image = if image.width() > width.saturating_mul(2) {
             image.resize(width, u32::MAX, image::imageops::FilterType::Triangle)
@@ -122,17 +132,303 @@ pub fn page(path: &Path, book: &Book, page: usize, width: u32) -> Result<Page, S
         Kind::Djvu => picture(crate::platform::books::djvu_page(path, page, width)?),
         Kind::Cbz => picture(zip_file(path, part()?)?),
         Kind::Cbr => picture(crate::platform::books::rar_file(path, part()?)?),
+        // A FictionBook's parts are already no longer than the window lays out at once.
+        Kind::Fb2 => Ok(Page::Text(part()?.clone())),
         Kind::Epub => {
             let bytes = zip_file(path, part()?)?;
-            let mut text = text_of(&String::from_utf8_lossy(&bytes));
-            // One text of a whole novel would hold the window while it is laid out.
-            if let Some((cut, _)) = text.char_indices().nth(TEXT_LIMIT) {
-                text.truncate(cut);
-                text.push_str("\n\n[Medley shows the first 200,000 characters of this chapter.]");
-            }
-            Ok(Page::Text(text))
+            Ok(Page::Text(capped(text_of(&String::from_utf8_lossy(
+                &bytes,
+            )))))
         }
     }
+}
+
+/// Chapters split at paragraphs into parts no longer than one text the window lays out at
+/// once, so every page of a long book can be read; at most `ENTRIES` parts.
+fn in_parts(chapters: Vec<String>) -> Vec<String> {
+    let mut parts = Vec::new();
+    for chapter in chapters {
+        let mut rest = chapter.as_str();
+        while let Some((cut, _)) = rest.char_indices().nth(TEXT_LIMIT) {
+            // The last paragraph break before the limit, else the limit itself.
+            let at = rest[..cut].rfind('\n').filter(|&at| at > 0).unwrap_or(cut);
+            parts.push(rest[..at].trim_end().to_owned());
+            rest = rest[at..].trim_start();
+        }
+        if !rest.is_empty() {
+            parts.push(rest.to_owned());
+        }
+        if parts.len() >= ENTRIES {
+            parts.truncate(ENTRIES);
+            break;
+        }
+    }
+    parts
+}
+
+/// A chapter's text, cut where one text would hold the window while it is laid out.
+fn capped(mut text: String) -> String {
+    if let Some((cut, _)) = text.char_indices().nth(TEXT_LIMIT) {
+        text.truncate(cut);
+        text.push_str("\n\n[Medley shows the first 200,000 characters of this chapter.]");
+    }
+    text
+}
+
+/// The bytes of a FictionBook: the file itself, or the `.fb2` inside a ZIP archive.
+fn fb2_bytes(path: &Path) -> Result<Vec<u8>, String> {
+    let limit = ENTRY_LIMIT;
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut head = Vec::new();
+    file.take(4)
+        .read_to_end(&mut head)
+        .map_err(|e| e.to_string())?;
+    if head.starts_with(b"PK") {
+        let name = zip_names(path)?
+            .into_iter()
+            .find(|name| name.to_ascii_lowercase().ends_with(".fb2"))
+            .ok_or("The archive holds no FB2 book.")?;
+        return zip_file(path, &name);
+    }
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut bytes = Vec::new();
+    file.take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > limit {
+        return Err("The book is larger than Medley reads.".into());
+    }
+    Ok(bytes)
+}
+
+/// A FictionBook's text in the encoding its XML declaration names (often windows-1251), else
+/// UTF-8; a byte order mark wins. A UTF-16 label is ignored without a mark: a declaration that
+/// reads as ASCII is not UTF-16.
+fn fb2_text(bytes: &[u8]) -> String {
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(200)]);
+    let encoding = declared_encoding(&head)
+        .and_then(|label| encoding_rs::Encoding::for_label(label.as_bytes()))
+        .filter(|encoding| *encoding != encoding_rs::UTF_16LE && *encoding != encoding_rs::UTF_16BE)
+        .unwrap_or(encoding_rs::UTF_8);
+    encoding.decode(bytes).0.into_owned()
+}
+
+/// The `encoding` an XML declaration names, white space allowed around its `=`.
+fn declared_encoding(head: &str) -> Option<&str> {
+    let rest = head[head.find("encoding")? + "encoding".len()..].trim_start();
+    let rest = rest.strip_prefix('=')?.trim_start();
+    let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+    let rest = &rest[1..];
+    rest.find(quote).map(|end| &rest[..end])
+}
+
+/// The chapters of a FictionBook: its main body's top-level sections, each with its titles,
+/// paragraphs, poems and quotes as lines; the book's title opens the first. A body
+/// without sections is one chapter; notes are left out.
+fn fb2_chapters(xml: &str) -> Vec<String> {
+    // The main body: the first one that is not the notes or comments.
+    let mut at = 0;
+    let body = loop {
+        let Some(found) = xml[at..].find("<body") else {
+            return Vec::new();
+        };
+        let start = at + found;
+        let Some(head_end) = xml[start..].find('>').map(|e| start + e + 1) else {
+            return Vec::new();
+        };
+        let head = &xml[start..head_end];
+        let end = xml[head_end..]
+            .find("</body>")
+            .map_or(xml.len(), |e| head_end + e);
+        if !head.contains("name=\"notes\"") && !head.contains("name=\"comments\"") {
+            break &xml[head_end..end];
+        }
+        at = end;
+    };
+    let mut chapters = Vec::new();
+    let mut text = String::new();
+    // The book's title and author, from its description.
+    let title = tags(xml, "book-title")
+        .first()
+        .and_then(|_| element_text(xml, "book-title"));
+    if let Some(title) = title.filter(|t| !t.is_empty()) {
+        text.push_str(&title);
+        text.push_str("\n\n");
+    }
+    // The title alone is no chapter: it opens the first.
+    let mut lead = text.len();
+    let mut depth = 0_usize;
+    let mut rest = body;
+    while let Some(start) = rest.find('<') {
+        text.push_str(&collapse(&entities(&rest[..start])));
+        let tail = &rest[start..];
+        if tail.starts_with("<!--") {
+            rest = tail.find("-->").map_or("", |end| &tail[end + 3..]);
+            continue;
+        }
+        let Some(end) = tail.find('>') else { break };
+        let tag = &tail[1..end];
+        rest = &tail[end + 1..];
+        let closing = tag.starts_with('/');
+        let name: String = tag
+            .trim_start_matches('/')
+            .chars()
+            .take_while(|c| !c.is_whitespace() && *c != '/')
+            .collect();
+        match (name.as_str(), closing) {
+            ("section", false) if !tag.ends_with('/') => {
+                if depth == 0 && !text[lead..].trim().is_empty() {
+                    chapters.push(std::mem::take(&mut text).trim().to_owned());
+                    lead = 0;
+                }
+                depth += 1;
+            }
+            ("section", true) => {
+                depth = depth.saturating_sub(1);
+                text.push('\n');
+            }
+            ("p" | "v" | "subtitle" | "text-author", true) => text.push('\n'),
+            ("title" | "stanza" | "epigraph" | "cite" | "poem", true) | ("empty-line", false) => {
+                text.push('\n');
+            }
+            _ => {}
+        }
+        if chapters.len() >= ENTRIES {
+            break;
+        }
+    }
+    if !text.trim().is_empty() {
+        chapters.push(text.trim().to_owned());
+    }
+    chapters
+}
+
+/// Runs of white space as one space, as XML text reads; a line break the source holds is not a
+/// paragraph.
+fn collapse(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut space = false;
+    for c in text.chars() {
+        if c.is_whitespace() {
+            space = true;
+        } else {
+            if space && !out.is_empty() {
+                out.push(' ');
+            }
+            space = false;
+            out.push(c);
+        }
+    }
+    if space && !out.is_empty() {
+        out.push(' ');
+    }
+    out
+}
+
+/// The text inside the first element of this name, its tags left out.
+fn element_text(xml: &str, name: &str) -> Option<String> {
+    let start = xml.find(&format!("<{name}"))?;
+    let head_end = start + xml[start..].find('>')? + 1;
+    let end = head_end + xml[head_end..].find(&format!("</{name}>"))?;
+    let inner = &xml[head_end..end];
+    let mut out = String::new();
+    let mut rest = inner;
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..at]);
+        rest = rest[at..].find('>').map_or("", |e| &rest[at + e + 1..]);
+    }
+    out.push_str(rest);
+    Some(collapse(&entities(&out)).trim().to_owned())
+}
+
+/// The picture a book shows on its cover, as stored: an EPUB's cover image, a FictionBook's
+/// cover page, or a comic archive's first picture. `None` where the book names none or for
+/// PDF and DjVu, whose first page is drawn instead.
+pub fn cover(path: &Path) -> Option<Vec<u8>> {
+    match Kind::of(path)? {
+        Kind::Epub => epub_cover(path),
+        Kind::Fb2 => fb2_cover(&fb2_text(&fb2_bytes(path).ok()?)),
+        Kind::Cbz => zip_file(path, pictures(zip_names(path).ok()?).first()?).ok(),
+        Kind::Cbr | Kind::Pdf | Kind::Djvu => None,
+    }
+}
+
+/// An EPUB's cover: the manifest item marked `cover-image`, else the one the `cover` meta names.
+fn epub_cover(path: &Path) -> Option<Vec<u8>> {
+    let container = zip_file(path, "META-INF/container.xml").ok()?;
+    let container = String::from_utf8_lossy(&container);
+    let package = tags(&container, "rootfile")
+        .into_iter()
+        .find_map(|tag| attribute(tag, "full-path"))
+        .and_then(|path| join("", &entities(path).replace('\\', "/")))?;
+    let opf = zip_file(path, &package).ok()?;
+    let opf = String::from_utf8_lossy(&opf);
+    let items = tags(&opf, "item");
+    let named = tags(&opf, "meta")
+        .into_iter()
+        .find(|tag| attribute(tag, "name") == Some("cover"))
+        .and_then(|tag| attribute(tag, "content"));
+    let href = items
+        .iter()
+        .find(|tag| {
+            attribute(tag, "properties")
+                .is_some_and(|p| p.split_whitespace().any(|p| p == "cover-image"))
+        })
+        .or_else(|| {
+            items
+                .iter()
+                .find(|tag| named.is_some() && attribute(tag, "id") == named)
+        })
+        .and_then(|tag| attribute(tag, "href"))?;
+    zip_file(path, &join(&package, &entities(href))?).ok()
+}
+
+/// A FictionBook's cover page: the picture its `coverpage` links to, from the book's base64
+/// binaries.
+fn fb2_cover(xml: &str) -> Option<Vec<u8>> {
+    let start = xml.find("<coverpage")?;
+    let end = start + xml[start..].find("</coverpage>")?;
+    let image = tags(&xml[start..end], "image").into_iter().next()?;
+    let href = ["l:href", "xlink:href", "href"]
+        .iter()
+        .find_map(|name| attribute(image, name))?;
+    let id = href.trim_start_matches('#');
+    let binary = tags(xml, "binary")
+        .into_iter()
+        .find(|tag| attribute(tag, "id") == Some(id))?;
+    let at = xml.find(binary)? + binary.len();
+    let body_start = at + xml[at..].find('>')? + 1;
+    let body_end = body_start + xml[body_start..].find("</binary>")?;
+    base64(&xml[body_start..body_end])
+}
+
+/// Bytes from base64 text; white space is skipped, anything else stops it.
+fn base64(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len() / 4 * 3);
+    let mut bits = 0_u32;
+    let mut count = 0;
+    for byte in text.bytes() {
+        let value = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            b'=' => break,
+            b' ' | b'\n' | b'\r' | b'\t' => continue,
+            _ => return None,
+        };
+        bits = (bits << 6) | u32::from(value);
+        count += 6;
+        if count >= 8 {
+            count -= 8;
+            out.push((bits >> count) as u8);
+        }
+        if u64::try_from(out.len()).unwrap_or(u64::MAX) > ENTRY_LIMIT {
+            return None;
+        }
+    }
+    Some(out)
 }
 
 /// The names in a ZIP archive.
@@ -647,5 +943,61 @@ mod tests {
         })();
         std::fs::remove_file(&path)?;
         result
+    }
+
+    #[test]
+    fn a_fictionbook_reads_its_sections_as_chapters_and_leaves_notes_out() {
+        let xml = "<FictionBook><description><title-info><book-title>Tale</book-title>\
+                   </title-info></description><body><section><title><p>One</p></title>\
+                   <p>First  line</p><p>Second &amp; last</p></section><section><p>Two</p>\
+                   </section></body><body name=\"notes\"><section><p>A note</p></section></body>\
+                   </FictionBook>";
+        let chapters = fb2_chapters(xml);
+        assert_eq!(chapters.len(), 2, "{chapters:?}");
+        assert!(chapters[0].starts_with("Tale\n\nOne"), "{chapters:?}");
+        assert!(
+            chapters[0].contains("First line\nSecond & last"),
+            "{chapters:?}"
+        );
+        assert_eq!(chapters[1], "Two");
+        assert!(!chapters.concat().contains("A note"), "notes are left out");
+    }
+
+    #[test]
+    fn a_fictionbook_is_read_in_the_encoding_it_declares() {
+        let mut bytes = b"<?xml version=\"1.0\" encoding = 'windows-1251'?><p>".to_vec();
+        bytes.extend_from_slice(&[0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2]);
+        assert!(fb2_text(&bytes).ends_with("\u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}"));
+        let utf8 = "<?xml version=\"1.0\" encoding=\"UTF-16\"?><p>\u{416}".as_bytes();
+        assert!(
+            fb2_text(utf8).ends_with('\u{416}'),
+            "a UTF-16 label without a byte order mark is not believed"
+        );
+        assert_eq!(declared_encoding("<?xml version=\"1.0\"?>"), None);
+    }
+
+    #[test]
+    fn a_long_chapter_is_split_at_paragraphs_so_all_of_it_reads() {
+        let paragraph = "word ".repeat(999) + "end";
+        let chapter = vec![paragraph; 60].join("\n");
+        let total = chapter.chars().count();
+        let parts = in_parts(vec![chapter, "Short".into()]);
+        assert!(parts.len() >= 3, "{}", parts.len());
+        assert!(parts.iter().all(|part| part.chars().count() <= TEXT_LIMIT));
+        assert!(
+            parts[..parts.len() - 1]
+                .iter()
+                .all(|part| part.ends_with("end"))
+        );
+        let kept: usize = parts[..parts.len() - 1]
+            .iter()
+            .map(|part| part.chars().count() + 1)
+            .sum();
+        assert_eq!(
+            kept - 1,
+            total,
+            "nothing is lost but the breaks between parts"
+        );
+        assert_eq!(parts.last().map(String::as_str), Some("Short"));
     }
 }

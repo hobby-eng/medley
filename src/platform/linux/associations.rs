@@ -2,8 +2,10 @@
 //! program on the person's choice. Medley describes itself to the desktop in its own entry in
 //! `~/.local/share/applications`, and GLib's `gio mime` records the choice per user in
 //! `mimeapps.list`. The programs that opened each type before Medley are kept in Medley's data
-//! folder, so they can be put back.
+//! folder, so they can be put back. At start Medley puts its icon in the person's icon folder and,
+//! when there is no entry yet, writes one, so the dock shows Medley's icon for its windows.
 use crate::files::{self, owner};
+use crate::platform::APP_ID;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -81,29 +83,44 @@ fn quoted(path: &Path) -> Option<String> {
     Some(out.replace('\\', "\\\\"))
 }
 
-/// Medley's desktop entry for the program at `program`.
-fn entry_text(program: &Path) -> Option<String> {
-    let types: String = TYPES.iter().map(|(mime, _)| format!("{mime};")).collect();
+/// Medley's desktop entry for the program at `program`; with `types` it names the photo types
+/// it opens, so the desktop offers Medley for them.
+fn entry_text(program: &Path, types: bool) -> Option<String> {
+    let types = if types {
+        let list: String = TYPES.iter().map(|(mime, _)| format!("{mime};")).collect();
+        format!("MimeType={list}\n")
+    } else {
+        String::new()
+    };
     Some(format!(
         "[Desktop Entry]\nType=Application\nName=Medley\nGenericName=Photo viewer\n\
-         Comment=View, edit and organize photos\nExec={} %F\nIcon=image-x-generic\n\
-         Terminal=false\nNoDisplay=true\nCategories=Graphics;Viewer;\nMimeType={types}\n{MARK}\n",
+         Comment=View, edit and organize photos\nExec={} %F\nIcon={APP_ID}\n\
+         StartupWMClass={APP_ID}\nTerminal=false\nNoDisplay=true\nCategories=Graphics;Viewer;\n\
+         {types}{MARK}\n",
         quoted(program)?
     ))
 }
 
-/// Writes or refreshes Medley's desktop entry for the running program; an entry of that name
-/// that Medley did not write is left alone.
+/// Writes or refreshes Medley's desktop entry for the running program, with its photo types.
 fn install_entry() -> Result<(), String> {
+    write_entry(&program()?, true)
+}
+
+/// Writes Medley's desktop entry for `program` where it differs from the one there; an entry of
+/// that name that Medley did not write is left alone.
+fn write_entry(program: &Path, types: bool) -> Result<(), String> {
     let folder = applications().ok_or("The data folder is unknown.")?;
-    let program = program()?;
-    let text = entry_text(&program)
+    let text = entry_text(program, types)
         .ok_or("Medley's own path holds a % or a control character, which an entry cannot name.")?;
-    let path = folder.join(ENTRY);
-    // Only Medley's own entry is ever replaced: anything else at that name, a link included,
-    // stays.
-    match owner::read(&path, 64 * 1024) {
-        Ok(old) if String::from_utf8_lossy(&old).contains(MARK) => {}
+    write_own(&folder.join(ENTRY), text.as_bytes(), MARK.as_bytes())
+}
+
+/// Writes `bytes` at `path` unless the same bytes are there; a file there without `mark`, which
+/// Medley did not write, a link included, stays.
+fn write_own(path: &Path, bytes: &[u8], mark: &[u8]) -> Result<(), String> {
+    match owner::read(path, 1024 * 1024) {
+        Ok(old) if old == bytes => return Ok(()),
+        Ok(old) if old.windows(mark.len()).any(|part| part == mark) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         _ => {
             return Err(format!(
@@ -112,16 +129,46 @@ fn install_entry() -> Result<(), String> {
             ));
         }
     }
-    owner::folder(&folder)?;
-    owner::replace(&path, text.as_bytes(), owner::Flush::Synced)
+    if let Some(folder) = path.parent() {
+        owner::folder(folder)?;
+    }
+    owner::replace(path, bytes, owner::Flush::Synced)
+}
+
+/// Medley's icon, the one its windows show.
+const ICON: &[u8] = include_bytes!("../../../ui/assets/medley.svg");
+/// What only Medley's icon carries.
+const ICON_MARK: &[u8] = b"id=\"medley-icon\"";
+
+/// Puts Medley's icon among the person's icons and names it in Medley's entry, so the desktop
+/// shows Medley's icon for its windows. With no entry yet, one is written for the running program
+/// without photo types, so Medley opens no type the person did not give it; an entry already
+/// there keeps the program it starts and its types. Which program opens a type changes only
+/// through `make_default`.
+pub fn describe() -> Result<(), String> {
+    let icons = files::base_folder(files::BaseFolder::Data)
+        .ok_or("The data folder is unknown.")?
+        .join("icons/hicolor/scalable/apps");
+    write_own(&icons.join(format!("{APP_ID}.svg")), ICON, ICON_MARK)?;
+    match entry_now() {
+        Some(text) if text.contains(MARK) => {
+            let program = program_in(&text).ok_or("Medley's entry names no program.")?;
+            write_entry(Path::new(&program), text.contains("\nMimeType="))
+        }
+        Some(_) => Err("Another program's entry has Medley's name; it stays.".into()),
+        None => write_entry(&program()?, false),
+    }
 }
 
 /// The program the entry starts: the AppImage itself when Medley runs from one, as its
 /// mounted copy goes when Medley ends; else the running program, unless it was replaced since.
 fn program() -> Result<PathBuf, String> {
+    // Only Medley's own AppImage: the variable also reaches programs another AppImage starts.
     if let Some(image) = std::env::var_os("APPIMAGE").map(PathBuf::from)
         && image.is_absolute()
         && image.is_file()
+        && let Some(mounted) = std::env::var_os("APPDIR").map(PathBuf::from)
+        && std::env::current_exe().is_ok_and(|exe| exe.starts_with(&mounted))
     {
         return Ok(image);
     }
@@ -134,20 +181,47 @@ fn program() -> Result<PathBuf, String> {
     Ok(program)
 }
 
-/// The program Medley's entry starts now, when the entry is there.
-pub fn entry_program() -> Option<String> {
+/// The text of Medley's entry, when one is there.
+fn entry_now() -> Option<String> {
     let path = applications()?.join(ENTRY);
     let bytes = owner::read(&path, 64 * 1024).ok()?;
-    program_in(&String::from_utf8_lossy(&bytes))
+    Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// The program an entry's `Exec` key names, its quoting undone.
+/// The program Medley's entry starts now, when the entry is there.
+pub fn entry_program() -> Option<String> {
+    program_in(&entry_now()?)
+}
+
+/// The program an entry's `Exec` key names, both escapes `quoted` adds undone: the entry
+/// format's, then the quoting of the program.
 fn program_in(text: &str) -> Option<String> {
-    text.lines()
-        .find_map(|line| line.strip_prefix("Exec="))
-        .and_then(|exec| exec.strip_prefix('"'))
-        .and_then(|rest| rest.split("\" ").next())
-        .map(|program| program.replace("\\\\", "\\").replace("\\\"", "\""))
+    let exec = text.lines().find_map(|line| line.strip_prefix("Exec="))?;
+    let mut value = String::new();
+    let mut chars = exec.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            value.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('\\') | None => value.push('\\'),
+            Some('s') => value.push(' '),
+            Some(other) => {
+                value.push('\\');
+                value.push(other);
+            }
+        }
+    }
+    let mut chars = value.strip_prefix('"')?.chars();
+    let mut program = String::new();
+    loop {
+        match chars.next()? {
+            '"' => return Some(program),
+            '\\' => program.push(chars.next()?),
+            c => program.push(c),
+        }
+    }
 }
 
 /// Whether Medley's entry starts the program running now.
@@ -285,7 +359,7 @@ mod tests {
 
     #[test]
     fn the_entry_quotes_the_program_and_lists_the_types() {
-        let text = entry_text(Path::new("/opt/my apps/me\"dley")).unwrap();
+        let text = entry_text(Path::new("/opt/my apps/me\"dley"), true).unwrap();
         assert!(
             text.contains("Exec=\"/opt/my apps/me\\\\\"dley\" %F\n"),
             "{text}"
@@ -294,15 +368,31 @@ mod tests {
             "MimeType=image/jpeg;image/png;image/webp;image/tiff;image/gif;image/bmp;\n"
         ));
         assert!(text.contains(MARK));
-        assert!(entry_text(Path::new("/opt/a\nb")).is_none());
+        assert!(entry_text(Path::new("/opt/a\nb"), true).is_none());
         assert!(
-            entry_text(Path::new("/opt/100%d/medley")).is_none(),
+            entry_text(Path::new("/opt/100%d/medley"), true).is_none(),
             "a % is never written"
         );
         assert!(text.contains("NoDisplay=true\n"));
-        assert_eq!(
-            program_in(&entry_text(Path::new("/opt/my apps/medley")).unwrap()).as_deref(),
-            Some("/opt/my apps/medley")
+        assert!(
+            text.contains("Icon=medley\nStartupWMClass=medley\n"),
+            "{text}"
+        );
+        assert!(
+            ICON.windows(ICON_MARK.len()).any(|part| part == ICON_MARK),
+            "the icon carries its mark"
+        );
+        for program in ["/opt/my apps/medley", "/opt/a$b/`me`/\\x\"y\\\\z/medley"] {
+            let text = entry_text(Path::new(program), true).unwrap();
+            assert_eq!(program_in(&text).as_deref(), Some(program), "{text}");
+            // Read back and written again, the entry stays the same.
+            let again = entry_text(Path::new(&program_in(&text).unwrap()), true).unwrap();
+            assert_eq!(again, text);
+        }
+        let plain = entry_text(Path::new("/opt/medley"), false).unwrap();
+        assert!(
+            !plain.contains("MimeType="),
+            "an entry written at start opens no type"
         );
     }
 }

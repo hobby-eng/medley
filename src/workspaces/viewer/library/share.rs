@@ -294,11 +294,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                 return;
             }
             Command::Panorama => {
-                let photos: Vec<_> = library
-                    .batch_items()
-                    .iter()
-                    .map(|i| library.items[*i].path().to_path_buf())
-                    .collect();
+                let photos: Vec<_> = library.batch_paths();
                 if !(2..=crate::media::panorama::MOST).contains(&photos.len()) {
                     ui.set_browser_status(
                         format!(
@@ -313,7 +309,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                 Request::Panorama(photos)
             }
             Command::Compare => {
-                let photos = library.targets();
+                let photos = library.photo_targets();
                 if !(2..=4).contains(&photos.len()) {
                     ui.set_browser_status("Select two to four photos to compare.".into());
                     return;
