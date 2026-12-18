@@ -422,7 +422,7 @@ Image, Cut out… opens the editor's Select tool: outline the part to keep and c
 
 Draw and text submenu
 
-Image, Draw opens the editor's Draw tool: drag on the photo with a pen, or draw a line, an arrow, a box or an ellipse, in a colour, width and opacity you choose. Each stroke is a step that Undo takes back.
+Image, Draw opens the editor's Draw tool: drag on the photo freehand with a pen (smooth and even), a brush (soft edge), a pencil (hard edge) or a marker (see-through), or draw a line, an arrow, a box or an ellipse, a box or an ellipse as an outline, filled, or both, so what is under it is covered; in a colour, width and opacity you choose. The eraser takes away the strokes it touches, the photo under them staying. Each stroke is a step that Undo takes back, in the panel too. What is drawn stays an object until the photo is turned, cropped or resized after it: Select chooses a stroke with a click, then a drag moves it, a corner resizes it, and Remove stroke takes it away, each a step of its own. Strokes join the photo's pixels only when it is saved.
 
 Also shown as: Draw and text.
 

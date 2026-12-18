@@ -23,9 +23,13 @@ export struct Quad { ax: int, ay: int, bx: int, by: int, cx: int, cy: int, dx: i
 // shadow.
 export struct TextSettings { text: string, size: float, colour: string, opacity: float, row: int, column: int, shadow: bool }
 
-// Draw: the shape (0 Pen, 1 Line, 2 Arrow, 3 Rectangle, 4 Ellipse), its colour as typed, its
-// width in percent of the shorter side and its opacity in percent.
-export struct DrawSettings { shape: int, colour: string, width: float, opacity: float }
+// Draw's choices: 0 to draw or 1 to choose drawn strokes; the shape (0 Pen, 1 Line, 2 Arrow,
+// 3 Rectangle, 4 Ellipse), its colour as typed, its width in percent of the shorter side, its
+// opacity in percent, the freehand tip (0 Pen, 1 Brush, 2 Pencil, 3 Marker, 4 Eraser) and a
+// box's or an ellipse's fill (0 Outline, 1 Fill, 2 Both).
+export struct DrawSettings { shape: int, colour: string, width: float, opacity: float, tip: int, fill: int, mode: int }
+// The stroke Select chose: its step's place, -1 for none, and its box in pixels of the photo.
+export struct StrokeBox { place: int, x: int, y: int, w: int, h: int }
 
 // Select: the outline's shape (0 rectangle, 1 ellipse, 2 freehand lasso, 3 polygon), its soft
 // edge in percent of the shorter side, whether the outside is chosen instead, whether Cut out
@@ -245,6 +249,17 @@ export component Editor inherits Rectangle {
     // Draw: each stroke ends as `x,y;x,y…` in pixels of the edited photo and becomes a step.
     in-out property <DrawSettings> draw-values: { shape: 0, colour: "#FF3B30", width: 0.8, opacity: 100 };
     callback draw(string);
+    // Select of Draw: the stroke chosen, and what is done with it.
+    in-out property <StrokeBox> chosen: { place: -1 };
+    callback find-stroke(int, int, int);
+    // The stroke chosen moved so its box's corner is at a pixel.
+    callback move-stroke(int, int, int);
+    callback fit-stroke(int, int, int, int, int);
+    callback remove-stroke(int);
+    // While the stroke chosen is dragged: its box as it would be, and the corner held (-1 the
+    // whole stroke).
+    property <StrokeBox> dragged: { place: -1 };
+    property <int> held-corner: -1;
     // The stroke being drawn: its points as sent, and as a path over the photo on screen.
     property <string> stroke-points;
     property <string> stroke-path;
@@ -460,6 +475,20 @@ export component Editor inherits Rectangle {
                     // smaller area or the split lowers.
                     property <float> shown-zoom: Math.min(self.zoom, self.most);
                     property <length> k: self.fit-k * self.shown-zoom;
+                    // Which corner of the stroke chosen is within 8 screen pixels of a point in the
+                    // photo's pixels: 0 top left, 1 top right, 2 bottom left, 3 bottom right, or -1.
+                    pure function corner-at(px: int, py: int) -> int {
+                        let c = root.chosen;
+                        if c.place < 0 { return -1; }
+                        // A stroke too small on screen for handles is moved, not resized.
+                        if c.w * self.k < 24px || c.h * self.k < 24px { return -1; }
+                        let reach = 8px / Math.max(0.0001px, self.k);
+                        let left = Math.abs(px - c.x) <= reach;
+                        let right = Math.abs(px - c.x - c.w) <= reach;
+                        let top = Math.abs(py - c.y) <= reach;
+                        let bottom = Math.abs(py - c.y - c.h) <= reach;
+                        return top && left ? 0 : top && right ? 1 : bottom && left ? 2 : bottom && right ? 3 : -1;
+                    }
                     property <length> shown-w: self.iw * self.k;
                     property <length> shown-h: self.ih * self.k;
                     // The pan on screen, kept so the photo never leaves its area by more than the
@@ -574,6 +603,19 @@ export component Editor inherits Rectangle {
                         width: root.eye.w * stage.k; height: root.eye.h * stage.k;
                         border-width: 2px; border-color: Theme.accent; border-radius: 3px;
                     }
+                    // The stroke chosen, with a handle at each corner to resize it.
+                    if root.tool == 11 && root.draw-values.mode == 1 && root.chosen.place >= 0 && !root.before: Rectangle {
+                        property <StrokeBox> shown: root.dragged.place >= 0 ? root.dragged : root.chosen;
+                        x: stage.ox + self.shown.x * stage.k; y: stage.oy + self.shown.y * stage.k;
+                        width: Math.max(2px, self.shown.w * stage.k); height: Math.max(2px, self.shown.h * stage.k);
+                        border-width: 1px; border-color: Theme.accent;
+                        for corner in 4: Rectangle {
+                            x: (Math.mod(corner, 2) == 0 ? 0px : parent.width) - 5px;
+                            y: (corner < 2 ? 0px : parent.height) - 5px;
+                            width: 10px; height: 10px;
+                            background: #ffffff; border-width: 1px; border-color: Theme.accent;
+                        }
+                    }
                     if root.tool == 11 && root.stroking: Rectangle {
                         x: stage.ox; y: stage.oy; width: stage.shown-w; height: stage.shown-h;
                         property <float> k: stage.k / 1px;
@@ -584,9 +626,16 @@ export component Editor inherits Rectangle {
                         Path {
                             width: parent.width; height: parent.height;
                             viewbox-width: parent.width / 1px; viewbox-height: parent.height / 1px;
-                            stroke: Colours.of(root.draw-values.colour); stroke-width: Math.max(1px, root.draw-values.width / 100 * Math.min(stage.shown-w, stage.shown-h));
+                            property <bool> boxed: root.draw-values.shape == 3 || root.draw-values.shape == 4;
+                            // The eraser's path shows light, as it lays no colour.
+                            stroke: self.boxed && root.draw-values.fill == 1 ? transparent
+                                : root.draw-values.shape == 0 && root.draw-values.tip == 4 ? #ffffffa0
+                                : Colours.of(root.draw-values.colour);
+                            fill: self.boxed && root.draw-values.fill > 0 ? Colours.of(root.draw-values.colour) : transparent;
+                            stroke-width: Math.max(1px, root.draw-values.width / 100 * Math.min(stage.shown-w, stage.shown-h));
                             stroke-line-cap: round;
-                            opacity: root.draw-values.opacity / 100;
+                            // A marker shows two fifths of its colour, as it is drawn.
+                            opacity: root.draw-values.opacity / 100 * (root.draw-values.shape == 0 && root.draw-values.tip == 3 ? 0.4 : 1);
                             commands: root.draw-values.shape == 0 ? root.stroke-path
                                 : root.draw-values.shape == 3 ? "M " + parent.sx + " " + parent.sy + " L " + parent.ex + " " + parent.sy + " L " + parent.ex + " " + parent.ey + " L " + parent.sx + " " + parent.ey + " Z"
                                 : root.draw-values.shape == 4 ? "M " + parent.sx + " " + (parent.sy + parent.ey) / 2 + " A " + Math.abs(parent.ex - parent.sx) / 2 + " " + Math.max(0.5, Math.abs(parent.ey - parent.sy) / 2) + " 0 1 0 " + parent.ex + " " + (parent.sy + parent.ey) / 2 + " A " + Math.abs(parent.ex - parent.sx) / 2 + " " + Math.max(0.5, Math.abs(parent.ey - parent.sy) / 2) + " 0 1 0 " + parent.sx + " " + (parent.sy + parent.ey) / 2
@@ -734,8 +783,43 @@ export component Editor inherits Rectangle {
                                 }
                                 return;
                             }
+                            // A press cut short, by a peek or the window, drops a stroke's drag.
+                            if e.kind == PointerEventKind.cancel {
+                                root.dragged = { place: -1 };
+                                root.held-corner = -1;
+                            }
                             if e.button != PointerEventButton.left { return; }
                             if e.kind == PointerEventKind.down && root.tool == 8 { root.pick(self.px, self.py); return; }
+                            if root.tool == 11 && root.draw-values.mode == 1 {
+                                // A drag whose stroke was let go of meanwhile ends here.
+                                if root.dragged.place >= 0 && root.dragged.place != root.chosen.place {
+                                    root.dragged = { place: -1 };
+                                    root.held-corner = -1;
+                                }
+                                if e.kind == PointerEventKind.down {
+                                    self.start-x = self.px; self.start-y = self.py;
+                                    root.held-corner = stage.corner-at(self.px, self.py);
+                                    let inside = root.chosen.place >= 0 && self.px >= root.chosen.x && self.px <= root.chosen.x + root.chosen.w && self.py >= root.chosen.y && self.py <= root.chosen.y + root.chosen.h;
+                                    if root.held-corner >= 0 || inside {
+                                        root.dragged = root.chosen;
+                                    } else {
+                                        root.dragged = { place: -1 };
+                                        root.held-corner = -1;
+                                        // Six screen pixels round the click, in the photo's pixels.
+                                        root.find-stroke(self.px, self.py, Math.ceil(6px / Math.max(0.0001px, stage.k)));
+                                    }
+                                } else if e.kind == PointerEventKind.up && root.dragged.place >= 0 {
+                                    let box = root.dragged;
+                                    root.dragged = { place: -1 };
+                                    if root.held-corner >= 0 {
+                                        if box.w != root.chosen.w || box.h != root.chosen.h || box.x != root.chosen.x || box.y != root.chosen.y { root.fit-stroke(box.place, box.x, box.y, box.w, box.h); }
+                                    } else if box.x != root.chosen.x || box.y != root.chosen.y {
+                                        root.move-stroke(box.place, box.x, box.y);
+                                    }
+                                    root.held-corner = -1;
+                                }
+                                return;
+                            }
                             if e.kind == PointerEventKind.down && root.tool == 11 {
                                 root.stroke-x = self.px; root.stroke-y = self.py;
                                 root.stroke-end-x = self.px; root.stroke-end-y = self.py;
@@ -837,6 +921,27 @@ export component Editor inherits Rectangle {
                                     root.drawn-path += " L " + self.px + " " + self.py;
                                     root.drawn-count += 1;
                                     self.last-x = self.px; self.last-y = self.py;
+                                }
+                            } else if root.tool == 11 && root.draw-values.mode == 1 {
+                                if root.dragged.place < 0 || root.dragged.place != root.chosen.place { return; }
+                                let dx = self.px - self.start-x;
+                                let dy = self.py - self.start-y;
+                                let c = root.chosen;
+                                if root.held-corner < 0 {
+                                    // Kept on the photo.
+                                    let x = Math.max(0, Math.min(root.image-width - c.w, c.x + dx));
+                                    let y = Math.max(0, Math.min(root.image-height - c.h, c.y + dy));
+                                    root.dragged = { place: c.place, x: x, y: y, w: c.w, h: c.h };
+                                } else {
+                                    // The corner held follows the pointer, kept on the photo; the
+                                    // opposite one stays.
+                                    let left = Math.mod(root.held-corner, 2) == 0;
+                                    let top = root.held-corner < 2;
+                                    let x0 = left ? Math.max(0, Math.min(c.x + dx, c.x + c.w - 2)) : c.x;
+                                    let y0 = top ? Math.max(0, Math.min(c.y + dy, c.y + c.h - 2)) : c.y;
+                                    let x1 = left ? c.x + c.w : Math.min(root.image-width, Math.max(c.x + c.w + dx, c.x + 2));
+                                    let y1 = top ? c.y + c.h : Math.min(root.image-height, Math.max(c.y + c.h + dy, c.y + 2));
+                                    root.dragged = { place: c.place, x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
                                 }
                             } else if root.tool == 11 {
                                 // A pen keeps a point each time it has moved two photo pixels, more
@@ -949,9 +1054,20 @@ export component Editor inherits Rectangle {
                             Action { text: "Fill selection"; available: root.outline != "" && Colours.valid(root.select-values.colour); clicked => { root.use-selection(1); } }
                         }
                         if root.tool == 11: VerticalLayout { spacing: 10px;
-                            Text { text: "Drag on the photo to draw. Each stroke is a step that Undo takes back."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            Seg { items: ["Draw", "Select"]; current <=> root.draw-values.mode; changed => { root.chosen = { place: -1 }; } accessible-role: list; accessible-label: "Draw or choose what was drawn"; }
+                            Text {
+                                text: root.draw-values.mode == 1
+                                    ? "Click a stroke to choose it; drag it to move it, or a corner to resize it. A stroke stays an object until the photo is turned, cropped or resized after it."
+                                    : root.draw-values.shape == 0 && root.draw-values.tip == 4
+                                    ? "Drag over strokes to take them away; the photo under them stays."
+                                    : "Drag on the photo to draw. Each stroke is a step that Undo takes back.";
+                                color: Theme.soft; wrap: word-wrap; font-size: 12px;
+                            }
                             StepButtons { can-undo: root.can-undo; can-redo: root.can-redo; undo => { root.undo(); } redo => { root.redo(); } }
-                            Seg { items: ["Pen", "Line", "Arrow", "Box", "Ellipse"]; current <=> root.draw-values.shape; }
+                            if root.draw-values.mode == 1: Action { text: "Remove stroke"; available: root.chosen.place >= 0; clicked => { root.remove-stroke(root.chosen.place); } }
+                            if root.draw-values.mode == 0: Seg { items: ["Pen", "Line", "Arrow", "Box", "Ellipse"]; current <=> root.draw-values.shape; }
+                            if root.draw-values.mode == 0 && root.draw-values.shape == 0: Seg { items: ["Pen", "Brush", "Pencil", "Marker", "Eraser"]; current <=> root.draw-values.tip; accessible-role: list; accessible-label: "Tip"; }
+                            if root.draw-values.mode == 0 && (root.draw-values.shape == 3 || root.draw-values.shape == 4): Seg { items: ["Outline", "Fill", "Both"]; current <=> root.draw-values.fill; accessible-role: list; accessible-label: "Fill"; }
                             Caption { text: "Colour"; height: 16px; font-size: 11px; }
                             ColourField { text <=> root.draw-values.colour; }
                             Setting { label: "Width"; minimum: 0.1; maximum: 10; value <=> root.draw-values.width; shown: (Math.round(root.draw-values.width * 10) / 10) + " %"; }

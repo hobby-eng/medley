@@ -353,6 +353,9 @@ pub(super) enum Event {
     Borders(u64, Option<crate::media::edit::Rect>),
     /// The colour picked on edit `g` for Replace colour.
     Picked(u64, [u8; 3]),
+    /// The stroke Select of the Draw tool chose, by its step's place, with its box in pixels of
+    /// the edited photo; none when nothing is chosen.
+    Stroke(u64, Option<(usize, (u32, u32, u32, u32))>),
     /// The name and small preview of each effect for edit `g`.
     Looks(u64, Vec<(&'static str, SharedPixelBuffer<Rgba8Pixel>)>),
     Message(String),

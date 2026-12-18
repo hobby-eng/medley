@@ -275,6 +275,7 @@ impl Library {
         ui.set_photo_width(0);
         ui.set_edit_preview(Image::default());
         ui.set_edit_before(false);
+        commands::show_stroke(ui, None);
         // Another photo opens fitted in the editor, however the last one was zoomed.
         ui.set_edit_zoom(1.0);
         ui.set_edit_peek(false);
@@ -539,6 +540,7 @@ impl Library {
             Event::Edited(g, status) if g == selection => commands::show_status(ui, status),
             Event::Looks(g, looks) if g == selection => commands::show_looks(ui, looks),
             Event::Picked(g, rgb) if g == selection => commands::picked(ui, self, rgb),
+            Event::Stroke(g, chosen) if g == selection => commands::show_stroke(ui, chosen),
             Event::Borders(g, area) if g == selection => commands::show_borders(ui, area),
             Event::Meta(g, photo, found) if g == selection => {
                 // Its sidecar is written only when Medley wrote it, or there is none yet.

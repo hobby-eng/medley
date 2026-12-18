@@ -124,10 +124,54 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
             // The window keeps percent of the shorter side; the stroke thousandths.
             let width = (settings.width * 10.0).round().clamp(1.0, 100.0) as u16;
             let opacity = settings.opacity.round().clamp(1.0, 100.0) as u8;
-            let change = session::Change::Draw(shape, points, width, colour, opacity);
+            // The eraser, the freehand's fifth tip, takes away the strokes it touches.
+            let erase = shape == crate::media::draw::Shape::Pen && settings.tip == 4;
+            let change = if erase {
+                session::Change::Erase(points, width)
+            } else {
+                let look = crate::media::draw::Look {
+                    width,
+                    colour,
+                    opacity,
+                    tip: crate::media::draw::Tip::from_index(settings.tip),
+                    fill: crate::media::draw::Fill::from_index(settings.fill),
+                };
+                session::Change::Draw(shape, points, look)
+            };
             send_change(&ui, &library, change);
-            // The session made the live colour settings steps before the stroke.
-            ui.invoke_reset_live();
+            // The session made the live colour settings steps before a stroke, not an erasing.
+            if !erase {
+                ui.invoke_reset_live();
+            }
+        }
+    });
+    let pixel = |v: i32| u32::try_from(v).unwrap_or(0);
+    let place = |v: i32| usize::try_from(v).ok();
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_edit_find_stroke(move |x, y, slack| {
+        if let Some(ui) = weak.upgrade() {
+            let change = session::Change::FindStroke(pixel(x), pixel(y), pixel(slack));
+            send_change(&ui, &library, change);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_edit_move_stroke(move |at, x, y| {
+        if let (Some(ui), Some(at)) = (weak.upgrade(), place(at)) {
+            send_change(&ui, &library, session::Change::MoveStroke(at, x, y));
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_edit_fit_stroke(move |at, x, y, w, h| {
+        if let (Some(ui), Some(at)) = (weak.upgrade(), place(at)) {
+            let into = (pixel(x), pixel(y), pixel(w), pixel(h));
+            send_change(&ui, &library, session::Change::FitStroke(at, into));
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_edit_remove_stroke(move |at| {
+        if let (Some(ui), Some(at)) = (weak.upgrade(), place(at)) {
+            show_stroke(&ui, None);
+            send_change(&ui, &library, session::Change::RemoveStroke(at));
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
@@ -883,6 +927,24 @@ fn meta_tags(items: &[crate::media::tags::Item]) -> Vec<crate::workspaces::viewe
             }
         })
         .collect()
+}
+
+/// Shows the stroke Select of Draw chose, or none.
+pub(super) fn show_stroke(ui: &Main, chosen: Option<(usize, (u32, u32, u32, u32))>) {
+    let number = |v: u32| i32::try_from(v).unwrap_or(i32::MAX);
+    ui.set_edit_chosen(match chosen {
+        Some((place, (x, y, w, h))) => crate::workspaces::viewer::StrokeBox {
+            place: i32::try_from(place).unwrap_or(-1),
+            x: number(x),
+            y: number(y),
+            w: number(w),
+            h: number(h),
+        },
+        None => crate::workspaces::viewer::StrokeBox {
+            place: -1,
+            ..Default::default()
+        },
+    });
 }
 
 /// Opens Edit metadata with the photo's fields, both standards and each on its own, or says why

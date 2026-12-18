@@ -853,11 +853,11 @@ already done in Settings.
 162. done (2026-12-18). Draw and Text panels get Undo and Redo of their own, one step at
      a time, besides the ones above the photo; the status line drops the last tool's hint
      ("Put the four corners…") when the tool changes.
-163. asked (2026-12-18). What is drawn stays objects: a shape, line, arrow or stroke is
+163. done (2026-12-18). What is drawn stays objects: a shape, line, arrow or stroke is
      selected with a click, then moved, resized by its handles or removed; box and ellipse can be
      filled (outline, fill or both), so data on a photo can be covered. Objects join the photo's
      pixels only when a copy is saved.
-164. asked (2026-12-18). Draw gains the usual tools: brush (soft edge), pencil (hard, thin),
+164. done (2026-12-18). Draw gains the usual tools: brush (soft edge), pencil (hard, thin),
      pen (smooth, even), marker (see-through) and an eraser that takes drawn strokes away.
 165. done (2026-12-18; changes the rule that Medley never changes an original). Saving
      offers Save, over the original, besides Save a copy…: the original goes to the desktop's

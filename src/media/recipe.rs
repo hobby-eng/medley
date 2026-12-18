@@ -57,6 +57,9 @@ pub enum Step {
     Text(std::sync::Arc<TextMark>),
     /// A stroke of the Draw tool.
     Draw(std::sync::Arc<Stroke>),
+    /// Strokes drawn earlier, by their step's place, changed or taken away: each drawn in its
+    /// own place as it is now, or not at all. Undo takes the change back.
+    Restroke(std::sync::Arc<Vec<(usize, Option<std::sync::Arc<Stroke>>)>>),
     /// Only the selection kept, the rest transparent; trimmed to it when true.
     CutOut(std::sync::Arc<Selection>, bool),
     /// A colour laid over the selection.
@@ -64,6 +67,21 @@ pub enum Step {
 }
 
 impl Step {
+    /// Whether the step moves the photo's pixels about: a turn, flip, crop, size,
+    /// straightening, perspective or cut-out. Strokes drawn before it are part of the photo.
+    pub fn moves_pixels(&self) -> bool {
+        matches!(
+            self,
+            Step::Turn(_)
+                | Step::Flip(_)
+                | Step::Crop(_)
+                | Step::Resize(..)
+                | Step::Straighten(_)
+                | Step::Perspective(_)
+                | Step::CutOut(..)
+        )
+    }
+
     /// The full photo's size after this step, given its size before.
     pub fn size(&self, (width, height): (u32, u32)) -> (u32, u32) {
         match self {
@@ -129,6 +147,8 @@ impl Step {
             Step::Perspective(quad) => perspective::correct(image, *quad),
             Step::Text(mark) => text::draw(image, mark),
             Step::Draw(stroke) => draw::draw(image, stroke),
+            // The changed strokes are drawn in their own places.
+            Step::Restroke(_) => image.clone(),
             Step::CutOut(selection, trim) => select::cut_out(image, selection, *trim),
             Step::Fill(selection, colour) => select::fill(image, selection, *colour),
         })
@@ -256,15 +276,56 @@ impl Recipe {
     ) -> Result<DynamicImage, String> {
         let mut image = image.clone();
         let mut size = full;
-        for step in &self.steps {
-            // Set DPI changes no pixel: nothing to copy.
-            if matches!(step, Step::Resolution(_)) {
+        let restroked = self.restroked();
+        for (place, step) in self.steps.iter().enumerate() {
+            // Set DPI and a change of strokes paint nothing in their own place.
+            if matches!(step, Step::Resolution(_) | Step::Restroke(_)) {
                 continue;
             }
-            image = step.apply(&image, size, limit)?;
+            match (step, restroked.get(&place)) {
+                (Step::Draw(_), Some(None)) => {}
+                (Step::Draw(_), Some(Some(stroke))) => image = draw::draw(&image, stroke),
+                _ => image = step.apply(&image, size, limit)?,
+            }
             size = step.size(size);
         }
         Ok(image)
+    }
+
+    /// Each stroke changed by a later step, by its step's place: as it is now, or gone.
+    fn restroked(&self) -> std::collections::HashMap<usize, Option<std::sync::Arc<Stroke>>> {
+        let mut changed = std::collections::HashMap::new();
+        for step in &self.steps {
+            if let Step::Restroke(changes) = step {
+                for (place, stroke) in changes.iter() {
+                    changed.insert(*place, stroke.clone());
+                }
+            }
+        }
+        changed
+    }
+
+    /// The strokes that are still objects, by their step's place, as they are now: those drawn
+    /// after the last step that moved the photo's pixels about (a turn, flip, crop, size,
+    /// straightening, perspective or cut-out), whose points are still in the photo's place.
+    pub fn strokes(&self) -> Vec<(usize, std::sync::Arc<Stroke>)> {
+        let after = self
+            .steps
+            .iter()
+            .rposition(Step::moves_pixels)
+            .map_or(0, |place| place + 1);
+        let restroked = self.restroked();
+        self.steps
+            .iter()
+            .enumerate()
+            .skip(after)
+            .filter_map(|(place, step)| match (step, restroked.get(&place)) {
+                (Step::Draw(_), Some(Some(stroke))) => Some((place, stroke.clone())),
+                (Step::Draw(_), Some(None)) => None,
+                (Step::Draw(stroke), None) => Some((place, stroke.clone())),
+                _ => None,
+            })
+            .collect()
     }
 }
 

@@ -51,9 +51,19 @@ pub(super) enum Change {
     Text(Option<std::sync::Arc<TextMark>>),
     /// The live text becomes a step, after the live colour settings, as the preview shows them.
     ApplyText,
-    /// A stroke of the Draw tool: its shape, points in pixels of the edited photo, width in
-    /// thousandths of the shorter side, colour and opacity; a step of its own.
-    Draw(Shape, Vec<(u32, u32)>, u16, [u8; 3], u8),
+    /// A stroke of the Draw tool: its shape, points in pixels of the edited photo and its look;
+    /// a step of its own.
+    Draw(Shape, Vec<(u32, u32)>, crate::media::draw::Look),
+    /// The eraser drawn through these points in pixels, as wide as this many thousandths of the
+    /// shorter side: every stroke it touches goes, as one step.
+    Erase(Vec<(u32, u32)>, u16),
+    /// The stroke within this many pixels of this pixel, which Select of the Draw tool chooses.
+    FindStroke(u32, u32, u32),
+    /// The stroke chosen, by its step's place, moved so its box's corner is at a pixel, fitted
+    /// into a box in pixels (left, top, width, height), or taken away; each a step of its own.
+    MoveStroke(usize, i32, i32),
+    FitStroke(usize, (u32, u32, u32, u32)),
+    RemoveStroke(usize),
     /// What the Select tool does with the outline drawn: a step of its own, or a copy.
     Select(Outlined, Use),
     /// Four corners, top left, top right, bottom right and bottom left, in pixels of the edited
@@ -322,6 +332,57 @@ fn kept_xmp(packet: &str) -> Option<String> {
     Some(crate::media::xmp_list::with_values(packet, &turned))
 }
 
+/// The points of a path `step` pixels apart along each piece, so an eraser dragged fast still
+/// meets every stroke it crosses; at most a thousand a piece.
+fn along(points: &[(u32, u32)], step: f64) -> Vec<(f64, f64)> {
+    let mut path = Vec::new();
+    for pair in points.windows(2) {
+        let (a, b) = (
+            (f64::from(pair[0].0), f64::from(pair[0].1)),
+            (f64::from(pair[1].0), f64::from(pair[1].1)),
+        );
+        let steps = ((b.0 - a.0).hypot(b.1 - a.1) / step.max(1.0))
+            .ceil()
+            .clamp(1.0, 1000.0);
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "1 to 1000"
+        )]
+        for n in 0..steps as u32 {
+            let t = f64::from(n) / steps;
+            path.push((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t));
+        }
+    }
+    if let Some(&(x, y)) = points.last() {
+        path.push((f64::from(x), f64::from(y)));
+    }
+    path
+}
+
+/// A box in pixels of the photo, kept on it: left, top, width and height.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped to the photo"
+)]
+fn pixel_box(
+    (x, y, w, h): crate::media::draw::Bounds,
+    (width, height): (u32, u32),
+) -> (u32, u32, u32, u32) {
+    let (fw, fh) = (f64::from(width), f64::from(height));
+    let left = x.clamp(0.0, fw);
+    let top = y.clamp(0.0, fh);
+    let right = (x + w).clamp(0.0, fw);
+    let bottom = (y + h).clamp(0.0, fh);
+    (
+        left.round() as u32,
+        top.round() as u32,
+        (right - left).round() as u32,
+        (bottom - top).round() as u32,
+    )
+}
+
 pub(super) struct Session {
     pub generation: u64,
     path: PathBuf,
@@ -381,6 +442,35 @@ impl Session {
         self
     }
 
+    /// The stroke at a step's place, while it is still an object.
+    fn stroke_at(&self, place: usize) -> Result<std::sync::Arc<Stroke>, String> {
+        self.recipe
+            .strokes()
+            .into_iter()
+            .find(|(at, _)| *at == place)
+            .map(|(_, stroke)| stroke)
+            .ok_or_else(|| "That stroke is part of the photo now; draw it again.".into())
+    }
+
+    /// The stroke at a step's place changed or taken away, as a step, and the window told where
+    /// it now is.
+    fn restroke(
+        &mut self,
+        place: usize,
+        stroke: Option<Stroke>,
+        events: &std::sync::mpsc::Sender<Event>,
+    ) -> Result<(), String> {
+        let size = self.recipe.size(self.full());
+        let shown = stroke
+            .as_ref()
+            .map(|stroke| (place, pixel_box(stroke.bounds(size), size)));
+        let change = vec![(place, stroke.map(std::sync::Arc::new))];
+        self.recipe
+            .push(Step::Restroke(std::sync::Arc::new(change)))?;
+        self.replay()?;
+        send(events, Event::Stroke(self.generation, shown))
+    }
+
     /// The file being edited.
     pub fn path(&self) -> &std::path::Path {
         &self.path
@@ -415,6 +505,10 @@ impl Session {
             Change::Looks => return self.looks(events),
             Change::Step(kind, values) => {
                 let step = self.step(kind, values)?;
+                // A step that moves the pixels makes the strokes before it part of the photo.
+                if step.moves_pixels() {
+                    send(events, Event::Stroke(self.generation, None))?;
+                }
                 let effect = matches!(step, Step::Effect(..));
                 let pushed = self.recipe.push(step);
                 // An effect applied, or refused at the step limit, is no longer shown live: the
@@ -465,9 +559,103 @@ impl Session {
                 self.recipe.push(step)?;
                 self.replay()?;
             }
-            Change::Draw(shape, points, width, colour, opacity) => {
+            Change::Erase(points, width) => {
                 let size = self.recipe.size(self.full());
-                let stroke = Stroke::from_pixels(shape, &points, size, width, colour, opacity)
+                let slack = (f64::from(size.0.min(size.1)) * f64::from(width) / 2000.0).max(1.0);
+                let path = along(&points, slack);
+                let gone: Vec<_> = self
+                    .recipe
+                    .strokes()
+                    .into_iter()
+                    .filter(|(_, stroke)| stroke.touched(size, &path, slack))
+                    .map(|(place, _)| (place, None))
+                    .collect();
+                // An eraser that touched no stroke changes nothing.
+                if !gone.is_empty() {
+                    self.recipe
+                        .push(Step::Restroke(std::sync::Arc::new(gone)))?;
+                    self.replay()?;
+                }
+            }
+            Change::FindStroke(x, y, slack) => {
+                let size = self.recipe.size(self.full());
+                let found = self.recipe.strokes().into_iter().rev().find(|(_, stroke)| {
+                    stroke.near(size, (f64::from(x), f64::from(y)), f64::from(slack.max(1)))
+                });
+                let shown =
+                    found.map(|(place, stroke)| (place, pixel_box(stroke.bounds(size), size)));
+                return send(events, Event::Stroke(self.generation, shown));
+            }
+            Change::MoveStroke(place, x, y) => {
+                let size = self.recipe.size(self.full());
+                let stroke = self.stroke_at(place)?;
+                let (left, top, ..) = pixel_box(stroke.bounds(size), size);
+                let moved = stroke.moved(
+                    f64::from(x - i32::try_from(left).unwrap_or(i32::MAX))
+                        / f64::from(size.0.max(1)),
+                    f64::from(y - i32::try_from(top).unwrap_or(i32::MAX))
+                        / f64::from(size.1.max(1)),
+                );
+                // A move the photo's edge stops changes nothing and is no step.
+                if moved.points == stroke.points {
+                    let shown = Some((place, pixel_box(stroke.bounds(size), size)));
+                    return send(events, Event::Stroke(self.generation, shown));
+                }
+                self.restroke(place, Some(moved), events)?;
+            }
+            Change::FitStroke(place, (x, y, w, h)) => {
+                let size = self.recipe.size(self.full());
+                let stroke = self.stroke_at(place)?;
+                let (sw, sh) = (f64::from(size.0.max(1)), f64::from(size.1.max(1)));
+                // Each side keeps the margin it had between the points and the box: the box as
+                // shown for a side that stays, the stroke's own for a side that was dragged, which
+                // may have been cut at the photo's edge.
+                let whole = stroke.bounds(size);
+                let (bx, by, bw, bh) = pixel_box(whole, size);
+                let span = stroke.span();
+                let (x0, y0, x1, y1) = (
+                    span.0 * sw,
+                    span.1 * sh,
+                    (span.0 + span.2) * sw,
+                    (span.1 + span.3) * sh,
+                );
+                let left = if x == bx {
+                    x0 - f64::from(bx)
+                } else {
+                    x0 - whole.0
+                };
+                let top = if y == by {
+                    y0 - f64::from(by)
+                } else {
+                    y0 - whole.1
+                };
+                let right = if x + w == bx + bw {
+                    f64::from(bx + bw) - x1
+                } else {
+                    whole.0 + whole.2 - x1
+                };
+                let bottom = if y + h == by + bh {
+                    f64::from(by + bh) - y1
+                } else {
+                    whole.1 + whole.3 - y1
+                };
+                // A stroke with a width or a height keeps at least a pixel of it.
+                let keep = |length: f64, scale: f64| if length > 0.0 { 1.0 / scale } else { 0.0 };
+                let to = (
+                    (f64::from(x) + left) / sw,
+                    (f64::from(y) + top) / sh,
+                    ((f64::from(w) - left - right) / sw).max(keep(span.2, sw)),
+                    ((f64::from(h) - top - bottom) / sh).max(keep(span.3, sh)),
+                );
+                self.restroke(place, Some(stroke.fitted(span, to)), events)?;
+            }
+            Change::RemoveStroke(place) => {
+                self.stroke_at(place)?;
+                self.restroke(place, None, events)?;
+            }
+            Change::Draw(shape, points, look) => {
+                let size = self.recipe.size(self.full());
+                let stroke = Stroke::from_pixels(shape, &points, size, look)
                     .ok_or("Draw a stroke on the photo.")?;
                 self.apply_live(true)?;
                 self.recipe.push(Step::Draw(std::sync::Arc::new(stroke)))?;
@@ -509,12 +697,15 @@ impl Session {
             Change::Undo => {
                 self.recipe.undo();
                 self.replay()?;
+                send(events, Event::Stroke(self.generation, None))?;
             }
             Change::Redo => {
                 self.recipe.redo();
                 self.replay()?;
+                send(events, Event::Stroke(self.generation, None))?;
             }
             Change::Reset => {
+                send(events, Event::Stroke(self.generation, None))?;
                 self.recipe.reset();
                 self.clear_live();
                 self.replay()?;
@@ -1011,6 +1202,17 @@ impl Session {
 mod tests {
     use super::*;
 
+    /// A pen's look of this width, colour and opacity.
+    fn red_look(width: u16, colour: [u8; 3], opacity: u8) -> crate::media::draw::Look {
+        crate::media::draw::Look {
+            width,
+            colour,
+            opacity,
+            tip: crate::media::draw::Tip::Pen,
+            fill: crate::media::draw::Fill::Outline,
+        }
+    }
+
     #[test]
     fn save_keeps_the_files_own_xmp_upright_unless_it_describes_what_is_dropped() {
         let packet = |inner: &str| {
@@ -1043,6 +1245,72 @@ mod tests {
     }
 
     #[test]
+    fn a_drawn_stroke_stays_an_object_until_the_photo_moves_under_it() {
+        let mut edit = Session::new(
+            11,
+            "public.png".into(),
+            Arc::new(Vec::new()),
+            DynamicImage::ImageRgb8(RgbImage::from_pixel(300, 200, Rgb([0, 0, 0]))),
+        );
+        let (events, received) = mpsc::channel();
+        let tone = AtomicU64::new(0);
+        let red_at =
+            |edit: &Session, x: u32, y: u32| edit.render().unwrap().to_rgb8().get_pixel(x, y).0[0];
+        let chosen = |received: &mpsc::Receiver<Event>| {
+            received.try_iter().find_map(|event| match event {
+                Event::Stroke(_, chosen) => Some(chosen),
+                _ => None,
+            })
+        };
+        let line = Change::Draw(
+            Shape::Line,
+            vec![(20, 100), (120, 100)],
+            red_look(20, [255, 0, 0], 100),
+        );
+        edit.change(line, &tone, &events).unwrap();
+        edit.change(Change::FindStroke(70, 101, 3), &tone, &events)
+            .unwrap();
+        let Some(Some((place, _))) = chosen(&received) else {
+            panic!("the line is found under the pointer");
+        };
+        edit.change(Change::MoveStroke(place, 116, 96), &tone, &events)
+            .unwrap();
+        assert!(
+            red_at(&edit, 70, 100) < 100 && red_at(&edit, 170, 100) > 200,
+            "moved"
+        );
+        edit.change(Change::FitStroke(place, (100, 95, 200, 10)), &tone, &events)
+            .unwrap();
+        assert!(red_at(&edit, 280, 100) > 200, "fitted into the wider box");
+        edit.change(Change::RemoveStroke(place), &tone, &events)
+            .unwrap();
+        assert_eq!(red_at(&edit, 200, 100), 0, "taken away");
+        edit.change(Change::Undo, &tone, &events).unwrap();
+        assert!(red_at(&edit, 200, 100) > 200, "Undo brings it back");
+        // The eraser takes away what it touches, as one step.
+        edit.change(
+            Change::Erase(vec![(200, 90), (200, 110)], 10),
+            &tone,
+            &events,
+        )
+        .unwrap();
+        assert_eq!(red_at(&edit, 200, 100), 0, "erased");
+        // An eraser that touches nothing changes nothing.
+        let steps = edit.status().steps;
+        edit.change(Change::Erase(vec![(5, 5), (6, 6)], 10), &tone, &events)
+            .unwrap();
+        assert_eq!(edit.status().steps, steps);
+        // A turn after it makes the stroke part of the photo.
+        edit.change(Change::Undo, &tone, &events).unwrap();
+        edit.change(Change::Step(0, [1, 0, 0, 0]), &tone, &events)
+            .unwrap();
+        assert!(
+            edit.change(Change::RemoveStroke(place), &tone, &events)
+                .is_err()
+        );
+    }
+
+    #[test]
     fn each_stroke_is_a_step_and_one_outside_the_photo_is_refused() {
         let mut edit = Session::new(
             10,
@@ -1056,17 +1324,13 @@ mod tests {
         let line = Change::Draw(
             Shape::Line,
             vec![(10, 100), (290, 100)],
-            20,
-            [255, 0, 0],
-            100,
+            red_look(20, [255, 0, 0], 100),
         );
         edit.change(line, &tone, &events).unwrap();
         let pen = Change::Draw(
             Shape::Pen,
             vec![(10, 10), (50, 60), (90, 10)],
-            20,
-            [255, 0, 0],
-            100,
+            red_look(20, [255, 0, 0], 100),
         );
         edit.change(pen, &tone, &events).unwrap();
         assert_eq!(edit.status().steps, 2);
@@ -1076,7 +1340,11 @@ mod tests {
             red(&edit.render().unwrap()) < both,
             "Undo takes the last stroke back"
         );
-        let outside = Change::Draw(Shape::Line, vec![(10, 10), (400, 10)], 20, [255, 0, 0], 100);
+        let outside = Change::Draw(
+            Shape::Line,
+            vec![(10, 10), (400, 10)],
+            red_look(20, [255, 0, 0], 100),
+        );
         assert!(edit.change(outside, &tone, &events).is_err());
         assert_eq!(edit.status().steps, 1);
     }
@@ -1680,6 +1948,10 @@ mod tests {
         let tone = AtomicU64::new(0);
         edit.change(Change::Step(0, [1, 0, 0, 0]), &tone, &events)
             .unwrap();
+        assert!(
+            matches!(received.try_recv(), Ok(Event::Stroke(4, None))),
+            "a turn lets go of a chosen stroke"
+        );
         assert!(matches!(
             received.try_recv(),
             Ok(Event::Preview(4, _, false))

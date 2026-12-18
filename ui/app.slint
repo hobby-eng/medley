@@ -19,12 +19,12 @@ import { TextRecognition, TextDialog } from "text.slint";
 import { Translation, TranslateDialog } from "translate.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
-import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, EffectSettings, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings, SelectSettings } from "editor.slint";
+import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, EffectSettings, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings, SelectSettings, StrokeBox } from "editor.slint";
 import { Colours } from "common/colour.slint";
 import { Typing } from "common/typing.slint";
 import { Compare, ComparePhoto, CompareView } from "compare.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, MetaTag, FaceModelsDialog, PrintDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -224,7 +224,11 @@ export component Main inherits Window {
     in property <bool> browser-native-preview;
     callback enter-private();
     in-out property <int> edit-tool;
-    changed edit-tool => { root.browser-status = root.browser-path; }
+    // Another tool drops the last one's hint and lets go of the stroke Draw's Select chose.
+    changed edit-tool => {
+        root.browser-status = root.browser-path;
+        root.edit-chosen = { place: -1 };
+    }
     in-out property <bool> edit-before;
     in-out property <float> edit-zoom: 1;
     // \ held in the editor.
@@ -382,6 +386,12 @@ export component Main inherits Window {
     // Draw: the tool's settings and each stroke's points.
     in-out property <DrawSettings> draw-settings: { shape: 0, colour: "#FF3B30", width: 0.8, opacity: 100 };
     callback edit-draw(string);
+    // Select of Draw: the stroke chosen, which Rust sets, and what is done with it.
+    in-out property <StrokeBox> edit-chosen: { place: -1 };
+    callback edit-find-stroke(int, int, int);
+    callback edit-move-stroke(int, int, int);
+    callback edit-fit-stroke(int, int, int, int, int);
+    callback edit-remove-stroke(int);
     // Select: its settings, the outline drawn and its shape, and what to do with it (0 cut out,
     // 1 fill, 2 copy).
     in-out property <SelectSettings> select-settings: { trim: true, colour: "#FFFFFF" };
@@ -958,6 +968,11 @@ export component Main inherits Window {
                 text-values <=> root.text-settings;
                 draw-values <=> root.draw-settings;
                 draw(points) => { root.edit-draw(points); }
+                chosen <=> root.edit-chosen;
+                find-stroke(x, y, slack) => { root.edit-find-stroke(x, y, slack); }
+                move-stroke(place, dx, dy) => { root.edit-move-stroke(place, dx, dy); }
+                fit-stroke(place, x, y, w, h) => { root.edit-fit-stroke(place, x, y, w, h); }
+                remove-stroke(place) => { root.edit-remove-stroke(place); }
                 select-values <=> root.select-settings;
                 outline <=> root.select-outline;
                 outline-shape <=> root.select-shape;
