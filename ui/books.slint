@@ -113,6 +113,8 @@ export global Books {
     // A row of Bookmarks and notes opened: its page, with its text chosen.
     callback open-mark(int);
     in property <bool> can-search-web;
+    // Translate…, on this computer, is in the build.
+    in property <bool> can-translate;
     in property <bool> can-speak;
     in property <bool> speaking;
     // Find: the text looked for, the bar shown, and a search forward or back from the text
@@ -499,6 +501,17 @@ export component BooksPane inherits VerticalLayout {
         // Asks the find field, shown or about to be, for the keys.
         property <int> find-asked;
         function start-find() { Books.finding = true; self.find-asked += 1; }
+        // Rows that hand the keys on do so once their menu has closed, which gives the keys back
+        // to where they were: 1 the page field, 2 the whole page chosen, 3 Translate…, which
+        // opens a window of its own.
+        property <int> after-menu;
+        property <int> after-menu-asked;
+        function once-closed(what: int) { self.after-menu = what; self.after-menu-asked += 1; }
+        changed after-menu-asked => {
+            if self.after-menu == 1 { page-field.focus(); }
+            if self.after-menu == 2 { words.select-all(); words.focus(); }
+            if self.after-menu == 3 { Books.text-action(8, self.chosen-from, self.chosen-to); }
+        }
         // The menu at a point of the window, with the text chosen in the page's text.
         function menu-at(x: length, y: length) {
             self.open-menu(x, y, words.anchor-position-byte-offset, words.cursor-position-byte-offset);
@@ -508,7 +521,7 @@ export component BooksPane inherits VerticalLayout {
             self.chosen-from = Math.min(from, to);
             self.chosen-to = Math.max(from, to);
             self.menu-x = Math.max(0px, Math.min(x - self.absolute-position.x, self.width - 330px));
-            self.menu-y = Math.max(0px, Math.min(y - self.absolute-position.y, self.height - 460px));
+            self.menu-y = Math.max(0px, y - self.absolute-position.y);
             reader-menu.show();
         }
         // Rust chose text on the page shown, such as a match found: it is chosen and in view.
@@ -880,8 +893,11 @@ export component BooksPane inherits VerticalLayout {
     // The reader's menu: what can be done with the text chosen, then with the page and the book.
     reader-menu := PopupWindow {
         x: reader.menu-x;
-        y: reader.menu-y;
+        // At the pointer, raised as far as its rows need; in a short reader, as tall as the
+        // reader allows, the rest scrolling.
+        y: Math.max(0px, Math.min(reader.menu-y, reader.height - menu-rows.preferred-height - 8px));
         width: 320px;
+        height: Math.min(menu-rows.preferred-height, reader.height - self.y - 8px);
         close-policy: close-on-click-outside;
         Rectangle {
             background: Theme.panel;
@@ -890,77 +906,88 @@ export component BooksPane inherits VerticalLayout {
             border-color: Theme.edge;
             drop-shadow-blur: 12px;
             drop-shadow-color: #00000060;
-            VerticalLayout {
-                padding: 6px;
-                spacing: 0px;
-                if Books.is-text && reader.chosen-to > reader.chosen-from: VerticalLayout {
-                    MenuLine { text: "Copy"; chosen => { reader-menu.close(); words.copy(); } }
-                    MenuLine { text: "Copy as quote"; chosen => { reader-menu.close(); Books.text-action(1, reader.chosen-from, reader.chosen-to); } }
-                    MenuLine { text: "Search in the book"; chosen => { reader-menu.close(); Books.text-action(2, reader.chosen-from, reader.chosen-to); } }
-                    if Books.can-search-web: MenuLine { text: "Search the web"; chosen => { reader-menu.close(); Books.text-action(3, reader.chosen-from, reader.chosen-to); } }
-                    // Highlight in one of four colours.
-                    HorizontalLayout {
+            clip: true;
+            Flickable {
+                width: parent.width;
+                height: parent.height;
+                content-height: menu-rows.preferred-height;
+                mouse-drag-pan-enabled: false;
+                menu-rows := VerticalLayout {
+                    width: parent.width;
+                    padding: 6px;
+                    spacing: 0px;
+                    if Books.is-text && reader.chosen-to > reader.chosen-from: VerticalLayout {
+                        MenuLine { text: "Copy"; chosen => { words.copy(); reader-menu.close(); } }
+                        MenuLine { text: "Copy as quote"; chosen => { Books.text-action(1, reader.chosen-from, reader.chosen-to); reader-menu.close(); } }
+                        MenuLine { text: "Search in the book"; chosen => { Books.text-action(2, reader.chosen-from, reader.chosen-to); reader-menu.close(); } }
+                        if Books.can-search-web: MenuLine { text: "Search the web"; chosen => { Books.text-action(3, reader.chosen-from, reader.chosen-to); reader-menu.close(); } }
+                        if Books.can-search-web: MenuLine { text: "Look up in Wiktionary"; chosen => { Books.text-action(10, reader.chosen-from, reader.chosen-to); reader-menu.close(); } }
+                        if Books.can-search-web: MenuLine { text: "Translate in the browser"; chosen => { Books.text-action(9, reader.chosen-from, reader.chosen-to); reader-menu.close(); } }
+                        // Highlight in one of four colours.
+                        HorizontalLayout {
+                            height: 30px;
+                            spacing: 6px;
+                            padding-left: 10px;
+                            Caption { text: "Highlight"; horizontal-stretch: 1; }
+                            for name[c] in ["yellow", "green", "blue", "pink"]: Swatch {
+                                y: 2px;
+                                colour: reader.highlight(c + 1);
+                                label: "Highlight " + name;
+                                picked => { Books.text-action(11 + c, reader.chosen-from, reader.chosen-to); reader-menu.close(); }
+                            }
+                        }
+                        MenuLine { text: "Add note…"; chosen => { Books.text-action(7, reader.chosen-from, reader.chosen-to); note-popup.show(); reader-menu.close(); } }
+                        Rule {}
+                    }
+                    if Books.is-text && Books.can-translate: MenuLine { text: reader.chosen-to > reader.chosen-from ? "Translate…" : "Translate the page…"; chosen => { reader.once-closed(3); reader-menu.close(); } }
+                    if Books.is-text && Books.can-speak && !Books.speaking: MenuLine { text: reader.chosen-to > reader.chosen-from ? "Read aloud from here" : "Read the page aloud"; chosen => { Books.text-action(4, reader.chosen-from, reader.chosen-to); reader-menu.close(); } }
+                    if Books.speaking: MenuLine { text: "Stop reading aloud"; chosen => { Books.stop-reading(); reader-menu.close(); } }
+                    if Books.is-text && Books.can-speak: MenuLine { text: "Voice…"; chosen => { Books.voices-wanted(); voice-popup.show(); reader-menu.close(); } }
+                    MenuLine { text: Books.bookmarked ? "Remove the bookmark" : "Bookmark this page"; chosen => { if Books.bookmarked { Books.unbookmark(); } else { Books.bookmark(); } reader-menu.close(); } }
+                    if Books.is-text: MenuLine { text: "Select the page"; chosen => { reader.once-closed(2); reader-menu.close(); } }
+                    MenuLine { text: "Go to page…"; chosen => { reader.once-closed(1); reader-menu.close(); } }
+                    if Books.contents.length > 0: MenuLine { text: "Contents…"; chosen => { contents-menu.show(); reader-menu.close(); } }
+                    if Books.is-text: MenuLine { text: "Find…"; chosen => { reader.start-find(); reader-menu.close(); } }
+                    if Books.is-text: Rule {}
+                    if Books.is-text: HorizontalLayout {
                         height: 30px;
-                        spacing: 6px;
+                        spacing: 4px;
                         padding-left: 10px;
-                        Caption { text: "Highlight"; horizontal-stretch: 1; }
-                        for name[c] in ["yellow", "green", "blue", "pink"]: Swatch {
-                            y: 2px;
-                            colour: reader.highlight(c + 1);
-                            label: "Highlight " + name;
-                            picked => { reader-menu.close(); Books.text-action(11 + c, reader.chosen-from, reader.chosen-to); }
+                        Caption { text: "Text size"; horizontal-stretch: 1; }
+                        Action { text: "A−"; compact: true; width: 44px; focus-on-click: false; available: Books.font-size > 12; clicked => { Books.font-size -= 1; Books.look-changed(); } }
+                        Action { text: "A+"; compact: true; width: 44px; focus-on-click: false; available: Books.font-size < 32; clicked => { Books.font-size += 1; Books.look-changed(); } }
+                    }
+                    if Books.is-text: HorizontalLayout {
+                        height: 30px;
+                        spacing: 4px;
+                        padding-left: 10px;
+                        Caption { text: "Reading"; width: 48px; }
+                        for name[i] in ["Chapter", "Pages", "Continuous"]: Action {
+                            text: name;
+                            compact: true;
+                            focus-on-click: false;
+                            horizontal-stretch: 1;
+                            primary: Books.mode == i;
+                            clicked => { Books.mode = i; Books.mode-changed(); }
                         }
                     }
-                    MenuLine { text: "Add note…"; chosen => { reader-menu.close(); Books.text-action(7, reader.chosen-from, reader.chosen-to); note-popup.show(); } }
+                    if Books.is-text: HorizontalLayout {
+                        height: 30px;
+                        spacing: 4px;
+                        padding-left: 10px;
+                        Caption { text: "Theme"; width: 48px; }
+                        for name[i] in ["Medley", "Light", "Sepia", "Dark"]: Action {
+                            text: name;
+                            compact: true;
+                            focus-on-click: false;
+                            horizontal-stretch: 1;
+                            primary: Books.theme == i;
+                            clicked => { Books.theme = i; Books.look-changed(); }
+                        }
+                    }
                     Rule {}
+                    MenuLine { text: "Full screen"; chosen => { Books.full-screen(); reader-menu.close(); } }
                 }
-                if Books.is-text && Books.can-speak && !Books.speaking: MenuLine { text: reader.chosen-to > reader.chosen-from ? "Read aloud from here" : "Read the page aloud"; chosen => { reader-menu.close(); Books.text-action(4, reader.chosen-from, reader.chosen-to); } }
-                if Books.speaking: MenuLine { text: "Stop reading aloud"; chosen => { reader-menu.close(); Books.stop-reading(); } }
-                if Books.is-text && Books.can-speak: MenuLine { text: "Voice…"; chosen => { reader-menu.close(); Books.voices-wanted(); voice-popup.show(); } }
-                MenuLine { text: Books.bookmarked ? "Remove the bookmark" : "Bookmark this page"; chosen => { reader-menu.close(); if Books.bookmarked { Books.unbookmark(); } else { Books.bookmark(); } } }
-                if Books.is-text: MenuLine { text: "Select the page"; chosen => { reader-menu.close(); words.select-all(); words.focus(); } }
-                MenuLine { text: "Go to page…"; chosen => { reader-menu.close(); page-field.focus(); } }
-                if Books.contents.length > 0: MenuLine { text: "Contents…"; chosen => { reader-menu.close(); contents-menu.show(); } }
-                if Books.is-text: MenuLine { text: "Find…"; chosen => { reader-menu.close(); reader.start-find(); } }
-                if Books.is-text: Rule {}
-                if Books.is-text: HorizontalLayout {
-                    height: 30px;
-                    spacing: 4px;
-                    padding-left: 10px;
-                    Caption { text: "Text size"; horizontal-stretch: 1; }
-                    Action { text: "A−"; compact: true; width: 44px; focus-on-click: false; available: Books.font-size > 12; clicked => { Books.font-size -= 1; Books.look-changed(); } }
-                    Action { text: "A+"; compact: true; width: 44px; focus-on-click: false; available: Books.font-size < 32; clicked => { Books.font-size += 1; Books.look-changed(); } }
-                }
-                if Books.is-text: HorizontalLayout {
-                    height: 30px;
-                    spacing: 4px;
-                    padding-left: 10px;
-                    Caption { text: "Reading"; width: 48px; }
-                    for name[i] in ["Chapter", "Pages", "Continuous"]: Action {
-                        text: name;
-                        compact: true;
-                        focus-on-click: false;
-                        horizontal-stretch: 1;
-                        primary: Books.mode == i;
-                        clicked => { Books.mode = i; Books.mode-changed(); }
-                    }
-                }
-                if Books.is-text: HorizontalLayout {
-                    height: 30px;
-                    spacing: 4px;
-                    padding-left: 10px;
-                    Caption { text: "Theme"; width: 48px; }
-                    for name[i] in ["Medley", "Light", "Sepia", "Dark"]: Action {
-                        text: name;
-                        compact: true;
-                        focus-on-click: false;
-                        horizontal-stretch: 1;
-                        primary: Books.theme == i;
-                        clicked => { Books.theme = i; Books.look-changed(); }
-                    }
-                }
-                Rule {}
-                MenuLine { text: "Full screen"; chosen => { reader-menu.close(); Books.full-screen(); } }
             }
         }
     }
@@ -1037,13 +1064,13 @@ export component BooksPane inherits VerticalLayout {
                     text <=> Books.chosen-note;
                     placeholder-text: "Your note";
                     init => { self.focus(); }
-                    accepted => { note-popup.close(); Books.text-action(6, reader.chosen-from, reader.chosen-to); reader.focus(); }
+                    accepted => { Books.text-action(6, reader.chosen-from, reader.chosen-to); note-popup.close(); reader.focus(); }
                 }
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
                     Action { text: "Cancel"; compact: true; clicked => { note-popup.close(); reader.focus(); } }
-                    Action { text: "Add note"; primary: true; compact: true; available: Books.chosen-note != ""; clicked => { note-popup.close(); Books.text-action(6, reader.chosen-from, reader.chosen-to); reader.focus(); } }
+                    Action { text: "Add note"; primary: true; compact: true; available: Books.chosen-note != ""; clicked => { Books.text-action(6, reader.chosen-from, reader.chosen-to); note-popup.close(); reader.focus(); } }
                 }
             }
         }
@@ -1068,7 +1095,7 @@ export component BooksPane inherits VerticalLayout {
                     vertical-stretch: 1;
                     for row in Books.contents: MenuLine {
                         text: row.title + "  ·  " + row.page;
-                        chosen => { contents-menu.close(); Books.go(row.page); }
+                        chosen => { Books.go(row.page); contents-menu.close(); }
                     }
                 }
             }

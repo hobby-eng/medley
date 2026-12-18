@@ -217,9 +217,68 @@ fn show_models(ui: &Main) {
     translation.set_missing(format!("about {} MB", missing.div_ceil(1_000_000)).into());
 }
 
+/// The three-letter codes some books name their language with, and the two-letter ones.
+const LONG_CODES: [(&str, &str); 10] = [
+    ("eng", "en"),
+    ("deu", "de"),
+    ("ger", "de"),
+    ("fra", "fr"),
+    ("fre", "fr"),
+    ("ita", "it"),
+    ("spa", "es"),
+    ("rus", "ru"),
+    ("zho", "zh"),
+    ("chi", "zh"),
+];
+
+/// The place of a language in `LANGUAGES`, from a code such as `ru`, `en-GB`, `zh` or `rus`.
+fn language_index(code: &str) -> Option<i32> {
+    let base = code
+        .split(['-', '_'])
+        .next()
+        .unwrap_or(code)
+        .to_ascii_lowercase();
+    let base = LONG_CODES
+        .iter()
+        .find(|(long, _)| *long == base)
+        .map_or(base.as_str(), |(_, short)| short);
+    LANGUAGES
+        .iter()
+        .position(|(known, _)| known.split('-').next() == Some(base))
+        .and_then(|at| i32::try_from(at).ok())
+}
+
 impl Library {
+    /// Hands text to Translate from `language`, as a book names it, into the person's own,
+    /// as far as Translate knows them.
+    #[cfg_attr(not(feature = "books"), allow(dead_code))]
+    pub(super) fn translate_from(&mut self, ui: &Main, text: &str, language: Option<&str>) {
+        let translation = ui.global::<Translation>();
+        let known = language.and_then(language_index);
+        if let Some(from) = known {
+            translation.set_from(from);
+        }
+        if let Some(to) = language_index(&crate::platform::user_language()) {
+            translation.set_to(to);
+        }
+        // Never into the language it is in: English, or from English German.
+        if translation.get_to() == translation.get_from() {
+            translation.set_to(i32::from(translation.get_from() == 0));
+        }
+        self.translate_text(ui, text);
+        if let Some(language) = language.filter(|_| known.is_none()) {
+            translation.set_status(
+                format!(
+                    "Translate does not know the book's language ({language}); choose the \
+                     language the text is in."
+                )
+                .into(),
+            );
+        }
+    }
+
     /// Hands text to Translate, as Recognize text does.
-    #[cfg_attr(not(feature = "ocr"), allow(dead_code))]
+    #[cfg_attr(not(any(feature = "ocr", feature = "books")), allow(dead_code))]
     pub(super) fn translate_text(&mut self, ui: &Main, text: &str) {
         self.forget_translation(ui);
         let translation = ui.global::<Translation>();
@@ -233,9 +292,14 @@ impl Library {
     fn forget_translation(&mut self, ui: &Main) {
         self.translation.stop.store(true, Ordering::Relaxed);
         self.translation.asked += 1;
+        let translation = ui.global::<Translation>();
         if self.translation.translating {
             self.translation.translating = false;
-            ui.global::<Translation>().set_busy(false);
+            translation.set_busy(false);
+        }
+        // What was said of the text or languages left goes with them; a download keeps its line.
+        if !translation.get_busy() {
+            translation.set_status("".into());
         }
     }
 
@@ -340,4 +404,20 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             translation.set_status(error.into());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_book_language_finds_its_place() {
+        assert_eq!(language_index("en"), Some(0));
+        assert_eq!(language_index("ru"), Some(5));
+        assert_eq!(language_index("de-AT"), Some(1));
+        assert_eq!(language_index("ZH"), Some(6));
+        assert_eq!(language_index("rus"), Some(5));
+        assert_eq!(language_index("ger"), Some(1));
+        assert_eq!(language_index("pl"), None);
+    }
 }

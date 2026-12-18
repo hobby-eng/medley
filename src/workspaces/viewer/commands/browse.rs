@@ -125,7 +125,10 @@ pub(super) const ENTRIES: &[Entry] = &[
              after read in as the one read changes; kept for each book), Copy, Copy as quote \
              (with the author, \
              title and page), Search in the book, Search \
-             the web (in a build that may go online, in the browser, only on a click), \
+             the web, Look up in Wiktionary and Translate in the browser (in a build that may \
+             go online, in the browser, only on a click; the person's language is the one \
+             looked up in and translated into), Translate… (the text chosen or the page, in \
+             Translate… on this computer, from the book's language), \
              Highlight in yellow, green, blue or pink, Add note… on the text chosen (both kept \
              with the bookmarks, listed beside the page, where a click chooses the text again, \
              and written by Export notes…), Read \

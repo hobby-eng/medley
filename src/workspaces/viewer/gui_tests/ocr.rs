@@ -1,10 +1,9 @@
 //! Tools → Recognize text… in the real window: a photo with printed lines in English, German and
 //! Russian is read back, line by line, where the text models are in their folder; without them
 //! the window says how to get them.
-use super::super::{Command, Main, TextRecognition, library};
+use super::super::{Command, TextRecognition};
 use super::{Headless, Outcome, wait};
 use slint::ComponentHandle;
-use std::rc::Rc;
 
 #[test]
 fn recognize_text_reads_the_selected_photo() -> Outcome {
@@ -23,16 +22,7 @@ fn recognize_text_reads_the_selected_photo() -> Outcome {
     let result = (|| -> Outcome {
         let photo = base.join("note.png");
         page(font, &photo)?;
-        let ui = Main::new()?;
-        ui.set_thumbnail_cache(false);
-        ui.show()?;
-        super::super::commands::wire(&ui);
-        let _viewer = library::wire(
-            &ui,
-            Vec::new(),
-            Rc::new(|_| {}),
-            Some(crate::albums::Store::at(base.join("data"))),
-        )?;
+        let (ui, _viewer) = super::wired(&base.join("data"), None)?;
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
         wait(&ui, "the photo", |ui| {
             slint::Model::row_count(&ui.get_browser_rows()) == 1

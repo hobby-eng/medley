@@ -1,10 +1,9 @@
 //! Split view in the real window: the second gallery starts in the main side's folder with
 //! thumbnails, keeps a selection of its own, copies its photos across to the main side's folder,
 //! takes the main side's photos after the move plan is confirmed, and closes again.
-use super::super::{Command, Main, Organizer, Split, library};
+use super::super::{Command, Main, Organizer, Split};
 use super::{Headless, Outcome, folder, names, wait};
 use slint::{ComponentHandle, Model};
-use std::rc::Rc;
 
 fn tiles(ui: &Main) -> Vec<String> {
     let tiles = ui.global::<Split>().get_tiles();
@@ -21,16 +20,7 @@ fn split_view_shows_a_second_folder_and_moves_photos_between_the_sides() -> Outc
     let other = base.join("Album");
     std::fs::copy(base.join("forest.jpg"), other.join("lake.jpg"))?;
     let result = (|| -> Outcome {
-        let ui = Main::new()?;
-        ui.set_thumbnail_cache(false);
-        ui.show()?;
-        super::super::commands::wire(&ui);
-        let _viewer = library::wire(
-            &ui,
-            Vec::new(),
-            Rc::new(|_| {}),
-            Some(crate::albums::Store::at(base.join(".medley-albums"))),
-        )?;
+        let (ui, _viewer) = super::wired(&base.join(".medley-albums"), None)?;
         let split = ui.global::<Split>();
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
         wait(&ui, "the listing", |ui| {

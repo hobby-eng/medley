@@ -1,8 +1,8 @@
 //! Browse → Books in the real window: a folder's comic archive and EPUB list, the comic opens
 //! at its first page and turns to the second, a bookmark and a note are kept beside the albums of
 //! the test folder, never in the book, and the list then offers to continue at the second page.
-use super::super::{Books, Command, Main, Organizer, library};
-use super::{Headless, Key, Outcome, press, wait};
+use super::super::{Books, Command, Main, Organizer};
+use super::{Headless, Key, Outcome, click, press, wait};
 use slint::{ComponentHandle, Model};
 use std::io::Write;
 use std::rc::Rc;
@@ -17,6 +17,26 @@ fn archive(files: &[(&str, &[u8])]) -> Result<Vec<u8>, Box<dyn std::error::Error
     }
     zip.finish()?;
     Ok(bytes.into_inner())
+}
+
+/// An EPUB of two chapters, in English, with its contents.
+fn story() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    archive(&[
+        (
+            "META-INF/container.xml",
+            b"<container><rootfiles><rootfile full-path=\"content.opf\"/></rootfiles></container>",
+        ),
+        (
+            "content.opf",
+            b"<package><metadata><dc:title>A Story</dc:title><dc:creator>Ann Lee</dc:creator><dc:language>en</dc:language></metadata><manifest><item id=\"a\" href=\"a.xhtml\"/><item id=\"b\" href=\"b.xhtml\"/><item id=\"nav\" href=\"nav.xhtml\" properties=\"nav\"/></manifest><spine><itemref idref=\"a\"/><itemref idref=\"b\"/></spine></package>",
+        ),
+        ("a.xhtml", b"<html><body><p>Once upon a time.</p></body></html>"),
+        ("b.xhtml", b"<html><body><p>Far away, a dragon slept.</p></body></html>"),
+        (
+            "nav.xhtml",
+            b"<html><body><nav epub:type=\"toc\"><ol><li><a href=\"a.xhtml\">Chapter One</a></li><li><a href=\"b.xhtml#start\">Chapter Two</a></li></ol></nav></body></html>",
+        ),
+    ])
 }
 
 fn rows(ui: &Main) -> Vec<(String, String)> {
@@ -49,39 +69,12 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
         let png = png.into_inner();
         let comic = archive(&[("page-1.png", &png), ("page-2.png", &png)])?;
         std::fs::write(base.join("comic.cbz"), &comic)?;
-        std::fs::write(
-            base.join("story.epub"),
-            archive(&[
-                (
-                    "META-INF/container.xml",
-                    b"<container><rootfiles><rootfile full-path=\"content.opf\"/></rootfiles></container>",
-                ),
-                (
-                    "content.opf",
-                    b"<package><metadata><dc:title>A Story</dc:title><dc:creator>Ann Lee</dc:creator><dc:language>en</dc:language></metadata><manifest><item id=\"a\" href=\"a.xhtml\"/><item id=\"b\" href=\"b.xhtml\"/><item id=\"nav\" href=\"nav.xhtml\" properties=\"nav\"/></manifest><spine><itemref idref=\"a\"/><itemref idref=\"b\"/></spine></package>",
-                ),
-                ("a.xhtml", b"<html><body><p>Once upon a time.</p></body></html>"),
-                ("b.xhtml", b"<html><body><p>Far away, a dragon slept.</p></body></html>"),
-                (
-                    "nav.xhtml",
-                    b"<html><body><nav epub:type=\"toc\"><ol><li><a href=\"a.xhtml\">Chapter One</a></li><li><a href=\"b.xhtml#start\">Chapter Two</a></li></ol></nav></body></html>",
-                ),
-            ])?,
-        )?;
+        std::fs::write(base.join("story.epub"), story()?)?;
         // A one-page PDF, last by name; Poppler draws it where it is installed.
         let poppler = std::path::Path::new("/usr/bin/pdftoppm").exists();
         let pdf = crate::media::pdf::blank_page(300.0, 400.0);
         std::fs::write(base.join("zz-paper.pdf"), &pdf)?;
-        let ui = Main::new()?;
-        ui.set_thumbnail_cache(false);
-        ui.show()?;
-        super::super::commands::wire(&ui);
-        let _viewer = library::wire(
-            &ui,
-            Vec::new(),
-            Rc::new(|_| {}),
-            Some(crate::albums::Store::at(base.join("data"))),
-        )?;
+        let (ui, _viewer) = super::wired(&base.join("data"), None)?;
         let books = ui.global::<Books>();
         let folder = base.to_string_lossy().into_owned();
         ui.invoke_browser_drop(folder.as_str().into());
@@ -241,6 +234,16 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
         // Copy as quote, with the book's title and author taken when it opened.
         books.invoke_text_action(1, 0, 4);
         assert_eq!(ui.get_browser_status(), "Copied the quote.");
+        // Translate hands the text chosen to Translate, from the book's language.
+        #[cfg(feature = "translate")]
+        {
+            use super::super::Translation;
+            books.invoke_text_action(8, 0, 4);
+            let translation = ui.global::<Translation>();
+            assert_eq!(translation.get_source(), "Once");
+            assert_eq!(translation.get_from(), 0, "the book is in English");
+            assert!(books.get_can_translate());
+        }
         // Voice…: the voices of the book's language, where Speech Dispatcher is installed; one
         // chosen is kept as its module and name.
         if books.get_can_speak() {
@@ -344,6 +347,209 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
             );
             ui.invoke_signature_forget();
         }
+        Ok(())
+    })();
+    std::fs::remove_dir_all(&base)?;
+    result
+}
+
+/// A row of a menu: its height, and where across it a click asks for what, if anything.
+type MenuRow = (f32, Vec<(f32, Option<&'static str>)>);
+
+/// The reader's menu, opened by a right click on the page with text chosen, answers a click on
+/// each of its rows. What a row asks for is recorded instead of done, so nothing opens in the
+/// browser; rows that only move the keys or open another popup are clicked without a check.
+#[test]
+fn the_reader_menu_answers_clicks() -> Outcome {
+    use slint::platform::PointerEventButton::{Left, Right};
+    /// The menu's padding, width within it, and the heights of a row, a row of buttons and a rule.
+    const PAD: f32 = 6.0;
+    const INNER: f32 = 308.0;
+    const ROW: f32 = 28.0;
+    const BAR: f32 = 30.0;
+    const RULE: f32 = 1.0;
+    match slint::platform::set_platform(Box::new(Headless)) {
+        Ok(()) | Err(slint::platform::SetPlatformError::AlreadySet) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let base = crate::files::scratch_folder("books-menu");
+    let result = (|| -> Outcome {
+        std::fs::write(base.join("story.epub"), story()?)?;
+        let (ui, _viewer) = super::wired(
+            &base.join("data"),
+            Some(slint::PhysicalSize::new(1400, 1500)),
+        )?;
+        let books = ui.global::<Books>();
+        let folder = base.to_string_lossy().into_owned();
+        ui.invoke_browser_drop(folder.as_str().into());
+        wait(&ui, "the folder", |ui| {
+            ui.get_browser_status().starts_with(folder.as_str())
+        })?;
+        ui.invoke_run(Command::BrowseBooks);
+        wait(&ui, "the book", |ui| rows(ui).len() == 1)?;
+        books.invoke_open(0);
+        wait(&ui, "the chapter", |ui| {
+            ui.global::<Books>().get_text().as_str() == "Once upon a time."
+        })?;
+        // No voice rows, wherever Speech Dispatcher is installed.
+        books.set_can_speak(false);
+        let asked = Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+        let record = |name: &'static str| {
+            let asked = asked.clone();
+            move || asked.borrow_mut().push(name.to_owned())
+        };
+        {
+            let asked = asked.clone();
+            books.on_text_action(move |action, from, to| {
+                asked
+                    .borrow_mut()
+                    .push(format!("text {action} {from}-{to}"));
+            });
+        }
+        books.on_bookmark(record("bookmark"));
+        books.on_full_screen(record("full screen"));
+        books.on_look_changed(record("look"));
+        books.on_mode_changed(record("mode"));
+        // The right click lands on the page, where the menu opens.
+        let (x, y) = (500.0_f32, 320.0_f32);
+        let open = || {
+            // A click below the text closes what a row left open and gives the keys back.
+            click(&ui, x + 300.0, y + 800.0, Left);
+            books.set_choose_from(0);
+            books.set_choose_to(4);
+            books.set_chosen(books.get_chosen() + 1);
+            slint::platform::update_timers_and_animations();
+            click(&ui, x, y, Right);
+        };
+        let left = x + PAD;
+        let line = |wanted: Option<&'static str>| (ROW, vec![(left + 60.0, wanted)]);
+        let rule = (RULE, Vec::new());
+        // Highlight: four swatches of 26px, 6px apart, at the row's end.
+        let swatch = |i: f32| left + INNER - (4.0 - i) * 26.0 - (3.0 - i) * 6.0 + 13.0;
+        // Reading and Theme: buttons sharing the row after a 10px margin and a 48px caption; the
+        // first and the last are clicked near their outer edges.
+        let ends = |wanted| {
+            (
+                BAR,
+                vec![
+                    (left + 10.0 + 48.0 + 4.0 + 12.0, Some(wanted)),
+                    (left + INNER - 12.0, Some(wanted)),
+                ],
+            )
+        };
+        // Each row, from the top: its height, and where across it a click asks for what. The
+        // rows that go online, and Translate…, are there only in builds that hold them.
+        let mut layout: Vec<MenuRow> = vec![
+            line(None), // Copy
+            line(Some("text 1 0-4")),
+            line(Some("text 2 0-4")),
+        ];
+        if cfg!(feature = "network") {
+            layout.extend([
+                line(Some("text 3 0-4")),
+                line(Some("text 10 0-4")),
+                line(Some("text 9 0-4")),
+            ]);
+        }
+        layout.extend([
+            (
+                BAR,
+                (0..4)
+                    .map(|i| {
+                        (
+                            swatch(i as f32),
+                            Some(["text 11 0-4", "text 12 0-4", "text 13 0-4", "text 14 0-4"][i]),
+                        )
+                    })
+                    .collect(),
+            ),
+            line(Some("note")), // Add note…, then a note typed in its field
+            rule.clone(),
+        ]);
+        if cfg!(feature = "translate") {
+            layout.push(line(Some("text 8 0-4"))); // Translate…
+        }
+        layout.extend([
+            line(Some("bookmark")),
+            line(Some("all")), // Select the page, then the menu again on the whole page
+            line(Some("go")),  // Go to page…, then a page typed in its field
+            line(None),        // Contents…
+            line(Some("find")),
+            rule.clone(),
+            // Text size: A− and A+, 44px wide and 4px apart, at the row's end.
+            (
+                BAR,
+                vec![
+                    (left + INNER - 70.0, Some("look")),
+                    (left + INNER - 22.0, Some("look")),
+                ],
+            ),
+            ends("mode"),
+            ends("look"),
+            rule,
+            line(Some("full screen")),
+        ]);
+        let mut top = y + PAD;
+        let mut rows = Vec::new();
+        for (height, places) in layout {
+            rows.push((top + height / 2.0, places));
+            top += height;
+        }
+        let quote = rows[1].0;
+        {
+            let asked = asked.clone();
+            books.on_go(move |page| asked.borrow_mut().push(format!("go {page}")));
+        }
+        let mut clicked = 0;
+        for (middle, places) in rows {
+            for (across, wanted) in places {
+                open();
+                asked.borrow_mut().clear();
+                books.set_finding(false);
+                click(&ui, across, middle, Left);
+                clicked += 1;
+                let got = asked.borrow().clone();
+                match wanted {
+                    Some("find") => assert!(books.get_finding(), "Find… opens the bar"),
+                    Some("all") => {
+                        click(&ui, x, y, Right);
+                        click(&ui, left + 60.0, quote, Left);
+                        let got = asked.borrow().clone();
+                        assert_eq!(got, ["text 1 0-17"], "the whole page is chosen");
+                    }
+                    Some("go") => {
+                        press(&ui, &[Key::Control], "a");
+                        press(&ui, &[], "2");
+                        press(&ui, &[], Key::Return);
+                        let got = asked.borrow().clone();
+                        assert_eq!(got, ["go 2"], "the page field has the keys");
+                    }
+                    Some("note") => {
+                        for key in ["H", "i"] {
+                            press(&ui, &[], key);
+                        }
+                        press(&ui, &[], Key::Return);
+                        let got = asked.borrow().clone();
+                        assert_eq!(
+                            got,
+                            ["text 7 0-4", "text 6 0-4"],
+                            "the note popup takes a note"
+                        );
+                    }
+                    Some(wanted) => assert_eq!(got, [wanted], "the row at {middle} by {across}"),
+                    None => {}
+                }
+            }
+        }
+        // Below the last row the menu has ended: the layout holds every row.
+        open();
+        asked.borrow_mut().clear();
+        click(&ui, left + 60.0, top + ROW / 2.0, Left);
+        assert!(asked.borrow().is_empty(), "no row below Full screen");
+        books.set_finding(false);
+        assert_eq!(books.get_mode(), 2, "the last Reading button is Continuous");
+        assert_eq!(books.get_theme(), 3, "the last Theme button is Dark");
+        assert!(clicked > 20, "{clicked} places clicked");
         Ok(())
     })();
     std::fs::remove_dir_all(&base)?;

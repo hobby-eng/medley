@@ -1,10 +1,9 @@
 //! Browse → Music in the real window: a folder's two tracks list in order, Edit tags saves a
 //! tagged copy that lists with them, and, where PipeWire or ALSA's player is installed, the
 //! player plays a track silently to its end and goes on to the next.
-use super::super::{Command, Main, Music, Organizer, library};
+use super::super::{Command, Main, Music, Organizer};
 use super::{Headless, Outcome, wait};
 use slint::{ComponentHandle, Model};
-use std::rc::Rc;
 
 /// A WAV file of `tenths` tenths of a second of a quiet tone, 8 kHz mono.
 fn wav(tenths: u32) -> Vec<u8> {
@@ -53,16 +52,7 @@ fn music_lists_tags_a_copy_and_plays_through() -> Outcome {
     let result = (|| -> Outcome {
         std::fs::write(base.join("b-second.wav"), wav(3))?;
         std::fs::write(base.join("a-first.wav"), wav(3))?;
-        let ui = Main::new()?;
-        ui.set_thumbnail_cache(false);
-        ui.show()?;
-        super::super::commands::wire(&ui);
-        let _viewer = library::wire(
-            &ui,
-            Vec::new(),
-            Rc::new(|_| {}),
-            Some(crate::albums::Store::at(base.join(".medley-albums"))),
-        )?;
+        let (ui, _viewer) = super::wired(&base.join(".medley-albums"), None)?;
         let music = ui.global::<Music>();
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
         let folder = base.to_string_lossy().into_owned();

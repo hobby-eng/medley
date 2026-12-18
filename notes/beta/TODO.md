@@ -798,7 +798,9 @@ already done in Settings.
      books (EPUB, FB2 and fb2.zip, PDF, DjVu, CBZ, CBR), music and video, each with its tile;
      a book or a track opens in its own mode from the list, and File > Open file… offers and
      opens them too. FB2 reads.
-146. asked (2026-12-18; corrects 144). Translation where the text is: click a photo,
+146. part done (2026-12-18; corrects 144): in the book reader, Translate… takes the text chosen
+     or the page. Left: the photo's text translated where it is. As asked: translation where
+     the text is: click a photo,
      Medley recognises its text and draws the translation over it, line by line; in the book
      reader, translate the page or a selection. The separate Translate window alone is not what
      was asked.
@@ -947,7 +949,13 @@ already done in Settings.
      menu has Copy, Copy as quote, Search in the book, Search the web (network builds), Read
      aloud, Bookmark/remove, Select the page, Go to page…, Contents…, Find…, text size, theme
      and Full screen; Highlight in four colours and Add note on chosen text, kept with the
-     bookmarks and exported. Still to come: Look up, Translate, Reading mode. A right click in the reader opens a context menu. On chosen
+     bookmarks and exported. Since: Reading mode (175); Translate… hands the text chosen, or
+     the page, to Translate on this computer from the book's language; Look up in Wiktionary
+     and Translate in the browser open the browser in network builds, only on a click. Every
+     row of the menu is checked by real clicks; that found rows inside the chosen-text block,
+     the note field and the contents passing an empty choice or page 1 once their popup had
+     closed, now fixed. Still to come: an offline dictionary and the online services with the
+     person's key (Settings). As asked: a right click in the reader opens a context menu. On chosen
      text: Copy; Copy as quote (with the book, author and page); Look up; Translate; Search in
      the book; Search the web; Highlight in one of four colours; Add note; Read aloud from here
      (the system's speech, where installed). Anywhere on the page: Bookmark this page (or remove

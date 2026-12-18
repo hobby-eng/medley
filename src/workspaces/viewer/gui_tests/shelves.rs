@@ -1,10 +1,9 @@
 //! The shelves in the real window: a track goes into a new album on the Music shelf and a book
 //! into one on the Books shelf, each shelf counts its files, a click on a shelf shows its
 //! collections, and an album of music opens in Music.
-use super::super::{Books, Command, Main, Music, Organizer, library};
+use super::super::{Books, Command, Main, Music, Organizer};
 use super::{Headless, Outcome, wait};
 use slint::{ComponentHandle, Model};
-use std::rc::Rc;
 
 /// A WAV file of a tenth of a second of silence, 8 kHz mono.
 fn wav() -> Vec<u8> {
@@ -46,16 +45,7 @@ fn files_go_onto_their_shelves_which_count_them() -> Outcome {
     let result = (|| -> Outcome {
         std::fs::write(base.join("song.wav"), wav())?;
         std::fs::write(base.join("story.pdf"), b"%PDF-1.4 not drawn here")?;
-        let ui = Main::new()?;
-        ui.set_thumbnail_cache(false);
-        ui.show()?;
-        super::super::commands::wire(&ui);
-        let _viewer = library::wire(
-            &ui,
-            Vec::new(),
-            Rc::new(|_| {}),
-            Some(crate::albums::Store::at(base.join("data"))),
-        )?;
+        let (ui, _viewer) = super::wired(&base.join("data"), None)?;
         let organizer = ui.global::<Organizer>();
         wait(&ui, "the shelves", |ui| counts(ui).len() == 4)?;
         assert_eq!(

@@ -1,11 +1,10 @@
 //! Browse → Map in the real window, offline: photos with GPS positions in Paris and New York make
 //! two marks at the fitted view, the photo without a position is counted out, a click on the Paris
 //! mark lists its two photos, and the map never goes online until allowed.
-use super::super::{Command, Main, MapView, Organizer, library};
+use super::super::{Command, MapView, Organizer};
 use super::{Headless, Outcome, names, wait};
 use slint::{ComponentHandle, Model};
 use std::error::Error;
-use std::rc::Rc;
 
 /// A small JPEG photo whose EXIF holds a GPS position, north and east positive.
 fn photo_at(position: Option<(f64, f64)>) -> Result<Vec<u8>, Box<dyn Error>> {
@@ -79,16 +78,7 @@ fn the_map_marks_where_photos_were_taken_and_opens_a_place() -> Outcome {
             photo_at(Some((40.6892, -74.0445)))?,
         )?;
         std::fs::write(base.join("home.jpg"), photo_at(None)?)?;
-        let ui = Main::new()?;
-        ui.set_thumbnail_cache(false);
-        ui.show()?;
-        super::super::commands::wire(&ui);
-        let _viewer = library::wire(
-            &ui,
-            Vec::new(),
-            Rc::new(|_| {}),
-            Some(crate::albums::Store::at(base.join(".medley-albums"))),
-        )?;
+        let (ui, _viewer) = super::wired(&base.join(".medley-albums"), None)?;
         let map = ui.global::<MapView>();
         assert!(!map.get_online(), "offline until allowed");
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());

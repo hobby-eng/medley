@@ -206,6 +206,30 @@ pub fn search_web(text: &str) -> Result<(), String> {
     ))
 }
 
+/// Translates the text in the browser at Google Translate, into `to`, from the language it finds;
+/// only on a click.
+#[cfg(feature = "network")]
+pub fn translate_web(text: &str, to: &str) -> Result<(), String> {
+    open_web(&format!(
+        "https://translate.google.com/?sl=auto&tl={}&text={}&op=translate",
+        percent_encoded(to.as_bytes(), b""),
+        percent_encoded(text.as_bytes(), b"")
+    ))
+}
+
+/// Looks the words up in Wiktionary in the browser, in the Wiktionary of `language`, a code of
+/// two or three letters; only on a click.
+#[cfg(feature = "network")]
+pub fn look_up_web(words: &str, language: &str) -> Result<(), String> {
+    if !matches!(language.len(), 2 | 3) || !language.bytes().all(|b| b.is_ascii_lowercase()) {
+        return Err("Wiktionary has no such language.".into());
+    }
+    open_web(&format!(
+        "https://{language}.wiktionary.org/wiki/Special:Search?search={}",
+        percent_encoded(words.as_bytes(), b"")
+    ))
+}
+
 /// Shows the photo selected in the file manager, or opens its folder when the file manager does
 /// not offer that.
 pub fn show_in_folder(photo: &Path) -> Result<(), String> {

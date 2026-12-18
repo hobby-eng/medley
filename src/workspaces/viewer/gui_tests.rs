@@ -44,6 +44,37 @@ impl Platform for Headless {
 
 type Outcome = Result<(), Box<dyn Error>>;
 
+/// The window shown, at `size` when given, with its commands and viewer wired and its albums
+/// kept in `store`; the viewer's timer lives as long as it is held.
+fn wired(store: &Path, size: Option<PhysicalSize>) -> Result<(Main, slint::Timer), Box<dyn Error>> {
+    let ui = Main::new()?;
+    ui.set_thumbnail_cache(false);
+    if let Some(size) = size {
+        ui.window().set_size(size);
+    }
+    ui.show()?;
+    super::commands::wire(&ui);
+    let viewer = library::wire(
+        &ui,
+        Vec::new(),
+        Rc::new(|_| {}),
+        Some(crate::albums::Store::at(store.to_path_buf())),
+    )?;
+    Ok((ui, viewer))
+}
+
+/// A click of `button` at a point of the window.
+fn click(ui: &Main, x: f32, y: f32, button: slint::platform::PointerEventButton) {
+    let position = slint::LogicalPosition::new(x, y);
+    ui.window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    ui.window()
+        .dispatch_event(WindowEvent::PointerPressed { position, button });
+    ui.window()
+        .dispatch_event(WindowEvent::PointerReleased { position, button });
+    slint::platform::update_timers_and_animations();
+}
+
 /// Runs the window's timers until `ready` holds; the image worker answers through them.
 fn wait(ui: &Main, what: &str, ready: impl Fn(&Main) -> bool) -> Outcome {
     let started = Instant::now();

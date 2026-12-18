@@ -63,6 +63,16 @@ pub mod desktop {
     pub fn search_web(_text: &str) -> Result<(), String> {
         Err(MISSING.into())
     }
+
+    #[cfg(feature = "network")]
+    pub fn translate_web(_text: &str, _to: &str) -> Result<(), String> {
+        Err(MISSING.into())
+    }
+
+    #[cfg(feature = "network")]
+    pub fn look_up_web(_words: &str, _language: &str) -> Result<(), String> {
+        Err(MISSING.into())
+    }
 }
 
 #[cfg(feature = "books")]

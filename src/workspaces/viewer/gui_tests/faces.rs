@@ -2,10 +2,9 @@
 //! one of another), with the face models in their folder: People makes two people, Find photos
 //! with this face finds the first person's two photos, and Auto by content turns a photo lying on
 //! its side upright. Started by hand: it needs the models and the portraits.
-use super::super::{Command, Main, Organizer, library};
+use super::super::{Command, Organizer};
 use super::{Headless, Outcome, wait};
 use slint::{ComponentHandle, Model};
-use std::rc::Rc;
 
 #[test]
 #[ignore = "needs the face models and portraits; start it by hand"]
@@ -26,16 +25,7 @@ fn people_find_face_and_auto_rotate_work_on_portraits() -> Outcome {
         .rotate270()
         .save(base.join("3-side.jpg"))?;
     let result = (|| -> Outcome {
-        let ui = Main::new()?;
-        ui.set_thumbnail_cache(false);
-        ui.show()?;
-        super::super::commands::wire(&ui);
-        let _viewer = library::wire(
-            &ui,
-            Vec::new(),
-            Rc::new(|_| {}),
-            Some(crate::albums::Store::at(base.join(".medley-albums"))),
-        )?;
+        let (ui, _viewer) = super::wired(&base.join(".medley-albums"), None)?;
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
         wait(&ui, "the listing", |ui| {
             ui.get_browser_rows().row_count() == 4

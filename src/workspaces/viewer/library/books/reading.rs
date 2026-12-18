@@ -18,6 +18,14 @@ const SEARCH_WEB: i32 = 3;
 const READ_ALOUD: i32 = 4;
 const NOTE: i32 = 6;
 const NOTE_FIELD: i32 = 7;
+/// Translate, in Tools → Translate…, on this computer.
+#[cfg(feature = "translate")]
+const TRANSLATE: i32 = 8;
+/// Translate in the browser, and Look up in Wiktionary.
+#[cfg(feature = "network")]
+const TRANSLATE_WEB: i32 = 9;
+#[cfg(feature = "network")]
+const LOOK_UP: i32 = 10;
 /// Highlight in colour 1 to 4: 11 to 14.
 const HIGHLIGHT: std::ops::RangeInclusive<i32> = 11..=14;
 
@@ -133,11 +141,32 @@ impl Library {
                 }
             }
             #[cfg(feature = "network")]
-            SEARCH_WEB if !chosen.is_empty() && !thumbnails::held() => {
+            SEARCH_WEB | TRANSLATE_WEB | LOOK_UP if !chosen.is_empty() && !thumbnails::held() => {
                 let query: String = chosen.chars().take(LONGEST_SEARCH).collect();
-                if let Err(error) = crate::platform::desktop::search_web(&query) {
+                let language = crate::platform::user_language();
+                let opened = match action {
+                    SEARCH_WEB => crate::platform::desktop::search_web(&query),
+                    TRANSLATE_WEB => crate::platform::desktop::translate_web(&query, &language),
+                    _ => crate::platform::desktop::look_up_web(&query, &language),
+                };
+                if let Err(error) = opened {
                     ui.set_browser_status(error.into());
                 }
+            }
+            // The text chosen, or the whole page when nothing is.
+            #[cfg(feature = "translate")]
+            TRANSLATE => {
+                let text = if chosen.is_empty() {
+                    shown.trim().to_owned()
+                } else {
+                    chosen
+                };
+                let language = self
+                    .books
+                    .open
+                    .as_ref()
+                    .and_then(|open| open.book.language.clone());
+                self.translate_from(ui, &text, language.as_deref());
             }
             READ_ALOUD => {
                 // From the start of the text chosen to the page's end; the whole page when

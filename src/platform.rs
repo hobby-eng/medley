@@ -75,6 +75,34 @@ pub struct Target {
     pub(crate) way: system::share::Way,
 }
 
+/// The person's language, as two or three lowercase letters such as `ru`, from the locale the
+/// system gives programs; English when it names none.
+#[cfg_attr(
+    not(all(feature = "books", any(feature = "network", feature = "translate"))),
+    allow(dead_code)
+)]
+pub fn user_language() -> String {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .find_map(|locale| language_of(&locale))
+        .unwrap_or_else(|| "en".to_owned())
+}
+
+/// The language a locale such as `ru_RU.UTF-8` names, if it names one.
+#[cfg_attr(
+    not(all(feature = "books", any(feature = "network", feature = "translate"))),
+    allow(dead_code)
+)]
+fn language_of(locale: &str) -> Option<String> {
+    let code: String = locale
+        .chars()
+        .take_while(char::is_ascii_alphabetic)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    (matches!(code.len(), 2 | 3) && code != "c").then_some(code)
+}
+
 /// The MIME type of a listed file, from its name: photos, books, music and video.
 pub fn mime(path: &Path) -> Option<&'static str> {
     Some(match crate::files::extension_of(path)?.as_str() {
@@ -121,9 +149,9 @@ pub mod chooser {
 
 /// The programs that open a photo, and the file manager.
 pub mod desktop {
-    #[cfg(feature = "network")]
-    pub use super::system::desktop::search_web;
     pub use super::system::desktop::{apps_for, hex_editor, launch, open_web, show_in_folder};
+    #[cfg(feature = "network")]
+    pub use super::system::desktop::{look_up_web, search_web, translate_web};
 }
 
 /// The system's fonts, for text drawn on a photo.
@@ -217,6 +245,15 @@ pub mod background {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_locale_names_its_language() {
+        assert_eq!(language_of("ru_RU.UTF-8").as_deref(), Some("ru"));
+        assert_eq!(language_of("de").as_deref(), Some("de"));
+        assert_eq!(language_of("C.UTF-8"), None);
+        assert_eq!(language_of("POSIX"), None);
+        assert_eq!(language_of(""), None);
+    }
 
     #[test]
     fn types_follow_the_file_name() {

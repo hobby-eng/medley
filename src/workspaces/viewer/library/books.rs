@@ -813,6 +813,7 @@ impl Library {
                         .map_or(0, |reading| reading.mode);
                     books.set_mode(i32::from(mode));
                     books.set_can_search_web(cfg!(feature = "network"));
+                    books.set_can_translate(cfg!(feature = "translate"));
                     books.set_can_speak(crate::platform::speech::available());
                     books.set_finding(false);
                     self.forget_find(ui);

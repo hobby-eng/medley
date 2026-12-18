@@ -1,12 +1,9 @@
 //! Every row of every menu answers a click of the mouse: the menu bar's menus, their submenus and
 //! the last level, and a photo's menu. The chosen rows are only recorded here, so no command
 //! runs; that each command does its work is checked by the tests of its own part.
-use super::super::{MenuItem, MenuRows, library};
-use super::{Headless, Outcome, folder, global_rows, wait};
-use slint::{
-    ComponentHandle, LogicalPosition, Model, PhysicalSize,
-    platform::{PointerEventButton, WindowEvent},
-};
+use super::super::{MenuItem, MenuRows};
+use super::{Headless, Outcome, click, folder, global_rows, wait};
+use slint::{ComponentHandle, Model, PhysicalSize, platform::PointerEventButton};
 use std::{cell::RefCell, error::Error, rc::Rc};
 
 /// The height of a row, of a rule above a row, and the padding of a menu, as
@@ -25,17 +22,6 @@ const SUB_WIDTH: f32 = 236.0;
 /// width, as `ui/menubar.slint` places them in the window.
 const BAR_Y: f32 = 78.0;
 const MENU_TOP: f32 = 96.0;
-
-fn click(ui: &super::super::Main, x: f32, y: f32, button: PointerEventButton) {
-    let position = LogicalPosition::new(x, y);
-    ui.window()
-        .dispatch_event(WindowEvent::PointerMoved { position });
-    ui.window()
-        .dispatch_event(WindowEvent::PointerPressed { position, button });
-    ui.window()
-        .dispatch_event(WindowEvent::PointerReleased { position, button });
-    slint::platform::update_timers_and_animations();
-}
 
 /// A click outside closes the last open level of a menu; three close every level. Each lands
 /// somewhere else, so that two are never one double click.
@@ -158,17 +144,9 @@ fn every_menu_row_answers_a_click() -> Outcome {
     }
     let base = folder()?;
     let result = (|| -> Outcome {
-        let ui = super::super::Main::new()?;
-        ui.set_thumbnail_cache(false);
-        // Tall enough that no menu or submenu is moved to fit the window.
-        ui.window().set_size(PhysicalSize::new(1400, 1500));
-        ui.show()?;
-        super::super::commands::wire(&ui);
-        let _viewer = library::wire(
-            &ui,
-            Vec::new(),
-            Rc::new(|_| {}),
-            Some(crate::albums::Store::at(base.join(".medley-albums"))),
+        let (ui, _viewer) = super::wired(
+            &base.join(".medley-albums"),
+            Some(PhysicalSize::new(1400, 1500)),
         )?;
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
         wait(&ui, "the listing", |ui| {
@@ -269,16 +247,9 @@ fn every_leaf(ui: &super::super::Main) -> Vec<(i32, Vec<MenuItem>, MenuItem)> {
 fn ready_window(
     base: &std::path::Path,
 ) -> Result<(super::super::Main, slint::Timer), Box<dyn Error>> {
-    let ui = super::super::Main::new()?;
-    ui.set_thumbnail_cache(false);
-    ui.window().set_size(PhysicalSize::new(1400, 1500));
-    ui.show()?;
-    super::super::commands::wire(&ui);
-    let viewer = library::wire(
-        &ui,
-        Vec::new(),
-        Rc::new(|_| {}),
-        Some(crate::albums::Store::at(base.join(".medley-albums"))),
+    let (ui, viewer) = super::wired(
+        &base.join(".medley-albums"),
+        Some(PhysicalSize::new(1400, 1500)),
     )?;
     ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
     wait(&ui, "the listing", |ui| {
