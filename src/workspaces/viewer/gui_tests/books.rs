@@ -192,6 +192,61 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
         // Copy as quote, with the book's title and author taken when it opened.
         books.invoke_text_action(1, 0, 4);
         assert_eq!(ui.get_browser_status(), "Copied the quote.");
+        // Text chosen is highlighted in green and kept with a note; a row opens it, chosen.
+        books.invoke_text_action(12, 0, 4);
+        books.set_chosen_note("Opening words".into());
+        books.invoke_text_action(6, 5, 9);
+        let kept: Vec<(i32, i32, i32, String)> = books
+            .get_marks()
+            .iter()
+            .filter(|mark| mark.from >= 0)
+            .map(|mark| (mark.colour, mark.from, mark.to, mark.text.to_string()))
+            .collect();
+        assert_eq!(
+            kept,
+            [
+                (2, 0, 4, "“Once”".to_owned()),
+                (0, 5, 9, "“upon” — Opening words".to_owned())
+            ]
+        );
+        // The same words chosen with a space after them are the same text kept: blue now.
+        books.invoke_text_action(13, 0, 5);
+        assert_eq!(
+            books
+                .get_marks()
+                .iter()
+                .filter(|mark| mark.from >= 0)
+                .count(),
+            2,
+            "no new row"
+        );
+        // The note field opens with the note the text has.
+        books.set_chosen_note("".into());
+        books.invoke_text_action(7, 5, 10);
+        assert_eq!(books.get_chosen_note(), "Opening words");
+        let row = books
+            .get_marks()
+            .iter()
+            .position(|mark| mark.colour == 3)
+            .ok_or("no highlight row")?;
+        let before = books.get_chosen();
+        books.invoke_open_mark(i32::try_from(row)?);
+        assert_eq!(books.get_chosen(), before + 1);
+        assert_eq!((books.get_choose_from(), books.get_choose_to()), (0, 4));
+        books.invoke_remove_mark(i32::try_from(row)?);
+        assert!(
+            books.get_marks().iter().all(|mark| mark.colour != 3),
+            "taken away"
+        );
+        assert_eq!(
+            books
+                .get_marks()
+                .iter()
+                .filter(|mark| mark.from >= 0)
+                .count(),
+            1,
+            "the note stays"
+        );
         if poppler {
             // A PDF page is signed into a new copy; the book stays as it was.
             books.invoke_open(2);

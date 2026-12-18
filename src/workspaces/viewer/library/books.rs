@@ -19,6 +19,8 @@ use std::{
 
 /// The widest page drawn, in pixels.
 const WIDEST: u32 = 2400;
+/// The most characters of highlighted text a row of Bookmarks and notes shows.
+const MARK_TEXT: usize = 80;
 /// The largest PDF signed, in bytes.
 const LARGEST_PDF: u64 = 256 * 1024 * 1024;
 /// A signature's shape, width over height, as the box on the page keeps it.
@@ -455,18 +457,37 @@ impl Library {
             .get(&path)
             .cloned()
             .unwrap_or_default();
+        let number = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
         let mut marks: Vec<MarkRow> = reading
             .bookmarks
             .iter()
             .map(|mark| (mark, false))
             .chain(reading.notes.iter().map(|mark| (mark, true)))
             .map(|(mark, note)| MarkRow {
-                page: i32::try_from(mark.page).unwrap_or(i32::MAX),
+                page: number(mark.page),
                 text: mark.text.clone().into(),
                 note,
+                colour: 0,
+                from: -1,
+                to: -1,
             })
             .collect();
-        marks.sort_by_key(|mark| (mark.page, mark.note));
+        // Text chosen and kept: a little of it, then its note.
+        marks.extend(reading.highlights.iter().map(|kept| {
+            let mut shown = format!("“{}”", book::shortened(&kept.text, MARK_TEXT));
+            if !kept.note.is_empty() {
+                shown.push_str(&format!(" — {}", kept.note));
+            }
+            MarkRow {
+                page: number(kept.page),
+                text: shown.into(),
+                note: !kept.note.is_empty(),
+                colour: i32::from(kept.colour),
+                from: number(kept.start),
+                to: number(kept.end),
+            }
+        }));
+        marks.sort_by_key(|mark| (mark.page, mark.from, mark.note));
         self.books.marks.set_vec(marks);
         self.show_bookmarked(ui);
     }
@@ -536,7 +557,7 @@ impl Library {
         self.show_marks(ui);
     }
 
-    /// Removes the bookmark or note at row `row` of the list beside the page.
+    /// Removes the bookmark, note or text kept at row `row` of the list beside the page.
     fn remove_mark(&mut self, ui: &Main, row: usize) {
         let Some(path) = self.books.open.as_ref().map(|open| open.path.clone()) else {
             return;
@@ -548,6 +569,14 @@ impl Library {
         let text = chosen.text.to_string();
         let kept = self.books.change(|shelf| {
             let reading = shelf.books.entry(path).or_default();
+            // Text chosen and kept is known by where it lies on its page.
+            if let (Ok(start), Ok(end)) = (usize::try_from(chosen.from), usize::try_from(chosen.to))
+            {
+                reading
+                    .highlights
+                    .retain(|kept| !kept.lies_at(page, start, end));
+                return;
+            }
             let marks = if chosen.note {
                 &mut reading.notes
             } else {
@@ -564,6 +593,18 @@ impl Library {
             ui.global::<Books>().set_problem(error.into());
         }
         self.show_marks(ui);
+    }
+
+    /// A row of Bookmarks and notes opened: its page, with the text it keeps chosen there.
+    fn open_mark(&mut self, ui: &Main, row: usize) {
+        let Some(mark) = self.books.marks.row_data(row) else {
+            return;
+        };
+        let page = usize::try_from(mark.page).unwrap_or(1);
+        match (usize::try_from(mark.from), usize::try_from(mark.to)) {
+            (Ok(start), Ok(end)) => self.choose_on_page(ui, page, start, end),
+            _ => self.go_to(ui, page),
+        }
     }
 
     /// Takes what the book threads report; on the window's timer.
@@ -918,6 +959,11 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     on!(on_find, |library, ui, forward, from, to| library
         .find_in_book(&ui, forward, from, to));
     on!(on_unbookmark, |library, ui| library.unbookmark(&ui));
+    on!(on_open_mark, |library, ui, row| {
+        if let Ok(row) = usize::try_from(row) {
+            library.open_mark(&ui, row);
+        }
+    });
     on!(on_stop_reading, |library, ui| {
         let _ = ui;
         library.stop_reading();

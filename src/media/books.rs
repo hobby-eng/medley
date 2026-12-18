@@ -160,11 +160,7 @@ fn title_of(chapter: &str) -> Option<String> {
         .lines()
         .map(str::trim)
         .find(|line| !line.is_empty())?;
-    let mut title: String = line.chars().take(TITLE).collect();
-    if line.chars().count() > TITLE {
-        title.push('…');
-    }
-    Some(title)
+    Some(shortened(line, TITLE))
 }
 
 /// An EPUB's contents from its own table: the navigation document of EPUB 3, else the NCX of
@@ -493,7 +489,7 @@ fn package_details(opf: &str) -> Details {
         publisher: first("publisher"),
         year: first("date").and_then(|date| year_of(&date)),
         isbn: texts("identifier").iter().find_map(|id| isbn_of(id)),
-        annotation: first("description").map(|text| shortened(&text_of(&text))),
+        annotation: first("description").map(|text| shortened(&text_of(&text), ANNOTATION)),
         series,
         ..Details::default()
     }
@@ -535,7 +531,7 @@ fn title_info(xml: &str) -> Details {
         series,
         // FictionBook's `style` marks words, not a style sheet: its words stay.
         annotation: Some(section(info, "annotation"))
-            .map(|raw| shortened(&text_of(&unwrapped(raw, "style"))))
+            .map(|raw| shortened(&text_of(&unwrapped(raw, "style")), ANNOTATION))
             .filter(|a| !a.is_empty()),
         publisher: text(publish, "publisher"),
         year: text(publish, "year")
@@ -628,12 +624,16 @@ fn isbn_of(identifier: &str) -> Option<String> {
     valid.then(|| value.to_uppercase())
 }
 
-/// A text cut at a word near `ANNOTATION` characters.
-fn shortened(text: &str) -> String {
+/// A text cut at a word near `most` characters, with `…` where it was cut: at the last space
+/// or line break in the second half, else right there, as in text without spaces.
+pub fn shortened(text: &str, most: usize) -> String {
     let text = text.trim();
-    match text.char_indices().nth(ANNOTATION) {
+    match text.char_indices().nth(most) {
         Some((cut, _)) => {
-            let cut = text[..cut].rfind(' ').unwrap_or(cut);
+            let cut = text[..cut]
+                .rfind(char::is_whitespace)
+                .filter(|&at| at >= cut / 2)
+                .unwrap_or(cut);
             format!("{}…", text[..cut].trim_end())
         }
         None => text.to_owned(),
@@ -1621,5 +1621,14 @@ mod tests {
             .map(|(_, text)| text)
             .collect();
         assert_eq!(first_two, ["1", "2"]);
+    }
+
+    #[test]
+    fn a_text_is_cut_at_a_word_in_its_second_half() {
+        assert_eq!(shortened("short", 10), "short");
+        assert_eq!(shortened("one two three four", 12), "one two…");
+        // One early space is no place to cut: the text is cut where it reaches the limit.
+        let long = format!("第一章 {}", "字".repeat(40));
+        assert_eq!(shortened(&long, 20).chars().count(), 21);
     }
 }

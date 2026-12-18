@@ -191,11 +191,25 @@ fn books(ui: &Main, text: bool) {
             page: 2,
             text: "Page 2".into(),
             note: false,
+            colour: 0,
+            from: -1,
+            to: -1,
         },
         MarkRow {
             page: 3,
             text: "The lighthouse keeper's first line".into(),
             note: true,
+            colour: 0,
+            from: -1,
+            to: -1,
+        },
+        MarkRow {
+            page: 3,
+            text: "“the gulls went on with their quarrel” — the sound of the harbour".into(),
+            note: true,
+            colour: 2,
+            from: 40,
+            to: 76,
         },
     ])));
     ui.global::<Organizer>().set_browse(8);

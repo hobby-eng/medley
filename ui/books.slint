@@ -4,13 +4,16 @@
 import { ListView, LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
 import { Typing } from "common/typing.slint";
+import { Swatch } from "common/colour.slint";
 import { Picker } from "common/widgets.slint";
 import { Action, Caption, Heading, Rule } from "common/browser.slint";
 
 // One book of the list; `place` says where reading goes on.
 export struct BookRow { name: string, kind: string, place: string }
-// A bookmark or a note of the open book.
-export struct MarkRow { page: int, text: string, note: bool }
+// A bookmark, a note or text chosen and kept, of the open book: its page, what it says, whether
+// it is a note, its highlight colour (0 none, 1 yellow, 2 green, 3 blue, 4 pink), and the byte
+// offsets of the text chosen on the page, -1 for a bookmark or a note on the page.
+export struct MarkRow { page: int, text: string, note: bool, colour: int, from: int, to: int }
 // A line of the open book's contents: a chapter's title and the page it starts on.
 export struct ContentsRow { title: string, page: int }
 
@@ -75,10 +78,15 @@ export global Books {
     callback look-changed();
     // Done with the text chosen on the page shown, between two byte offsets of it, equal when
     // nothing is chosen: 1 copy as a quote, 2 search the book, 3 search the web, 4 read aloud
-    // from there.
+    // from there, 6 keep it with the note typed, 7 fill the note field with its note, 11 to 14
+    // highlight it yellow, green, blue or pink.
     callback text-action(int, int, int);
     // Stops reading aloud: from the menu, and as the window hides.
     callback stop-reading();
+    // The note typed for the text chosen, which text-action 6 keeps with it.
+    in-out property <string> chosen-note;
+    // A row of Bookmarks and notes opened: its page, with its text chosen.
+    callback open-mark(int);
     in property <bool> can-search-web;
     in property <bool> can-speak;
     in property <bool> speaking;
@@ -205,6 +213,10 @@ export component BooksPane inherits VerticalLayout {
         property <color> paper: Books.theme == 1 ? #fbfaf6 : Books.theme == 2 ? #f3ead6 : Books.theme == 3 ? #1d1e20 : Theme.panel;
         property <color> ink: Books.theme == 1 ? #1d1d1f : Books.theme == 2 ? #5b4636 : Books.theme == 3 ? #d6d6d2 : Theme.text;
         property <color> chosen-paper: Books.theme == 1 || Books.theme == 2 ? #b9d3f7 : Books.theme == 3 ? #3b5a86 : Theme.sel;
+        // A highlight's colour, 1 yellow, 2 green, 3 blue, 4 pink.
+        function highlight(colour: int) -> color {
+            return colour == 1 ? #e8c547 : colour == 2 ? #7bcf7b : colour == 3 ? #7fb3f5 : #f08fb8;
+        }
         // The text chosen on the page when the menu opened, as byte offsets.
         property <int> chosen-from;
         property <int> chosen-to;
@@ -229,7 +241,7 @@ export component BooksPane inherits VerticalLayout {
             self.chosen-from = Math.min(from, to);
             self.chosen-to = Math.max(from, to);
             self.menu-x = Math.max(0px, Math.min(x - self.absolute-position.x, self.width - 330px));
-            self.menu-y = Math.max(0px, Math.min(y - self.absolute-position.y, self.height - 420px));
+            self.menu-y = Math.max(0px, Math.min(y - self.absolute-position.y, self.height - 460px));
             reader-menu.show();
         }
         // Rust chose text on the page shown, such as a match found: it is chosen and in view.
@@ -463,11 +475,15 @@ export component BooksPane inherits VerticalLayout {
                         border-radius: 4px;
                         background: mark-touch.has-hover ? Theme.hover : transparent;
                         // Under the row's text, so the × above it takes its own click.
-                        mark-touch := TouchArea { clicked => { Books.go(mark.page); } }
+                        mark-touch := TouchArea { clicked => { Books.open-mark(i); } }
                         HorizontalLayout {
                             padding: 6px;
                             spacing: 6px;
-                            Text { text: (mark.note ? "✎ " : "★ ") + mark.page; color: Theme.accent; width: 48px; }
+                            Text {
+                                text: (mark.colour > 0 ? "● " : mark.note ? "✎ " : "★ ") + mark.page;
+                                color: mark.colour > 0 ? reader.highlight(mark.colour) : Theme.accent;
+                                width: 48px;
+                            }
                             mark-text := Text { text: mark.text; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
                             Text { text: "×"; color: Theme.muted; width: 12px; accessible-role: button; accessible-label: "Remove"; TouchArea { clicked => { Books.remove-mark(i); } } }
                         }
@@ -503,6 +519,20 @@ export component BooksPane inherits VerticalLayout {
                     MenuLine { text: "Copy as quote"; chosen => { reader-menu.close(); Books.text-action(1, reader.chosen-from, reader.chosen-to); } }
                     MenuLine { text: "Search in the book"; chosen => { reader-menu.close(); Books.text-action(2, reader.chosen-from, reader.chosen-to); } }
                     if Books.can-search-web: MenuLine { text: "Search the web"; chosen => { reader-menu.close(); Books.text-action(3, reader.chosen-from, reader.chosen-to); } }
+                    // Highlight in one of four colours.
+                    HorizontalLayout {
+                        height: 30px;
+                        spacing: 6px;
+                        padding-left: 10px;
+                        Caption { text: "Highlight"; horizontal-stretch: 1; }
+                        for name[c] in ["yellow", "green", "blue", "pink"]: Swatch {
+                            y: 2px;
+                            colour: reader.highlight(c + 1);
+                            label: "Highlight " + name;
+                            picked => { reader-menu.close(); Books.text-action(11 + c, reader.chosen-from, reader.chosen-to); }
+                        }
+                    }
+                    MenuLine { text: "Add note…"; chosen => { reader-menu.close(); Books.text-action(7, reader.chosen-from, reader.chosen-to); note-popup.show(); } }
                     Rule {}
                 }
                 if Books.is-text && Books.can-speak && !Books.speaking: MenuLine { text: reader.chosen-to > reader.chosen-from ? "Read aloud from here" : "Read the page aloud"; chosen => { reader-menu.close(); Books.text-action(4, reader.chosen-from, reader.chosen-to); } }
@@ -537,6 +567,36 @@ export component BooksPane inherits VerticalLayout {
                 }
                 Rule {}
                 MenuLine { text: "Full screen"; chosen => { reader-menu.close(); Books.full-screen(); } }
+            }
+        }
+    }
+    // A note on the text chosen.
+    note-popup := PopupWindow {
+        x: Math.max(0px, (reader.width - 380px) / 2);
+        y: 64px;
+        width: 380px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.panel;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.edge;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Heading { text: "Note on the text chosen"; font-size: 13px; height: 24px; }
+                note-field := LineEdit {
+                    text <=> Books.chosen-note;
+                    placeholder-text: "Your note";
+                    init => { self.focus(); }
+                    accepted => { note-popup.close(); Books.text-action(6, reader.chosen-from, reader.chosen-to); reader.focus(); }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Action { text: "Cancel"; compact: true; clicked => { note-popup.close(); reader.focus(); } }
+                    Action { text: "Add note"; primary: true; compact: true; available: Books.chosen-note != ""; clicked => { note-popup.close(); Books.text-action(6, reader.chosen-from, reader.chosen-to); reader.focus(); } }
+                }
             }
         }
     }

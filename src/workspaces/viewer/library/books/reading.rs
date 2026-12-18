@@ -1,6 +1,6 @@
 //! The reader's menu and Find for books read as text: the text chosen copied as a quote,
-//! looked for through the book or on the web, read aloud; Find from page to page; the contents;
-//! a bookmark taken away. The text chosen comes as byte offsets of the page shown, which is the
+//! looked for through the book or on the web, read aloud, highlighted or kept with a note; Find
+//! from page to page; the contents; a bookmark taken away. The text chosen comes as byte offsets of the page shown, which is the
 //! text Rust gave the window; other pages are read as the reader shows them, on a thread, once
 //! StegoCode is closed.
 use super::super::{Books, ContentsRow, Library, Main};
@@ -10,12 +10,19 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 use std::sync::{Arc, atomic::AtomicU64, atomic::Ordering};
 
 /// The menu's actions on the text chosen, as ui/books.slint numbers them; Stop has a callback
-/// of its own.
+/// of its own. 7 fills the note field with the note the text chosen has, before it is typed.
 const QUOTE: i32 = 1;
 const SEARCH_BOOK: i32 = 2;
 #[cfg(feature = "network")]
 const SEARCH_WEB: i32 = 3;
 const READ_ALOUD: i32 = 4;
+const NOTE: i32 = 6;
+const NOTE_FIELD: i32 = 7;
+/// Highlight in colour 1 to 4: 11 to 14.
+const HIGHLIGHT: std::ops::RangeInclusive<i32> = 11..=14;
+
+/// The most characters of the text chosen kept with a highlight or a note.
+const KEPT_TEXT: usize = 2000;
 
 /// The longest text searched for on the web, in characters.
 #[cfg(feature = "network")]
@@ -28,6 +35,19 @@ pub(super) struct Match {
     page: usize,
     start: usize,
     end: usize,
+}
+
+/// The byte offsets of the text chosen between `from` and `to`, either way round, without the
+/// white space at its ends, so the same words chosen twice lie at the same place.
+fn trimmed(text: &str, from: i32, to: i32) -> (usize, usize) {
+    let chosen = between(text, from, to);
+    let start = usize::try_from(from.min(to)).unwrap_or(0);
+    let lead = chosen.len() - chosen.trim_start().len();
+    let tail = chosen.len() - chosen.trim_end().len();
+    (
+        start + lead,
+        (start + chosen.len() - tail).max(start + lead),
+    )
 }
 
 /// The page's text between two byte offsets, either way round; empty when they are not on
@@ -125,10 +145,87 @@ impl Library {
                 let rest = shown.get(start..).unwrap_or(&shown).to_owned();
                 self.read_aloud(ui, rest);
             }
+            NOTE_FIELD => {
+                let (start, end) = trimmed(&shown, from, to);
+                let earlier = self
+                    .kept_at(start, end)
+                    .map(|kept| kept.note)
+                    .unwrap_or_default();
+                books.set_chosen_note(earlier.into());
+            }
+            NOTE if !chosen.is_empty() => {
+                let note = books.get_chosen_note().trim().to_owned();
+                let (start, end) = trimmed(&shown, from, to);
+                if note.is_empty() {
+                    ui.set_browser_status("Type a note to keep with the text.".into());
+                } else if self.keep_chosen(ui, start, end, &chosen, 0, note) {
+                    books.set_chosen_note("".into());
+                }
+            }
+            colour if HIGHLIGHT.contains(&colour) && !chosen.is_empty() => {
+                let colour = u8::try_from(colour - HIGHLIGHT.start() + 1).unwrap_or(1);
+                let (start, end) = trimmed(&shown, from, to);
+                self.keep_chosen(ui, start, end, &chosen, colour, String::new());
+            }
             _ => {}
         }
     }
 
+    /// The text kept at this place of the page shown, if any.
+    fn kept_at(&mut self, start: usize, end: usize) -> Option<crate::books::Highlight> {
+        let (path, page) = self.books.open.as_ref().map(|o| (o.path.clone(), o.page))?;
+        self.books
+            .shelf()
+            .books
+            .get(&path)?
+            .highlights
+            .iter()
+            .find(|kept| kept.lies_at(page, start, end))
+            .cloned()
+    }
+
+    /// Keeps the text chosen, between `start` and `end` of the page shown, with the book:
+    /// highlighted in `colour` or with a note. The same text kept again takes the new colour, or
+    /// the new note. Returns whether it was kept.
+    fn keep_chosen(
+        &mut self,
+        ui: &Main,
+        start: usize,
+        end: usize,
+        chosen: &str,
+        colour: u8,
+        note: String,
+    ) -> bool {
+        let Some((path, page)) = self.books.open.as_ref().map(|o| (o.path.clone(), o.page)) else {
+            return false;
+        };
+        let kept = crate::books::Highlight {
+            page,
+            start,
+            end,
+            colour,
+            text: crate::media::books::shortened(chosen, KEPT_TEXT),
+            note,
+        };
+        let changed = self.books.change(|shelf| {
+            let reading = shelf.books.entry(path).or_default();
+            match reading
+                .highlights
+                .iter_mut()
+                .find(|earlier| earlier.lies_at(page, start, end))
+            {
+                Some(earlier) if kept.note.is_empty() => earlier.colour = kept.colour,
+                Some(earlier) => earlier.note = kept.note,
+                None => reading.highlights.push(kept),
+            }
+        });
+        let kept = changed.is_ok();
+        if let Err(error) = changed {
+            ui.global::<Books>().set_problem(error.into());
+        }
+        self.show_marks(ui);
+        kept
+    }
     /// The text chosen as a quote: in quotation marks, then the book's author and title, when
     /// it can be read now, and the page.
     fn quote(&self, chosen: &str) -> String {
@@ -293,13 +390,22 @@ impl Library {
         }
     }
 
-    /// A match found: chosen now on the page shown, else once its page is drawn.
+    /// A match found: chosen on its page.
     fn show_match(&mut self, ui: &Main, found: Match) {
         ui.set_browser_status("".into());
-        let here = self.books.open.as_ref().map(|open| open.page);
         let (page, start, end) = (found.page, found.start, found.end);
         self.books.last_match = Some(found);
-        if here == Some(page) {
+        self.choose_on_page(ui, page, start, end);
+    }
+
+    /// Chooses text on page `page`: now when it shows, else once it is drawn.
+    pub(super) fn choose_on_page(&mut self, ui: &Main, page: usize, start: usize, end: usize) {
+        if self
+            .books
+            .open
+            .as_ref()
+            .is_some_and(|open| open.page == page)
+        {
             self.choose(ui, start, end);
         } else {
             self.books.choose_on = Some((page, (start, end)));

@@ -14,10 +14,15 @@ export global Colours {
 }
 
 // One of the usual colours.
-component Swatch inherits Rectangle {
+export component Swatch inherits Rectangle {
     in property <color> colour;
     in property <bool> current;
+    // What a screen reader names it.
+    in property <string> label;
     callback picked();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.picked(); }
     width: 26px;
     height: 26px;
     border-radius: 4px;
@@ -127,9 +132,7 @@ export component ColourField inherits HorizontalLayout {
                         y: Math.floor(i / 8) * 30px;
                         colour: colour;
                         current: root.known && Colours.of(root.text) == colour;
-                        accessible-role: button;
-                        accessible-label: Colours.code(colour);
-                        accessible-action-default => { root.choose(colour); panel.close(); }
+                        label: Colours.code(colour);
                         picked => { root.choose(colour); panel.close(); }
                     }
                 }

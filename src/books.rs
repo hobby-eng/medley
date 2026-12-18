@@ -1,7 +1,10 @@
 //! What Medley keeps of the books read, in `books.txt` beside the albums (by default
-//! `~/.local/share/medley`) for this account alone, never in the books: the last page of each book, its bookmarks and its notes, each tied
-//! to a page. Lines are `P`, `B` or `N`, the book's path, the page and, for a bookmark or a note,
-//! its text, separated by tabs; a tab, a line break and a backslash in a field are escaped.
+//! `~/.local/share/medley`) for this account alone, never in the books: the last page of each
+//! book, its bookmarks and its notes, each tied to a page, and text chosen on a page and kept,
+//! highlighted or with a note. Lines are `P`, `B`, `N` or `H`, the book's path, the page and,
+//! for a bookmark or a note, its text; for text kept, its start and end on the page, its colour,
+//! the text and its note; separated by tabs. A tab, a line break and a backslash in a field are
+//! escaped.
 use crate::files::{self, owner};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -16,12 +19,36 @@ pub struct Mark {
     pub text: String,
 }
 
+/// Text chosen on a page and kept: its byte offsets on the page as the reader shows it, its
+/// colour (0 none, a note alone; 1 yellow, 2 green, 3 blue, 4 pink), the text itself, and a
+/// note on it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Highlight {
+    pub page: usize,
+    pub start: usize,
+    pub end: usize,
+    pub colour: u8,
+    pub text: String,
+    pub note: String,
+}
+
+/// The highlight colours' names, from 1.
+pub const COLOURS: [&str; 4] = ["yellow", "green", "blue", "pink"];
+
+impl Highlight {
+    /// Whether it lies at this place of this page.
+    pub fn lies_at(&self, page: usize, start: usize, end: usize) -> bool {
+        (self.page, self.start, self.end) == (page, start, end)
+    }
+}
+
 /// What is kept of one book.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reading {
     pub last_page: Option<usize>,
     pub bookmarks: Vec<Mark>,
     pub notes: Vec<Mark>,
+    pub highlights: Vec<Highlight>,
 }
 
 /// Every book's reading, by path.
@@ -101,6 +128,35 @@ impl Shelf {
                 "P" => reading.last_page = Some(page),
                 "B" => reading.bookmarks.push(Mark { page, text }),
                 "N" => reading.notes.push(Mark { page, text }),
+                "H" => {
+                    let number = |at: usize| fields.get(at).and_then(|f| f.parse::<usize>().ok());
+                    let (Some(start), Some(end), Some(colour)) = (number(3), number(4), number(5))
+                    else {
+                        continue;
+                    };
+                    let Ok(colour) = u8::try_from(colour) else {
+                        continue;
+                    };
+                    let note = fields.get(7).map(|t| unescape(t)).unwrap_or_default();
+                    // Text kept with neither a colour nor a note, or beyond what a window can
+                    // point at, is left out.
+                    let reachable = i32::try_from(end).is_ok();
+                    if start >= end
+                        || !reachable
+                        || usize::from(colour) > COLOURS.len()
+                        || (colour == 0 && note.is_empty())
+                    {
+                        continue;
+                    }
+                    reading.highlights.push(Highlight {
+                        page,
+                        start,
+                        end,
+                        colour,
+                        text: fields.get(6).map(|t| unescape(t)).unwrap_or_default(),
+                        note,
+                    });
+                }
                 _ => {}
             }
         }
@@ -130,6 +186,17 @@ impl Shelf {
                     escape(&mark.text)
                 ));
             }
+            for kept in &reading.highlights {
+                text.push_str(&format!(
+                    "H\t{path}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                    kept.page,
+                    kept.start,
+                    kept.end,
+                    kept.colour,
+                    escape(&kept.text),
+                    escape(&kept.note)
+                ));
+            }
         }
         text
     }
@@ -151,10 +218,30 @@ impl Shelf {
     pub fn notes_text(&self, book: &Path) -> String {
         let mut text = format!("Notes on {}\n\n", files::label(book));
         if let Some(reading) = self.books.get(book) {
-            let mut notes = reading.notes.clone();
-            notes.sort_by_key(|note| note.page);
-            for note in notes {
-                text.push_str(&format!("Page {}: {}\n\n", note.page, note.text));
+            // Notes on pages and on text chosen, by page and in the page's order.
+            let mut entries: Vec<(usize, usize, String)> = reading
+                .notes
+                .iter()
+                .map(|note| (note.page, 0, format!("Page {}: {}", note.page, note.text)))
+                .collect();
+            entries.extend(reading.highlights.iter().map(|kept| {
+                let mut entry = format!("Page {}", kept.page);
+                if let Some(name) = usize::from(kept.colour)
+                    .checked_sub(1)
+                    .and_then(|at| COLOURS.get(at))
+                {
+                    entry.push_str(&format!(", {name}"));
+                }
+                entry.push_str(&format!(": “{}”", kept.text));
+                if !kept.note.is_empty() {
+                    entry.push_str(&format!(" — {}", kept.note));
+                }
+                (kept.page, kept.start + 1, entry)
+            }));
+            entries.sort_by_key(|(page, at, _)| (*page, *at));
+            for (_, _, entry) in entries {
+                text.push_str(&entry);
+                text.push_str("\n\n");
             }
         }
         text
@@ -183,8 +270,23 @@ mod tests {
             page: 5,
             text: "Early".into(),
         });
+        reading.highlights.push(Highlight {
+            page: 5,
+            start: 3,
+            end: 9,
+            colour: 2,
+            text: "a\tline".into(),
+            note: "Mind this".into(),
+        });
         let read = Shelf::parse(&shelf.text());
         assert_eq!(read, shelf);
+        assert!(
+            Shelf::parse("H\t/a.pdf\t2\t9\t3\t1\tbackwards\t\nH\t/a.pdf\t2\t1\t3\t9\tcolour\t\n")
+                .books
+                .values()
+                .all(|reading| reading.highlights.is_empty()),
+            "a highlight ending before it starts, or of no colour there is, is left out"
+        );
         assert!(
             Shelf::parse("P\trelative.pdf\t3\nB\t/a.pdf\tx\tno\nN\t/a.pdf\t0\tzero\n")
                 .books
@@ -192,5 +294,9 @@ mod tests {
         );
         let notes = shelf.notes_text(&book);
         assert!(notes.find("Page 5").unwrap_or(usize::MAX) < notes.find("Page 77").unwrap_or(0));
+        assert!(
+            notes.contains("Page 5, green: “a\tline” — Mind this"),
+            "{notes}"
+        );
     }
 }

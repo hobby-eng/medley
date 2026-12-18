@@ -120,7 +120,10 @@ pub(super) const ENTRIES: &[Entry] = &[
              never in the book, and Export notes… writes them to a new text file. In an EPUB or \
              FB2 the text can be chosen with the mouse; a right click opens the reader's menu: \
              Copy, Copy as quote (with the author, title and page), Search in the book, Search \
-             the web (in a build that may go online, in the browser, only on a click), Read \
+             the web (in a build that may go online, in the browser, only on a click), \
+             Highlight in yellow, green, blue or pink, Add note… on the text chosen (both kept \
+             with the bookmarks, listed beside the page, where a click chooses the text again, \
+             and written by Export notes…), Read \
              aloud from there (through Speech Dispatcher, where installed), Bookmark or remove \
              the bookmark, Select the page, Go to page…, Contents… (as the book names its \
              chapters), Find… (Ctrl+F, forward and back through the pages), the text's size and \
