@@ -406,7 +406,7 @@ impl<'a> Doc<'a> {
 
 /// The text with these ranges cut out and these insertions made, all in the original's
 /// positions.
-fn splice(xml: &str, mut edits: Vec<(std::ops::Range<usize>, String)>) -> String {
+pub(crate) fn splice(xml: &str, mut edits: Vec<(std::ops::Range<usize>, String)>) -> String {
     edits.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
     let mut out = xml.to_owned();
     for (range, text) in edits {
@@ -873,7 +873,7 @@ fn text(body: &str) -> String {
 }
 
 /// Text with XML's five entities and character references turned back into characters.
-fn unescape(text: &str) -> String {
+pub(crate) fn unescape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find('&') {
@@ -921,7 +921,7 @@ fn allowed(c: char) -> bool {
 }
 
 /// Text made safe inside an XML element; characters XML forbids are left out.
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     text.chars()
         .filter(|&c| allowed(c))
         .collect::<String>()

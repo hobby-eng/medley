@@ -257,12 +257,69 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
                 );
                 return;
             };
+            if ui.get_meta_tab() == 3 {
+                // The values changed, each with the item as the dialog showed it, which the worker
+                // checks against the file as it is then.
+                let rows = ui.get_meta_tags();
+                let changes: Vec<_> = library
+                    .meta_all
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, item)| {
+                        let now = rows.row_data(i)?.value.to_string();
+                        (now != item.value).then(|| (i, item.clone(), now))
+                    })
+                    .collect();
+                if changes.is_empty() {
+                    ui.set_browser_status("No value was changed; nothing was written.".into());
+                    return;
+                }
+                library.send(&ui, Request::WriteTags(photo, changes));
+                return;
+            }
             let (meta, target) = match ui.get_meta_tab() {
                 1 => (ui.get_meta_exif(), crate::media::annotate::Target::Exif),
                 2 => (ui.get_meta_xmp(), crate::media::annotate::Target::Xmp),
                 _ => (ui.get_meta(), crate::media::annotate::Target::Both),
             };
             library.send(&ui, Request::WriteMeta(photo, fields_of(&meta), target));
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    // All tags' camera data values are read for their tags before the dialog closes, so a
+    // typo costs nothing typed.
+    ui.on_meta_check(move || {
+        let (Some(ui), Ok(library)) = (weak.upgrade(), library.try_borrow()) else {
+            return slint::SharedString::default();
+        };
+        if ui.get_meta_tab() != 3 {
+            return slint::SharedString::default();
+        }
+        let rows = ui.get_meta_tags();
+        for (i, item) in library.meta_all.iter().enumerate() {
+            let Some(row) = rows.row_data(i) else {
+                continue;
+            };
+            if let crate::media::tags::Key::Exif(_, tag, kind, count) = item.key
+                && row.value.as_str() != item.value
+                && let Err(error) =
+                    crate::media::exif::value_of(tag, kind, count, &item.value, &row.value)
+            {
+                return format!("{}: {error}", item.name).into();
+            }
+        }
+        slint::SharedString::default()
+    });
+    let weak = ui.as_weak();
+    ui.on_meta_tag_edited(move |index, value| {
+        if let Some(ui) = weak.upgrade()
+            && let Ok(index) = usize::try_from(index)
+        {
+            let rows = ui.get_meta_tags();
+            if let Some(mut row) = rows.row_data(index) {
+                row.value = value;
+                rows.set_row_data(index, row);
+            }
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
@@ -793,6 +850,28 @@ fn meta_fields(fields: &crate::media::annotate::Fields, has_xmp: bool) -> MetaFi
     }
 }
 
+/// All tags' rows: each value with the kind it starts when it is the first of its kind.
+fn meta_tags(items: &[crate::media::tags::Item]) -> Vec<crate::workspaces::viewer::MetaTag> {
+    let mut previous = None;
+    items
+        .iter()
+        .map(|item| {
+            let heading = if previous == Some(item.group.as_str()) {
+                String::new()
+            } else {
+                item.group.clone()
+            };
+            previous = Some(item.group.as_str());
+            crate::workspaces::viewer::MetaTag {
+                heading: heading.into(),
+                name: item.name.as_str().into(),
+                value: item.value.as_str().into(),
+                editable: item.editable,
+            }
+        })
+        .collect()
+}
+
 /// Opens Edit metadata with the photo's fields, both standards and each on its own, or says why
 /// it cannot; `beside` says whether the photo's sidecar is Medley's to write.
 pub(super) fn show_meta(
@@ -810,6 +889,9 @@ pub(super) fn show_meta(
             ));
             ui.set_meta_tab(0);
             ui.set_meta_beside(beside);
+            ui.set_meta_tags(slint::ModelRc::new(slint::VecModel::from(meta_tags(
+                &found.all,
+            ))));
             ui.invoke_show_metadata();
         }
         Err(error) => ui.set_browser_status(error.into()),

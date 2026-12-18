@@ -173,7 +173,14 @@ pub(super) const ENTRIES: &[Entry] = &[
              writes them into a new copy where you choose, in the camera data and in XMP as the \
              Metadata Working Group pairs them, the image data byte for byte. The photo's own \
              XMP is updated and keeps every other property and language; the Camera data \
-             (EXIF) and XMP tabs edit one standard on its own. Save beside the photo keeps the \
+             (EXIF) and XMP tabs edit one standard on its own. All tags lists every value the \
+             file keeps that Medley can write, and lets each be changed that can be written \
+             back whole (not the maker's notes or the thumbnail's): every camera data tag of every \
+             directory in its own type (numbers, fractions such as 28/10, text, or bytes in \
+             hexadecimal), every XMP property with a value, the JPEG comment and PNG text. An \
+             emptied camera data tag, comment or PNG text is taken out; an emptied XMP value \
+             stays, empty. A value that does not read for its tag keeps the dialog open and says \
+             why. IPTC data is kept as it is. Save beside the photo keeps the \
              fields in its sidecar, photo.jpg.xmp, the keywords as its tags, when Medley wrote that sidecar \
              or there is none. The camera maker's own notes are left out of a copy. The \
              original never changes.",

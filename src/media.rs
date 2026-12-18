@@ -34,9 +34,11 @@ pub mod replace;
 pub mod resolution;
 pub mod scans;
 pub mod select;
+pub mod tags;
 pub mod text;
 #[cfg(feature = "translate")]
 pub mod translate;
 pub mod video;
 pub mod views;
 pub mod xmp;
+pub mod xmp_list;

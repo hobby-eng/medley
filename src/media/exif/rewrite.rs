@@ -51,13 +51,13 @@ const ASCII: u16 = 2;
 const GROWTH: usize = 1024;
 
 /// The directories a block holds, in the order this writer puts them.
-struct Found {
-    dirs: Vec<(Dir, Vec<Entry>)>,
+pub(super) struct Found {
+    pub(super) dirs: Vec<(Dir, Vec<Entry>)>,
     /// Where IFD1's JPEG preview lies in the block, when IFD1 is one this writer can move.
     preview: Option<Range<usize>>,
     /// Every directory and entry was read: none cut off, of an unknown type, out of the block,
     /// past the entry limit, and IFD1, if there is one, movable.
-    whole: bool,
+    pub(super) whole: bool,
 }
 
 impl Found {
@@ -89,7 +89,7 @@ pub fn readable(block: &[u8]) -> bool {
         .is_some_and(|found| found.whole)
 }
 
-fn read(tiff: &Tiff<'_>) -> Option<Found> {
+pub(super) fn read(tiff: &Tiff<'_>) -> Option<Found> {
     let first = tiff.u32(4)?;
     let (main, mut whole) = tiff.directory(first)?;
     let pointer = |entries: &[Entry], tag| {
@@ -245,8 +245,23 @@ pub enum Value {
     Bytes(Vec<u8>),
     /// Fractions, as the type RATIONAL.
     Rationals(Vec<(u32, u32)>),
+    /// Values of a TIFF type, each in big-endian order, turned for a little-endian block.
+    Typed(u16, Vec<u8>),
+    /// A UserComment's text, under the code ASCII when it is, else UNICODE in the block's order.
+    Comment(String),
     /// The tag goes.
     Remove,
+}
+
+/// The bytes of one value of a TIFF type that turn around in the other byte order: a rational
+/// is two longs.
+pub(super) fn unit(kind: u16) -> usize {
+    match kind {
+        3 | 8 => 2,
+        4 | 5 | 9 | 10 | 11 | 13 => 4,
+        12 => 8,
+        _ => 1,
+    }
 }
 
 const BYTE: u16 = 1;
@@ -270,6 +285,36 @@ impl Value {
             }
             Value::Bytes(bytes) if !bytes.is_empty() => {
                 Some((BYTE, u32::try_from(bytes.len()).ok()?, bytes.clone()))
+            }
+            Value::Typed(kind, bytes) if !bytes.is_empty() => {
+                let size = usize::try_from(width(*kind)?).ok()?;
+                if bytes.len() % size != 0 {
+                    return None;
+                }
+                let mut bytes = bytes.clone();
+                if little {
+                    for part in bytes.chunks_mut(unit(*kind)) {
+                        part.reverse();
+                    }
+                }
+                Some((*kind, u32::try_from(bytes.len() / size).ok()?, bytes))
+            }
+            Value::Comment(text) if !text.is_empty() => {
+                let mut bytes = Vec::new();
+                if text.is_ascii() {
+                    bytes.extend_from_slice(b"ASCII\0\0\0");
+                    bytes.extend_from_slice(text.as_bytes());
+                } else {
+                    bytes.extend_from_slice(b"UNICODE\0");
+                    for unit in text.encode_utf16() {
+                        bytes.extend(if little {
+                            unit.to_le_bytes()
+                        } else {
+                            unit.to_be_bytes()
+                        });
+                    }
+                }
+                Some((7, u32::try_from(bytes.len()).ok()?, bytes))
             }
             Value::Rationals(values) if !values.is_empty() => Some((
                 RATIONAL,

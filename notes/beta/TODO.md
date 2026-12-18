@@ -818,7 +818,7 @@ already done in Settings.
      the direction of travel is prepared ahead. The grid keeps its quick small thumbnails.
 151. reported (2026-12-18). Save a copy "no larger than 500 KB" gave 507,058 bytes:
      KB counted 1024 bytes; services and file managers count 1000. KB and MB count 1000.
-152. asked (2026-12-18; replaces the few-fields form of 79). Edit metadata shows and edits
+152. done (2026-12-18; replaces the few-fields form of 79; IPTC, which Medley does not write, stays as it is). Edit metadata shows and edits
      every piece of metadata the file holds: an EXIF tab with every tag of every directory, an
      XMP tab with every property, and a block for each other kind the file keeps and Medley can
      write (IPTC, the JPEG comment, PNG text), each value editable.

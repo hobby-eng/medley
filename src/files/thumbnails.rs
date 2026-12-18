@@ -221,20 +221,8 @@ fn absolute(path: &Path) -> Result<PathBuf, String> {
 
 /// The keyword and text of a `tEXt` chunk or of an uncompressed `iTXt` chunk.
 fn text<'a>(chunk: &container::Chunk<'a>) -> Option<(&'a [u8], &'a [u8])> {
-    let split = chunk.data.iter().position(|b| *b == 0)?;
-    let (keyword, rest) = (&chunk.data[..split], &chunk.data[split + 1..]);
-    match &chunk.kind {
-        b"tEXt" => Some((keyword, rest)),
-        // Compression flag 0, then the method, a language tag and a translated keyword.
-        b"iTXt" if rest.first() == Some(&0) => {
-            let rest = rest.get(2..)?;
-            let language = rest.iter().position(|b| *b == 0)?;
-            let rest = &rest[language + 1..];
-            let translated = rest.iter().position(|b| *b == 0)?;
-            Some((keyword, &rest[translated + 1..]))
-        }
-        _ => None,
-    }
+    let text = container::png_text(chunk).filter(|text| !text.compressed)?;
+    Some((text.keyword, text.text))
 }
 
 /// A PNG of `image` with `texts` as `tEXt` chunks right after its header.

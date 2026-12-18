@@ -153,6 +153,8 @@ pub(super) enum Request {
     SplitScans(u64),
     /// Read the description, author, copyright, date and keywords of photo `g` at this path.
     ReadMeta(u64, PathBuf),
+    /// Edit metadata's All tags: these values, by their place in the list, into a new copy.
+    WriteTags(PathBuf, Vec<(usize, crate::media::tags::Item, String)>),
     /// Write these fields into the chosen standards of a new copy of the photo, named where the
     /// person chooses.
     WriteMeta(
@@ -161,12 +163,11 @@ pub(super) enum Request {
         crate::media::annotate::Target,
     ),
 }
-/// Writes the fields into a new copy of the photo and says where; `Ok` with the reason when
+/// Writes `copy_of` the photo into a new file and says where; `Ok` with the reason when
 /// nothing was written, `Err` only when the chooser itself failed.
 fn write_meta(
     path: &std::path::Path,
-    fields: &crate::media::annotate::Fields,
-    standards: crate::media::annotate::Target,
+    copy_of: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>,
 ) -> Result<String, String> {
     let bytes = match files::read_preview(path) {
         Ok(bytes) => bytes,
@@ -177,7 +178,7 @@ fn write_meta(
     } else {
         "jpg"
     };
-    let copy = match crate::media::annotate::write_to(&bytes, fields, standards) {
+    let copy = match copy_of(&bytes) {
         Ok(copy) => copy,
         Err(error) => return Ok(error),
     };
@@ -644,7 +645,14 @@ impl Worker {
                 send(&self.events, Event::Meta(g, path, found))?;
             }
             Request::WriteMeta(path, fields, target) => {
-                let message = write_meta(&path, &fields, target)?;
+                let message = write_meta(&path, |bytes| {
+                    crate::media::annotate::write_to(bytes, &fields, target)
+                })?;
+                send(&self.events, Event::Message(message))?;
+            }
+            Request::WriteTags(path, changes) => {
+                let message =
+                    write_meta(&path, |bytes| crate::media::tags::write(bytes, &changes))?;
                 send(&self.events, Event::Message(message))?;
             }
             Request::SplitScans(g) => {

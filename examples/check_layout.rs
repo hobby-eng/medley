@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
+    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings } from "../ui/app.slint";
+    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -719,6 +719,35 @@ const SCREENS: &[Screen] = &[
                 has_xmp: false,
             });
             ui.set_meta_beside(true);
+            ui.invoke_show_metadata();
+        },
+    },
+    Screen {
+        name: "dialog-metadata-all",
+        setup: |ui| {
+            let row = |heading: &str, name: &str, value: &str, editable: bool| MetaTag {
+                heading: heading.into(),
+                name: name.into(),
+                value: value.into(),
+                editable,
+            };
+            let rows = vec![
+                row("EXIF · Image", "Make", "Public Camera", true),
+                row("", "Model", "X100", true),
+                row("", "Orientation", "1", true),
+                row("", "XResolution", "300/1", true),
+                row("EXIF · Exif", "ExposureTime", "1/250", true),
+                row("", "FNumber", "56/10", true),
+                row("", "MakerNote", "(4096 bytes)", false),
+                row("", "UserComment", "Harbour at dawn", true),
+                row("EXIF · GPS", "GPSLatitudeRef", "N", true),
+                row("", "GPSLatitude", "43/1 17/1 4740/100", true),
+                row("XMP", "dc:title[x-default]", "Harbour", true),
+                row("", "dc:subject[1]", "sea", true),
+                row("JPEG comment", "Comment", "", true),
+            ];
+            ui.set_meta_tags(ModelRc::new(VecModel::from(rows)));
+            ui.set_meta_tab(3);
             ui.invoke_show_metadata();
         },
     },

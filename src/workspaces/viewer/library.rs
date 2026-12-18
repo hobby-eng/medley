@@ -101,6 +101,8 @@ struct Library {
     meta_photo: Option<PathBuf>,
     /// The fields Edit metadata showed, which a save beside the photo compares with.
     meta_shown: Option<crate::media::annotate::Fields>,
+    /// Every value All tags listed, as read, against which a save finds the changes.
+    meta_all: Vec<crate::media::tags::Item>,
     /// The photo types File associations lists, in its order.
     association_types: Vec<String>,
     /// The scanners Import from scanner found, the folder its pages go into, and how many it
@@ -544,6 +546,10 @@ impl Library {
                     .find(&photo)
                     .is_some_and(|item| self.items[item].known && !self.items[item].foreign);
                 self.meta_shown = found.as_ref().ok().map(|found| found.fields.clone());
+                self.meta_all = found
+                    .as_ref()
+                    .map(|found| found.all.clone())
+                    .unwrap_or_default();
                 self.meta_photo = found.is_ok().then_some(photo);
                 commands::show_meta(ui, found, beside);
             }
@@ -809,6 +815,7 @@ pub(super) fn wire(
         selected: None,
         meta_photo: None,
         meta_shown: None,
+        meta_all: Vec::new(),
         comparison: Arc::default(),
         association_types: Vec::new(),
         scanners: Vec::new(),

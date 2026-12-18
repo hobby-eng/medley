@@ -150,6 +150,44 @@ pub fn png_chunks(bytes: &[u8]) -> Result<(Vec<Chunk<'_>>, &[u8]), String> {
     }
 }
 
+/// A PNG text chunk's parts: its keyword, whether its text is compressed, where the text starts
+/// in the chunk's data, and the text's bytes as stored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PngText<'a> {
+    pub keyword: &'a [u8],
+    pub compressed: bool,
+    pub start: usize,
+    pub text: &'a [u8],
+}
+
+/// The parts of a `tEXt`, `zTXt` or `iTXt` chunk: the keyword, then for iTXt a compression
+/// flag, a method, a language tag and a translated keyword before the text; `None` for another
+/// chunk or one that breaks off.
+pub fn png_text<'a>(chunk: &Chunk<'a>) -> Option<PngText<'a>> {
+    let data = chunk.data;
+    let split = data.iter().position(|b| *b == 0)?;
+    let keyword = &data[..split];
+    let after = split + 1;
+    let (compressed, start) = match &chunk.kind {
+        b"tEXt" => (false, after),
+        b"zTXt" => (true, after + 1),
+        b"iTXt" => {
+            let compressed = *data.get(after)? != 0;
+            let language = after + 2;
+            let translated = language + data.get(language..)?.iter().position(|b| *b == 0)? + 1;
+            let text = translated + data.get(translated..)?.iter().position(|b| *b == 0)? + 1;
+            (compressed, text)
+        }
+        _ => return None,
+    };
+    Some(PngText {
+        keyword,
+        compressed,
+        start,
+        text: data.get(start..)?,
+    })
+}
+
 /// A PNG chunk with its checksum.
 pub fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Result<Vec<u8>, String> {
     let length = u32::try_from(data.len()).map_err(|e| e.to_string())?;

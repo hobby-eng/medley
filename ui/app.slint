@@ -23,8 +23,8 @@ import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, EffectSettings, Lev
 import { Colours } from "common/colour.slint";
 import { Typing } from "common/typing.slint";
 import { Compare, ComparePhoto, CompareView } from "compare.slint";
-import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, FaceModelsDialog, PrintDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
+import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, MetaTag, FaceModelsDialog, PrintDialog } from "dialogs.slint";
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -732,10 +732,16 @@ export component Main inherits Window {
     in-out property <MetaFields> meta-xmp;
     // Edit metadata's standard: 0 both, 1 EXIF, 2 XMP; and whether its sidecar is Medley's.
     in-out property <int> meta-tab;
+    // Edit metadata's All tags, and a change typed into one of them.
+    in property <[MetaTag]> meta-tags;
+    callback meta-tag-edited(int, string);
+    // Why All tags' values cannot be written, checked before the dialog closes.
+    in-out property <string> meta-problem;
+    callback meta-check() -> string;
     in-out property <bool> meta-beside;
     callback meta-save();
     callback meta-save-beside();
-    public function show-metadata() { meta-popup.show(); }
+    public function show-metadata() { root.meta-problem = ""; meta-popup.show(); }
     public function show-batch-clean() { if root.browser-rows.length > 0 { batch-clean-popup.show(); } }
     property <int> dpi-choice: 300;
     public function show-grid-size() { root.grid-choice = PhotoGrid.size; grid-popup.show(); }
@@ -1037,12 +1043,22 @@ export component Main inherits Window {
             clean => { batch-clean-popup.close(); root.refocus(); root.batch-clean(); }
         }
     }
-    meta-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 500px) / 2; y: Math.max(16px, (root.height - 640px) / 2); width: 500px;
+    meta-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 620px) / 2; y: Math.max(16px, (root.height - 680px) / 2); width: 620px;
         MetaDialog {
             meta <=> root.meta; meta-exif <=> root.meta-exif; meta-xmp <=> root.meta-xmp; tab <=> root.meta-tab;
+            tags: root.meta-tags;
+            problem: root.meta-problem;
+            tag-edited(index, value) => { root.meta-tag-edited(index, value); }
             beside: root.meta-beside;
             cancel => { meta-popup.close(); root.refocus(); }
-            save => { meta-popup.close(); root.refocus(); root.meta-save(); }
+            save => {
+                root.meta-problem = root.meta-check();
+                if root.meta-problem == "" {
+                    meta-popup.close();
+                    root.refocus();
+                    root.meta-save();
+                }
+            }
             save-beside => { meta-popup.close(); root.refocus(); root.meta-save-beside(); }
         }
     }

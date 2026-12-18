@@ -39,6 +39,7 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         open_folder: None,
         selected: None,
         meta_photo: None,
+        meta_all: Vec::new(),
         meta_shown: None,
         comparison: std::sync::Arc::default(),
         association_types: Vec::new(),

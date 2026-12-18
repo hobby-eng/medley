@@ -22,6 +22,8 @@ export component DialogFrame inherits Rectangle {
 // A one-line text field with the shared frame.
 component LineField inherits Rectangle {
     in-out property <string> text <=> input.text;
+    // What the field is for, as a screen reader says it.
+    in property <string> label;
     callback accepted();
     callback edited();
     public function focus-all() { input.focus(); input.select-all(); }
@@ -35,6 +37,7 @@ component LineField inherits Rectangle {
         single-line: true; vertical-alignment: center;
         color: Theme.text; font-size: 13px;
         selection-background-color: Theme.sel; selection-foreground-color: Theme.text;
+        accessible-label: root.label;
         accepted => { root.accepted(); }
         edited => { root.edited(); }
     }
@@ -821,6 +824,10 @@ export component PrintDialog inherits DialogFrame {
     }
 }
 
+// One value of Edit metadata's All tags: the kind it starts, when it is the first of its kind,
+// its name and value, and whether it can be changed.
+export struct MetaTag { heading: string, name: string, value: string, editable: bool }
+
 // Edit metadata: the fields as typed, and whether the photo has XMP, which a copy updates.
 export struct MetaFields { description: string, author: string, copyright: string, taken: string, keywords: string, place: string, has-xmp: bool }
 
@@ -855,6 +862,11 @@ export component MetaDialog inherits DialogFrame {
     in-out property <MetaFields> meta-exif;
     in-out property <MetaFields> meta-xmp;
     in-out property <int> tab;
+    // Every value the file keeps that Medley can write, and a change typed into one.
+    in property <[MetaTag]> tags;
+    callback tag-edited(int, string);
+    // Why the values typed cannot be written, while the dialog stays open.
+    in property <string> problem;
     // The photo's sidecar is Medley's to write, or there is none yet.
     in property <bool> beside;
     callback cancel();
@@ -862,12 +874,33 @@ export component MetaDialog inherits DialogFrame {
     callback save-beside();
     VerticalLayout { padding: 20px; spacing: 8px;
         Heading { text: "Edit metadata"; height: 28px; }
-        Seg { items: ["Both", "Camera data (EXIF)", "XMP"]; current <=> root.tab; accessible-role: list; accessible-label: "Which standard to edit"; }
+        Seg { items: ["Both", "Camera data (EXIF)", "XMP", "All tags"]; current <=> root.tab; accessible-role: list; accessible-label: "Which standard to edit"; }
         if root.tab == 0: MetaForm { fields <=> root.meta; autofocus: true; save => { root.save(); } }
         if root.tab == 1: MetaForm { fields <=> root.meta-exif; keywords: false; save => { root.save(); } }
         if root.tab == 2: MetaForm { fields <=> root.meta-xmp; place: false; save => { root.save(); } }
+        if root.tab == 3: ScrollView {
+            height: 380px;
+            horizontal-scrollbar-policy: always-off;
+            VerticalLayout {
+                spacing: 4px;
+                padding-right: 12px;
+                if root.tags.length == 0: Caption { text: "This file keeps no metadata Medley can show here."; wrap: word-wrap; }
+                for tag[i] in root.tags: VerticalLayout {
+                    spacing: 4px;
+                    if tag.heading != "": Caption { text: tag.heading; height: 22px; font-size: 11px; vertical-alignment: bottom; color: Theme.text; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Caption { text: tag.name; width: 200px; overflow: elide; vertical-alignment: center; }
+                        if tag.editable: LineField { text: tag.value; label: tag.name; edited => { root.tag-edited(i, self.text); } accepted => { root.save(); } }
+                        if !tag.editable: Caption { text: tag.value == "" ? "—" : tag.value; height: 36px; overflow: elide; vertical-alignment: center; color: Theme.muted; }
+                    }
+                }
+            }
+        }
         Text {
-            text: root.tab == 1
+            text: root.tab == 3
+                ? "Every value the file keeps that Medley can write: each camera data tag, each XMP property, the JPEG comment and PNG text. Grey values stay as they are. An emptied camera data tag, comment or PNG text is taken out; an emptied XMP value stays, empty. A change to the camera data leaves the camera maker's own notes out of the copy."
+                : root.tab == 1
                 ? "Only the camera data changes; the photo's XMP is kept as it is, so programs that read XMP first may still show its values."
                 : root.tab == 2
                 ? "Only the XMP changes: the photo's own packet keeps every other property and language, or a new one is made. The camera data is kept as it is."
@@ -876,7 +909,8 @@ export component MetaDialog inherits DialogFrame {
                 : "The fields go into the camera data and a new XMP block; IPTC data, which older programs read, is kept as it is. The camera maker's own notes are left out of the copy.";
             color: Theme.soft; wrap: word-wrap; font-size: 12px;
         }
-        Text { text: "Save a copy writes a new JPEG or PNG where you choose, its image data byte for byte. Save beside the photo keeps the description, author, copyright and date in its sidecar, photo.jpg.xmp, and the keywords as its tags. The original never changes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        if root.problem != "": Text { text: root.problem; color: Theme.bad; wrap: word-wrap; font-size: 12px; }
+        if root.tab != 3: Text { text: "Save a copy writes a new JPEG or PNG where you choose, its image data byte for byte. Save beside the photo keeps the description, author, copyright and date in its sidecar, photo.jpg.xmp, and the keywords as its tags. The original never changes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         if root.tab == 0 && !root.beside: Text { text: "Save beside the photo is off: another program wrote its sidecar, or its facts are still being read."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         HorizontalLayout { spacing: 8px; alignment: end;
             Action { text: "Cancel"; width: 90px; clicked => { root.cancel(); } }

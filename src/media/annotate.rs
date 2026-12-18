@@ -49,6 +49,8 @@ pub struct Found {
     pub xmp: Option<Fields>,
     /// The photo has an XMP packet, which a save updates.
     pub has_xmp: bool,
+    /// Every value All tags lists.
+    pub all: Vec<super::tags::Item>,
 }
 
 const DESCRIPTION: u16 = 0x010E;
@@ -58,14 +60,13 @@ const TAKEN: u16 = 0x9003;
 /// OffsetTimeOriginal and SubSecTimeOriginal, which belong to the date taken.
 const TAKEN_ZONE: u16 = 0x9011;
 const TAKEN_FRACTION: u16 = 0x9291;
-const MAKER_NOTE: u16 = 0x927C;
 /// The longest text of one field, in characters.
 const LONGEST: usize = 2000;
 const XMP_HEADER: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 
 /// Whether a PNG keeps XMP in a form Medley does not read: a compressed iTXt chunk, or the
 /// older tEXt and zTXt chunks. Its XMP is then never written over.
-fn unreadable_xmp(bytes: &[u8]) -> bool {
+pub(crate) fn unreadable_xmp(bytes: &[u8]) -> bool {
     let Ok((chunks, _)) = container::png_chunks(bytes) else {
         return false;
     };
@@ -80,7 +81,7 @@ fn unreadable_xmp(bytes: &[u8]) -> bool {
 }
 
 /// The XMP packet of a JPEG (its standard segment) or a PNG (an uncompressed iTXt chunk).
-fn own_xmp(bytes: &[u8]) -> Option<String> {
+pub(crate) fn own_xmp(bytes: &[u8]) -> Option<String> {
     if container::is_jpeg(bytes) {
         return container::jpeg_parts(bytes)
             .ok()?
@@ -98,13 +99,9 @@ fn own_xmp(bytes: &[u8]) -> Option<String> {
     }
     let (chunks, _) = container::png_chunks(bytes).ok()?;
     chunks.into_iter().find_map(|chunk| {
-        let rest = chunk.data.strip_prefix(b"XML:com.adobe.xmp\0")?;
-        // Uncompressed, then the language and the translated keyword, each ending in NUL.
-        let rest = rest.strip_prefix(b"\0\0")?;
-        let language = rest.iter().position(|b| *b == 0)?;
-        let rest = &rest[language + 1..];
-        let translated = rest.iter().position(|b| *b == 0)?;
-        Some(String::from_utf8_lossy(&rest[translated + 1..]).into_owned())
+        let text = container::png_text(&chunk)?;
+        (&chunk.kind == b"iTXt" && text.keyword == b"XML:com.adobe.xmp" && !text.compressed)
+            .then(|| String::from_utf8_lossy(text.text).into_owned())
     })
 }
 
@@ -169,6 +166,7 @@ pub fn read(bytes: &[u8]) -> Result<Found, String> {
         exif,
         has_xmp: xmp.is_some(),
         xmp,
+        all: super::tags::read(bytes),
     })
 }
 
@@ -246,7 +244,6 @@ fn write_exif(
     dates: Option<&(String, String)>,
     place: Option<&Option<(f64, f64)>>,
 ) -> Result<Vec<u8>, String> {
-    let old = container::exif_block(bytes).unwrap_or(exif::EMPTY);
     let mut set: Vec<(Dir, u16, Value)> = Vec::new();
     for (tag, now, was) in [
         (DESCRIPTION, &fields.description, &before.description),
@@ -290,11 +287,22 @@ fn write_exif(
         ));
         set.push((Dir::Gps, 0x0004, Value::Rationals(dms(*lon))));
     }
+    with_exif(bytes, &set, clear_gps)
+}
+
+/// The file with `set` written into its camera data, the maker's own notes left out, and with
+/// `clear_gps` every old GPS tag too. A rewrite that cannot be made safely writes nothing.
+pub(crate) fn with_exif(
+    bytes: &[u8],
+    set: &[(Dir, u16, Value)],
+    clear_gps: bool,
+) -> Result<Vec<u8>, String> {
+    let old = container::exif_block(bytes).unwrap_or(exif::EMPTY);
     if set.is_empty() && !clear_gps {
         return Ok(bytes.to_vec());
     }
     let keep = |dir: Dir, tag: u16| {
-        !(dir == Dir::Exif && tag == MAKER_NOTE) && !(dir == Dir::Gps && clear_gps)
+        !(dir == Dir::Exif && tag == exif::MAKER_NOTE) && !(dir == Dir::Gps && clear_gps)
     };
     // Whether any tag would be left: none means a copy without camera data, while a rewrite
     // that fails with tags left is refused rather than dropping them.
@@ -305,7 +313,7 @@ fn write_exif(
         || set.iter().any(|(_, _, value)| {
             !matches!(value, Value::Remove) && *value != Value::Text(String::new())
         });
-    match exif::rebuild_setting(old, keep, &set) {
+    match exif::rebuild_setting(old, keep, set) {
         Some(block) => super::carry::into(bytes, &block)
             .ok_or_else(|| "The camera data would not fit in one JPEG segment.".to_owned()),
         None if !left && (old == exif::EMPTY || exif::readable(old)) => Ok(without_exif(bytes)),

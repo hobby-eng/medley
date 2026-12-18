@@ -9,7 +9,9 @@ const MAX_LONG_TEXT: usize = 4096;
 /// The character code that starts a UserComment value.
 const COMMENT_CODE: usize = 8;
 
+mod listing;
 mod rewrite;
+pub use listing::{MAKER_NOTE, listing, value_of};
 pub use rewrite::{Dir, EMPTY, Value, readable, rebuild, rebuild_setting, tags};
 
 /// The facts the details panel shows. Missing tags stay `None`.
@@ -269,6 +271,10 @@ impl<'a> Tiff<'a> {
     /// A UserComment: eight bytes naming the character code, then the text. Unicode follows the
     /// block's byte order; the JIS code is not read.
     fn comment(&self, entry: &Entry) -> Option<String> {
+        tidy(&self.comment_text(entry)?)
+    }
+    /// A UserComment's text as stored, line breaks and outer spaces kept.
+    fn comment_text(&self, entry: &Entry) -> Option<String> {
         if !matches!(entry.kind, 1 | 7) {
             return None;
         }
@@ -303,7 +309,7 @@ impl<'a> Tiff<'a> {
             }
             _ => return None,
         };
-        tidy(&text)
+        Some(text)
     }
     fn signed_rational(&self, entry: &Entry) -> Option<(i32, i32)> {
         if entry.kind != 10 || entry.count == 0 {
