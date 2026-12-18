@@ -166,6 +166,293 @@ fn in_parts(chapters: Vec<String>) -> Vec<String> {
     parts
 }
 
+/// What `pdfinfo` says of a PDF.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PdfInfo {
+    pub pages: Option<usize>,
+    pub title: Option<String>,
+    pub author: Option<String>,
+}
+
+impl PdfInfo {
+    /// Reads `pdfinfo`'s lines.
+    pub fn read(text: &str) -> Self {
+        let field = |name: &str| {
+            text.lines()
+                .find_map(|line| line.strip_prefix(name))
+                .map(|value| value.trim().to_owned())
+                .filter(|value| !value.is_empty())
+        };
+        Self {
+            pages: field("Pages:").and_then(|pages| pages.parse().ok()),
+            title: field("Title:"),
+            author: field("Author:"),
+        }
+    }
+}
+
+/// What a book says about itself, for its details.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Details {
+    /// A PDF's, a DjVu's or a comic's own pages.
+    pub pages: Option<usize>,
+    /// The pages an EPUB or FB2 shows in the reader, which cuts it into its own pages.
+    pub reader_pages: Option<usize>,
+    /// The printed pages an EPUB's or FB2's text would fill, about.
+    pub printed_pages: Option<usize>,
+    pub title: Option<String>,
+    pub authors: Vec<String>,
+    pub series: Option<String>,
+    /// The language as the book names it, such as `ru` or `en-GB`.
+    pub language: Option<String>,
+    pub publisher: Option<String>,
+    pub year: Option<String>,
+    pub isbn: Option<String>,
+    pub annotation: Option<String>,
+}
+
+/// The characters of a printed page of a novel, about.
+const PRINTED_PAGE: usize = 1800;
+/// The longest annotation the details show.
+const ANNOTATION: usize = 600;
+
+/// What a book says about itself: its pages, language, authors and the rest it names.
+pub fn details(path: &Path) -> Details {
+    let printed = |chars: usize| Some(chars.div_ceil(PRINTED_PAGE)).filter(|p| *p > 0);
+    match Kind::of(path) {
+        Some(Kind::Pdf) => {
+            let info = crate::platform::books::pdf_info(path).unwrap_or_default();
+            Details {
+                pages: info.pages,
+                title: info.title,
+                authors: info.author.into_iter().collect(),
+                ..Details::default()
+            }
+        }
+        Some(Kind::Djvu) => Details {
+            pages: crate::platform::books::djvu_pages(path).ok(),
+            ..Details::default()
+        },
+        Some(Kind::Cbz) => Details {
+            pages: zip_names(path).ok().map(|names| pictures(names).len()),
+            ..Details::default()
+        },
+        Some(Kind::Cbr) => Details {
+            pages: crate::platform::books::rar_names(path)
+                .ok()
+                .map(|names| pictures(names).len()),
+            ..Details::default()
+        },
+        Some(Kind::Epub) => {
+            let Ok((package, opf)) = package(path) else {
+                return Details::default();
+            };
+            let chapters = chapters_of(&package, &opf);
+            Details {
+                reader_pages: Some(chapters.len()).filter(|p| *p > 0),
+                printed_pages: printed(text_chars(path, &chapters)),
+                ..package_details(&opf)
+            }
+        }
+        Some(Kind::Fb2) => {
+            let Ok(bytes) = fb2_bytes(path) else {
+                return Details::default();
+            };
+            let xml = fb2_text(&bytes);
+            let chapters = fb2_chapters(&xml);
+            let chars = chapters.iter().map(|c| c.chars().count()).sum();
+            Details {
+                reader_pages: Some(in_parts(chapters).len()).filter(|p| *p > 0),
+                printed_pages: printed(chars),
+                ..title_info(&xml)
+            }
+        }
+        None => Details::default(),
+    }
+}
+
+/// The Dublin Core of an EPUB's package: title, creators, language, publisher, date, an ISBN
+/// among the identifiers, the description, and Calibre's or EPUB 3's series.
+fn package_details(opf: &str) -> Details {
+    let texts = |name: &str| -> Vec<String> {
+        elements_named(opf, name, ENTRIES)
+            .into_iter()
+            .map(|(_, text)| text)
+            .filter(|text| !text.is_empty())
+            .collect()
+    };
+    let first = |name: &str| texts(name).into_iter().next();
+    let meta = |name: &str| {
+        tags(opf, "meta")
+            .into_iter()
+            .find(|tag| attribute(tag, "name") == Some(name))
+            .and_then(|tag| attribute(tag, "content"))
+            .map(entities)
+    };
+    let collection = elements_named(opf, "meta", ENTRIES)
+        .into_iter()
+        .find(|(tag, _)| attribute(tag, "property") == Some("belongs-to-collection"))
+        .map(|(_, text)| text);
+    let series = meta("calibre:series").or(collection).map(|name| {
+        match meta("calibre:series_index").filter(|index| !index.is_empty()) {
+            Some(index) => format!("{name}, {}", index.trim_end_matches(".0")),
+            None => name,
+        }
+    });
+    Details {
+        title: first("title"),
+        authors: texts("creator"),
+        language: first("language"),
+        publisher: first("publisher"),
+        year: first("date").and_then(|date| year_of(&date)),
+        isbn: texts("identifier").iter().find_map(|id| isbn_of(id)),
+        annotation: first("description").map(|text| shortened(&text_of(&text))),
+        series,
+        ..Details::default()
+    }
+}
+
+/// A FictionBook's description: its title-info and publish-info.
+fn title_info(xml: &str) -> Details {
+    let info = section(xml, "title-info");
+    let publish = section(xml, "publish-info");
+    let authors = info
+        .match_indices("<author")
+        .filter_map(|(at, _)| {
+            let end = at + info[at..].find("</author>")?;
+            let person = &info[at..end];
+            let part = |name: &str| element_text(person, name).filter(|t| !t.is_empty());
+            let full: Vec<String> = ["first-name", "middle-name", "last-name"]
+                .iter()
+                .filter_map(|name| part(name))
+                .collect();
+            if full.is_empty() {
+                part("nickname")
+            } else {
+                Some(full.join(" "))
+            }
+        })
+        .collect();
+    let series = tags(info, "sequence").into_iter().next().and_then(|tag| {
+        let name = entities(attribute(tag, "name")?);
+        Some(match attribute(tag, "number") {
+            Some(number) => format!("{name}, {number}"),
+            None => name,
+        })
+    });
+    let text = |part: &str, name: &str| element_text(part, name).filter(|t| !t.is_empty());
+    Details {
+        title: text(info, "book-title"),
+        authors,
+        language: text(info, "lang"),
+        series,
+        // FictionBook's `style` marks words, not a style sheet: its words stay.
+        annotation: Some(section(info, "annotation"))
+            .map(|raw| shortened(&text_of(&unwrapped(raw, "style"))))
+            .filter(|a| !a.is_empty()),
+        publisher: text(publish, "publisher"),
+        year: text(publish, "year")
+            .or_else(|| text(info, "date"))
+            .and_then(|date| year_of(&date)),
+        isbn: text(publish, "isbn").and_then(|isbn| isbn_of(&isbn)),
+        ..Details::default()
+    }
+}
+
+/// The first element of this name with what it holds, or nothing.
+fn section<'a>(xml: &'a str, name: &str) -> &'a str {
+    let Some(start) = xml.find(&format!("<{name}")) else {
+        return "";
+    };
+    xml[start..]
+        .find(&format!("</{name}>"))
+        .map_or("", |end| &xml[start..start + end])
+}
+
+/// The XML with the tags named `name` taken out and what they hold kept.
+fn unwrapped(xml: &str, name: &str) -> String {
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..at]);
+        let Some(end) = rest[at..].find('>').map(|e| at + e + 1) else {
+            rest = &rest[at..];
+            break;
+        };
+        let tag = &rest[at + 1..end - 1];
+        let tag_name = tag
+            .trim_start_matches('/')
+            .split(|c: char| c.is_whitespace() || c == '/')
+            .next()
+            .unwrap_or("");
+        if tag_name != name {
+            out.push_str(&rest[at..end]);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The year a date begins with.
+fn year_of(date: &str) -> Option<String> {
+    let year: String = date.trim().chars().take(4).collect();
+    (year.len() == 4 && year.chars().all(|c| c.is_ascii_digit())).then_some(year)
+}
+
+/// An ISBN of 10 or 13 digits with a right check digit, hyphens kept as written, from an
+/// identifier such as `urn:isbn:978-…`.
+fn isbn_of(identifier: &str) -> Option<String> {
+    let lower = identifier.trim().to_ascii_lowercase();
+    let value = lower
+        .strip_prefix("urn:isbn:")
+        .or_else(|| lower.strip_prefix("isbn:"))
+        .or_else(|| lower.strip_prefix("isbn"))
+        .unwrap_or(&lower)
+        .trim();
+    if !value
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, '-' | ' ' | 'x'))
+    {
+        return None;
+    }
+    let symbols: Vec<u32> = value
+        .chars()
+        .filter(|c| !matches!(c, '-' | ' '))
+        .map(|c| c.to_digit(10).unwrap_or(10))
+        .collect();
+    // Only an ISBN-10's last place may be X, worth ten.
+    let x_last = symbols.iter().rev().skip(1).all(|d| *d < 10);
+    let valid = match symbols.len() {
+        10 if x_last => {
+            let sum: u32 = symbols.iter().zip((1..=10).rev()).map(|(d, w)| d * w).sum();
+            sum.is_multiple_of(11)
+        }
+        13 if symbols.iter().all(|d| *d < 10) => {
+            let sum: u32 = symbols
+                .iter()
+                .zip([1, 3].into_iter().cycle())
+                .map(|(d, w)| d * w)
+                .sum();
+            sum.is_multiple_of(10)
+        }
+        _ => false,
+    };
+    valid.then(|| value.to_uppercase())
+}
+
+/// A text cut at a word near `ANNOTATION` characters.
+fn shortened(text: &str) -> String {
+    let text = text.trim();
+    match text.char_indices().nth(ANNOTATION) {
+        Some((cut, _)) => {
+            let cut = text[..cut].rfind(' ').unwrap_or(cut);
+            format!("{}…", text[..cut].trim_end())
+        }
+        None => text.to_owned(),
+    }
+}
+
 /// A chapter's text, cut where one text would hold the window while it is laid out.
 fn capped(mut text: String) -> String {
     if let Some((cut, _)) = text.char_indices().nth(TEXT_LIMIT) {
@@ -327,18 +614,50 @@ fn collapse(text: &str) -> String {
 
 /// The text inside the first element of this name, its tags left out.
 fn element_text(xml: &str, name: &str) -> Option<String> {
-    let start = xml.find(&format!("<{name}"))?;
-    let head_end = start + xml[start..].find('>')? + 1;
-    let end = head_end + xml[head_end..].find(&format!("</{name}>"))?;
-    let inner = &xml[head_end..end];
-    let mut out = String::new();
-    let mut rest = inner;
-    while let Some(at) = rest.find('<') {
-        out.push_str(&rest[..at]);
-        rest = rest[at..].find('>').map_or("", |e| &rest[at + e + 1..]);
+    elements_named(xml, name, 1)
+        .into_iter()
+        .next()
+        .map(|(_, text)| text)
+}
+
+/// The elements named `name`, with any prefix, each as its opening tag and the text inside it,
+/// its tags left out; at most `most`. The search goes on after each element's end, so nested or
+/// unclosed elements are read once and the text in one pass.
+fn elements_named<'a>(xml: &'a str, name: &str, most: usize) -> Vec<(&'a str, String)> {
+    let mut found = Vec::new();
+    let mut at = 0;
+    while let Some(start) = xml[at..].find('<').map(|s| at + s) {
+        let Some(end) = xml[start..].find('>').map(|e| start + e) else {
+            break;
+        };
+        let tag = &xml[start + 1..end];
+        at = end + 1;
+        let tag_name = tag
+            .split(|c: char| c.is_whitespace() || c == '/')
+            .next()
+            .unwrap_or("");
+        if tag_name.rsplit(':').next() != Some(name) || tag.ends_with('/') {
+            continue;
+        }
+        let close = format!("</{tag_name}>");
+        // An element that does not close leaves none after it to close either.
+        let Some(stop) = xml[at..].find(&close).map(|s| at + s) else {
+            break;
+        };
+        let mut out = String::new();
+        let mut rest = &xml[at..stop];
+        while let Some(open) = rest.find('<') {
+            out.push_str(&rest[..open]);
+            rest = rest[open..].find('>').map_or("", |e| &rest[open + e + 1..]);
+        }
+        out.push_str(rest);
+        found.push((tag, collapse(&entities(&out)).trim().to_owned()));
+        at = stop + close.len();
+        if found.len() >= most {
+            break;
+        }
     }
-    out.push_str(rest);
-    Some(collapse(&entities(&out)).trim().to_owned())
+    found
 }
 
 /// The picture a book shows on its cover, as stored: an EPUB's cover image, a FictionBook's
@@ -355,14 +674,7 @@ pub fn cover(path: &Path) -> Option<Vec<u8>> {
 
 /// An EPUB's cover: the manifest item marked `cover-image`, else the one the `cover` meta names.
 fn epub_cover(path: &Path) -> Option<Vec<u8>> {
-    let container = zip_file(path, "META-INF/container.xml").ok()?;
-    let container = String::from_utf8_lossy(&container);
-    let package = tags(&container, "rootfile")
-        .into_iter()
-        .find_map(|tag| attribute(tag, "full-path"))
-        .and_then(|path| join("", &entities(path).replace('\\', "/")))?;
-    let opf = zip_file(path, &package).ok()?;
-    let opf = String::from_utf8_lossy(&opf);
+    let (package, opf) = package(path).ok()?;
     let items = tags(&opf, "item");
     let named = tags(&opf, "meta")
         .into_iter()
@@ -518,6 +830,19 @@ fn natural(a: &str, b: &str) -> std::cmp::Ordering {
     pa.len().cmp(&pb.len()).then_with(|| a.cmp(b))
 }
 
+/// An EPUB's package: its path in the archive and its text, as the container names it.
+fn package(path: &Path) -> Result<(String, String), String> {
+    let container = zip_file(path, "META-INF/container.xml")?;
+    let container = String::from_utf8_lossy(&container);
+    let package = tags(&container, "rootfile")
+        .into_iter()
+        .find_map(|tag| attribute(tag, "full-path"))
+        .and_then(|path| join("", &entities(path).replace('\\', "/")))
+        .ok_or("The EPUB names no package.")?;
+    let opf = zip_file(path, &package)?;
+    Ok((package, String::from_utf8_lossy(&opf).into_owned()))
+}
+
 /// The value of attribute `name` in the tag text `tag`.
 fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     let mut rest = tag;
@@ -608,30 +933,61 @@ fn join(base: &str, href: &str) -> Option<String> {
 /// An EPUB's chapters in reading order: the container names the package, whose spine lists the
 /// manifest's items.
 fn spine(path: &Path) -> Result<Vec<String>, String> {
-    let container = zip_file(path, "META-INF/container.xml")?;
-    let container = String::from_utf8_lossy(&container);
-    let package = tags(&container, "rootfile")
-        .into_iter()
-        .find_map(|tag| attribute(tag, "full-path"))
-        .and_then(|path| join("", &entities(path).replace('\\', "/")))
-        .ok_or("The EPUB names no package.")?;
-    let opf = zip_file(path, &package)?;
-    let opf = String::from_utf8_lossy(&opf);
-    let items: std::collections::HashMap<&str, String> = tags(&opf, "item")
-        .into_iter()
-        .filter_map(|tag| Some((attribute(tag, "id")?, entities(attribute(tag, "href")?))))
-        .collect();
-    let chapters: Vec<String> = tags(&opf, "itemref")
-        .into_iter()
-        .filter_map(|tag| attribute(tag, "idref"))
-        .filter_map(|id| items.get(id))
-        .filter_map(|href| join(&package, href))
-        .take(ENTRIES)
-        .collect();
+    let (package, opf) = package(path)?;
+    let chapters = chapters_of(&package, &opf);
     if chapters.is_empty() {
         return Err("The EPUB lists no chapters.".into());
     }
     Ok(chapters)
+}
+
+/// The chapters a package's spine lists, in reading order, as paths in the archive.
+fn chapters_of(package: &str, opf: &str) -> Vec<String> {
+    let items: std::collections::HashMap<&str, String> = tags(opf, "item")
+        .into_iter()
+        .filter_map(|tag| Some((attribute(tag, "id")?, entities(attribute(tag, "href")?))))
+        .collect();
+    tags(opf, "itemref")
+        .into_iter()
+        .filter_map(|tag| attribute(tag, "idref"))
+        .filter_map(|id| items.get(id))
+        .filter_map(|href| join(package, href))
+        .take(ENTRIES)
+        .collect()
+}
+
+/// The most bytes of chapters read to count a book's text.
+const TEXT_BUDGET: u64 = 32 * 1024 * 1024;
+
+/// The characters of an EPUB's chapters, each read once from one opening of the archive, until
+/// `TEXT_BUDGET` bytes are read: a longer book counts its first part.
+fn text_chars(path: &Path, chapters: &[String]) -> usize {
+    let Ok(Ok(mut archive)) = std::fs::File::open(path).map(zip::ZipArchive::new) else {
+        return 0;
+    };
+    let mut seen = std::collections::HashSet::new();
+    let mut left = TEXT_BUDGET;
+    let mut chars = 0;
+    for chapter in chapters {
+        if left == 0 {
+            break;
+        }
+        if !seen.insert(chapter.as_str()) {
+            continue;
+        }
+        let Ok(entry) = archive.by_name(chapter) else {
+            continue;
+        };
+        let mut bytes = Vec::new();
+        let read = entry.take(left).read_to_end(&mut bytes);
+        // What was read counts against the budget, a chapter that fails at its end too.
+        left = left.saturating_sub(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+        if read.is_err() {
+            continue;
+        }
+        chars += text_of(&String::from_utf8_lossy(&bytes)).chars().count();
+    }
+    chars
 }
 
 /// The text of an XHTML chapter: blocks become paragraphs, scripts and styles go, and the
@@ -999,5 +1355,83 @@ mod tests {
             "nothing is lost but the breaks between parts"
         );
         assert_eq!(parts.last().map(String::as_str), Some("Short"));
+    }
+
+    #[test]
+    fn an_epub_package_names_its_title_authors_language_and_series() {
+        let opf = "<package><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\
+                   <dc:title>Tale &amp; More</dc:title><dc:creator opf:role=\"aut\">Ann Lee</dc:creator>\
+                   <dc:creator>Bo Ray</dc:creator><dc:language>ru</dc:language>\
+                   <dc:publisher>House</dc:publisher><dc:date>2019-04-01</dc:date>\
+                   <dc:identifier>urn:uuid:1234</dc:identifier>\
+                   <dc:identifier>urn:isbn:978-0-306-40615-7</dc:identifier>\
+                   <dc:description>&lt;p&gt;A long &lt;b&gt;story&lt;/b&gt;.&lt;/p&gt;</dc:description>\
+                   <meta name=\"calibre:series\" content=\"Saga\"/>\
+                   <meta name=\"calibre:series_index\" content=\"2.0\"/></metadata></package>";
+        let details = package_details(opf);
+        assert_eq!(details.title.as_deref(), Some("Tale & More"));
+        assert_eq!(details.authors, ["Ann Lee", "Bo Ray"]);
+        assert_eq!(details.language.as_deref(), Some("ru"));
+        assert_eq!(details.publisher.as_deref(), Some("House"));
+        assert_eq!(details.year.as_deref(), Some("2019"));
+        assert_eq!(details.isbn.as_deref(), Some("978-0-306-40615-7"));
+        assert_eq!(details.series.as_deref(), Some("Saga, 2"));
+        assert_eq!(details.annotation.as_deref(), Some("A long story."));
+    }
+
+    #[test]
+    fn a_fictionbook_names_its_authors_from_title_info_not_the_file_s_maker() {
+        let xml = "<FictionBook><description><title-info><genre>sf</genre>\
+                   <author><first-name>Ivan</first-name><last-name>Petrov</last-name></author>\
+                   <author><nickname>Nemo</nickname></author><book-title>Stars</book-title>\
+                   <annotation><p>About <style name=\"b\">bright</style> stars.</p><p>And more.</p></annotation><lang>ru</lang>\
+                   <sequence name=\"Sky\" number=\"3\"/></title-info>\
+                   <document-info><author><nickname>scanner</nickname></author></document-info>\
+                   <publish-info><publisher>Mir</publisher><year>2001</year><isbn>0-8044-2957-X</isbn>\
+                   </publish-info></description><body><section><p>Text</p></section></body></FictionBook>";
+        let details = title_info(xml);
+        assert_eq!(details.title.as_deref(), Some("Stars"));
+        assert_eq!(details.authors, ["Ivan Petrov", "Nemo"]);
+        assert_eq!(details.language.as_deref(), Some("ru"));
+        assert_eq!(details.series.as_deref(), Some("Sky, 3"));
+        assert_eq!(details.publisher.as_deref(), Some("Mir"));
+        assert_eq!(details.year.as_deref(), Some("2001"));
+        assert_eq!(details.isbn.as_deref(), Some("0-8044-2957-X"));
+        let annotation = details.annotation.unwrap_or_default();
+        assert!(
+            annotation.starts_with("About bright stars.") && annotation.ends_with("And more."),
+            "{annotation:?}"
+        );
+        assert!(!annotation.contains("stars.And"), "paragraphs stay apart");
+    }
+
+    #[test]
+    fn pdfinfo_lines_give_pages_title_and_author() {
+        let info =
+            PdfInfo::read("Title:          A Report\nAuthor:         \nPages:          12\n");
+        assert_eq!(info.pages, Some(12));
+        assert_eq!(info.title.as_deref(), Some("A Report"));
+        assert_eq!(info.author, None, "an empty author is none");
+        assert_eq!(
+            isbn_of("ISBN 0-306-40615-2").as_deref(),
+            Some("0-306-40615-2")
+        );
+        assert_eq!(isbn_of("urn:uuid:1234"), None);
+        assert_eq!(isbn_of("0-306-40615-3"), None, "a wrong check digit");
+        assert_eq!(isbn_of("xxxxxxxxxx"), None);
+        assert_eq!(isbn_of("1234567890123"), None);
+    }
+
+    #[test]
+    fn nested_and_unclosed_elements_are_read_once() {
+        let nested = format!("{}x{}", "<a>".repeat(2000), "</a>".repeat(2000));
+        assert_eq!(elements_named(&nested, "a", ENTRIES).len(), 1);
+        let unclosed = "<t>".repeat(5000);
+        assert!(elements_named(&unclosed, "t", ENTRIES).is_empty());
+        let first_two: Vec<String> = elements_named("<t>1</t><t>2</t><t>3</t>", "t", 2)
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect();
+        assert_eq!(first_two, ["1", "2"]);
     }
 }

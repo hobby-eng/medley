@@ -82,6 +82,8 @@ struct Shared {
     ready: Condvar,
     scan: Arc<AtomicU64>,
     cache: Option<Cache>,
+    /// The tiles of books, music and video drawn last.
+    tiles: super::other::Tiles,
     /// The window is hidden: no new work starts and the cache is not used.
     paused: AtomicBool,
     /// Set once a cache write failed, so the status line says it once.
@@ -136,6 +138,7 @@ impl Thumbnails {
             ready: Condvar::new(),
             scan,
             cache: Cache::shared(),
+            tiles: super::other::Tiles::default(),
             paused: AtomicBool::new(false),
             warned: AtomicBool::new(false),
         }));
@@ -337,12 +340,11 @@ fn finish(
 /// matching one, else decoded, made upright and kept in the cache. Whether the cache may be
 /// used is asked again right before each use.
 fn make(path: &Path, size: Size, shared: &Shared) -> Result<Made, String> {
-    // A book, a track or a video shows its cover, or a plain picture of its kind. Neither goes
-    // into the shared cache: other programs read their thumbnails from it, and a drawn tile is no
-    // picture of the file.
+    // A book, a track or a video shows its cover, or a plain picture of its kind, kept in memory
+    // and never in the shared cache, which other programs read.
     if let Some(kind) = files::kind_of(path).filter(|k| *k != files::FileKind::Photo) {
         return Ok(Made {
-            image: super::other::tile(path, kind, size.pixels()),
+            image: shared.tiles.tile(path, kind, size.pixels()),
             dims: None,
             unkept: None,
         });

@@ -669,6 +669,7 @@ fn clean_rows(survey: &crate::media::clean::Survey) -> ModelRc<super::CleanRow> 
 #[cfg(feature = "stegocode")]
 pub(in crate::workspaces) fn hold_all_thumbnails(held: bool) {
     io::thumbnails::hold_all(held);
+    crate::platform::hold_tools(held);
 }
 /// Connects a viewer window to its own image worker and thumbnail threads, and to the albums
 /// kept in `store`, when there is a home folder for them.

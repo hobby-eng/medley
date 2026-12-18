@@ -46,6 +46,10 @@ pub struct Facts {
     pub year: Option<u16>,
     pub track: Option<u32>,
     pub seconds: Option<u64>,
+    /// Kilobits a second of the sound.
+    pub bitrate: Option<u32>,
+    pub sample_rate: Option<u32>,
+    pub channels: Option<u8>,
 }
 
 /// The facts of a track; a file whose tags cannot be read gives none.
@@ -53,12 +57,16 @@ pub fn facts(path: &Path) -> Facts {
     let Ok(file) = lofty::read_from_path(path) else {
         return Facts::default();
     };
-    let seconds = Some(file.properties().duration().as_secs()).filter(|s| *s > 0);
+    let properties = file.properties();
+    let sound = Facts {
+        seconds: Some(properties.duration().as_secs()).filter(|s| *s > 0),
+        bitrate: properties.audio_bitrate().filter(|b| *b > 0),
+        sample_rate: properties.sample_rate().filter(|r| *r > 0),
+        channels: properties.channels().filter(|c| *c > 0),
+        ..Facts::default()
+    };
     let Some(tag) = file.primary_tag().or_else(|| file.first_tag()) else {
-        return Facts {
-            seconds,
-            ..Facts::default()
-        };
+        return sound;
     };
     let text = |value: Option<std::borrow::Cow<'_, str>>| {
         value
@@ -72,7 +80,7 @@ pub fn facts(path: &Path) -> Facts {
         genre: text(tag.genre()),
         year: tag.date().map(|date| date.year).filter(|year| *year > 0),
         track: tag.track(),
-        seconds,
+        ..sound
     }
 }
 

@@ -24,8 +24,13 @@ pub mod print;
 pub mod scanner;
 #[path = "linux/share.rs"]
 pub mod share;
+#[path = "linux/tools.rs"]
+mod tools;
+pub use tools::{held as tools_held, hold as hold_tools};
 #[path = "linux/trash.rs"]
 pub mod trash;
+#[path = "linux/video.rs"]
+pub mod video;
 
 /// Every feature has a backend; the background needs GNOME or KDE Plasma.
 pub fn features() -> super::Features {

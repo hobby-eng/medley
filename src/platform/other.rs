@@ -243,6 +243,10 @@ pub mod books {
         Err(MISSING.into())
     }
 
+    pub fn pdf_info(_path: &Path) -> Result<crate::media::books::PdfInfo, String> {
+        Err(MISSING.into())
+    }
+
     pub fn pdf_page(_path: &Path, _page: usize, _width: u32) -> Result<Vec<u8>, String> {
         Err(MISSING.into())
     }
@@ -262,4 +266,28 @@ pub mod books {
     pub fn rar_file(_path: &Path, _name: &str) -> Result<Vec<u8>, String> {
         Err(MISSING.into())
     }
+}
+
+/// No FFmpeg is looked for here yet: a video's facts come from its container alone.
+pub mod video {
+    use std::path::Path;
+
+    pub fn probe(_path: &Path) -> Option<String> {
+        None
+    }
+
+    pub fn frame(_path: &Path, _width: u32) -> crate::platform::video::Frame {
+        crate::platform::video::Frame::None
+    }
+}
+
+/// No system program runs for a file here, so there is nothing to hold.
+#[cfg_attr(
+    not(feature = "stegocode"),
+    allow(dead_code, reason = "only StegoCode holds them")
+)]
+pub fn hold_tools(_held: bool) {}
+
+pub fn tools_held() -> bool {
+    false
 }

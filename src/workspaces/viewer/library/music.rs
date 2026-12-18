@@ -5,7 +5,7 @@
 //! made on a thread. A playlist is saved as a new M3U file of absolute paths and never replaces a
 //! file. Nothing is read and nothing sounds while StegoCode is open.
 use super::{Library, Main, Music, Organizer, TrackRow, io::thumbnails};
-use crate::files;
+use crate::files::{self, clock_text as clock};
 use crate::media::audio::{self, Edit, Facts, Heard, Order, Player};
 use slint::{ComponentHandle, Image, ModelRc, VecModel};
 use std::{
@@ -129,18 +129,6 @@ fn count_of(n: usize, one: &str, many: &str) -> String {
         format!("1 {one}")
     } else {
         format!("{n} {many}")
-    }
-}
-
-/// "3:07" or "1:02:03".
-fn clock(seconds: f64) -> String {
-    #[expect(clippy::cast_possible_truncation, reason = "seconds of a track")]
-    let total = seconds.max(0.0) as u64;
-    let (hours, minutes, seconds) = (total / 3600, total / 60 % 60, total % 60);
-    if hours > 0 {
-        format!("{hours}:{minutes:02}:{seconds:02}")
-    } else {
-        format!("{minutes}:{seconds:02}")
     }
 }
 

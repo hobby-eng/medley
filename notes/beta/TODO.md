@@ -900,11 +900,11 @@ already done in Settings.
      person and Browse > People lists people by name; the search box finds photos by a person's
      name. A wrong photo can be taken out of a person; two people can be merged; a name can be
      changed or forgotten. Everything stays on this computer.
-173. next (2026-12-18, from review). Tiles of books, music and video are drawn again on every
+173. done (2026-12-18, from review). Tiles of books, music and video are drawn again on every
      scroll back (a whole FB2 or EPUB read, or pdftoppm started again): keep the last few hundred
      in memory per window, keyed by path, modification time and size. They stay out of the shared
      thumbnail cache, which other programs read.
-174. reported (2026-12-18). The details panel says "Photo details" for a book and shows a
+174. done (2026-12-18). The details panel says "Photo details" for a book and shows a
      photo's rows: Dimensions holds the kind, File size shows twice, File structure stays at
      "Reading the file…", and Edit photo… and Clean metadata… are offered. Each kind gets its own
      panel: Book details, first the pages (PDF, DjVu and comics their own count; EPUB and FB2,

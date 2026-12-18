@@ -14,6 +14,21 @@ mod system;
 #[path = "platform/other.rs"]
 mod system;
 
+/// Stops the system programs run for a file (Poppler's, DjVuLibre's, unrar, FFmpeg's) and
+/// starts none while `held`, as while StegoCode is open.
+#[cfg_attr(
+    not(feature = "stegocode"),
+    allow(dead_code, reason = "only StegoCode holds them")
+)]
+pub fn hold_tools(held: bool) {
+    system::hold_tools(held);
+}
+
+/// Whether the system programs run for a file are held now.
+pub fn tools_held() -> bool {
+    system::tools_held()
+}
+
 /// The name the desktop knows Medley by: its windows carry it, and its entry and icon have it.
 pub const APP_ID: &str = "medley";
 
@@ -152,8 +167,26 @@ pub mod audio {
 #[cfg(feature = "books")]
 pub mod books {
     pub use super::system::books::{
-        djvu_page, djvu_pages, pdf_page, pdf_pages, rar_file, rar_names,
+        djvu_page, djvu_pages, pdf_info, pdf_page, pdf_pages, rar_file, rar_names,
     };
+}
+
+/// What a video says about itself and a frame of it, through FFmpeg's tools where installed.
+pub mod video {
+    pub use super::system::video::{frame, probe};
+
+    /// A video's frame, or why there is none.
+    #[cfg_attr(
+        not(target_os = "linux"),
+        allow(dead_code, reason = "only Linux runs FFmpeg yet")
+    )]
+    pub enum Frame {
+        Png(Vec<u8>),
+        /// FFmpeg is not installed, or the video gives no frame: asking again gives none.
+        None,
+        /// FFmpeg was stopped for StegoCode or ran out of time: a later try may give one.
+        Later,
+    }
 }
 
 /// The desktop background.

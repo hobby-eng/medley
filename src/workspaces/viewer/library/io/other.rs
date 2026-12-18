@@ -1,45 +1,127 @@
 //! Files of a folder that are not photos: books, music and video. They are listed with the
-//! photos; their tile and preview are a book's or a track's cover where it has one, else a plain
-//! picture of their kind, and their details are their kind, size and date. They open in their
-//! own mode from the list; nothing here edits them.
+//! photos; their tile and preview are the cover a book, a track or a video carries, a video's
+//! frame where FFmpeg is installed, else a plain picture of their kind; their details are what
+//! each kind says of itself. They open in their own mode from the list; nothing here edits them.
 use super::Inspection;
 use crate::files::{self, FileKind};
 use image::{Rgba, RgbaImage};
-use std::path::Path;
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::SystemTime;
 
-/// The cover of a book or a track, at most `side` pixels on its longer side, or a plain picture
-/// of the file's kind.
+/// The most pixel bytes of tiles kept in memory.
+const TILE_BYTES: usize = 48 * 1024 * 1024;
+
+/// The tiles drawn last, kept in memory so a scroll back reads no book and starts no program
+/// again. They stay out of the shared thumbnail cache, which other programs read: a drawn tile is
+/// no picture of the file.
+#[derive(Default)]
+pub(in crate::workspaces::viewer::library) struct Tiles(Mutex<VecDeque<(TileKey, RgbaImage)>>);
+
+/// A tile is the same while its file keeps its path, date and size.
+#[derive(PartialEq, Eq)]
+struct TileKey {
+    path: PathBuf,
+    modified: Option<SystemTime>,
+    bytes: u64,
+    side: u32,
+}
+
+impl Tiles {
+    /// The tile of `path`, kept or drawn now.
+    pub(in crate::workspaces::viewer::library) fn tile(
+        &self,
+        path: &Path,
+        kind: FileKind,
+        side: u32,
+    ) -> RgbaImage {
+        let meta = std::fs::metadata(path).ok();
+        let key = TileKey {
+            path: path.to_path_buf(),
+            modified: meta.as_ref().and_then(|m| m.modified().ok()),
+            bytes: meta.map_or(0, |m| m.len()),
+            side,
+        };
+        let lock = || {
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        if let Some((_, image)) = lock().iter().find(|(k, _)| *k == key) {
+            return image.clone();
+        }
+        let (image, lasting) = drawn(path, kind, side);
+        // A plain video tile is drawn again later: FFmpeg may give a frame then.
+        if !lasting {
+            return image;
+        }
+        let mut kept = lock();
+        kept.push_back((key, image.clone()));
+        let mut total: usize = kept.iter().map(|(_, image)| image.as_raw().len()).sum();
+        while total > TILE_BYTES {
+            let Some((_, old)) = kept.pop_front() else {
+                break;
+            };
+            total -= old.as_raw().len();
+        }
+        image
+    }
+}
+
+/// The cover of a book, a track or a video, or a video's frame, at most `side` pixels on its
+/// longer side; else a plain picture of the file's kind.
 pub(in crate::workspaces::viewer::library) fn tile(
     path: &Path,
     kind: FileKind,
     side: u32,
 ) -> RgbaImage {
-    cover(path, kind, side).unwrap_or_else(|| plain(kind))
+    drawn(path, kind, side).0
 }
 
-fn cover(path: &Path, kind: FileKind, side: u32) -> Option<RgbaImage> {
-    let bytes = cover_bytes(path, kind, side)?;
-    let image = crate::media::picture::decode(&bytes, 20_000, 256 * 1024 * 1024).ok()?;
-    Some(image.thumbnail(side, side).to_rgba8())
+/// The tile, and whether it lasts: a picture found, or a plain one no later try can replace (no
+/// program was held or ran out of time while it was looked for).
+fn drawn(path: &Path, kind: FileKind, side: u32) -> (RgbaImage, bool) {
+    let (bytes, lasting) = picture(path, kind, side);
+    let image = bytes.and_then(|bytes| {
+        let image = crate::media::picture::decode(&bytes, 20_000, 256 * 1024 * 1024).ok()?;
+        Some(image.thumbnail(side, side).to_rgba8())
+    });
+    match image {
+        Some(image) => (image, true),
+        None => (plain(kind), lasting && !crate::platform::tools_held()),
+    }
 }
 
-/// The stored picture of a book's cover (a PDF's or DjVu's first page drawn) or a track's.
-fn cover_bytes(path: &Path, kind: FileKind, side: u32) -> Option<Vec<u8>> {
+/// The stored picture of a book's cover (a PDF's or DjVu's first page drawn), a track's, or a
+/// video's: the cover it carries, else a frame where FFmpeg is installed; and whether a later
+/// try would give the same.
+fn picture(path: &Path, kind: FileKind, side: u32) -> (Option<Vec<u8>>, bool) {
     match kind {
         #[cfg(feature = "books")]
         FileKind::Book => {
             use crate::media::books;
-            match books::Kind::of(path)? {
-                books::Kind::Pdf => crate::platform::books::pdf_page(path, 1, side).ok(),
-                books::Kind::Djvu => crate::platform::books::djvu_page(path, 1, side).ok(),
-                _ => books::cover(path),
-            }
+            let bytes = match books::Kind::of(path) {
+                Some(books::Kind::Pdf) => crate::platform::books::pdf_page(path, 1, side).ok(),
+                Some(books::Kind::Djvu) => crate::platform::books::djvu_page(path, 1, side).ok(),
+                Some(_) => books::cover(path),
+                None => None,
+            };
+            (bytes, true)
         }
         #[cfg(feature = "music")]
-        FileKind::Music => crate::media::audio::cover(path),
+        FileKind::Music => (crate::media::audio::cover(path), true),
+        FileKind::Video => match crate::media::video::cover(path) {
+            Some(bytes) => (Some(bytes), true),
+            None => match crate::platform::video::frame(path, side.min(1920)) {
+                crate::platform::video::Frame::Png(png) => (Some(png), true),
+                crate::platform::video::Frame::None => (None, true),
+                crate::platform::video::Frame::Later => (None, false),
+            },
+        },
         _ => {
             let _ = (path, side);
-            None
+            (None, true)
         }
     }
 }
@@ -94,13 +176,9 @@ fn plain(kind: FileKind) -> RgbaImage {
     })
 }
 
-/// What a kind is called in the list and the details.
+/// What a kind is called in the list.
 pub(in crate::workspaces::viewer::library) fn kind_name(path: &Path, kind: FileKind) -> String {
-    // A zipped FictionBook is an FB2 book.
-    let format = files::extension_of(path)
-        .unwrap_or_default()
-        .trim_end_matches(".zip")
-        .to_uppercase();
+    let format = format_name(path);
     match kind {
         FileKind::Book => format!("{format} book"),
         FileKind::Music => format!("{format} music"),
@@ -109,33 +187,247 @@ pub(in crate::workspaces::viewer::library) fn kind_name(path: &Path, kind: FileK
     }
 }
 
-/// The details of a file that is not a photo: its kind, size and when it changed.
+/// A file's format as its name gives it: a zipped FictionBook is an FB2 book.
+fn format_name(path: &Path) -> String {
+    files::extension_of(path)
+        .unwrap_or_default()
+        .trim_end_matches(".zip")
+        .to_uppercase()
+}
+
+/// The details of a file that is not a photo: what its kind says of itself, then its size and
+/// when it changed.
 pub(in crate::workspaces::viewer::library) fn inspection(
     path: &Path,
     kind: FileKind,
 ) -> Inspection {
-    let mut facts = vec![("Kind".to_owned(), kind_name(path, kind))];
-    if let Ok(meta) = std::fs::metadata(path) {
-        facts.push(("File size".to_owned(), files::size_text(meta.len())));
-        if let Some(changed) = meta.modified().ok().and_then(files::utc_text) {
-            facts.push(("Modified".to_owned(), changed));
-        }
+    let mut facts = Facts::default();
+    match kind {
+        #[cfg(feature = "books")]
+        FileKind::Book => book_facts(&mut facts, path),
+        #[cfg(feature = "music")]
+        FileKind::Music => track_facts(&mut facts, path),
+        FileKind::Video => video_facts(&mut facts, path),
+        _ => facts.add("Format", Some(format_name(path))),
     }
-    facts.push((
-        "Opens".to_owned(),
-        match kind {
-            FileKind::Book => "In Browse, Books: Enter or a double click reads it.".to_owned(),
-            FileKind::Music => "In Browse, Music: Enter or a double click plays it.".to_owned(),
-            FileKind::Video | FileKind::Photo => {
-                "In the program the system plays video with: Enter or a double click.".to_owned()
-            }
-        },
-    ));
+    if let Ok(meta) = std::fs::metadata(path) {
+        facts.add("File size", Some(files::size_text(meta.len())));
+        facts.add("Modified", meta.modified().ok().and_then(files::utc_text));
+    }
+    let facts = facts.0;
     Inspection {
         facts,
         survey: Default::default(),
         cleanable: false,
         jpeg: false,
         properties: Vec::new(),
+    }
+}
+
+/// Rows of the details, a row only where its value is known.
+#[derive(Default)]
+struct Facts(Vec<(String, String)>);
+
+impl Facts {
+    fn add(&mut self, label: &str, value: Option<String>) {
+        if let Some(value) = value.filter(|v| !v.trim().is_empty()) {
+            self.0.push((label.to_owned(), value));
+        }
+    }
+}
+
+/// A book's pages first, then its language, format and authors, then what else it names.
+#[cfg(feature = "books")]
+fn book_facts(facts: &mut Facts, path: &Path) {
+    let book = crate::media::books::details(path);
+    facts.add("Pages", book.pages.map(|p| p.to_string()));
+    facts.add("Reader pages", book.reader_pages.map(|p| p.to_string()));
+    facts.add(
+        "Printed pages",
+        book.printed_pages.map(|p| format!("about {p}")),
+    );
+    facts.add("Language", book.language.as_deref().map(language));
+    facts.add("Format", Some(format_name(path)));
+    let label = if book.authors.len() > 1 {
+        "Authors"
+    } else {
+        "Author"
+    };
+    facts.add(label, Some(book.authors.join(", ")));
+    facts.add("Title", book.title);
+    facts.add("Series", book.series);
+    facts.add("Publisher", book.publisher);
+    facts.add("Year", book.year);
+    facts.add("ISBN", book.isbn);
+    facts.add("Annotation", book.annotation);
+}
+
+/// A language code with its name, such as "Russian (ru)"; a code Medley does not name stays a
+/// code.
+#[cfg(feature = "books")]
+fn language(code: &str) -> String {
+    const NAMES: [(&str, &str); 27] = [
+        ("ar", "Arabic"),
+        ("be", "Belarusian"),
+        ("bg", "Bulgarian"),
+        ("cs", "Czech"),
+        ("de", "German"),
+        ("el", "Greek"),
+        ("en", "English"),
+        ("es", "Spanish"),
+        ("fi", "Finnish"),
+        ("fr", "French"),
+        ("he", "Hebrew"),
+        ("hr", "Croatian"),
+        ("hu", "Hungarian"),
+        ("it", "Italian"),
+        ("ja", "Japanese"),
+        ("kk", "Kazakh"),
+        ("ko", "Korean"),
+        ("nl", "Dutch"),
+        ("pl", "Polish"),
+        ("pt", "Portuguese"),
+        ("ro", "Romanian"),
+        ("ru", "Russian"),
+        ("sr", "Serbian"),
+        ("sv", "Swedish"),
+        ("tr", "Turkish"),
+        ("uk", "Ukrainian"),
+        ("zh", "Chinese"),
+    ];
+    let primary = code
+        .split(['-', '_'])
+        .next()
+        .unwrap_or(code)
+        .to_ascii_lowercase();
+    NAMES
+        .iter()
+        .find(|(short, _)| *short == primary)
+        .map_or_else(|| code.to_owned(), |(_, name)| format!("{name} ({code})"))
+}
+
+/// A track's tags, then its sound.
+#[cfg(feature = "music")]
+fn track_facts(facts: &mut Facts, path: &Path) {
+    let track = crate::media::audio::facts(path);
+    facts.add("Title", track.title);
+    facts.add("Artist", track.artist);
+    facts.add("Album", track.album);
+    facts.add("Track", track.track.map(|t| t.to_string()));
+    facts.add("Year", track.year.map(|y| y.to_string()));
+    facts.add("Genre", track.genre);
+    #[expect(clippy::cast_precision_loss, reason = "seconds of a track")]
+    facts.add("Length", track.seconds.map(|s| files::clock_text(s as f64)));
+    facts.add(
+        "Bitrate",
+        track.bitrate.map(|kbps| format!("{kbps} kbit/s")),
+    );
+    facts.add("Sample rate", track.sample_rate.map(hertz_text));
+    facts.add(
+        "Channels",
+        track.channels.map(|c| channels_text(u32::from(c))),
+    );
+    facts.add("Format", Some(format_name(path)));
+}
+
+/// A video's length, picture and sound, read from its container, else through `ffprobe`.
+fn video_facts(facts: &mut Facts, path: &Path) {
+    use crate::media::video;
+    let length = std::fs::metadata(path).map_or(0, |m| m.len());
+    let video = video::facts(path).or_else(|| {
+        crate::platform::video::probe(path).map(|text| video::from_probe(&text, length))
+    });
+    let Some(video) = video else {
+        facts.add("Format", Some(format_name(path)));
+        return;
+    };
+    facts.add("Length", video.seconds.map(files::clock_text));
+    let size = video.width.zip(video.height);
+    facts.add("Picture", size.map(|(w, h)| format!("{w} × {h}")));
+    facts.add(
+        "Frame rate",
+        video
+            .frame_rate
+            .map(|rate| format!("{} frames/s", trimmed(rate, 3))),
+    );
+    facts.add("Video", video.video_codec);
+    let sound = [
+        video.sample_rate.map(hertz_text),
+        video.channels.map(channels_text),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(", ");
+    facts.add(
+        "Sound",
+        video.audio_codec.map(|codec| {
+            if sound.is_empty() {
+                codec
+            } else {
+                format!("{codec}, {sound}")
+            }
+        }),
+    );
+    #[expect(clippy::cast_precision_loss, reason = "bits a second of a video")]
+    facts.add(
+        "Bitrate",
+        video
+            .bitrate
+            .map(|bits| format!("{} Mbit/s", trimmed(bits as f64 / 1e6, 1))),
+    );
+    let format = format_name(path);
+    facts.add(
+        "Format",
+        Some(if video.container.is_empty() || video.container == format {
+            format
+        } else {
+            format!("{format} ({})", video.container)
+        }),
+    );
+}
+
+/// A number with at most `places` decimals, trailing zeros left off.
+fn trimmed(value: f64, places: usize) -> String {
+    let text = format!("{value:.places$}");
+    if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        text
+    }
+}
+
+fn hertz_text(rate: u32) -> String {
+    format!("{} kHz", trimmed(f64::from(rate) / 1000.0, 1))
+}
+
+fn channels_text(channels: u32) -> String {
+    match channels {
+        1 => "mono".into(),
+        2 => "stereo".into(),
+        n => format!("{n} channels"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_read_short() {
+        assert_eq!(trimmed(29.970_029, 3), "29.97");
+        assert_eq!(trimmed(25.0, 3), "25");
+        assert_eq!(hertz_text(44_100), "44.1 kHz");
+        assert_eq!(hertz_text(48_000), "48 kHz");
+        assert_eq!(channels_text(2), "stereo");
+        assert_eq!(channels_text(6), "6 channels");
+    }
+
+    #[cfg(feature = "books")]
+    #[test]
+    fn languages_read_by_name() {
+        assert_eq!(language("ru"), "Russian (ru)");
+        assert_eq!(language("en-GB"), "English (en-GB)");
+        assert_eq!(language("xx"), "xx");
     }
 }

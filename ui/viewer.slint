@@ -130,6 +130,10 @@ component Details inherits Rectangle {
     in property <string> selected-caption;
     in property <int> depth;
     callback command(Command);
+    // Reads the book, plays the track or the video chosen.
+    callback open();
+    // What is chosen: 0 a photo, 1 a book, 2 a track, 3 a video.
+    property <int> kind: root.selected >= 0 ? root.rows[root.selected].kind : 0;
     background: Theme.panel;
     ScrollView {
         horizontal-scrollbar-policy: always-off;
@@ -140,10 +144,13 @@ component Details inherits Rectangle {
             alignment: start;
             HorizontalLayout {
                 height: 28px;
-                Heading { text: "Photo details"; horizontal-stretch: 1; }
+                Heading {
+                    text: root.kind == 1 ? "Book details" : root.kind == 2 ? "Track details" : root.kind == 3 ? "Video details" : "Photo details";
+                    horizontal-stretch: 1;
+                }
                 VerticalLayout { alignment: center; Image { width: 16px; height: 16px; source: @image-url("assets/imgIconInfo.svg"); colorize: Theme.soft; } }
             }
-            if root.selected < 0: Text { text: "No photo selected"; color: Theme.muted; wrap: word-wrap; }
+            if root.selected < 0: Text { text: "Nothing selected"; color: Theme.muted; wrap: word-wrap; }
             if root.selected >= 0: VerticalLayout {
                 spacing: 10px;
                 Rectangle {
@@ -155,25 +162,31 @@ component Details inherits Rectangle {
                 Text { text: root.rows[root.selected].name; color: Theme.text; font-size: 14px; wrap: word-wrap; }
                 if root.path != "": Text { text: root.path; color: Theme.muted; font-size: 11px; wrap: word-wrap; }
                 Rule {}
-                Fact { label: "Dimensions"; value: root.rows[root.selected].dims; }
-                Fact { label: "File size"; value: root.rows[root.selected].size; }
-                Fact { label: "Format"; value: root.rows[root.selected].format; }
+                // A book, a track or a video has rows of its own, among them its size and format.
+                if root.kind == 0: Fact { label: "Dimensions"; value: root.rows[root.selected].dims; }
+                if root.kind == 0: Fact { label: "File size"; value: root.rows[root.selected].size; }
+                if root.kind == 0: Fact { label: "Format"; value: root.rows[root.selected].format; }
                 for fact in root.facts: Fact { label: fact.label; value: fact.value; }
                 Rule {}
                 Caption { text: "Tags"; height: 20px; }
                 Text { text: root.selected-tags == "" ? "No tags" : root.selected-tags; color: Theme.soft; wrap: word-wrap; }
                 if root.selected-caption != "": Text { text: root.selected-caption; color: Theme.text; wrap: word-wrap; }
                 Action { text: "Edit tags…"; clicked => { root.command(Command.edit-tags); } }
-                if root.depth == 1: Rule {}
-                if root.depth == 1: HorizontalLayout {
+                if root.depth == 1 && root.kind == 0: Rule {}
+                if root.depth == 1 && root.kind == 0: HorizontalLayout {
                     height: 28px;
                     Heading { text: "File structure"; horizontal-stretch: 1; }
                     Action { text: "Open…"; clicked => { root.command(Command.file-structure); } }
                 }
-                if root.depth == 1: Text { text: root.structure; color: Theme.soft; wrap: word-wrap; font-size: 11px; font-family: Theme.mono; }
+                if root.depth == 1 && root.kind == 0: Text { text: root.structure; color: Theme.soft; wrap: word-wrap; font-size: 11px; font-family: Theme.mono; }
                 Rule {}
-                Action { text: "Edit photo…"; primary: true; clicked => { root.command(Command.edit-photo); } }
-                Action { text: "Clean metadata…"; clicked => { root.command(Command.clean); } }
+                if root.kind == 0: Action { text: "Edit photo…"; primary: true; clicked => { root.command(Command.edit-photo); } }
+                if root.kind == 0: Action { text: "Clean metadata…"; clicked => { root.command(Command.clean); } }
+                if root.kind != 0: Action {
+                    text: root.kind == 1 ? "Read" : root.kind == 2 ? "Play" : "Play in its program";
+                    primary: true;
+                    clicked => { root.open(); }
+                }
             }
         }
     }
@@ -504,6 +517,7 @@ export component Viewer inherits Rectangle {
             selected-caption: root.selected-caption;
             depth: root.depth;
             command(c) => { root.command(c); }
+            open => { root.open-file(root.selected); }
         }
     }
     album-menu := PopupWindow {

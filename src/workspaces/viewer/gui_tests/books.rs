@@ -27,6 +27,14 @@ fn rows(ui: &Main) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The rows of the details panel.
+fn facts(ui: &Main) -> Vec<(String, String)> {
+    ui.get_browser_facts()
+        .iter()
+        .map(|cell| (cell.label.to_string(), cell.value.to_string()))
+        .collect()
+}
+
 #[test]
 fn books_list_open_turn_and_keep_their_place() -> Outcome {
     match slint::platform::set_platform(Box::new(Headless)) {
@@ -54,7 +62,7 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
                 ),
                 (
                     "content.opf",
-                    b"<package><manifest><item id=\"a\" href=\"a.xhtml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>",
+                    b"<package><metadata><dc:title>A Story</dc:title><dc:creator>Ann Lee</dc:creator><dc:language>en</dc:language></metadata><manifest><item id=\"a\" href=\"a.xhtml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>",
                 ),
                 ("a.xhtml", b"<html><body><p>Once upon a time.</p></body></html>"),
             ])?,
@@ -76,6 +84,31 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
         wait(&ui, "the folder", |ui| {
             ui.get_browser_status().starts_with(folder.as_str())
         })?;
+        // The first file, the comic, is chosen once the list is there, and shows its pages.
+        wait(&ui, "the comic's details", |ui| {
+            facts(ui)
+                .iter()
+                .any(|(label, value)| label == "Pages" && value == "2")
+        })?;
+        // Chosen in the main list, the EPUB shows its own details, not a photo's.
+        ui.invoke_browser_pick(1, false, false);
+        wait(&ui, "the book's details", |ui| {
+            facts(ui).iter().any(|(label, _)| label == "Reader pages")
+        })?;
+        let shown = facts(&ui);
+        for (label, value) in [
+            ("Reader pages", "1"),
+            ("Printed pages", "about 1"),
+            ("Language", "English (en)"),
+            ("Format", "EPUB"),
+            ("Author", "Ann Lee"),
+            ("Title", "A Story"),
+        ] {
+            assert!(
+                shown.iter().any(|(l, v)| l == label && v == value),
+                "{label}: {shown:?}"
+            );
+        }
         ui.invoke_run(Command::BrowseBooks);
         assert_eq!(ui.global::<Organizer>().get_browse(), 8);
         wait(&ui, "the books", |ui| rows(ui).len() == 2)?;
