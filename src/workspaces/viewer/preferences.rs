@@ -68,6 +68,7 @@ pub(super) fn load(ui: &Main) {
     ui.set_slide_names(settings.slide_names);
     crate::files::thumbnails::switch(settings.thumbnail_cache);
     ui.set_thumbnail_cache(settings.thumbnail_cache);
+    ui.set_browser_subfolders(settings.subfolders);
     // Off since the last run: the list stays empty; a file written meanwhile goes.
     if let Err(error) = super::recent::remember(settings.remember_recent) {
         ui.set_browser_status(error.into());
@@ -161,6 +162,7 @@ fn current(ui: &Main) -> Settings {
         compare: ui.get_edit_compare(),
         toolbar_buttons: super::toolbar::current(ui).text(),
         map_tiles: map_allowed(),
+        subfolders: ui.get_browser_subfolders(),
         reader_font: ui.global::<Books>().get_font_size().clamp(12, 32),
         reader_theme: ui.global::<Books>().get_theme().clamp(0, 3),
         reader_voice: ui.global::<Books>().get_voice_key().to_string(),

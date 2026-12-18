@@ -25,7 +25,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
 };
@@ -398,6 +398,8 @@ pub(super) struct Counters {
     pub selection: Arc<AtomicU64>,
     /// The newest live colour setting; older ones are skipped.
     pub tone: Arc<AtomicU64>,
+    /// This window's folders list their subfolders' files too.
+    pub subfolders: Arc<AtomicBool>,
 }
 pub(super) fn start(
     events: mpsc::Sender<Event>,
@@ -492,6 +494,7 @@ struct Worker {
     scan: Arc<AtomicU64>,
     selection: Arc<AtomicU64>,
     tone: Arc<AtomicU64>,
+    subfolders: Arc<AtomicBool>,
     editing: Option<Session>,
     deferred: Deferred,
     /// The photo decoded ahead, kept until it is chosen or another takes its place.
@@ -505,6 +508,7 @@ impl Worker {
             scan: counters.scan.clone(),
             selection: counters.selection.clone(),
             tone: counters.tone.clone(),
+            subfolders: counters.subfolders.clone(),
             editing: None,
             deferred: Deferred::default(),
             ahead: None,
@@ -517,6 +521,27 @@ impl Worker {
             return Ok(());
         }
         send(&self.events, Event::Listed(g, paths))
+    }
+
+    /// Whether this window's folders list their subfolders too.
+    fn deep(&self) -> bool {
+        self.subfolders.load(Ordering::Relaxed)
+    }
+
+    /// Lists a folder's photos, then says what `note` says, which the listing would hide.
+    fn announce_noted(
+        &self,
+        g: u64,
+        paths: Vec<PathBuf>,
+        note: Option<String>,
+    ) -> Result<(), String> {
+        self.announce(g, paths)?;
+        match note {
+            Some(note) if g == self.scan.load(Ordering::Relaxed) => {
+                send(&self.events, Event::Message(note))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Lists chosen or dropped files, leaving out what the viewer cannot show.
@@ -601,10 +626,12 @@ impl Worker {
             Request::CleanAll(g, paths, choice) => {
                 convert::clean(g, &paths, choice, &self.scan, &self.events)?;
             }
-            Request::Folder(g, path) => match folder_files(g, path, &self.events, &self.scan) {
-                Ok(paths) => self.announce(g, paths)?,
-                Err(error) => send(&self.events, Event::ScanAborted(g, error))?,
-            },
+            Request::Folder(g, path) => {
+                match folder_files(g, path, &self.events, &self.scan, self.deep()) {
+                    Ok((paths, note)) => self.announce_noted(g, paths, note)?,
+                    Err(error) => send(&self.events, Event::ScanAborted(g, error))?,
+                }
+            }
             Request::Files(g, paths) => self.add_files(g, paths)?,
             Request::Gather(paths) => {
                 thumbnails::wait_while_held();
@@ -842,11 +869,17 @@ impl Worker {
         if pick == Pick::Folder {
             let result =
                 files::choose(files::role::FOLDER, 0).and_then(|paths| match paths.first() {
-                    Some(path) => folder_files(g, PathBuf::from(path), &self.events, &self.scan),
+                    Some(path) => folder_files(
+                        g,
+                        PathBuf::from(path),
+                        &self.events,
+                        &self.scan,
+                        self.deep(),
+                    ),
                     None => Err("Folder selection cancelled.".into()),
                 });
             return match result {
-                Ok(paths) => self.announce(g, paths),
+                Ok((paths, note)) => self.announce_noted(g, paths, note),
                 Err(error) => send(&self.events, Event::ScanAborted(g, error)),
             };
         }
@@ -989,20 +1022,174 @@ impl Worker {
     }
 }
 
-/// The files of a folder that Medley lists (photos, books, music and video), sorted by path.
-/// There is no limit on their number: the window holds little per file, and a newer scan
-/// (another folder) stops the listing.
+/// The files of a folder that Medley lists (photos, books, music and video), sorted by path,
+/// with those of its subfolders when Settings asks for them, and a word to say once they are
+/// listed when a limit stopped the reading. There is no limit on a folder's own files: the
+/// window holds little per file, and a newer scan (another folder) stops the listing.
 fn folder_files(
     g: u64,
     path: PathBuf,
     events: &mpsc::Sender<Event>,
     scan: &AtomicU64,
-) -> Result<Vec<PathBuf>, String> {
-    let Some(files) = listed_in(&path, usize::MAX, || scan.load(Ordering::Relaxed) == g)? else {
-        return Ok(Vec::new());
+    deep: bool,
+) -> Result<(Vec<PathBuf>, Option<String>), String> {
+    let still = || scan.load(Ordering::Relaxed) == g;
+    let (listed, cut) = if deep {
+        if still() {
+            send(
+                events,
+                Event::Message(format!(
+                    "Reading the subfolders of {}…",
+                    files::label(&path)
+                )),
+            )?;
+        }
+        match listed_under(&path, &DEEP, still)? {
+            Some((listed, cut)) => (Some(listed), cut),
+            None => (None, false),
+        }
+    } else {
+        (listed_in(&path, usize::MAX, still)?, false)
+    };
+    let Some(listed) = listed else {
+        return Ok((Vec::new(), None));
     };
     send(events, Event::Folder(g, path))?;
-    Ok(files)
+    let note = cut.then(|| {
+        format!(
+            "Listed {} of the folder and its subfolders, as far as Medley reads: {}.",
+            match listed.len() {
+                1 => "1 file".to_owned(),
+                n => format!("{n} files"),
+            },
+            DEEP.said
+        )
+    });
+    Ok((listed, note))
+}
+
+/// Where the system mounts drives and shares, as `/proc/self/mountinfo` lists them on Linux
+/// (`\040` and the like stand for spaces and other bytes); empty elsewhere.
+fn mount_points() -> std::collections::HashSet<PathBuf> {
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(text) = std::fs::read_to_string("/proc/self/mountinfo") else {
+            return std::collections::HashSet::new();
+        };
+        text.lines()
+            .filter_map(|line| line.split(' ').nth(4))
+            .map(|field| PathBuf::from(unescape_octal(field)))
+            .collect()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        std::collections::HashSet::new()
+    }
+}
+
+/// A mount table field with its `\ooo` escapes read back.
+#[cfg(target_os = "linux")]
+fn unescape_octal(field: &str) -> std::ffi::OsString {
+    use std::os::unix::ffi::OsStringExt;
+    let bytes = field.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let code = bytes
+            .get(at + 1..at + 4)
+            .filter(|_| bytes[at] == b'\\')
+            .and_then(|digits| std::str::from_utf8(digits).ok())
+            .and_then(|digits| u8::from_str_radix(digits, 8).ok());
+        match code {
+            Some(byte) => {
+                out.push(byte);
+                at += 4;
+            }
+            None => {
+                out.push(bytes[at]);
+                at += 1;
+            }
+        }
+    }
+    std::ffi::OsString::from_vec(out)
+}
+
+/// How far a listing with subfolders reads: how deep, how many folders and how many files, and
+/// how the person is told.
+struct Reach {
+    deepest: usize,
+    folders: usize,
+    files: usize,
+    said: &'static str,
+}
+
+const DEEP: Reach = Reach {
+    deepest: 16,
+    folders: 10_000,
+    files: 100_000,
+    said: "16 folders deep, 10,000 folders and 100,000 files at most",
+};
+
+/// Folders a listing with subfolders passes over though they are not hidden by name: the
+/// Windows recycle bin and the system's own.
+const PASSED_OVER: [&str; 2] = ["$recycle.bin", "system volume information"];
+
+/// The files Medley lists in a folder and its subfolders, sorted by path, and whether `reach`
+/// stopped the reading. The folders are read level by level, so a limit keeps the nearest.
+/// Hidden folders, links and other mounted drives are left out, so a link that leads back up
+/// never loops and a network share below never holds the reading up: a mount point is known
+/// from the system's list and never touched. A subfolder that cannot be read is passed over.
+/// `None` once `still` says they are no longer wanted.
+fn listed_under(
+    path: &std::path::Path,
+    reach: &Reach,
+    still: impl Fn() -> bool,
+) -> Result<Option<(Vec<PathBuf>, bool)>, String> {
+    let mounts = mount_points();
+    let mut files = Vec::new();
+    let mut folders = std::collections::VecDeque::from([(path.to_path_buf(), 0)]);
+    let mut seen = 1;
+    let mut cut = false;
+    'folders: while let Some((folder, depth)) = folders.pop_front() {
+        let entries = match std::fs::read_dir(&folder) {
+            Ok(entries) => entries,
+            Err(error) if folder == path => return Err(error.to_string()),
+            Err(_) => continue,
+        };
+        for entry in entries {
+            if !still() {
+                return Ok(None);
+            }
+            let Ok(entry) = entry else { continue };
+            // The entry's own type: a link is neither a file nor a folder here.
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_file() && files::is_listed(&entry.path()) {
+                if files.len() == reach.files {
+                    cut = true;
+                    break 'folders;
+                }
+                files.push(entry.path());
+            } else if kind.is_dir() {
+                let name = entry.file_name().to_string_lossy().to_lowercase();
+                if name.starts_with('.')
+                    || PASSED_OVER.contains(&name.as_str())
+                    || mounts.contains(&entry.path())
+                {
+                    continue;
+                }
+                if depth == reach.deepest || seen == reach.folders {
+                    cut = true;
+                    continue;
+                }
+                seen += 1;
+                folders.push_back((entry.path(), depth + 1));
+            }
+        }
+    }
+    files.sort();
+    Ok(Some((files, cut)))
 }
 
 /// A folder's own files that Medley lists, without hidden subfolders' or any subfolder's, sorted
@@ -1236,6 +1423,7 @@ mod tests {
             scan: Arc::new(AtomicU64::new(1)),
             selection: Arc::new(AtomicU64::new(1)),
             tone: Arc::new(AtomicU64::new(0)),
+            subfolders: Arc::default(),
         };
         (Worker::new(events, &counters), receive)
     }
@@ -1404,6 +1592,65 @@ mod tests {
         assert!(next_work(&receive, &mut deferred).is_none());
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_mount_table_reads_its_escapes_back() {
+        assert_eq!(unescape_octal("/media/My\\040Disk"), "/media/My Disk");
+        assert_eq!(unescape_octal("/a\\134b"), "/a\\b");
+        assert_eq!(unescape_octal("/plain\\9"), "/plain\\9", "not an escape");
+        assert!(
+            mount_points().contains(std::path::Path::new("/")),
+            "the root is mounted"
+        );
+    }
+
+    #[test]
+    fn subfolders_are_listed_without_hidden_ones_or_links() -> Result<(), String> {
+        let directory = folder("deep")?;
+        let result = (|| {
+            let make = |path: &str| -> Result<(), String> {
+                let path = directory.join(path);
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+                std::fs::write(path, b"x").map_err(|e| e.to_string())
+            };
+            make("a.jpg")?;
+            make("trip/b.jpg")?;
+            make("trip/day 2/c.png")?;
+            make("trip/notes.txt")?;
+            make(".hidden/d.jpg")?;
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&directory, directory.join("trip/back"))
+                .map_err(|e| e.to_string())?;
+            let (listed, cut) = listed_under(&directory, &DEEP, || true)?.ok_or("stopped")?;
+            let below: Vec<String> = listed
+                .iter()
+                .filter_map(|path| path.strip_prefix(&directory).ok())
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect();
+            assert_eq!(below, ["a.jpg", "trip/b.jpg", "trip/day 2/c.png"]);
+            assert!(!cut);
+            // A shorter reach keeps the nearest level and says it stopped.
+            let near = Reach {
+                deepest: 1,
+                folders: 10,
+                files: 10,
+                said: "",
+            };
+            let (listed, cut) = listed_under(&directory, &near, || true)?.ok_or("stopped")?;
+            assert_eq!(listed.len(), 2, "the folder and trip, not trip/day 2");
+            assert!(cut);
+            assert!(
+                listed_under(&directory, &DEEP, || false)?.is_none(),
+                "a newer scan stops it"
+            );
+            Ok(())
+        })();
+        std::fs::remove_dir_all(directory).map_err(|e| e.to_string())?;
+        result
+    }
+
     #[test]
     fn a_folder_of_any_size_is_listed_whole() -> Result<(), String> {
         let directory = folder("many")?;
@@ -1413,9 +1660,11 @@ mod tests {
                     .map_err(|e| e.to_string())?;
             }
             let (events, _receive) = mpsc::channel();
-            let listed = folder_files(1, directory.clone(), &events, &AtomicU64::new(1))?;
+            let (listed, _) =
+                folder_files(1, directory.clone(), &events, &AtomicU64::new(1), false)?;
             assert_eq!(listed.len(), 300, "no limit of 256 photos");
-            let stopped = folder_files(1, directory.clone(), &events, &AtomicU64::new(2))?;
+            let (stopped, _) =
+                folder_files(1, directory.clone(), &events, &AtomicU64::new(2), false)?;
             assert!(stopped.is_empty(), "a newer scan stops the listing");
             Ok(())
         })();

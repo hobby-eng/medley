@@ -12,6 +12,7 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         scan: Arc::new(AtomicU64::new(1)),
         selection: Arc::new(AtomicU64::new(0)),
         tone: Arc::new(AtomicU64::new(0)),
+        subfolders: Arc::default(),
     };
     let thumbnails = Thumbnails::start(events, counters.scan.clone()).unwrap();
     let mut items = Catalogue::default();

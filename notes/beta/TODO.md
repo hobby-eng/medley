@@ -891,7 +891,10 @@ already done in Settings.
      (bands), Orientation, Aspect ratio, first letter of the name, and the file kind (photo,
      book, music, video). Each group's header folds and unfolds with a + / − sign, hiding its
      photos; Expand all and Collapse all; folded groups stay folded while the folder is open.
-170. asked (2026-12-18). Settings, and View, choose which files a folder shows: only the
+170. done (2026-12-18): View, Include subfolders and Settings, Folders list a folder's
+     subfolders too, on the worker thread, without hidden folders or links, at most 16 deep,
+     10,000 folders and 100,000 files, stopped by another folder; Group by, Folder names each
+     subfolder by its path below the folder open. As asked: Settings, and View, choose which files a folder shows: only the
      folder's own, or also every file in all its subfolders. With subfolders, the list reads them
      on a thread with a limit on depth and count, skips links that loop, shows each file's
      subfolder (and can group by it), and stops when another folder opens; the choice stays.

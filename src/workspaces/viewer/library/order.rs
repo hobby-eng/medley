@@ -161,6 +161,8 @@ pub(super) struct Query<'a> {
     pub narrow: Option<&'a Narrow>,
     /// The groups folded under their heading, by `fold_key`.
     pub folded: Option<&'a std::collections::HashSet<String>>,
+    /// The folder open, whose subfolders the folder groups name from it.
+    pub root: Option<&'a Path>,
 }
 
 /// What names a group for folding: the grouping and the group's key, so that a group folded
@@ -427,10 +429,10 @@ fn title(first: &Item, key: &str, query: &Query<'_>) -> String {
     let grouping = query.settings.grouping;
     match grouping {
         grouping if date_grouping(grouping) => browse::title(key),
-        groupings::FOLDER => first
-            .path()
-            .parent()
-            .map_or_else(|| "No folder".into(), files::label),
+        groupings::FOLDER => first.path().parent().map_or_else(
+            || "No folder".into(),
+            |folder| folder_title(folder, query.root),
+        ),
         groupings::FORMAT if key == UNKNOWN => "No format".into(),
         groupings::FORMAT => key.to_owned(),
         groupings::LETTER => match key {
@@ -452,6 +454,15 @@ fn title(first: &Item, key: &str, query: &Query<'_>) -> String {
             .ok()
             .and_then(|band| band_titles(grouping).get(band))
             .map_or_else(String::new, |title| (*title).to_owned()),
+    }
+}
+
+/// A folder group's title: a subfolder of the folder open by its path below it, any other
+/// folder by its name.
+fn folder_title(folder: &Path, root: Option<&Path>) -> String {
+    match root.and_then(|root| folder.strip_prefix(root).ok()) {
+        Some(below) if !below.as_os_str().is_empty() => below.to_string_lossy().into_owned(),
+        _ => files::label(folder),
     }
 }
 
@@ -626,6 +637,7 @@ mod tests {
             duplicates: None,
             narrow: None,
             folded: None,
+            root: None,
         };
         order(items.iter(), &query)
     }
@@ -772,6 +784,18 @@ mod tests {
     }
 
     #[test]
+    fn a_subfolder_is_named_from_the_folder_open() {
+        let root = Path::new("/photos");
+        assert_eq!(
+            folder_title(Path::new("/photos/trip/day 2"), Some(root)),
+            "trip/day 2"
+        );
+        assert_eq!(folder_title(Path::new("/photos"), Some(root)), "photos");
+        assert_eq!(folder_title(Path::new("/elsewhere/x"), Some(root)), "x");
+        assert_eq!(folder_title(Path::new("/photos/trip"), None), "trip");
+    }
+
+    #[test]
     fn a_folded_group_counts_its_photos_but_shows_none() {
         let items = [
             item("/p/a.jpg", "2025-03-01 10:00", 1),
@@ -786,6 +810,7 @@ mod tests {
             duplicates: None,
             narrow: None,
             folded: Some(&folded),
+            root: None,
         };
         let ordered = order(items.iter(), &query);
         assert_eq!(ordered.shown, vec![2], "only 2026's photo shows");
@@ -927,6 +952,7 @@ mod tests {
                 duplicates: None,
                 narrow: Some(&narrow),
                 folded: None,
+                root: None,
             };
             let ordered = order(items.iter(), &query);
             assert_eq!(ordered.considered, ordered.shown.len());
@@ -960,6 +986,7 @@ mod tests {
             duplicates: Some(&sets),
             narrow: None,
             folded: None,
+            root: None,
         };
         let ordered = order(items.iter(), &query);
         assert_eq!(ordered.shown, vec![0, 1]);

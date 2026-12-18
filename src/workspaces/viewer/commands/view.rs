@@ -715,6 +715,22 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::FilterBar, "Filter bar")
     },
     Entry {
+        enabled: in_viewer,
+        checked: |s| s.state.subfolders,
+        run: |ui, _| {
+            ui.set_browser_subfolders(!ui.get_browser_subfolders());
+            ui.invoke_browser_subfolders_switched();
+            ui.invoke_preferences_changed();
+        },
+        help: Help::Text(
+            "View, Include subfolders lists the files of every subfolder with the folder's own, \
+             apart from hidden folders and links, at most 16 folders deep, 10,000 folders and \
+             100,000 files; Group by, Folder puts them under their subfolder. Settings keeps the \
+             choice, under Folders.",
+        ),
+        ..Entry::new(Command::IncludeSubfolders, "Include subfolders")
+    },
+    Entry {
         enabled: |s| s.viewer() && s.state.filtered,
         run: |ui, _| ui.invoke_clear_filters(),
         help: Help::Text(

@@ -104,6 +104,9 @@ export component Main inherits Window {
     in-out property <int> browser-group;
     // Some group is folded under its heading: the list shows fewer photos than it holds.
     in property <bool> browser-folded;
+    // A folder lists the files of its subfolders too; switching it lists the folder again.
+    in-out property <bool> browser-subfolders;
+    callback browser-subfolders-switched();
     // The sort's direction, the second sort order for equal photos (-1 none) and its direction.
     in-out property <bool> browser-descending;
     in-out property <int> browser-then: -1;
@@ -497,7 +500,7 @@ export component Main inherits Window {
         browse: Organizer.browse, in-album: Organizer.in-album, missing: Organizer.missing,
         album-sort: Organizer.album-sort, starred: Organizer.starred, collections: root.collections-visible,
         descending: root.browser-descending, then: root.browser-then, then-descending: root.browser-then-descending,
-        filter-bar: Filters.visible, filtered: Filters.any || root.query != "", folded: root.browser-folded,
+        filter-bar: Filters.visible, filtered: Filters.any || root.query != "", folded: root.browser-folded, subfolders: root.browser-subfolders,
         alpha: root.edit-alpha, save-over: root.can-save-over,
     };
     // Rust opens the dialogs that name albums and collections and that confirm a plan.
@@ -1298,6 +1301,8 @@ export component Main inherits Window {
             slide-random <=> root.slide-random; slide-repeat <=> root.slide-repeat; slide-names <=> root.slide-names;
             stegocode: root.stegocode-built;
             cache-switched => { root.thumbnail-cache-switched(); root.preferences-changed(); }
+            subfolders <=> root.browser-subfolders;
+            subfolders-switched => { root.browser-subfolders-switched(); root.preferences-changed(); }
             remember-recent <=> root.remember-recent;
             ask-trash <=> root.ask-trash;
             ask-replace <=> root.ask-replace;

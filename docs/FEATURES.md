@@ -208,6 +208,12 @@ Albums sort by name, by the date they were made, by the folder that holds most o
 
 Also shown as: Name, Date made, Folder, Category.
 
+### Include subfolders
+
+View menu
+
+View, Include subfolders lists the files of every subfolder with the folder's own, apart from hidden folders and links, at most 16 folders deep, 10,000 folders and 100,000 files; Group by, Folder puts them under their subfolder. Settings keeps the choice, under Folders.
+
 ### Full screen
 
 View menu, a photo's menu · keys `F11`

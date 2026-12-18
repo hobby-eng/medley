@@ -146,6 +146,8 @@ fn folder() -> Result<PathBuf, Box<dyn Error>> {
     std::fs::write(base.join("beach.jpg"), photo(3)?)?;
     std::fs::write(base.join("beach copy.jpg"), photo(3)?)?;
     std::fs::write(base.join("forest.jpg"), photo(7)?)?;
+    // A photo in a subfolder, listed only with the subfolders.
+    std::fs::write(base.join("Album").join("lake.jpg"), photo(5)?)?;
     Ok(base)
 }
 
@@ -171,6 +173,22 @@ fn check_listing_and_grouping(ui: &Main, base: &Path) -> Outcome {
     })?;
     assert_eq!(names(ui), ["beach copy.jpg", "beach.jpg", "forest.jpg"]);
     assert!(ui.get_folders().iter().any(|f| f.name.as_str() == "Album"));
+    // View, Include subfolders lists the subfolder's photo too, under its own heading, and off
+    // again lists the folder's own.
+    ui.invoke_run(Command::IncludeSubfolders);
+    assert!(ui.get_browser_subfolders());
+    wait(ui, "the subfolder's photo", |ui| names(ui).len() == 4)?;
+    ui.invoke_run(Command::GroupFolder);
+    let titles: Vec<String> = ui
+        .get_browser_groups()
+        .iter()
+        .map(|g| g.title.to_string())
+        .collect();
+    assert!(titles.contains(&"Album".to_owned()), "{titles:?}");
+    ui.invoke_run(Command::GroupNone);
+    ui.invoke_run(Command::IncludeSubfolders);
+    assert!(!ui.get_browser_subfolders());
+    wait(ui, "the folder's own photos", |ui| names(ui).len() == 3)?;
     ui.invoke_browser_select(2);
     wait(ui, "the selected photo", |ui| ui.get_edit_width() == 64)?;
     assert!(ui.get_browser_path().ends_with("forest.jpg"));

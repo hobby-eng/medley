@@ -62,7 +62,7 @@ use std::{
     rc::Rc,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     time::{Duration, Instant},
@@ -360,6 +360,7 @@ impl Library {
             duplicates: self.duplicates.as_deref(),
             narrow: self.narrow.as_ref(),
             folded: Some(&self.folded),
+            root: self.open_folder.as_deref(),
         };
         let order::Ordered {
             shown: visible,
@@ -885,6 +886,8 @@ pub(super) fn wire(
         scan: Arc::new(AtomicU64::new(1)),
         selection: Arc::new(AtomicU64::new(0)),
         tone: Arc::new(AtomicU64::new(0)),
+        // As the window's Settings, read before it is wired.
+        subfolders: Arc::new(AtomicBool::new(ui.get_browser_subfolders())),
     };
     let thumbnails =
         Thumbnails::start(&events, counters.scan.clone()).map_err(|e| e.to_string())?;
@@ -1033,6 +1036,18 @@ fn wire_gallery(ui: &Main, state: &Rc<RefCell<Library>>) {
     ui.on_browser_go_lines(move |lines, pages| {
         if let Some(ui) = weak.upgrade() {
             library.borrow_mut().go_lines(&ui, lines, pages);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_browser_subfolders_switched(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let on = ui.get_browser_subfolders();
+        let s = library.borrow();
+        if s.counters.subfolders.swap(on, Ordering::Relaxed) == on {
+            return;
+        }
+        if let Some(folder) = s.open_folder.clone() {
+            s.send(&ui, Request::Folder(s.next_scan(), folder));
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());

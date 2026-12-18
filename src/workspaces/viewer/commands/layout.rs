@@ -93,7 +93,12 @@ pub(super) const LAYOUT: &[Layout] = &[
         Slot::Menu(Menu::View),
         &[
             &[row(C::PhotosAs), row(C::Zoom)],
-            &[row(C::SortBy), row(C::GroupBy), row(C::SortAlbumsBy)],
+            &[
+                row(C::SortBy),
+                row(C::GroupBy),
+                row(C::SortAlbumsBy),
+                row(C::IncludeSubfolders),
+            ],
             &[row(C::FullScreen), row(C::Slideshow), row(C::Compare)],
             &[row(C::GridSize), row(C::SplitView)],
             &[row(C::ToolbarsPanels), row(C::ClearFilters)],

@@ -84,6 +84,8 @@ export struct MenuState {
     extra-copies: int,
     // Some group is folded under its heading.
     folded: bool,
+    // A folder lists its subfolders' files too.
+    subfolders: bool,
     // Shown photos marked by Ctrl+click, Shift+click or Select all.
     marked: int,
     // What the main area lists (0 photos, 1 albums, 2 collections, 3 tags, 4 dates), whether the

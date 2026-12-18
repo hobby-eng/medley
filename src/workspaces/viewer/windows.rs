@@ -58,6 +58,7 @@ impl Windows {
         ui.set_menu_visible(parent.get_menu_visible());
         super::preferences::copy_bars(parent, &ui);
         ui.set_thumbnail_cache(parent.get_thumbnail_cache());
+        ui.set_browser_subfolders(parent.get_browser_subfolders());
         ui.set_browser_view(3);
         ui.set_folders_visible(false);
         // Every window keeps its albums in the same files, read again before each change.

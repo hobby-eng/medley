@@ -460,6 +460,8 @@ export component SettingsDialog inherits DialogFrame {
     in-out property <bool> slide-repeat;
     in-out property <bool> slide-names;
     in-out property <bool> thumbnail-cache;
+    in-out property <bool> subfolders;
+    callback subfolders-switched();
     callback cache-switched();
     in-out property <bool> remember-recent;
     callback recent-switched();
@@ -514,6 +516,15 @@ export component SettingsDialog inherits DialogFrame {
             Seg { width: 180px; items: ["Repeat", "Stop at end"]; current: root.slide-repeat ? 0 : 1; changed => { root.slide-repeat = self.current == 0; } accessible-role: list; accessible-label: "At the end of the slideshow"; }
             CheckBox { text: "File name"; checked <=> root.slide-names; }
         }
+        Caption { text: "Folders"; height: 16px; font-size: 11px; }
+        Seg {
+            items: ["This folder", "With its subfolders"];
+            current: root.subfolders ? 1 : 0;
+            changed => { root.subfolders = self.current == 1; root.subfolders-switched(); }
+            accessible-role: list;
+            accessible-label: "Files a folder lists";
+        }
+        Text { text: "With its subfolders, a folder lists the files of every subfolder too, apart from hidden ones and links, at most 16 folders deep, 10,000 folders and 100,000 files; Group by, Folder shows each subfolder."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         Caption { text: "Thumbnails"; height: 16px; font-size: 11px; }
         Seg {
             items: ["Shared cache", "Off"];
