@@ -76,8 +76,25 @@ pub mod speech {
     /// No speech here.
     pub struct Speech;
 
+    /// A voice, as the Linux backend names one.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct Voice {
+        pub module: String,
+        pub name: String,
+        pub language: String,
+    }
+
+    pub fn voices(_language: &str) -> Vec<Voice> {
+        Vec::new()
+    }
+
     impl Speech {
-        pub fn start(_text: &str) -> Result<Self, String> {
+        pub fn start(
+            _text: &str,
+            _voice: Option<&Voice>,
+            _rate: i32,
+            _language: Option<&str>,
+        ) -> Result<Self, String> {
             Err(MISSING.into())
         }
 

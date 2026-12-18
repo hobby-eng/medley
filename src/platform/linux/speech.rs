@@ -2,6 +2,7 @@
 //! absolute path with no terminal and reads the text from a pipe, so it never shows among the
 //! system's process arguments.
 use super::desktop::detached;
+use super::tools::run;
 use std::io::Write;
 use std::process::{Child, Stdio};
 use std::sync::Mutex;
@@ -14,6 +15,99 @@ const LONGEST: usize = 20_000;
 /// Whether the system can read aloud.
 pub fn available() -> bool {
     std::path::Path::new(SPD_SAY).is_file()
+}
+
+/// A voice of Speech Dispatcher: its module (the synthesizer, such as `rhvoice` or
+/// `espeak-ng`), its name and its language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Voice {
+    pub module: String,
+    pub name: String,
+    pub language: String,
+}
+
+/// The most voices of one synthesizer listed.
+const MOST_VOICES: usize = 200;
+
+/// The voices Speech Dispatcher offers for a language, as `ru` or `en-GB` (its first part
+/// counts), every synthesizer's in turn: RHVoice's first, as it sounds most natural.
+pub fn voices(language: &str) -> Vec<Voice> {
+    let wanted = primary(language);
+    // Through the tools' runner: within a deadline, and never while StegoCode is open.
+    let listed = |arguments: &[&str]| {
+        let arguments: Vec<&std::ffi::OsStr> = arguments.iter().map(std::ffi::OsStr::new).collect();
+        run(
+            SPD_SAY,
+            &arguments,
+            "Read aloud needs Speech Dispatcher (spd-say).",
+        )
+        .map(|out| String::from_utf8_lossy(&out).into_owned())
+        .unwrap_or_default()
+    };
+    let mut modules: Vec<String> = listed(&["--list-output-modules"])
+        .lines()
+        .skip(1)
+        .map(|line| line.trim().to_owned())
+        .filter(|module| {
+            !module.is_empty()
+                && module
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || "-_".contains(c))
+        })
+        .collect();
+    modules.sort_by_key(|module| (module != "rhvoice", module.clone()));
+    let mut voices = Vec::new();
+    // One deadline for the whole list, so a stuck Speech Dispatcher keeps no one waiting long.
+    let began = std::time::Instant::now();
+    for module in modules {
+        if began.elapsed() > std::time::Duration::from_secs(20) {
+            break;
+        }
+        let found = listed(&["--output-module", &module, "--list-synthesis-voices"]);
+        voices.extend(
+            parsed_voices(&module, &found)
+                .into_iter()
+                .filter(|voice| wanted.is_empty() || primary(&voice.language) == wanted)
+                .take(MOST_VOICES),
+        );
+    }
+    voices
+}
+
+/// A language's first part, as `ru` of `ru_RU.UTF-8` or `en` of `en-GB`, lower case; none for
+/// the C or POSIX locale, which name no language.
+pub fn primary(language: &str) -> String {
+    let first = language
+        .split(['-', '_', '.', '@'])
+        .next()
+        .unwrap_or("")
+        .to_lowercase();
+    if first == "c" || first == "posix" {
+        String::new()
+    } else {
+        first
+    }
+}
+
+/// The voices of `spd-say --list-synthesis-voices` for a module: under a heading, a name, a
+/// language and a variant on each line; a name may hold spaces, so the last two words are the
+/// language and the variant.
+fn parsed_voices(module: &str, listing: &str) -> Vec<Voice> {
+    listing
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let [name @ .., language, _variant] = words.as_slice() else {
+                return None;
+            };
+            (!name.is_empty()).then(|| Voice {
+                module: module.to_owned(),
+                name: name.join(" "),
+                language: (*language).to_owned(),
+            })
+        })
+        .collect()
 }
 
 /// The text as `spd-say` may read it from a pipe, where a line starting `!-!` would be a
@@ -33,10 +127,38 @@ pub struct Speech {
 }
 
 impl Speech {
-    /// Starts reading the text aloud.
-    pub fn start(text: &str) -> Result<Self, String> {
-        let mut child = detached(SPD_SAY)
-            .args(["--wait", "--pipe-mode"])
+    /// Starts reading the text aloud in a voice, Speech Dispatcher's own when none, at a
+    /// speed from -100 to 100, in a language, as `ru`, when one is known.
+    pub fn start(
+        text: &str,
+        voice: Option<&Voice>,
+        rate: i32,
+        language: Option<&str>,
+    ) -> Result<Self, String> {
+        let mut command = detached(SPD_SAY);
+        command.args(["--wait", "--pipe-mode"]);
+        // Speech Dispatcher's own speed stays unless another is chosen.
+        if rate != 0 {
+            command.args(["--rate", &rate.clamp(-100, 100).to_string()]);
+        }
+        if let Some(voice) = voice {
+            command.args([
+                "--output-module",
+                &voice.module,
+                "--synthesis-voice",
+                &voice.name,
+            ]);
+        }
+        // The book names its language: only a code of letters, digits and dashes is passed on.
+        let code = |l: &&str| {
+            (1..=16).contains(&l.len())
+                && l.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_".contains(c))
+        };
+        if let Some(language) = language.filter(code) {
+            command.args(["--language", language]);
+        }
+        let mut child = command
             .stdin(Stdio::piped())
             .spawn()
             .map_err(|e| format!("Read aloud needs Speech Dispatcher (spd-say): {e}"))?;
@@ -85,6 +207,30 @@ impl Speech {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_language_is_named_by_its_first_part() {
+        assert_eq!(primary("ru_RU.UTF-8"), "ru");
+        assert_eq!(primary("en-GB"), "en");
+        assert_eq!(primary("C.UTF-8"), "");
+        assert_eq!(primary("POSIX"), "");
+        assert_eq!(primary("de@euro"), "de");
+    }
+
+    #[test]
+    fn voices_are_read_from_the_listing() {
+        let listing = "                     NAME                 LANGUAGE                  VARIANT\n\
+                                    Russian                       ru                     none\n\
+                               Russian+Adam                       ru                     Adam\n\
+                                Anna Smith                      en-GB                   none\n";
+        let voices = parsed_voices("espeak-ng", listing);
+        assert_eq!(voices.len(), 3);
+        assert_eq!(voices[1].name, "Russian+Adam");
+        assert_eq!(
+            (voices[2].name.as_str(), voices[2].language.as_str()),
+            ("Anna Smith", "en-GB")
+        );
+    }
 
     #[test]
     fn a_book_cannot_speak_to_speech_dispatcher() {

@@ -21,6 +21,11 @@ const NOTE_FIELD: i32 = 7;
 /// Highlight in colour 1 to 4: 11 to 14.
 const HIGHLIGHT: std::ops::RangeInclusive<i32> = 11..=14;
 
+/// The first row of Voice…, for Speech Dispatcher's own voice.
+const DEFAULT_VOICE: &str = "Speech Dispatcher's own voice";
+/// The most characters Try reads.
+const SAMPLE: usize = 200;
+
 /// The most characters of the text chosen kept with a highlight or a note.
 const KEPT_TEXT: usize = 2000;
 
@@ -249,7 +254,27 @@ impl Library {
         if thumbnails::held() || text.trim().is_empty() || self.books.speech.is_some() {
             return;
         }
-        let speech = match crate::platform::speech::Speech::start(&text) {
+        let books = ui.global::<Books>();
+        let key = books.get_voice_key();
+        let voice = key
+            .split_once('/')
+            .map(|(module, name)| crate::platform::speech::Voice {
+                module: module.to_owned(),
+                name: name.to_owned(),
+                language: String::new(),
+            });
+        let language = self
+            .books
+            .open
+            .as_ref()
+            .and_then(|open| open.book.language.clone());
+        let started = crate::platform::speech::Speech::start(
+            &text,
+            voice.as_ref(),
+            books.get_rate(),
+            language.as_deref(),
+        );
+        let speech = match started {
             Ok(speech) => Arc::new(speech),
             Err(error) => {
                 ui.set_browser_status(error.into());
@@ -278,6 +303,106 @@ impl Library {
         }
         self.books.speech = Some(speech);
         ui.global::<Books>().set_speaking(true);
+    }
+
+    /// Voice…: the voices of the book's language, else of the system's, are listed on a
+    /// thread of their own.
+    pub(super) fn voices_wanted(&mut self, ui: &Main) {
+        let language = self
+            .books
+            .open
+            .as_ref()
+            .and_then(|open| open.book.language.clone())
+            .or_else(|| std::env::var("LANG").ok())
+            .unwrap_or_default();
+        let news = self.books.news.clone();
+        let books = ui.global::<Books>();
+        books.set_voices(ModelRc::new(VecModel::from(vec![DEFAULT_VOICE.into()])));
+        if thumbnails::held() {
+            books.set_voices_loading(false);
+            ui.set_browser_status("Paused while StegoCode is open.".into());
+            return;
+        }
+        books.set_voices_loading(true);
+        let started = std::thread::Builder::new()
+            .name("viewer-book-voices".into())
+            .spawn(move || {
+                let _ = news.send(News::Voices(crate::platform::speech::voices(&language)));
+            });
+        if started.is_err() {
+            books.set_voices_loading(false);
+        }
+    }
+
+    /// The voices listed, the one chosen marked: the first row is Speech Dispatcher's own.
+    pub(super) fn show_voices(
+        &mut self,
+        ui: &Main,
+        mut voices: Vec<crate::platform::speech::Voice>,
+    ) {
+        let books = ui.global::<Books>();
+        books.set_voices_loading(false);
+        let key = books.get_voice_key();
+        // The voice kept, of another language, is listed too, so that it shows as chosen.
+        if let Some((module, name)) = key.split_once('/')
+            && !voices.iter().any(|v| v.module == module && v.name == name)
+        {
+            voices.insert(
+                0,
+                crate::platform::speech::Voice {
+                    module: module.to_owned(),
+                    name: name.to_owned(),
+                    language: "kept".to_owned(),
+                },
+            );
+        }
+        let named = |module: &str| match module {
+            "rhvoice" => "RHVoice".to_owned(),
+            "espeak-ng" => "eSpeak NG".to_owned(),
+            other => other.to_owned(),
+        };
+        let mut rows: Vec<slint::SharedString> = vec![DEFAULT_VOICE.into()];
+        rows.extend(voices.iter().map(|voice| {
+            format!(
+                "{} · {} ({})",
+                named(&voice.module),
+                voice.name,
+                voice.language
+            )
+            .into()
+        }));
+        let row = voices
+            .iter()
+            .position(|voice| format!("{}/{}", voice.module, voice.name) == key.as_str())
+            .map_or(0, |at| at + 1);
+        books.set_voices(ModelRc::new(VecModel::from(rows)));
+        books.set_voice_row(i32::try_from(row).unwrap_or(0));
+        self.books.voices = voices;
+    }
+
+    /// A voice chosen in Voice…, row 0 for Speech Dispatcher's own; kept in Settings.
+    pub(super) fn voice_chosen(&mut self, ui: &Main, row: i32) {
+        let books = ui.global::<Books>();
+        let key = usize::try_from(row)
+            .ok()
+            .and_then(|row| row.checked_sub(1))
+            .and_then(|at| self.books.voices.get(at))
+            .map(|voice| format!("{}/{}", voice.module, voice.name))
+            .unwrap_or_default();
+        books.set_voice_key(key.into());
+        books.set_voice_row(row.max(0));
+        ui.invoke_preferences_changed();
+    }
+
+    /// Try: the start of the page shown, or a line of Medley's own, in the voice chosen.
+    pub(super) fn try_voice(&mut self, ui: &Main) {
+        let shown = ui.global::<Books>().get_text();
+        let sample = if shown.trim().is_empty() {
+            "This is how this book will be read aloud.".to_owned()
+        } else {
+            crate::media::books::shortened(&shown, SAMPLE)
+        };
+        self.read_aloud(ui, sample);
     }
 
     /// Stops reading aloud, if it goes on.

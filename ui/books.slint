@@ -1,7 +1,7 @@
 // Browse → Books: the books of the open folder, and a reading mode for one of them with its
 // pages, bookmarks and notes. Rust (library/books.rs) lists the books, draws the pages on a
 // thread and keeps the last page, the bookmarks and the notes in Medley's own data.
-import { ListView, LineEdit, ScrollView } from "std-widgets.slint";
+import { ListView, LineEdit, ScrollView, Slider } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
 import { Typing } from "common/typing.slint";
 import { Swatch } from "common/colour.slint";
@@ -83,6 +83,18 @@ export global Books {
     callback text-action(int, int, int);
     // Stops reading aloud: from the menu, and as the window hides.
     callback stop-reading();
+    // Read aloud's voice, kept in Settings as Speech Dispatcher's module and voice
+    // (`rhvoice/Elena`, empty for its own default), and its speed, -100 to 100. The voices of
+    // the book's language are listed when Voice… opens; the first row is the default.
+    in-out property <string> voice-key;
+    in-out property <int> rate;
+    in property <[string]> voices;
+    in property <int> voice-row;
+    // The voices are being looked for.
+    in property <bool> voices-loading;
+    callback voices-wanted();
+    callback voice-chosen(int);
+    callback try-voice();
     // The note typed for the text chosen, which text-action 6 keeps with it.
     in-out property <string> chosen-note;
     // A row of Bookmarks and notes opened: its page, with its text chosen.
@@ -537,6 +549,7 @@ export component BooksPane inherits VerticalLayout {
                 }
                 if Books.is-text && Books.can-speak && !Books.speaking: MenuLine { text: reader.chosen-to > reader.chosen-from ? "Read aloud from here" : "Read the page aloud"; chosen => { reader-menu.close(); Books.text-action(4, reader.chosen-from, reader.chosen-to); } }
                 if Books.speaking: MenuLine { text: "Stop reading aloud"; chosen => { reader-menu.close(); Books.stop-reading(); } }
+                if Books.is-text && Books.can-speak: MenuLine { text: "Voice…"; chosen => { reader-menu.close(); Books.voices-wanted(); voice-popup.show(); } }
                 MenuLine { text: Books.bookmarked ? "Remove the bookmark" : "Bookmark this page"; chosen => { reader-menu.close(); if Books.bookmarked { Books.unbookmark(); } else { Books.bookmark(); } } }
                 if Books.is-text: MenuLine { text: "Select the page"; chosen => { reader-menu.close(); words.select-all(); words.focus(); } }
                 MenuLine { text: "Go to page…"; chosen => { reader-menu.close(); page-field.focus(); } }
@@ -567,6 +580,60 @@ export component BooksPane inherits VerticalLayout {
                 }
                 Rule {}
                 MenuLine { text: "Full screen"; chosen => { reader-menu.close(); Books.full-screen(); } }
+            }
+        }
+    }
+    // Read aloud's voice and speed.
+    voice-popup := PopupWindow {
+        x: Math.max(0px, (reader.width - 420px) / 2);
+        y: 48px;
+        width: 420px;
+        height: Math.min(reader.height - 64px, 460px);
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.panel;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.edge;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Heading { text: "Voice for reading aloud"; font-size: 13px; height: 24px; }
+                if Books.voices-loading || Books.voices.length <= 1: Text {
+                    text: (Books.voices-loading ? "Looking for voices…" : "Speech Dispatcher offers no other voice in this language.")
+                        + " Its synthesizers give them: RHVoice reads more naturally than eSpeak NG, where installed.";
+                    color: Theme.soft;
+                    wrap: word-wrap;
+                    font-size: 12px;
+                }
+                ListView {
+                    vertical-stretch: 1;
+                    for name[i] in Books.voices: MenuLine {
+                        text: (i == Books.voice-row ? "✓ " : "    ") + name;
+                        chosen => { Books.voice-chosen(i); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 32px;
+                    Caption { text: "Speed"; width: 48px; }
+                    Slider {
+                        horizontal-stretch: 1;
+                        minimum: -100;
+                        maximum: 100;
+                        step: 10;
+                        value: Books.rate;
+                        changed(v) => { Books.rate = Math.round(v); }
+                        released => { Books.look-changed(); }
+                    }
+                    Caption { text: (Books.rate > 0 ? "+" : "") + Books.rate; width: 40px; horizontal-alignment: right; }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Action { text: "Try"; compact: true; available: !Books.speaking; clicked => { Books.try-voice(); } }
+                    Action { text: "Done"; primary: true; compact: true; clicked => { voice-popup.close(); reader.focus(); } }
+                }
             }
         }
     }

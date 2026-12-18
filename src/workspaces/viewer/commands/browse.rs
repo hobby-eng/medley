@@ -124,7 +124,9 @@ pub(super) const ENTRIES: &[Entry] = &[
              Highlight in yellow, green, blue or pink, Add note… on the text chosen (both kept \
              with the bookmarks, listed beside the page, where a click chooses the text again, \
              and written by Export notes…), Read \
-             aloud from there (through Speech Dispatcher, where installed), Bookmark or remove \
+             aloud from there (through Speech Dispatcher, where installed, in the book's \
+             language; Voice… chooses among the voices of its synthesizers, RHVoice's sounding \
+             most natural, and the speed, kept in Settings), Bookmark or remove \
              the bookmark, Select the page, Go to page…, Contents… (as the book names its \
              chapters), Find… (Ctrl+F, forward and back through the pages), the text's size and \
              a theme (Medley, light, sepia or dark), and Full screen. Sign page… \

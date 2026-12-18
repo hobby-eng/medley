@@ -80,9 +80,11 @@ pub struct Book {
     /// The book's contents: each chapter's title and the page it starts on, from 1; none
     /// when the book names none.
     pub contents: Vec<(String, usize)>,
-    /// The title and authors the book names, for a quote.
+    /// The title and authors the book names, for a quote, and its language, as `ru` or
+    /// `en-GB`, for reading it aloud.
     pub title: Option<String>,
     pub authors: Vec<String>,
+    pub language: Option<String>,
 }
 
 /// Opens a book: counts its pages and finds its parts.
@@ -148,6 +150,7 @@ pub fn open(path: &Path) -> Result<Book, String> {
         contents,
         title: named.title,
         authors: named.authors,
+        language: named.language,
     })
 }
 

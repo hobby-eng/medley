@@ -54,6 +54,8 @@ enum News {
     Exported(Result<PathBuf, String>),
     /// Reading aloud ended, or why it could not.
     Spoken(Result<(), String>),
+    /// The voices Speech Dispatcher offers for the book's language.
+    Voices(Vec<crate::platform::speech::Voice>),
     /// What Find job `u64` found on the other pages for the text looked for, if anything.
     Found(u64, String, Option<reading::Match>),
     /// The signed copy of a PDF written, or why not.
@@ -111,8 +113,9 @@ pub(super) struct State {
     /// a search under way reads to stop once another has.
     last_match: Option<reading::Match>,
     finding_job: Arc<std::sync::atomic::AtomicU64>,
-    /// Reading aloud, while it goes on.
+    /// Reading aloud, while it goes on, and the voices Voice… lists.
     speech: Option<Arc<crate::platform::speech::Speech>>,
+    voices: Vec<crate::platform::speech::Voice>,
 }
 
 impl Drop for State {
@@ -152,6 +155,7 @@ impl State {
             last_match: None,
             finding_job: Arc::default(),
             speech: None,
+            voices: Vec::new(),
         }
     }
 
@@ -731,6 +735,7 @@ impl Library {
                 }
                 News::Exported(Err(error)) => ui.set_browser_status(error.into()),
                 News::Found(job, needle, found) => self.found_elsewhere(ui, job, &needle, found),
+                News::Voices(voices) => self.show_voices(ui, voices),
                 News::Spoken(said) => {
                     self.books.speech = None;
                     books.set_speaking(false);
@@ -964,6 +969,10 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             library.open_mark(&ui, row);
         }
     });
+    on!(on_voices_wanted, |library, ui| library.voices_wanted(&ui));
+    on!(on_voice_chosen, |library, ui, row| library
+        .voice_chosen(&ui, row));
+    on!(on_try_voice, |library, ui| library.try_voice(&ui));
     on!(on_stop_reading, |library, ui| {
         let _ = ui;
         library.stop_reading();

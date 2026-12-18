@@ -49,6 +49,10 @@ pub struct Settings {
     /// light, 2 sepia, 3 dark.
     pub reader_font: i32,
     pub reader_theme: i32,
+    /// Read aloud: the voice, as Speech Dispatcher's module and voice (`rhvoice/Elena`), empty
+    /// for its own default, and the speed, -100 to 100.
+    pub reader_voice: String,
+    pub reader_rate: i32,
 }
 
 /// The bars of the viewer that View shows or hides; all show on a first run.
@@ -108,6 +112,8 @@ impl Settings {
             map_tiles: false,
             reader_font: 16,
             reader_theme: 0,
+            reader_voice: String::new(),
+            reader_rate: 0,
         }
     }
 
@@ -160,6 +166,16 @@ impl Settings {
                 "reader-font-size" => {
                     if let Ok(size @ 12..=32) = value.parse::<i32>() {
                         settings.reader_font = size;
+                    }
+                }
+                // A module and a voice name with no control characters, so no line can be split
+                // by it.
+                "reader-voice" if value.len() <= 120 && !value.chars().any(char::is_control) => {
+                    settings.reader_voice = value.to_owned();
+                }
+                "reader-rate" => {
+                    if let Ok(rate @ -100..=100) = value.parse::<i32>() {
+                        settings.reader_rate = rate;
                     }
                 }
                 "reader-theme" => {
@@ -229,7 +245,7 @@ impl Settings {
             format!("toolbar-buttons = {}\n", self.toolbar_buttons)
         };
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\nask-before-trash = {}\nask-before-replace = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\nreader-font-size = {}\nreader-theme = {}\n",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\nask-before-trash = {}\nask-before-replace = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\nreader-font-size = {}\nreader-theme = {}\nreader-voice = {}\nreader-rate = {}\n",
             self.theme,
             shown(self.more_details),
             self.sidebar_width,
@@ -269,7 +285,9 @@ impl Settings {
                 2 => "sepia",
                 3 => "dark",
                 _ => "medley",
-            }
+            },
+            self.reader_voice,
+            self.reader_rate
         )
     }
 
@@ -327,6 +345,8 @@ mod tests {
         settings.map_tiles = true;
         settings.reader_font = 20;
         settings.reader_theme = 2;
+        settings.reader_voice = "rhvoice/Elena".into();
+        settings.reader_rate = -20;
         let text = settings.text();
         assert!(text.contains("toolbar-buttons = list grid space slideshow\n"));
         assert!(text.contains("map-tiles = openstreetmap\n"));
@@ -341,6 +361,11 @@ mod tests {
             (read.reader_font, read.reader_theme),
             (20, 2),
             "the reader's look"
+        );
+        assert_eq!(
+            (read.reader_voice.as_str(), read.reader_rate),
+            ("rhvoice/Elena", -20),
+            "and its voice"
         );
         assert_eq!(read.sidebar_width, 260);
         assert!(

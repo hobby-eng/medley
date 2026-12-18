@@ -180,7 +180,7 @@ pub mod audio {
 /// Read aloud, for the book reader.
 #[cfg(feature = "books")]
 pub mod speech {
-    pub use super::system::speech::{Speech, available};
+    pub use super::system::speech::{Speech, Voice, available, voices};
 }
 
 /// Book pages that need a system program: PDF, DjVu and RAR comic archives.

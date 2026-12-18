@@ -84,6 +84,8 @@ pub(super) fn load(ui: &Main) {
     let books = ui.global::<Books>();
     books.set_font_size(settings.reader_font);
     books.set_theme(settings.reader_theme);
+    books.set_voice_key(settings.reader_voice.as_str().into());
+    books.set_rate(settings.reader_rate);
     allow_map(settings.map_tiles);
     let map = ui.global::<MapView>();
     map.set_can_go_online(cfg!(feature = "network"));
@@ -161,6 +163,8 @@ fn current(ui: &Main) -> Settings {
         map_tiles: map_allowed(),
         reader_font: ui.global::<Books>().get_font_size().clamp(12, 32),
         reader_theme: ui.global::<Books>().get_theme().clamp(0, 3),
+        reader_voice: ui.global::<Books>().get_voice_key().to_string(),
+        reader_rate: ui.global::<Books>().get_rate().clamp(-100, 100),
         bars: Bars {
             search: ui.global::<Panels>().get_search(),
             toolbar: ui.global::<Panels>().get_toolbar(),

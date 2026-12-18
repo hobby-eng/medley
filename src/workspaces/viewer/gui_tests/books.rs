@@ -192,6 +192,25 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
         // Copy as quote, with the book's title and author taken when it opened.
         books.invoke_text_action(1, 0, 4);
         assert_eq!(ui.get_browser_status(), "Copied the quote.");
+        // Voice…: the voices of the book's language, where Speech Dispatcher is installed; one
+        // chosen is kept as its module and name.
+        if books.get_can_speak() {
+            books.invoke_voices_wanted();
+            wait(&ui, "the voices", |ui| {
+                !ui.global::<Books>().get_voices_loading()
+            })?;
+            if books.get_voices().row_count() > 1 {
+                books.invoke_voice_chosen(1);
+                assert!(
+                    books.get_voice_key().contains('/'),
+                    "{}",
+                    books.get_voice_key()
+                );
+                assert_eq!(books.get_voice_row(), 1);
+            }
+            books.invoke_voice_chosen(0);
+            assert_eq!(books.get_voice_key(), "", "Speech Dispatcher's own voice");
+        }
         // Text chosen is highlighted in green and kept with a note; a row opens it, chosen.
         books.invoke_text_action(12, 0, 4);
         books.set_chosen_note("Opening words".into());

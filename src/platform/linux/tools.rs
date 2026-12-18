@@ -1,7 +1,8 @@
 //! System programs Medley runs for one file, such as Poppler's tools for a PDF or FFmpeg's for a
-//! video. Each runs by absolute path with no terminal, in a process group of its own, gets the
-//! file's absolute path among its arguments, and writes its answer to Medley through a pipe,
-//! read up to a limit within a deadline; one that takes longer is stopped.
+//! video, or to ask the system, such as Speech Dispatcher's voices. Each runs by absolute path
+//! with no terminal, in a process group of its own, gets a file's absolute path among its
+//! arguments where it reads one, and writes its answer to Medley through a pipe, read up to a
+//! limit within a deadline; one that takes longer is stopped.
 use super::desktop::detached;
 use std::io::{Read, Write};
 use std::path::Path;
