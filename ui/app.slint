@@ -321,6 +321,9 @@ export component Main inherits Window {
 
     // Editor state; sizes are those of the edited photo.
     in property <int> edit-width;
+    // Whether edit-width and edit-height are the shown photo's yet: not between choosing a
+    // photo and its first status.
+    in property <bool> edit-size-known;
     // The photo as edited has transparency: Remove alpha channel… and Extract channel → Alpha.
     in property <bool> edit-alpha;
     in property <int> edit-height;
@@ -380,7 +383,10 @@ export component Main inherits Window {
     // Image → Correct perspective…: the four corners in pixels of the edited photo.
     callback edit-perspective(Quad);
     // Add text… and Add watermark…: the Text tool's settings, its preview and its step.
-    in-out property <TextSettings> text-settings: { size: 6, colour: "#FFFFFF", opacity: 100, row: 2, column: 1, shadow: true };
+    in-out property <TextSettings> text-settings: { size: 0, colour: "#FFFFFF", opacity: 100, row: 2, column: 1, shadow: true };
+    // The fonts the Text tool offers, the usual sans first, and the live text's box.
+    in property <[string]> text-fonts: ["Usual sans"];
+    in property <StrokeBox> edit-text-box: { place: -1 };
     callback edit-text();
     callback edit-apply-text();
     // Draw: the tool's settings and each stroke's points.
@@ -406,7 +412,7 @@ export component Main inherits Window {
         root.open-editor(12);
     }
     public function add-watermark() {
-        root.text-settings = { text: root.text-settings.text == "" ? "©" : root.text-settings.text, size: 4, colour: "#FFFFFF", opacity: 40, row: 2, column: 2, shadow: false };
+        root.text-settings = { text: root.text-settings.text == "" ? "©" : root.text-settings.text, size: -40000, colour: "#FFFFFF", opacity: 40, row: 2, column: 2, shadow: false };
         root.open-editor(10);
         root.edit-text();
     }
@@ -621,6 +627,7 @@ export component Main inherits Window {
         root.reset-tone();
         root.edit-angle = 0;
         root.text-settings.text = "";
+        root.text-settings.placed = false;
         root.levels = Tones.no-levels;
         root.replacing = { tolerance: 20 };
         root.effect-settings.choice = -1;
@@ -967,6 +974,8 @@ export component Main inherits Window {
                 apply-perspective(q) => { root.edit-perspective(q); }
                 text-values <=> root.text-settings;
                 draw-values <=> root.draw-settings;
+                fonts: root.text-fonts;
+                text-box: root.edit-text-box;
                 draw(points) => { root.edit-draw(points); }
                 chosen <=> root.edit-chosen;
                 find-stroke(x, y, slack) => { root.edit-find-stroke(x, y, slack); }

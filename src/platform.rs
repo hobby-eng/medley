@@ -126,7 +126,7 @@ pub mod desktop {
 
 /// The system's fonts, for text drawn on a photo.
 pub mod fonts {
-    pub use super::system::fonts::sans;
+    pub use super::system::fonts::{face, families, ready, sans, usual_family};
 }
 
 /// File associations: the program that opens each photo type, and Medley as that program.

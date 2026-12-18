@@ -153,11 +153,14 @@ pub(super) const ENTRIES: &[Entry] = &[
         TOOL_TEXT,
         &[],
         Help::Text(
-            "Image, Add text… opens the editor's Text tool: one line in the system's bold sans \
-             font, its size a share of the photo's shorter side, its colour, opacity, place (a \
-             corner, an edge or the middle) and a shadow, shown on the photo as you type; Apply \
-             text makes it a step that Undo takes back. On a photo of more than eight bits a \
-             channel, the pixels under the text are written at eight bits."
+            "Image, Add text… opens the editor's Text tool: one line or several, in any font of \
+             the system, bold, italic and underlined as you choose (bold and italic are made \
+             when a family has no such face), its lines aligned left, centred, right or \
+             justified; its size in the photo's pixels, its colour, opacity and a shadow. A \
+             click on the photo places the text there and a drag on its box moves it, or a \
+             corner, an edge or the middle holds it. It shows on the photo as you type; Apply \
+             text makes it a step that Undo takes back, in the panel too. On a photo of more \
+             than eight bits a channel, the pixels under the text are written at eight bits."
         )
     ),
     Entry {

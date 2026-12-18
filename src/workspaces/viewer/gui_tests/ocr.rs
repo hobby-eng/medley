@@ -80,11 +80,13 @@ fn page(font: &std::path::Path, into: &std::path::Path) -> Outcome {
     ] {
         let mark = crate::media::text::TextMark {
             text: line.into(),
-            size: 110,
+            size: 110_000,
             colour: [0, 0, 0],
             opacity: 100,
             place,
             shadow: false,
+            at: None,
+            style: crate::media::text::Style::default(),
             font: font.clone(),
         };
         image = crate::media::text::draw(&image, &mark);

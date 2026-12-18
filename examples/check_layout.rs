@@ -860,13 +860,16 @@ const SCREENS: &[Screen] = &[
         setup: |ui| {
             editor(ui, 10);
             ui.set_text_settings(TextSettings {
-                text: "Holiday 2026".into(),
-                size: 6.0,
+                text: "Holiday 2026\nby the sea".into(),
+                size: 180,
                 colour: "#FFFFFF".into(),
                 opacity: 100.0,
                 row: 2,
                 column: 1,
                 shadow: true,
+                bold: true,
+                align: 1,
+                ..Default::default()
             });
         },
     },

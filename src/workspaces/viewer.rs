@@ -50,6 +50,7 @@ fn open(paths: Vec<PathBuf>) -> Result<Opened, slint::PlatformError> {
     let _ = crate::platform::associations::describe();
     preferences::load(&ui);
     preferences::wire(&ui);
+    library::offer_fonts(&ui);
     let windows = windows::Windows::default();
     windows.set_main(&ui);
     let albums = crate::albums::Store::default_location().ok();

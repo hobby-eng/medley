@@ -1,7 +1,7 @@
 // The photo editor: tools on the left, the photo in the middle, the tool's settings on the
 // right. Every change is an edit step; the original file is never written.
-import { SpinBox, Slider, ScrollView, CheckBox, LineEdit } from "std-widgets.slint";
-import { Seg } from "common/widgets.slint";
+import { SpinBox, Slider, ScrollView, CheckBox, LineEdit, TextEdit } from "std-widgets.slint";
+import { Seg, Picker } from "common/widgets.slint";
 import { GridLines } from "common/grid.slint";
 import { Theme } from "common/theme.slint";
 import { Action, Caption, Heading, Rule } from "common/browser.slint";
@@ -18,10 +18,12 @@ export struct EffectSettings { choice: int, strength: float, size: float }
 // left (d), in pixels of the edited photo.
 export struct Quad { ax: int, ay: int, bx: int, by: int, cx: int, cy: int, dx: int, dy: int }
 
-// Add text and Add watermark: the line, its size in percent of the shorter side, its colour as
-// typed, its opacity in percent, its row and column (0 top or left to 2 bottom or right) and a
-// shadow.
-export struct TextSettings { text: string, size: float, colour: string, opacity: float, row: int, column: int, shadow: bool }
+// Text: one line or several; the font size in the photo's pixels, or while the photo's size is
+// not known a share of its shorter side in millionths, negative (0 a twentieth); colour,
+// opacity, the corner or edge (row, column) unless placed with a click at x, y in the photo's
+// pixels; shadow; the font by its place in the list (0 the usual sans),
+// bold, italic, underline and the alignment (0 Left, 1 Centre, 2 Right, 3 Justify).
+export struct TextSettings { text: string, size: int, colour: string, opacity: float, row: int, column: int, shadow: bool, font: int, bold: bool, italic: bool, underline: bool, align: int, placed: bool, x: int, y: int }
 
 // Draw's choices: 0 to draw or 1 to choose drawn strokes; the shape (0 Pen, 1 Line, 2 Arrow,
 // 3 Rectangle, 4 Ellipse), its colour as typed, its width in percent of the shorter side, its
@@ -88,12 +90,14 @@ component Field inherits HorizontalLayout {
     in property <int> minimum;
     in property <int> maximum;
     in-out property <int> value;
+    in property <bool> enabled: true;
     callback edited(int);
     spacing: 8px;
     height: 32px;
     Caption { text: root.label; width: 64px; }
     SpinBox {
         horizontal-stretch: 1;
+        enabled: root.enabled;
         minimum: root.minimum;
         maximum: root.maximum;
         value <=> root.value;
@@ -243,7 +247,15 @@ export component Editor inherits Rectangle {
     in-out property <Quad> quad;
     callback apply-perspective(Quad);
     // Add text…: shown on the preview while the Text tool is open; Rust reads the settings.
-    in-out property <TextSettings> text-values: { size: 6, colour: "#FFFFFF", opacity: 100, row: 2, column: 1, shadow: true };
+    in-out property <TextSettings> text-values: { size: 0, colour: "#FFFFFF", opacity: 100, row: 2, column: 1, shadow: true };
+    // The fonts the Text tool offers, and the text's box on the photo, in its pixels.
+    in property <[string]> fonts: ["Usual sans"];
+    in property <StrokeBox> text-box: { place: -1 };
+    property <bool> moving-text;
+    property <int> text-from-x;
+    property <int> text-from-y;
+    // While the text's box is dragged: where it would go; the text follows when it is let go.
+    property <StrokeBox> text-moved: { place: -1 };
     callback text-changed();
     callback apply-text();
     // Draw: each stroke ends as `x,y;x,y…` in pixels of the edited photo and becomes a step.
@@ -385,7 +397,7 @@ export component Editor inherits Rectangle {
     }
     changed image-width => { root.whole-crop(); root.reset-resize(); root.whole-quad(); root.clear-outline(); }
     changed image-height => { root.whole-crop(); root.reset-resize(); root.whole-quad(); root.clear-outline(); }
-    changed tool => { root.before = false; root.text-changed(); if root.tool != 6 && root.effect-values.choice >= 0 { root.effect-values.choice = -1; root.effect-changed(); } if root.tool != 1 && root.angle != 0 { root.angle = 0; root.send-tone(); } if root.tool == 0 { root.whole-crop(); } if root.tool == 9 { root.whole-quad(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } root.histogram-wanted(root.tool == 7); if root.tool != 8 && root.replace-values.mark { root.replace-values.mark = false; root.replace-changed(); } }
+    changed tool => { root.before = false; root.moving-text = false; root.text-moved = { place: -1 }; root.text-changed(); if root.tool != 6 && root.effect-values.choice >= 0 { root.effect-values.choice = -1; root.effect-changed(); } if root.tool != 1 && root.angle != 0 { root.angle = 0; root.send-tone(); } if root.tool == 0 { root.whole-crop(); } if root.tool == 9 { root.whole-quad(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } root.histogram-wanted(root.tool == 7); if root.tool != 8 && root.replace-values.mark { root.replace-values.mark = false; root.replace-changed(); } }
     // The editor opens on its last tool: the previews and the histogram it needs follow.
     init => {
         root.whole-crop(); root.reset-resize();
@@ -603,6 +615,13 @@ export component Editor inherits Rectangle {
                         width: root.eye.w * stage.k; height: root.eye.h * stage.k;
                         border-width: 2px; border-color: Theme.accent; border-radius: 3px;
                     }
+                    // The text's box, which a drag moves.
+                    if root.tool == 10 && root.text-box.place >= 0 && !root.before: Rectangle {
+                        property <StrokeBox> shown: root.text-moved.place >= 0 ? root.text-moved : root.text-box;
+                        x: stage.ox + self.shown.x * stage.k; y: stage.oy + self.shown.y * stage.k;
+                        width: Math.max(2px, self.shown.w * stage.k); height: Math.max(2px, self.shown.h * stage.k);
+                        border-width: 1px; border-color: Theme.accent;
+                    }
                     // The stroke chosen, with a handle at each corner to resize it.
                     if root.tool == 11 && root.draw-values.mode == 1 && root.chosen.place >= 0 && !root.before: Rectangle {
                         property <StrokeBox> shown: root.dragged.place >= 0 ? root.dragged : root.chosen;
@@ -744,7 +763,7 @@ export component Editor inherits Rectangle {
                     // Over the result only: a drag on the photo before editing changes nothing.
                     drag := TouchArea {
                         x: stage.area-x; y: stage.area-y; width: stage.area-w; height: stage.area-h;
-                        enabled: (root.tool == 0 || root.tool == 4 || root.tool == 8 || root.tool == 9 || root.tool == 11 || root.tool == 12) && !root.before && root.selected >= 0;
+                        enabled: (root.tool == 0 || root.tool == 4 || root.tool == 8 || root.tool == 9 || root.tool == 10 || root.tool == 11 || root.tool == 12) && !root.before && root.selected >= 0;
                         property <int> px: Math.max(0, Math.min(root.image-width, Math.round((self.x + self.mouse-x - stage.ox) / stage.k)));
                         property <int> py: Math.max(0, Math.min(root.image-height, Math.round((self.y + self.mouse-y - stage.oy) / stage.k)));
                         property <bool> over-box: self.px >= root.crop-x && self.px <= root.crop-x + root.crop-w && self.py >= root.crop-y && self.py <= root.crop-y + root.crop-h;
@@ -787,9 +806,39 @@ export component Editor inherits Rectangle {
                             if e.kind == PointerEventKind.cancel {
                                 root.dragged = { place: -1 };
                                 root.held-corner = -1;
+                                root.moving-text = false;
+                                root.text-moved = { place: -1 };
                             }
                             if e.button != PointerEventButton.left { return; }
                             if e.kind == PointerEventKind.down && root.tool == 8 { root.pick(self.px, self.py); return; }
+                            // Text: a click places it there, a drag on its box moves it.
+                            if root.tool == 10 {
+                                if e.kind == PointerEventKind.down {
+                                    let b = root.text-box;
+                                    let inside = b.place >= 0 && self.px >= b.x && self.px <= b.x + b.w && self.py >= b.y && self.py <= b.y + b.h;
+                                    if inside {
+                                        root.moving-text = true;
+                                        root.text-from-x = self.px - b.x;
+                                        root.text-from-y = self.py - b.y;
+                                    } else {
+                                        root.text-values.placed = true;
+                                        root.text-values.x = Math.min(self.px, root.image-width - 1);
+                                        root.text-values.y = Math.min(self.py, root.image-height - 1);
+                                        root.text-changed();
+                                    }
+                                } else if e.kind == PointerEventKind.up {
+                                    // The text follows its box once, when it is let go.
+                                    if root.moving-text && root.text-moved.place >= 0 {
+                                        root.text-values.placed = true;
+                                        root.text-values.x = root.text-moved.x;
+                                        root.text-values.y = root.text-moved.y;
+                                        root.text-changed();
+                                    }
+                                    root.moving-text = false;
+                                    root.text-moved = { place: -1 };
+                                }
+                                return;
+                            }
                             if root.tool == 11 && root.draw-values.mode == 1 {
                                 // A drag whose stroke was let go of meanwhile ends here.
                                 if root.dragged.place >= 0 && root.dragged.place != root.chosen.place {
@@ -922,6 +971,15 @@ export component Editor inherits Rectangle {
                                     root.drawn-count += 1;
                                     self.last-x = self.px; self.last-y = self.py;
                                 }
+                            } else if root.tool == 10 {
+                                if !root.moving-text { return; }
+                                let b = root.text-box;
+                                root.text-moved = {
+                                    place: 0,
+                                    x: Math.max(0, Math.min(root.image-width - 1, self.px - root.text-from-x)),
+                                    y: Math.max(0, Math.min(root.image-height - 1, self.py - root.text-from-y)),
+                                    w: b.w, h: b.h,
+                                };
                             } else if root.tool == 11 && root.draw-values.mode == 1 {
                                 if root.dragged.place < 0 || root.dragged.place != root.chosen.place { return; }
                                 let dx = self.px - self.start-x;
@@ -1074,15 +1132,25 @@ export component Editor inherits Rectangle {
                             Setting { label: "Opacity"; minimum: 1; maximum: 100; value <=> root.draw-values.opacity; shown: Math.round(root.draw-values.opacity) + " %"; }
                         }
                         if root.tool == 10: VerticalLayout { spacing: 10px;
-                            Text { text: "One line on the photo, kept the same size on the photo and its preview."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            Text { text: "Click on the photo to place the text there, and drag its box to move it; or choose a corner below. Several lines are fine."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             StepButtons { can-undo: root.can-undo; can-redo: root.can-redo; undo => { root.undo(); } redo => { root.redo(); } }
-                            LineEdit { placeholder-text: "Text"; text <=> root.text-values.text; edited => { root.text-changed(); } }
-                            Setting { label: "Size"; minimum: 1; maximum: 30; value <=> root.text-values.size; shown: Math.round(root.text-values.size) + " %"; changed => { root.text-changed(); } }
+                            TextEdit { height: 84px; placeholder-text: "Text"; text <=> root.text-values.text; edited => { root.text-changed(); } }
+                            Caption { text: "Font"; height: 16px; font-size: 11px; }
+                            Picker { options: root.fonts; current <=> root.text-values.font; changed => { root.text-changed(); } }
+                            Field { label: "Size, px"; minimum: 1; maximum: 5000; enabled: root.text-values.size > 0; value <=> root.text-values.size; edited => { root.text-changed(); } }
+                            HorizontalLayout { spacing: 8px;
+                                CheckBox { text: "Bold"; checked <=> root.text-values.bold; toggled => { root.text-changed(); } }
+                                CheckBox { text: "Italic"; checked <=> root.text-values.italic; toggled => { root.text-changed(); } }
+                                CheckBox { text: "Underline"; checked <=> root.text-values.underline; toggled => { root.text-changed(); } }
+                            }
+                            Seg { items: ["Left", "Centre", "Right", "Justify"]; current <=> root.text-values.align; changed => { root.text-changed(); } accessible-role: list; accessible-label: "How the lines are aligned"; }
                             Caption { text: "Colour"; height: 16px; font-size: 11px; }
                             ColourField { text <=> root.text-values.colour; edited(text) => { if text != "" { root.text-changed(); } } }
                             Setting { label: "Opacity"; minimum: 1; maximum: 100; value <=> root.text-values.opacity; shown: Math.round(root.text-values.opacity) + " %"; changed => { root.text-changed(); } }
-                            Seg { items: ["Top", "Middle", "Bottom"]; current <=> root.text-values.row; changed => { root.text-changed(); } }
-                            Seg { items: ["Left", "Centre", "Right"]; current <=> root.text-values.column; changed => { root.text-changed(); } }
+                            Caption { text: root.text-values.placed ? "Placed with a click" : "Corner or edge"; height: 16px; font-size: 11px; }
+                            if !root.text-values.placed: Seg { items: ["Top", "Middle", "Bottom"]; current <=> root.text-values.row; changed => { root.text-changed(); } }
+                            if !root.text-values.placed: Seg { items: ["Left", "Centre", "Right"]; current <=> root.text-values.column; changed => { root.text-changed(); } }
+                            if root.text-values.placed: Action { text: "Back to a corner"; clicked => { root.text-values.placed = false; root.text-changed(); } }
                             CheckBox { text: "Shadow"; checked <=> root.text-values.shadow; toggled => { root.text-changed(); } }
                             Action { text: "Apply text"; primary: true; available: root.selected >= 0 && root.text-values.text != ""; clicked => { root.apply-text(); } }
                         }

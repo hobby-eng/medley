@@ -13,14 +13,86 @@ use crate::workspaces::viewer::{
 use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, rc::Rc, sync::atomic::Ordering};
 
-/// Shows the edit's size, step count and undo state.
-pub(super) fn show_status(ui: &Main, status: session::Status) {
-    ui.set_edit_width(i32::try_from(status.width).unwrap_or(i32::MAX));
-    ui.set_edit_height(i32::try_from(status.height).unwrap_or(i32::MAX));
+/// Shows the edit's size, step count and undo state; a text size kept as a share of the photo
+/// becomes its pixels. True when the size is new and the Text tool has text, which is then to be
+/// laid again from the panel, whose size and place are in the photo's pixels: the caller sends
+/// it, as the library is held here.
+pub(super) fn show_status(ui: &Main, status: session::Status) -> bool {
+    let (width, height) = (
+        i32::try_from(status.width).unwrap_or(i32::MAX),
+        i32::try_from(status.height).unwrap_or(i32::MAX),
+    );
+    let resized =
+        !ui.get_edit_size_known() || (width, height) != (ui.get_edit_width(), ui.get_edit_height());
+    ui.set_edit_width(width);
+    ui.set_edit_height(height);
+    ui.set_edit_size_known(true);
     ui.set_edit_steps(i32::try_from(status.steps).unwrap_or(i32::MAX));
     ui.set_edit_can_undo(status.undo);
     ui.set_edit_can_redo(status.redo);
     ui.set_edit_alpha(status.alpha);
+    let mut settings = ui.get_text_settings();
+    if settings.size <= 0 && width > 0 && height > 0 {
+        settings.size = shared_size(settings.size, width.min(height));
+        ui.set_text_settings(settings.clone());
+    }
+    resized && text_open(ui, &settings)
+}
+
+/// Whether the Text tool is open with text to lay.
+pub(super) fn text_open(ui: &Main, settings: &crate::workspaces::viewer::TextSettings) -> bool {
+    ui.get_workspace() == 1
+        && ui.get_edit_tool() == crate::workspaces::viewer::commands::TOOL_TEXT
+        && !settings.text.trim().is_empty()
+}
+
+/// A text size not yet in pixels as a share of the shorter side, in millionths: 0 for a
+/// twentieth, -40 000 for four percent.
+fn size_share(size: i32) -> u32 {
+    if size == 0 {
+        50_000
+    } else {
+        u32::try_from(-i64::from(size))
+            .unwrap_or(50_000)
+            .clamp(500, 500_000)
+    }
+}
+
+thread_local! {
+    /// The last share laid out in pixels and the pixels it gave, so that the next photo takes
+    /// that same share again rather than one rounded through pixels.
+    static LAID_SHARE: std::cell::Cell<(i32, i32)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// A text size kept as a share, in pixels of a photo whose shorter side is `shorter`.
+#[expect(clippy::cast_possible_truncation, reason = "within the photo")]
+fn shared_size(size: i32, shorter: i32) -> i32 {
+    let pixels = (f64::from(shorter) * f64::from(size_share(size)) / 1_000_000.0)
+        .round()
+        .max(1.0) as i32;
+    LAID_SHARE.set((pixels, size));
+    pixels
+}
+
+/// Lets go of the live text's place, which was in another photo's pixels; its size keeps its
+/// share of the photo until the next photo's size is known: the share it was laid from, while
+/// it is unchanged.
+pub(super) fn forget_text_place(ui: &Main) {
+    let mut settings = ui.get_text_settings();
+    settings.placed = false;
+    let shorter = i64::from(ui.get_edit_width().min(ui.get_edit_height()));
+    if settings.size > 0 && ui.get_edit_size_known() && shorter > 0 {
+        let (pixels, share) = LAID_SHARE.get();
+        settings.size = if pixels == settings.size && share <= 0 {
+            share
+        } else {
+            let share = ((i64::from(settings.size) * 1_000_000 + shorter / 2) / shorter)
+                .clamp(500, 500_000);
+            -i32::try_from(share).unwrap_or(50_000)
+        };
+    }
+    ui.set_text_settings(settings);
+    ui.set_edit_size_known(false);
 }
 
 /// Shows the effects' previews in the Effects tool.
@@ -830,11 +902,13 @@ fn batch_watermark(ui: &Main) -> Option<std::sync::Arc<crate::media::text::TextM
     };
     let mark = crate::media::text::TextMark {
         text,
-        size: 40,
+        size: 40_000,
         colour: [255, 255, 255],
         opacity: 50,
         place,
+        at: None,
         shadow: true,
+        style: crate::media::text::Style::default(),
         font,
     };
     match mark.checked() {
@@ -847,15 +921,25 @@ fn batch_watermark(ui: &Main) -> Option<std::sync::Arc<crate::media::text::TextM
 }
 
 /// The text the Text tool shows, while it is open and has text; a problem goes to the status.
-fn text_mark(ui: &Main) -> Option<std::sync::Arc<crate::media::text::TextMark>> {
+pub(super) fn text_mark(ui: &Main) -> Option<std::sync::Arc<crate::media::text::TextMark>> {
     let settings = ui.get_text_settings();
-    if ui.get_edit_tool() != crate::workspaces::viewer::commands::TOOL_TEXT
-        || settings.text.trim().is_empty()
-    {
+    if !text_open(ui, &settings) {
         return None;
     }
-    let font = match crate::platform::fonts::sans() {
-        Ok(font) => font,
+    // The usual sans first, the family fontconfig gives for sans-serif, then the system's
+    // families by name; the watermark's font while the list is still being read.
+    let family = match settings.font {
+        _ if !crate::platform::fonts::ready() => None,
+        0 => crate::platform::fonts::usual_family(),
+        n => usize::try_from(n - 1)
+            .ok()
+            .and_then(|at| crate::platform::fonts::families().get(at))
+            .map(|(name, _)| name.as_str()),
+    };
+    let found =
+        crate::platform::fonts::face(family.unwrap_or_default(), settings.bold, settings.italic);
+    let (font, make_bold, make_italic) = match found {
+        Ok(found) => found,
         Err(error) => {
             ui.set_browser_status(error.into());
             return None;
@@ -863,14 +947,45 @@ fn text_mark(ui: &Main) -> Option<std::sync::Arc<crate::media::text::TextMark>> 
     };
     let colour = parse(&settings.colour).unwrap_or([255, 255, 255]);
     let place = settings.row.clamp(0, 2) * 3 + settings.column.clamp(0, 2);
+    // The window keeps the size in the photo's pixels, or as a share of its shorter side until
+    // that is known, and the place in its pixels; the mark keeps millionths of the photo. Until
+    // the photo's size is known the text takes its share, or a twentieth, and its corner.
+    let (edit_w, edit_h) = (ui.get_edit_width(), ui.get_edit_height());
+    let known = ui.get_edit_size_known() && edit_w > 0 && edit_h > 0;
+    let (width, height) = (f64::from(edit_w.max(1)), f64::from(edit_h.max(1)));
+    let millionths = |part: f64| (part * 1_000_000.0).round().clamp(0.0, 1_000_000.0) as u32;
+    let mut settings = settings;
+    // A size kept as a share is shown in the panel as the pixels it is.
+    if settings.size <= 0 && known {
+        settings.size = shared_size(settings.size, edit_w.min(edit_h));
+        ui.set_text_settings(settings.clone());
+    }
+    let size = match (settings.size, known) {
+        (pixels, true) => millionths(f64::from(pixels) / width.min(height)),
+        (share, false) if share <= 0 => size_share(share),
+        _ => 50_000,
+    };
+    // A place beyond the photo, as after a crop, is drawn at its last pixel.
+    let at = (settings.placed && known).then(|| {
+        (
+            millionths(f64::from(settings.x.clamp(0, edit_w - 1)) / width),
+            millionths(f64::from(settings.y.clamp(0, edit_h - 1)) / height),
+        )
+    });
     let mark = crate::media::text::TextMark {
         text: settings.text.to_string(),
-        // The window keeps percent of the shorter side; the mark thousandths.
-        size: (settings.size * 10.0).round().clamp(10.0, 300.0) as u16,
+        size,
         colour,
         opacity: settings.opacity.round().clamp(1.0, 100.0) as u8,
         place: u8::try_from(place).unwrap_or(8),
+        at,
         shadow: settings.shadow,
+        style: crate::media::text::Style {
+            underline: settings.underline,
+            align: crate::media::text::Align::from_index(settings.align),
+            make_bold,
+            make_italic,
+        },
         font,
     };
     match mark.checked() {
@@ -929,10 +1044,12 @@ fn meta_tags(items: &[crate::media::tags::Item]) -> Vec<crate::workspaces::viewe
         .collect()
 }
 
-/// Shows the stroke Select of Draw chose, or none.
-pub(super) fn show_stroke(ui: &Main, chosen: Option<(usize, (u32, u32, u32, u32))>) {
+/// A box for the window: a place, or -1, with left, top, width and height in pixels.
+fn stroke_box(
+    shown: Option<(usize, (u32, u32, u32, u32))>,
+) -> crate::workspaces::viewer::StrokeBox {
     let number = |v: u32| i32::try_from(v).unwrap_or(i32::MAX);
-    ui.set_edit_chosen(match chosen {
+    match shown {
         Some((place, (x, y, w, h))) => crate::workspaces::viewer::StrokeBox {
             place: i32::try_from(place).unwrap_or(-1),
             x: number(x),
@@ -944,7 +1061,42 @@ pub(super) fn show_stroke(ui: &Main, chosen: Option<(usize, (u32, u32, u32, u32)
             place: -1,
             ..Default::default()
         },
-    });
+    }
+}
+
+/// Shows where the live text lies on the photo, or that there is none.
+pub(super) fn show_text_box(ui: &Main, shown: Option<(u32, u32, u32, u32)>) {
+    ui.set_edit_text_box(stroke_box(shown.map(|b| (0, b))));
+}
+
+/// Lists the system's font families for the Text tool, read on a thread of its own, the usual
+/// sans first.
+pub(in super::super) fn offer_fonts(ui: &Main) {
+    let weak = ui.as_weak();
+    let _ = std::thread::Builder::new()
+        .name("viewer-font-list".into())
+        .spawn(move || {
+            let names: Vec<String> = crate::platform::fonts::families()
+                .iter()
+                .map(|(name, _)| name.clone())
+                .collect();
+            // Read here too, so that the window never waits for fontconfig.
+            let _ = crate::platform::fonts::usual_family();
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                let mut list: Vec<slint::SharedString> = vec!["Usual sans".into()];
+                list.extend(names.into_iter().map(Into::into));
+                ui.set_text_fonts(slint::ModelRc::new(slint::VecModel::from(list)));
+                // Text typed while the list was read was drawn in the watermark's font.
+                if text_open(&ui, &ui.get_text_settings()) {
+                    ui.invoke_edit_text();
+                }
+            });
+        });
+}
+
+/// Shows the stroke Select of Draw chose, or none.
+pub(super) fn show_stroke(ui: &Main, chosen: Option<(usize, (u32, u32, u32, u32))>) {
+    ui.set_edit_chosen(stroke_box(chosen));
 }
 
 /// Opens Edit metadata with the photo's fields, both standards and each on its own, or says why

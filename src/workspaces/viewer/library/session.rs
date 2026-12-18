@@ -442,6 +442,23 @@ impl Session {
         self
     }
 
+    /// Tells the window where the live text lies, for the box it shows round it; none without
+    /// one.
+    fn tell_text_box(&self, events: &std::sync::mpsc::Sender<Event>) -> Result<(), String> {
+        let size = self.recipe.size(self.full());
+        let shown = self
+            .text
+            .as_deref()
+            .and_then(|mark| crate::media::text::bounds(mark, size))
+            .map(|(x, y, w, h)| {
+                pixel_box(
+                    (f64::from(x), f64::from(y), f64::from(w), f64::from(h)),
+                    size,
+                )
+            });
+        send(events, Event::TextBox(self.generation, shown))
+    }
+
     /// The stroke at a step's place, while it is still an object.
     fn stroke_at(&self, place: usize) -> Result<std::sync::Arc<Stroke>, String> {
         self.recipe
@@ -505,8 +522,10 @@ impl Session {
             Change::Looks => return self.looks(events),
             Change::Step(kind, values) => {
                 let step = self.step(kind, values)?;
-                // A step that moves the pixels makes the strokes before it part of the photo.
-                if step.moves_pixels() {
+                // A step that moves the pixels makes the strokes before it part of the photo, and
+                // moves the live text's box.
+                let moves = step.moves_pixels();
+                if moves {
                     send(events, Event::Stroke(self.generation, None))?;
                 }
                 let effect = matches!(step, Step::Effect(..));
@@ -518,6 +537,9 @@ impl Session {
                 }
                 pushed?;
                 self.replay()?;
+                if moves {
+                    self.tell_text_box(events)?;
+                }
             }
             Change::Tone(serial, live) => {
                 if serial != latest_tone.load(Ordering::Relaxed) {
@@ -548,7 +570,10 @@ impl Session {
                 self.recipe.push(Step::Perspective(quad))?;
                 self.replay()?;
             }
-            Change::Text(mark) => self.text = mark,
+            Change::Text(mark) => {
+                self.text = mark;
+                self.tell_text_box(events)?;
+            }
             Change::Select(outlined, using) => {
                 let selection = self.selection(&outlined)?;
                 self.apply_live(true)?;
@@ -662,6 +687,9 @@ impl Session {
                 self.replay()?;
             }
             Change::ApplyText => {
+                // The text becomes part of the photo, or is dropped at the step limit: either way
+                // it has no box any more.
+                send(events, Event::TextBox(self.generation, None))?;
                 if let Some(mark) = self.text.take() {
                     self.apply_live(true)?;
                     self.recipe.push(Step::Text(mark))?;
@@ -698,19 +726,23 @@ impl Session {
                 self.recipe.undo();
                 self.replay()?;
                 send(events, Event::Stroke(self.generation, None))?;
+                self.tell_text_box(events)?;
             }
             Change::Redo => {
                 self.recipe.redo();
                 self.replay()?;
                 send(events, Event::Stroke(self.generation, None))?;
+                self.tell_text_box(events)?;
             }
             Change::Reset => {
                 send(events, Event::Stroke(self.generation, None))?;
+                send(events, Event::TextBox(self.generation, None))?;
                 self.recipe.reset();
                 self.clear_live();
                 self.replay()?;
             }
             Change::Discard => {
+                send(events, Event::TextBox(self.generation, None))?;
                 self.recipe.clear();
                 self.clear_live();
                 self.replay()?;
@@ -1402,11 +1434,13 @@ mod tests {
         let tone = AtomicU64::new(0);
         let mark = TextMark {
             text: "Sea".into(),
-            size: 200,
+            size: 200_000,
             colour: [255, 255, 255],
             opacity: 100,
             place: 4,
             shadow: false,
+            at: None,
+            style: crate::media::text::Style::default(),
             font,
         };
         edit.change(Change::Text(Some(Arc::new(mark))), &tone, &events)
@@ -1572,11 +1606,13 @@ mod tests {
         };
         let mark = Arc::new(TextMark {
             text: "©".into(),
-            size: 40,
+            size: 40_000,
             colour: [255, 255, 255],
             opacity: 50,
             place: 8,
             shadow: true,
+            at: None,
+            style: crate::media::text::Style::default(),
             font,
         });
         // Sepia, which would tint the white text if it came after it.
@@ -1951,6 +1987,10 @@ mod tests {
         assert!(
             matches!(received.try_recv(), Ok(Event::Stroke(4, None))),
             "a turn lets go of a chosen stroke"
+        );
+        assert!(
+            matches!(received.try_recv(), Ok(Event::TextBox(4, None))),
+            "and says where the live text, here none, now lies"
         );
         assert!(matches!(
             received.try_recv(),

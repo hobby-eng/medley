@@ -7,6 +7,7 @@ mod books;
 mod browse;
 mod catalogue;
 mod commands;
+pub(super) use commands::offer_fonts;
 #[cfg(test)]
 pub(super) use commands::{adjust_of, levels_of};
 mod export;
@@ -276,6 +277,8 @@ impl Library {
         ui.set_edit_preview(Image::default());
         ui.set_edit_before(false);
         commands::show_stroke(ui, None);
+        commands::show_text_box(ui, None);
+        commands::forget_text_place(ui);
         // Another photo opens fitted in the editor, however the last one was zoomed.
         ui.set_edit_zoom(1.0);
         ui.set_edit_peek(false);
@@ -537,10 +540,16 @@ impl Library {
                 ui.set_edit_preview(image);
             }
             Event::Inspected(g, inspection) if g == selection => show_inspection(ui, *inspection),
-            Event::Edited(g, status) if g == selection => commands::show_status(ui, status),
+            Event::Edited(g, status) if g == selection => {
+                if commands::show_status(ui, status) {
+                    let text = session::Change::Text(commands::text_mark(ui));
+                    self.send(ui, Request::Edit(selection, text));
+                }
+            }
             Event::Looks(g, looks) if g == selection => commands::show_looks(ui, looks),
             Event::Picked(g, rgb) if g == selection => commands::picked(ui, self, rgb),
             Event::Stroke(g, chosen) if g == selection => commands::show_stroke(ui, chosen),
+            Event::TextBox(g, shown) if g == selection => commands::show_text_box(ui, shown),
             Event::Borders(g, area) if g == selection => commands::show_borders(ui, area),
             Event::Meta(g, photo, found) if g == selection => {
                 // Its sidecar is written only when Medley wrote it, or there is none yet.
@@ -645,8 +654,10 @@ impl Library {
         );
     }
     /// A photo saved over with `steps` edits: its thumbnail and facts are read anew and, when
-    /// it is the one selected with no edit made since, it is read again, its edits now in the
-    /// file. Edits made while it saved stay, unsaved, on the photo as it was.
+    /// it is the one selected with no step made since, it is read again, its edits now in the
+    /// file, and the panels let go of their live settings, which went into it too (a slider
+    /// moved while it saved goes with them). Steps made while it saved stay, unsaved, on the
+    /// photo as it was.
     fn replaced(&mut self, ui: &Main, path: &std::path::Path, steps: usize) {
         if let Some(item) = self.items.find(path) {
             self.drop_thumbnail(item);
@@ -657,6 +668,17 @@ impl Library {
         let now = usize::try_from(ui.get_edit_steps()).unwrap_or(usize::MAX);
         if self.selected.as_deref() == Some(path) && now == steps {
             let index = self.selected_photo().and_then(|i| i32::try_from(i).ok());
+            // The live settings went into the file: the panels let go of them, so that the photo
+            // read again does not take them a second time. Text not shown on the photo, its
+            // tool closed, was not saved and stays in its panel.
+            let settings = ui.get_text_settings();
+            let unsaved = (!commands::text_open(ui, &settings)).then_some(settings.text);
+            ui.invoke_reset_live();
+            if let Some(text) = unsaved {
+                let mut settings = ui.get_text_settings();
+                settings.text = text;
+                ui.set_text_settings(settings);
+            }
             self.selected = None;
             if let Some(index) = index {
                 self.select_mode(ui, index, true);

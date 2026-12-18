@@ -845,7 +845,7 @@ already done in Settings.
      did not turn the pink MYPLAYROOM letters blue; something else seemed to change. Check the
      colour distance, the live preview and what the tolerance means; the result must change the
      colour picked.
-160. asked (2026-12-18). Add text reworked: a click on the photo places the text there (its
+160. done (2026-12-18). Add text reworked: a click on the photo places the text there (its
      box then drags); the size is a font size; every font of the system can be chosen; bold,
      italic and underline; alignment left, centre, right and justified for text of several lines.
 161. asked (2026-12-18). Signature: draw a signature with the mouse or a pen once, keep it,

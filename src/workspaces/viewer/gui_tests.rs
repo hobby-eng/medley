@@ -382,6 +382,31 @@ fn check_editing(ui: &Main) -> Outcome {
     wait(ui, "the flip", |ui| ui.get_edit_steps() == 1)?;
     ui.invoke_run(Command::FilterSepia);
     wait(ui, "the sepia filter", |ui| ui.get_edit_steps() == 2)?;
+    // Live text placed with a click is laid again from the panel's pixels when a turn changes
+    // the photo's size under it: its box stays where it was.
+    ui.invoke_run(Command::AddText);
+    let mut text = ui.get_text_settings();
+    text.text = "Hi".into();
+    text.size = 8;
+    (text.placed, text.x, text.y) = (true, 8, 8);
+    ui.set_text_settings(text);
+    ui.invoke_edit_text();
+    wait(ui, "the text's box", |ui| ui.get_edit_text_box().place >= 0)?;
+    let before = ui.get_edit_text_box();
+    ui.invoke_run(Command::RotateRight);
+    wait(ui, "the turn under the text", |ui| {
+        let after = ui.get_edit_text_box();
+        ui.get_edit_steps() == 3
+            && ui.get_edit_width() == 48
+            && (after.x, after.y, after.place) == (before.x, before.y, before.place)
+    })?;
+    ui.invoke_run(Command::Undo);
+    wait(ui, "the turn taken back", |ui| ui.get_edit_steps() == 2)?;
+    let mut text = ui.get_text_settings();
+    text.text = "".into();
+    ui.set_text_settings(text);
+    ui.invoke_edit_text();
+    wait(ui, "the text gone", |ui| ui.get_edit_text_box().place < 0)?;
     // Ctrl and the wheel zoom the photo being edited; holding \ shows it before editing.
     wheel(ui, &[Key::Control], true);
     assert!(ui.get_edit_zoom() > 1.0, "the editor zooms");

@@ -120,6 +120,31 @@ pub mod fonts {
     pub fn sans() -> Result<std::sync::Arc<Vec<u8>>, String> {
         Err(MISSING.into())
     }
+
+    /// There is no list to read here.
+    pub fn ready() -> bool {
+        true
+    }
+
+    /// No usual family is named here.
+    pub fn usual_family() -> Option<&'static str> {
+        None
+    }
+
+    /// No family is listed here: text is drawn in the watermark's font.
+    pub fn families() -> &'static [(String, Vec<()>)] {
+        &[]
+    }
+
+    pub fn face(
+        _family: &str,
+        bold: bool,
+        italic: bool,
+    ) -> Result<(std::sync::Arc<Vec<u8>>, bool, bool), String> {
+        // The watermark's font is bold already.
+        let _ = bold;
+        Ok((sans()?, false, italic))
+    }
 }
 
 pub mod scanner {
