@@ -499,6 +499,25 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        name: "books-pages",
+        setup: |ui| {
+            let books = ui.global::<Books>();
+            books.set_title("A Story.epub".into());
+            books.set_reading(true);
+            books.set_is_text(true);
+            books.set_page(2);
+            books.set_pages(12);
+            books.set_page_entry("2".into());
+            let paragraph = "The harbour was quiet in the early light. Boats rocked at their moorings, \
+                             and the smell of salt and tar hung over the water. She walked along the \
+                             quay, counting the masts, as her father had taught her when she was small.";
+            books.set_text(vec![paragraph; 14].join("\n\n").into());
+            books.set_font_size(17);
+            books.set_mode(1);
+            ui.global::<Organizer>().set_browse(8);
+        },
+    },
+    Screen {
         name: "books-signing",
         setup: |ui| {
             let books = ui.global::<Books>();

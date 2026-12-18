@@ -444,9 +444,20 @@ impl Library {
         let kept = self
             .books
             .change(|shelf| shelf.books.entry(path).or_default().last_page = Some(page));
+        self.keep_problem(&books, kept);
+    }
+
+    /// Why the shelf could not keep a change stays in view over the page's messages until a
+    /// change is kept again.
+    fn keep_problem(&mut self, books: &Books, kept: Result<(), String>) {
+        let before = self.books.kept_problem.take();
         self.books.kept_problem = kept.err();
-        if let Some(problem) = &self.books.kept_problem {
-            books.set_problem(problem.as_str().into());
+        match &self.books.kept_problem {
+            Some(problem) => books.set_problem(problem.as_str().into()),
+            None if before.is_some_and(|before| books.get_problem().as_str() == before) => {
+                books.set_problem("".into());
+            }
+            None => {}
         }
     }
 
@@ -510,6 +521,18 @@ impl Library {
         ui.global::<Books>().set_bookmarked(marked);
     }
 
+    /// The reading mode chosen, kept for the book.
+    fn mode_changed(&mut self, ui: &Main) {
+        let Some(path) = self.books.open.as_ref().map(|open| open.path.clone()) else {
+            return;
+        };
+        let mode = u8::try_from(ui.global::<Books>().get_mode().clamp(0, 1)).unwrap_or(0);
+        let kept = self
+            .books
+            .change(|shelf| shelf.books.entry(path).or_default().mode = mode);
+        self.keep_problem(&ui.global::<Books>(), kept);
+    }
+
     /// Takes away the bookmark of the page shown.
     fn unbookmark(&mut self, ui: &Main) {
         let Some((path, page)) = self.books.open.as_ref().map(|o| (o.path.clone(), o.page)) else {
@@ -519,9 +542,7 @@ impl Library {
             let reading = shelf.books.entry(path).or_default();
             reading.bookmarks.retain(|mark| mark.page != page);
         });
-        if let Err(error) = kept {
-            ui.global::<Books>().set_problem(error.into());
-        }
+        self.keep_problem(&ui.global::<Books>(), kept);
         self.show_marks(ui);
     }
 
@@ -552,12 +573,11 @@ impl Library {
                 marks.push(Mark { page, text });
             }
         });
-        match kept {
-            // The note stays in its field when it could not be kept.
-            Ok(()) if note => books.set_note_entry("".into()),
-            Ok(()) => {}
-            Err(error) => books.set_problem(error.into()),
+        // The note stays in its field when it could not be kept.
+        if kept.is_ok() && note {
+            books.set_note_entry("".into());
         }
+        self.keep_problem(&books, kept);
         self.show_marks(ui);
     }
 
@@ -593,9 +613,7 @@ impl Library {
                 marks.remove(at);
             }
         });
-        if let Err(error) = kept {
-            ui.global::<Books>().set_problem(error.into());
-        }
+        self.keep_problem(&ui.global::<Books>(), kept);
         self.show_marks(ui);
     }
 
@@ -668,6 +686,13 @@ impl Library {
                     books.set_pages(i32::try_from(opened.pages).unwrap_or(i32::MAX));
                     books.set_is_text(opened.kind.is_text());
                     books.set_can_sign(opened.kind == book::Kind::Pdf);
+                    let mode = self
+                        .books
+                        .shelf()
+                        .books
+                        .get(&path)
+                        .map_or(0, |reading| reading.mode);
+                    books.set_mode(i32::from(mode));
                     books.set_can_search_web(cfg!(feature = "network"));
                     books.set_can_speak(crate::platform::speech::available());
                     books.set_finding(false);
@@ -701,6 +726,7 @@ impl Library {
                         continue;
                     }
                     books.set_busy(false);
+                    books.set_drawn(books.get_drawn().wrapping_add(1));
                     match drawn {
                         Ok(DrawnPage::Picture(pixels)) => {
                             books.set_problem(
@@ -906,6 +932,12 @@ impl Library {
     }
 }
 
+/// Lines of the same text, as many as a long chapter holds, which the reader lays out to know a
+/// line's height to a small part of a pixel.
+fn line_probe() -> String {
+    vec!["Ag"; 4000].join("\n")
+}
+
 /// Connects the books pane's callbacks.
 pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     let books = ui.global::<Books>();
@@ -917,6 +949,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             .ok()
             .map(|store| store.root().join("books.txt"));
     }
+    books.set_line_probe(line_probe().into());
     books.set_rows(ModelRc::from(state.borrow().books.rows.clone()));
     books.set_marks(ModelRc::from(state.borrow().books.marks.clone()));
     macro_rules! on {
@@ -964,6 +997,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     on!(on_find, |library, ui, forward, from, to| library
         .find_in_book(&ui, forward, from, to));
     on!(on_unbookmark, |library, ui| library.unbookmark(&ui));
+    on!(on_mode_changed, |library, ui| library.mode_changed(&ui));
     on!(on_open_mark, |library, ui, row| {
         if let Ok(row) = usize::try_from(row) {
             library.open_mark(&ui, row);

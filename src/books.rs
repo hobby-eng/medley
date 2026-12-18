@@ -1,7 +1,8 @@
 //! What Medley keeps of the books read, in `books.txt` beside the albums (by default
 //! `~/.local/share/medley`) for this account alone, never in the books: the last page of each
-//! book, its bookmarks and its notes, each tied to a page, and text chosen on a page and kept,
-//! highlighted or with a note. Lines are `P`, `B`, `N` or `H`, the book's path, the page and,
+//! book, how it reads, its bookmarks and its notes, each tied to a page, and text chosen on a
+//! page and kept, highlighted or with a note. Lines are `P`, `M` (the mode, as page 1 and its
+//! name), `B`, `N` or `H`, the book's path, the page and,
 //! for a bookmark or a note, its text; for text kept, its start and end on the page, its colour,
 //! the text and its note; separated by tabs. A tab, a line break and a backslash in a field are
 //! escaped.
@@ -32,6 +33,9 @@ pub struct Highlight {
     pub note: String,
 }
 
+/// The reading modes' names as the file keeps them, from 0.
+pub const MODES: [&str; 2] = ["chapter", "pages"];
+
 /// The highlight colours' names, from 1.
 pub const COLOURS: [&str; 4] = ["yellow", "green", "blue", "pink"];
 
@@ -46,6 +50,8 @@ impl Highlight {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reading {
     pub last_page: Option<usize>,
+    /// How the book shows when read as text: 0 a chapter that scrolls, 1 pages.
+    pub mode: u8,
     pub bookmarks: Vec<Mark>,
     pub notes: Vec<Mark>,
     pub highlights: Vec<Highlight>,
@@ -126,6 +132,12 @@ impl Shelf {
             let text = fields.get(3).map(|text| unescape(text)).unwrap_or_default();
             match *kind {
                 "P" => reading.last_page = Some(page),
+                "M" => {
+                    reading.mode = MODES
+                        .iter()
+                        .position(|m| *m == text)
+                        .map_or(0, |at| u8::try_from(at).unwrap_or(0))
+                }
                 "B" => reading.bookmarks.push(Mark { page, text }),
                 "N" => reading.notes.push(Mark { page, text }),
                 "H" => {
@@ -171,6 +183,12 @@ impl Shelf {
             };
             if let Some(page) = reading.last_page {
                 text.push_str(&format!("P\t{path}\t{page}\n"));
+            }
+            if let Some(mode) = MODES
+                .get(usize::from(reading.mode))
+                .filter(|_| reading.mode > 0)
+            {
+                text.push_str(&format!("M\t{path}\t1\t{mode}\n"));
             }
             for mark in &reading.bookmarks {
                 text.push_str(&format!(
@@ -258,6 +276,7 @@ mod tests {
         let book = PathBuf::from("/books/war\tand peace.pdf");
         let reading = shelf.books.entry(book.clone()).or_default();
         reading.last_page = Some(120);
+        reading.mode = 1;
         reading.bookmarks.push(Mark {
             page: 3,
             text: "Ball".into(),

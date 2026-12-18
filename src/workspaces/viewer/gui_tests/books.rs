@@ -2,7 +2,7 @@
 //! at its first page and turns to the second, a bookmark and a note are kept beside the albums of
 //! the test folder, never in the book, and the list then offers to continue at the second page.
 use super::super::{Books, Command, Main, Organizer, library};
-use super::{Headless, Outcome, wait};
+use super::{Headless, Key, Outcome, press, wait};
 use slint::{ComponentHandle, Model};
 use std::io::Write;
 use std::rc::Rc;
@@ -158,6 +158,27 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
         })?;
         assert!(books.get_is_text());
         assert!(!books.get_can_sign(), "only a PDF is signed");
+        // Pages, chosen for this book, is kept for it.
+        books.set_mode(1);
+        books.invoke_mode_changed();
+        books.invoke_back();
+        books.invoke_open(1);
+        wait(&ui, "the book again", |ui| {
+            ui.global::<Books>().get_text().as_str() == "Once upon a time."
+        })?;
+        assert_eq!(books.get_mode(), 1, "Pages again");
+        // In Pages the keys turn the screens, then the chapters: Right goes on to the second
+        // chapter, Left back to the first.
+        press(&ui, &[], Key::RightArrow);
+        wait(&ui, "the next chapter by the keys", |ui| {
+            let books = ui.global::<Books>();
+            books.get_page() == 2 && !books.get_busy()
+        })?;
+        press(&ui, &[], Key::LeftArrow);
+        wait(&ui, "the chapter before by the keys", |ui| {
+            let books = ui.global::<Books>();
+            books.get_page() == 1 && !books.get_busy()
+        })?;
         // The reader's menu: Find chooses the match, the contents name the chapter, and a
         // bookmark comes and goes.
         books.set_find_text("UPON".into());

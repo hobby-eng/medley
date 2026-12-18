@@ -35,6 +35,8 @@ export global Books {
     in property <[MarkRow]> marks;
     // Counts the pages turned to; each brings the keys back to the page and its top in view.
     in property <int> turned;
+    // Counts the pages drawn, each when it shows or could not be drawn.
+    in property <int> drawn;
     in-out property <string> page-entry;
     in-out property <string> note-entry;
     callback open(int);
@@ -95,6 +97,12 @@ export global Books {
     callback voices-wanted();
     callback voice-chosen(int);
     callback try-voice();
+    // How a book read as text shows, kept for each book: 0 a chapter that scrolls, 1 pages
+    // that fit the reader with no scrolling.
+    in-out property <int> mode;
+    // Lines of the same text, which the reader lays out to measure a line's height.
+    in property <string> line-probe: "Ag\nAg";
+    callback mode-changed();
     // The note typed for the text chosen, which text-action 6 keeps with it.
     in-out property <string> chosen-note;
     // A row of Bookmarks and notes opened: its page, with its text chosen.
@@ -143,6 +151,17 @@ component MenuLine inherits Rectangle {
         overflow: elide;
     }
     line-touch := TouchArea { enabled: root.available; clicked => { root.chosen(); } }
+}
+
+// In Pages, a strip of the reader over or beside the text: a click does what it is given, and
+// the right button asks for the reader's menu at the pointer.
+component ReaderEdge inherits TouchArea {
+    callback right-pressed(length, length);
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+            self.right-pressed(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+        }
+    }
 }
 
 component BookLine inherits Rectangle {
@@ -213,7 +232,78 @@ export component BooksPane inherits VerticalLayout {
             if !Books.finding { self.focus(); }
             // The caret goes to the top too, so the next page's text does not scroll to it.
             words.set-selection-offsets(0, 0);
-            if !Books.is-text { pictures.content-y = 0; } else { words-view.content-y = 0; }
+            if !Books.is-text { pictures.content-y = 0; } else { self.screen = 0; self.share = 0; words-view.content-y = 0; }
+        }
+        // Pages: the chapter cut into screens that fit the reader, each a whole number of lines,
+        // which the keys, the wheel and a click on a side turn.
+        property <bool> paged: Books.is-text && Books.mode == 1;
+        // A line's height as the text lays it out, measured over thousands of lines so that
+        // rounding a height to a whole pixel does not shift the screens of a long chapter.
+        property <length> line: Math.max(1px, (many-lines.preferred-height - one-line.preferred-height) / Math.max(1, Math.floor(Books.line-probe.character-count / 3)));
+        property <length> page-step: Math.max(self.line, Math.floor((words-view.visible-height - 48px) / self.line) * self.line);
+        // The text's height is rounded up to a whole pixel: half a line keeps a chapter that
+        // fills its screens exactly from gaining an empty one.
+        property <int> screens: Math.max(1, Math.ceil((words.preferred-height - self.line / 2) / self.page-step));
+        // The screen shown; the view keeps to it.
+        property <int> screen;
+        // The chapter turned to from the next one, which opens on its last screen once drawn.
+        property <int> to-end;
+        // The wheel turned so far: a screen each notch.
+        property <length> wheeled;
+        // Rust chose text, which shows on its screen; the mouse choosing text leaves the screen.
+        property <bool> follow;
+        // How far into the text the screen shown starts, as a share of it, kept when the text
+        // is laid out anew.
+        property <float> share;
+        function show-screen(n: int) {
+            self.screen = Math.max(0, Math.min(self.screens - 1, n));
+            self.share = self.screen * self.page-step / Math.max(1px, words.preferred-height);
+            self.put-view();
+        }
+        function put-view() {
+            words-view.content-y = -self.screen * self.page-step;
+        }
+        // The screen that holds the text the screen shown started with; the place read stays
+        // as it was, so that the letters or the reader growing and shrinking back return to it.
+        function keep-place() {
+            if !self.paged { return; }
+            let place = self.share;
+            self.show-screen(Math.floor((place * words.preferred-height + self.line / 2) / self.page-step));
+            self.share = place;
+        }
+        function next-screen() {
+            if self.screen < self.screens - 1 { self.show-screen(self.screen + 1); } else if Books.page < Books.pages { Books.go(Books.page + 1); }
+        }
+        function previous-screen() {
+            if self.screen > 0 { self.show-screen(self.screen - 1); } else if Books.page > 1 { self.to-end = Books.page - 1; Books.go(Books.page - 1); }
+        }
+        // A new size of the letters or the reader keeps the text read in view.
+        changed page-step => { self.keep-place(); }
+        property <length> laid: words.preferred-height;
+        changed laid => { self.keep-place(); }
+        // Pages takes up the screen at the top of the chapter's view; Chapter keeps the view
+        // within its shorter text.
+        changed paged => {
+            if self.paged {
+                self.show-screen(Math.floor(-words-view.content-y / self.page-step));
+            } else if Books.is-text {
+                words-view.content-y = Math.max(words-view.visible-height - words-view.content-height, words-view.content-y);
+            }
+        }
+        // Anything else that moves the view, such as the text field bringing the caret into view
+        // while the mouse chooses text, is undone.
+        property <length> view-y: words-view.content-y;
+        changed view-y => {
+            if self.paged && self.view-y != -self.screen * self.page-step { self.put-view(); }
+        }
+        // The chapter turned back to is drawn: its last screen shows. Another page drawn, or
+        // none, lets go of the wish.
+        property <int> drawn: Books.drawn;
+        changed drawn => {
+            if self.to-end > 0 {
+                if self.paged && Books.page == self.to-end { self.show-screen(self.screens - 1); }
+                self.to-end = 0;
+            }
         }
         // The signature starts in the page's lower right, which comes into view.
         property <bool> signing: Books.signing;
@@ -236,6 +326,8 @@ export component BooksPane inherits VerticalLayout {
         property <length> menu-y;
         // The keys that turn and scroll the pages; true when the key was one of them.
         function turn(e: KeyEvent) -> bool {
+            if self.paged && (e.text == Key.RightArrow || e.text == Key.PageDown || e.text == " " || e.text == Key.DownArrow) { self.next-screen(); return true; }
+            if self.paged && (e.text == Key.LeftArrow || e.text == Key.PageUp || e.text == Key.UpArrow) { self.previous-screen(); return true; }
             if e.text == Key.RightArrow || e.text == Key.PageDown || e.text == " " { Books.go(Books.page + 1); return true; }
             if e.text == Key.LeftArrow || e.text == Key.PageUp { Books.go(Books.page - 1); return true; }
             if e.text == Key.Home { Books.go(1); return true; }
@@ -248,6 +340,10 @@ export component BooksPane inherits VerticalLayout {
         // Asks the find field, shown or about to be, for the keys.
         property <int> find-asked;
         function start-find() { Books.finding = true; self.find-asked += 1; }
+        // The menu at a point of the window, with the text chosen in the page's text.
+        function menu-at(x: length, y: length) {
+            self.open-menu(x, y, words.anchor-position-byte-offset, words.cursor-position-byte-offset);
+        }
         // The menu at a point of the window, with the text chosen then.
         function open-menu(x: length, y: length, from: int, to: int) {
             self.chosen-from = Math.min(from, to);
@@ -260,7 +356,12 @@ export component BooksPane inherits VerticalLayout {
         property <int> chosen-count: Books.chosen;
         changed chosen-count => {
             // Shown without taking the keys, which stay with Find's field.
-            if Books.is-text { words.set-selection-offsets(Books.choose-from, Books.choose-to); }
+            if Books.is-text {
+                self.follow = true;
+                // The caret at its start, so that its start is in view.
+                words.set-selection-offsets(Books.choose-to, Books.choose-from);
+                self.follow = false;
+            }
         }
         function scroll(by: length) {
             if !Books.is-text {
@@ -417,18 +518,26 @@ export component BooksPane inherits VerticalLayout {
                     }
                     words-view := ScrollView {
                         visible: Books.is-text;
+                        vertical-scrollbar-policy: reader.paged ? always-off : as-needed;
                         content-width: self.visible-width;
-                        content-height: Math.max(self.visible-height, words.preferred-height + 48px);
-                        // Beneath the text, which passes it the right button: the menu, with the
-                        // text chosen.
-                        TouchArea {
+                        // Pages: room for the last screen at the top of the view.
+                        content-height: Math.max(self.visible-height, words.preferred-height + 48px, reader.paged ? (reader.screens - 1) * reader.page-step + self.visible-height : 0px);
+                        // Beneath the text, which passes it the right button and the wheel: the
+                        // menu, with the text chosen; in Pages, a screen each notch of the wheel.
+                        ReaderEdge {
                             width: parent.width;
-                            height: Math.max(words.preferred-height + 48px, words-view.visible-height);
+                            height: words-view.content-height;
                             clicked => { reader.focus(); }
-                            pointer-event(e) => {
-                                if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
-                                    reader.open-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, words.anchor-position-byte-offset, words.cursor-position-byte-offset);
+                            right-pressed(x, y) => { reader.menu-at(x, y); }
+                            scroll-event(e) => {
+                                if !reader.paged || e.delta-y == 0 { return reject; }
+                                if (reader.wheeled > 0px && e.delta-y < 0px) || (reader.wheeled < 0px && e.delta-y > 0px) { reader.wheeled = 0px; }
+                                reader.wheeled += e.delta-y;
+                                if Math.abs(reader.wheeled) >= 60px {
+                                    if reader.wheeled < 0px { reader.next-screen(); } else { reader.previous-screen(); }
+                                    reader.wheeled = 0px;
                                 }
+                                return accept;
                             }
                         }
                         // The page's text, read only, chosen with the mouse as in a text field.
@@ -453,6 +562,16 @@ export component BooksPane inherits VerticalLayout {
                             }
                             // The text chosen, or a match found, stays in view.
                             cursor-position-changed(point) => {
+                                // Pages: the screen that holds the line of text Rust chose.
+                                if reader.paged {
+                                    if reader.follow {
+                                        reader.show-screen(Math.floor((self.y + point.y - 24px + reader.line / 2) / reader.page-step));
+                                        // The place read is the chosen line, which a new size
+                                        // keeps in view.
+                                        reader.share = Math.max(0px, point.y) / Math.max(1px, self.preferred-height);
+                                    }
+                                    return;
+                                }
                                 let top = self.y + point.y;
                                 let bottom = top + Books.font-size * 1.6px;
                                 if top < -words-view.content-y {
@@ -462,6 +581,55 @@ export component BooksPane inherits VerticalLayout {
                                 }
                             }
                         }
+                    }
+                    // Pages: the paper hides the parts of lines at the screen's edges, and the sides
+                    // turn the screens; the line height is measured on text set as the page's.
+                    one-line := Text { visible: false; x: 0; y: 0; width: 1px; height: 1px; text: "Ag"; font-size: Books.font-size * 1px; }
+                    many-lines := Text { visible: false; x: 0; y: 0; width: 1px; height: 1px; text: Books.line-probe; font-size: Books.font-size * 1px; }
+                    // The masks take a click for the reader, not for a line hidden under them.
+                    if reader.paged: Rectangle {
+                        y: 0;
+                        height: 24px;
+                        background: reader.paper;
+                        ReaderEdge {
+                            clicked => { reader.focus(); }
+                            right-pressed(x, y) => { reader.menu-at(x, y); }
+                        }
+                    }
+                    if reader.paged: Rectangle {
+                        y: 24px + reader.page-step;
+                        height: Math.max(0px, parent.height - self.y);
+                        background: reader.paper;
+                        ReaderEdge {
+                            clicked => { reader.focus(); }
+                            right-pressed(x, y) => { reader.menu-at(x, y); }
+                        }
+                    }
+                    if reader.paged: ReaderEdge {
+                        x: 0;
+                        width: 30px;
+                        mouse-cursor: pointer;
+                        clicked => { reader.focus(); reader.previous-screen(); }
+                        right-pressed(x, y) => { reader.menu-at(x, y); }
+                    }
+                    // Which screen of the chapter shows, at the foot of the page.
+                    if reader.paged: Text {
+                        x: (parent.width - self.width) / 2;
+                        y: parent.height - 20px;
+                        width: 80px;
+                        height: 16px;
+                        horizontal-alignment: center;
+                        text: (reader.screen + 1) + " / " + reader.screens;
+                        color: reader.ink;
+                        opacity: 0.6;
+                        font-size: 11px;
+                    }
+                    if reader.paged: ReaderEdge {
+                        x: parent.width - 30px;
+                        width: 30px;
+                        mouse-cursor: pointer;
+                        clicked => { reader.focus(); reader.next-screen(); }
+                        right-pressed(x, y) => { reader.menu-at(x, y); }
                     }
                 }
                 if Books.busy || Books.problem != "": Rectangle {
@@ -563,6 +731,20 @@ export component BooksPane inherits VerticalLayout {
                     Caption { text: "Text size"; horizontal-stretch: 1; }
                     Action { text: "A−"; compact: true; width: 44px; focus-on-click: false; available: Books.font-size > 12; clicked => { Books.font-size -= 1; Books.look-changed(); } }
                     Action { text: "A+"; compact: true; width: 44px; focus-on-click: false; available: Books.font-size < 32; clicked => { Books.font-size += 1; Books.look-changed(); } }
+                }
+                if Books.is-text: HorizontalLayout {
+                    height: 30px;
+                    spacing: 4px;
+                    padding-left: 10px;
+                    Caption { text: "Reading"; width: 48px; }
+                    for name[i] in ["Chapter", "Pages"]: Action {
+                        text: name;
+                        compact: true;
+                        focus-on-click: false;
+                        horizontal-stretch: 1;
+                        primary: Books.mode == i;
+                        clicked => { Books.mode = i; Books.mode-changed(); }
+                    }
                 }
                 if Books.is-text: HorizontalLayout {
                     height: 30px;

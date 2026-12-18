@@ -926,7 +926,10 @@ already done in Settings.
      installed (a frame needs a video decoder, which comes with the video stage), else the
      tile; with Play in its program. Photo rows and actions only for
      photos.
-175. asked (2026-12-18; extends 146). Reading modes for EPUB and FB2, chosen in the reader's bar
+175. part done (2026-12-18; extends 146): Pages and Chapter are done, chosen in the reader's
+     menu and kept per book; the place survives a new size of the letters or the window. Left:
+     Continuous, Look up and Translate. As asked: reading modes for EPUB and FB2, chosen in the
+     reader's bar
      and kept per book: Pages, the text cut into pages that fit the reader with no scrolling,
      turned with the arrow keys, Page Up/Down, Space and a click on the page's edge, cut again
      when the window or the font size changes, with the place kept; Chapter, as now, a chapter
