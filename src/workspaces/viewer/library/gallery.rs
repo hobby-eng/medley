@@ -162,7 +162,11 @@ impl Library {
             self.holding.insert(item);
         }
         self.rows.set_row_data(photo, entry.row.clone());
-        if self.selected.as_deref() == Some(thumb.path.as_path()) && !self.preview_ready {
+        // A thumbnail stands in only where nothing is kept: the photo kept stays as it is.
+        if self.selected.as_deref() == Some(thumb.path.as_path())
+            && !self.preview_ready
+            && !ui.get_browser_preview_pending()
+        {
             ui.set_browser_preview(entry.row.thumb.clone());
         }
     }

@@ -124,6 +124,7 @@ component Details inherits Rectangle {
     in property <[Cell]> facts;
     in property <int> selected;
     in property <image> preview;
+    in property <bool> preview-pending;
     in property <string> path;
     in property <string> structure;
     in property <string> selected-tags;
@@ -160,7 +161,7 @@ component Details inherits Rectangle {
                     height: 140px;
                     background: Theme.panel2;
                     border-radius: 6px;
-                    Image { x: 6px; y: 6px; width: parent.width - 12px; height: parent.height - 12px; source: root.preview; image-fit: contain; }
+                    Image { x: 6px; y: 6px; width: parent.width - 12px; height: parent.height - 12px; source: root.preview; image-fit: contain; opacity: root.preview-pending ? 0.55 : 1; }
                 }
                 Text { text: root.rows[root.selected].name; color: Theme.text; font-size: 14px; wrap: word-wrap; }
                 if root.path != "": Text { text: root.path; color: Theme.muted; font-size: 11px; wrap: word-wrap; }
@@ -260,6 +261,8 @@ export component Viewer inherits Rectangle {
     in property <[Cell]> facts;
     in property <int> selected: -1;
     in property <image> preview;
+    // The photo shown is the one before, dimmed until the selected one is ready.
+    in property <bool> preview-pending;
     // The photo's own width in pixels, for the grid over it.
     in property <int> photo-width;
     in property <string> path;
@@ -461,6 +464,7 @@ export component Viewer inherits Rectangle {
                         go-lines(lines, pages) => { root.go-lines(lines, pages); }
                         selected: root.selected;
                         preview: root.preview;
+                        preview-pending: root.preview-pending;
                         photo-width: root.photo-width;
                         sort: root.sort;
                         descending: root.state.descending;
@@ -563,6 +567,7 @@ export component Viewer inherits Rectangle {
             facts: root.facts;
             selected: root.selected;
             preview: root.preview;
+            preview-pending: root.preview-pending;
             path: root.path;
             structure: root.structure;
             selected-tags: root.selected-tags;

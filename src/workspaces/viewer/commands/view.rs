@@ -428,7 +428,10 @@ pub(super) const ENTRIES: &[Entry] = &[
         enabled: viewer_photo,
         run: |ui, _| ui.invoke_toggle_photo_full(),
         help: Help::Text(
-            "View, Full screen (F11) shows the photo alone on the whole screen; Esc leaves it.",
+            "View, Full screen (F11) shows the photo alone on the whole screen; Esc leaves it. \
+             There and in Preview a photo shows at the quality it needs: the one before stays, \
+             dimmed, until the next is ready, never a blurred thumbnail first, and the photo \
+             after it in the direction of travel is read ahead, so it shows at once.",
         ),
         ..Entry::new(Command::FullScreen, "Full screen")
     },

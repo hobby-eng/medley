@@ -33,6 +33,7 @@ export component Main inherits Window {
     resize-border-width: root.full-photo ? 0px : 6px;
     callback window-control(int);
     changed workspace => {
+        root.preview-place-changed();
         root.slideshow = false;
         root.photo-full = false;
         // Compare's photos go as it closes, however it closes, and a comparison still reading
@@ -130,6 +131,12 @@ export component Main inherits Window {
     in property <[string]> tags;
     in property <int> browser-selected: -1;
     in property <image> browser-preview;
+    // The photo shown is the one before, kept until the selected one is ready; where the photo
+    // shows changes, Rust decides again.
+    in property <bool> browser-preview-pending;
+    callback preview-place-changed();
+    changed browser-view => { root.preview-place-changed(); }
+    changed full-photo => { root.preview-place-changed(); }
     // The selected photo's own width in pixels, which the viewer's grid counts in; 0 until known.
     in property <int> photo-width;
     in property <image> edit-preview;
@@ -852,7 +859,7 @@ export component Main inherits Window {
                 lines-wanted(metrics, top, visible) => { root.browser-lines-wanted(metrics, top, visible); }
                 go-lines(lines, pages) => { root.browser-go-lines(lines, pages); }
                 strip-shown(first, count) => { root.browser-strip-shown(first, count); }
-                selected: root.browser-selected; preview: root.browser-preview; photo-width: root.photo-width;
+                selected: root.browser-selected; preview: root.browser-preview; preview-pending: root.browser-preview-pending; photo-width: root.photo-width;
                 query <=> root.query; search-request: root.search-request;
                 filter-label: root.browser-filter-label; clear-filter => { root.clear-filter(); }
                 path: root.browser-path; location: root.browser-location; structure: root.browser-structure; selected-tags: root.browser-tags; selected-caption: root.browser-caption;

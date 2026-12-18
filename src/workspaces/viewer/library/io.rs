@@ -74,6 +74,10 @@ pub(super) enum Request {
     CleanAll(u64, Vec<PathBuf>, Choice),
     Select(u64, PathBuf),
     BackgroundSelect(u64, PathBuf),
+    /// Decode this photo ahead, once nothing else waits: the next one Preview will show.
+    Ahead(u64, PathBuf),
+    /// The worker's own turn to decode ahead, when it has nothing else to do.
+    DecodeAhead(u64, PathBuf),
     /// The files of a drop that go into an album or a collection, with their sizes: each file,
     /// and a dropped folder's own files.
     Gather(Vec<PathBuf>),
@@ -330,6 +334,8 @@ pub(super) enum Event {
     Native(u64, bool, (u32, u32)),
     Folder(u64, PathBuf),
     Preview(u64, SharedPixelBuffer<Rgba8Pixel>, bool),
+    /// The selected photo could not be read: its thumbnail shows instead of the photo before.
+    NoPreview(u64),
     Details(u64, String),
     /// The SHA-256 of the selected file `g`, which Properties shows.
     Hash(u64, String),
@@ -401,6 +407,45 @@ pub(super) fn start(
 struct Deferred {
     preview: Option<(u64, PathBuf)>,
     details: Option<details::Job>,
+    ahead: Option<(u64, PathBuf)>,
+}
+
+/// A photo decoded ahead of its selection, with what its file was then.
+struct Ahead {
+    path: PathBuf,
+    stamp: Stamp,
+    bytes: Arc<Vec<u8>>,
+    image: image::DynamicImage,
+}
+
+/// What a file was: its size and time of change, and on Unix also its inode and the time its
+/// entry changed, which an edit in place that keeps the time of change still moves.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Stamp(u64, std::time::SystemTime, u64, i64, i64);
+
+fn stamp_of(path: &std::path::Path) -> Option<Stamp> {
+    let info = std::fs::metadata(path).ok()?;
+    #[cfg(unix)]
+    let more = {
+        use std::os::unix::fs::MetadataExt;
+        (info.ino(), info.ctime(), info.ctime_nsec())
+    };
+    #[cfg(not(unix))]
+    let more = (0, 0, 0);
+    Some(Stamp(
+        info.len(),
+        info.modified().ok()?,
+        more.0,
+        more.1,
+        more.2,
+    ))
+}
+
+/// A photo's bytes and pixels, read and decoded now.
+fn read_decoded(path: &std::path::Path) -> Result<(Arc<Vec<u8>>, image::DynamicImage), String> {
+    let bytes = Arc::new(files::read_preview(path)?);
+    let image = decode_bytes(&bytes)?;
+    Ok((bytes, image))
 }
 /// The next request; an automatic preview waits until no request does.
 fn next_work(receive: &mpsc::Receiver<Request>, deferred: &mut Deferred) -> Option<Request> {
@@ -411,6 +456,9 @@ fn next_work(receive: &mpsc::Receiver<Request>, deferred: &mut Deferred) -> Opti
     }
     if let Some((g, path)) = deferred.preview.take() {
         return Some(Request::Select(g, path));
+    }
+    if let Some((g, path)) = deferred.ahead.take() {
+        return Some(Request::DecodeAhead(g, path));
     }
     receive.recv().ok()
 }
@@ -424,6 +472,8 @@ struct Worker {
     tone: Arc<AtomicU64>,
     editing: Option<Session>,
     deferred: Deferred,
+    /// The photo decoded ahead, kept until it is chosen or another takes its place.
+    ahead: Option<Ahead>,
 }
 
 impl Worker {
@@ -435,6 +485,7 @@ impl Worker {
             tone: counters.tone.clone(),
             editing: None,
             deferred: Deferred::default(),
+            ahead: None,
         }
     }
 
@@ -541,6 +592,8 @@ impl Worker {
             Request::BackgroundSelect(g, path) => {
                 self.deferred.preview = Some((g, path));
             }
+            Request::Ahead(g, path) => self.deferred.ahead = Some((g, path)),
+            Request::DecodeAhead(g, path) => self.decode_ahead(g, path),
             Request::Select(g, path) => self.select(g, path)?,
             Request::Edit(g, change) => {
                 let tone = self.tone.clone();
@@ -782,9 +835,56 @@ impl Worker {
             .ok_or_else(|| "Select a photo first.".into())
     }
 
+    /// A photo's bytes and pixels: those decoded ahead, `ahead`, when they are of this file as
+    /// it still is, else read now.
+    fn decoded(
+        path: &std::path::Path,
+        ahead: Option<Ahead>,
+    ) -> Result<(Arc<Vec<u8>>, image::DynamicImage), String> {
+        if let Some(ahead) = ahead
+            && ahead.path == path
+            && stamp_of(path).as_ref() == Some(&ahead.stamp)
+        {
+            return Ok((ahead.bytes, ahead.image));
+        }
+        read_decoded(path)
+    }
+
+    /// Decodes the photo Preview will likely show next, while selection `g` still shows, unless
+    /// it is the photo shown or decoded already, is no photo, or StegoCode is open; a failure
+    /// only means it is read again when chosen.
+    fn decode_ahead(&mut self, g: u64, path: PathBuf) {
+        let wanted =
+            |worker: &Self| worker.selection.load(Ordering::Relaxed) == g && !thumbnails::held();
+        if !wanted(self)
+            || files::kind_of(&path).is_some_and(|k| k != files::FileKind::Photo)
+            || self.ahead.as_ref().is_some_and(|a| a.path == path)
+            || self.editing.as_ref().is_some_and(|s| s.path() == path)
+        {
+            return;
+        }
+        let Some(stamp) = stamp_of(&path) else {
+            return;
+        };
+        // Once read it is kept even when another photo was chosen meanwhile, which is most
+        // often this one; the next selection uses it or frees it.
+        if let Ok((bytes, image)) = read_decoded(&path)
+            && !thumbnails::held()
+        {
+            self.ahead = Some(Ahead {
+                path,
+                stamp,
+                bytes,
+                image,
+            });
+        }
+    }
+
     fn select(&mut self, g: u64, path: PathBuf) -> Result<(), String> {
         self.deferred.preview = None;
         self.deferred.details = None;
+        // A photo decoded ahead serves this selection or none: it is freed either way.
+        let ahead = self.ahead.take();
         if self.selection.load(Ordering::Relaxed) != g {
             return Ok(());
         }
@@ -803,8 +903,13 @@ impl Worker {
                 Event::Inspected(g, Box::new(other::inspection(&path, kind))),
             );
         }
-        let bytes = Arc::new(files::read_preview(&path)?);
-        let image = decode_bytes(&bytes)?;
+        let (bytes, image) = match Self::decoded(&path, ahead) {
+            Ok(decoded) => decoded,
+            Err(error) => {
+                send(&self.events, Event::NoPreview(g))?;
+                return Err(error);
+            }
+        };
         // Photos up to 40 megapixels show every pixel; larger ones show at 4K screen size.
         let native = u64::from(image.width()) * u64::from(image.height()) <= 40_000_000;
         let shown = if native {
@@ -1237,6 +1342,7 @@ mod tests {
         let mut deferred = Deferred {
             preview: Some((2, "auto.jpg".into())),
             details: None,
+            ahead: Some((2, "next.jpg".into())),
         };
         send.send(Request::Select(3, "clicked.jpg".into())).unwrap();
         assert!(matches!(
@@ -1246,6 +1352,11 @@ mod tests {
         assert!(matches!(
             next_work(&receive, &mut deferred),
             Some(Request::Select(2, _))
+        ));
+        // The photo read ahead comes last, when nothing else waits.
+        assert!(matches!(
+            next_work(&receive, &mut deferred),
+            Some(Request::DecodeAhead(2, _))
         ));
         drop(send);
         assert!(next_work(&receive, &mut deferred).is_none());

@@ -200,6 +200,7 @@ export component Gallery inherits FocusScope {
     // 0 fits the photo into the window; otherwise screen pixels per photo pixel.
     in property <float> zoom;
     in property <image> preview;
+    in property <bool> preview-pending;
     // The photo's own width in pixels, which the grid counts in; 0 before it is known.
     in property <int> photo-width;
     // Keys choose a photo with `select`; clicks with `choose`, which also gets Ctrl and Shift.
@@ -269,7 +270,7 @@ export component Gallery inherits FocusScope {
                 zoom-wheel(up) => { root.zoom-wheel(up); }
                 grid-wheel(up) => { root.grid-wheel(up); }
             }
-            if root.zoom == 0: Image { x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; source: root.preview; image-fit: contain; }
+            if root.zoom == 0: Image { x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; source: root.preview; image-fit: contain; opacity: root.preview-pending ? 0.55 : 1; }
             // The fitted photo's place, as `contain` puts it, for the grid.
             if root.zoom == 0: Rectangle {
                 property <float> pw: Math.max(1, root.preview.width);
@@ -296,6 +297,7 @@ export component Gallery inherits FocusScope {
                     height: parent.shown-h;
                     source: root.preview;
                     image-fit: fill;
+                    opacity: root.preview-pending ? 0.55 : 1;
                     PhotoArea {
                         clicked => { root.focus(); }
                         context(x, y) => { root.context(root.selected, x, y); }

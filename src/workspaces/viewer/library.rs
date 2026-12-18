@@ -181,7 +181,58 @@ impl Library {
     fn select(&mut self, ui: &Main, index: i32) {
         self.select_mode(ui, index, true);
     }
+    /// The selected photo's thumbnail, or no image.
+    fn selected_thumbnail(&self) -> Image {
+        self.selected
+            .as_deref()
+            .and_then(|path| self.items.find(path))
+            .map(|item| self.items[item].row.thumb.clone())
+            .unwrap_or_default()
+    }
+    /// The photo after `index` in the direction from `before`, forward when there is none.
+    /// The photo after `index` in the direction from `before`, forward when there is none; with
+    /// `wraps` the list goes round, last to first being forward. A photo too large to keep
+    /// twice in memory is not named.
+    fn neighbour(&self, before: Option<usize>, index: i32, wraps: bool) -> Option<PathBuf> {
+        /// The largest photo read ahead, in pixels, beside the one shown.
+        const MOST_AHEAD: u64 = 40_000_000;
+        let at = usize::try_from(index).ok()?;
+        let last = self.visible.len().checked_sub(1)?;
+        let backward = match before {
+            Some(b) if wraps && b == last && at == 0 => false,
+            Some(0) if wraps && at == last && last > 0 => true,
+            Some(b) => b > at,
+            None => false,
+        };
+        let next = match (backward, at) {
+            (true, 0) if wraps => last,
+            (true, 0) => return None,
+            (true, _) => at - 1,
+            (false, _) if at == last && wraps => 0,
+            (false, _) => at + 1,
+        };
+        let item = &self.items[*self.visible.get(next).filter(|_| next != at)?];
+        let small = item
+            .pixels
+            .is_none_or(|(w, h)| u64::from(w) * u64::from(h) <= MOST_AHEAD);
+        small.then(|| item.path().to_path_buf())
+    }
+    /// Shows the selected photo's thumbnail while the photo is read, except in Preview and full
+    /// screen, where the photo shown stays, dimmed, until the next one is ready: never a blurred
+    /// thumbnail first. With no photo selected, or none shown yet, the thumbnail (or nothing)
+    /// shows.
+    pub(super) fn show_stand_in(&self, ui: &Main) {
+        let keeps = large_view(ui)
+            && self.selected.is_some()
+            && !self.preview_ready
+            && ui.get_browser_preview().size().width > 0;
+        ui.set_browser_preview_pending(keeps);
+        if !keeps {
+            ui.set_browser_preview(self.selected_thumbnail());
+        }
+    }
     fn select_mode(&mut self, ui: &Main, index: i32, interactive: bool) {
+        let before = self.selected_photo();
         let path = usize::try_from(index)
             .ok()
             .and_then(|i| self.visible.get(i))
@@ -211,16 +262,13 @@ impl Library {
         pixels::forget(ui);
         self.update_programs(ui);
         let id = self.counters.selection.fetch_add(1, Ordering::Relaxed) + 1;
+        // Preview and full screen keep the photo shown until the next one is ready, never a
+        // blurred thumbnail first; elsewhere, and with nothing shown yet, the thumbnail stands
+        // in while the photo is read.
+        // The zoom starts again with each photo.
         ui.set_browser_native_preview(false);
-        // A catalogue thumbnail is already available; never blank the preview while
-        // the selected image waits for its full-resolution decode.
-        let thumbnail = self
-            .selected
-            .as_deref()
-            .and_then(|path| self.items.find(path))
-            .map(|item| self.items[item].row.thumb.clone())
-            .unwrap_or_default();
-        ui.set_browser_preview(thumbnail);
+        let large = large_view(ui);
+        self.show_stand_in(ui);
         // The grid waits for the photo's own width: the thumbnail's would space it wrongly.
         ui.set_photo_width(0);
         ui.set_edit_preview(Image::default());
@@ -241,6 +289,15 @@ impl Library {
                     Request::BackgroundSelect(id, path.clone())
                 },
             );
+            // The photo after it in the direction of travel is read ahead, to show at once.
+            // Full screen and the slideshow step round the list; Preview stops at its ends.
+            let wraps = ui.get_full_photo() || ui.get_slideshow();
+            if large
+                && !(ui.get_slideshow() && ui.get_slide_random())
+                && let Some(next) = self.neighbour(before, index, wraps)
+            {
+                self.send(ui, Request::Ahead(id, next));
+            }
         }
         self.details(ui);
         self.show_lines(ui);
@@ -458,6 +515,10 @@ impl Library {
                 }
                 self.details(ui);
             }
+            Event::NoPreview(g) if g == selection => {
+                ui.set_browser_preview_pending(false);
+                ui.set_browser_preview(self.selected_thumbnail());
+            }
             Event::Preview(g, pixels, original) if g == selection => {
                 if original {
                     self.preview_pixels = Some(pixels.clone());
@@ -466,6 +527,7 @@ impl Library {
                 let image = Image::from_rgba8(pixels);
                 if original {
                     self.preview_ready = true;
+                    ui.set_browser_preview_pending(false);
                     ui.set_browser_preview(image.clone());
                 }
                 ui.set_edit_preview(image);
@@ -979,6 +1041,15 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_preview_place_changed(move || {
+        if let Some(ui) = weak.upgrade()
+            && let Ok(s) = library.try_borrow()
+            && !s.preview_ready
+        {
+            s.show_stand_in(&ui);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_trash_files(move || {
         if let Some(ui) = weak.upgrade() {
             let mut s = library.borrow_mut();
@@ -1100,6 +1171,11 @@ fn wire_files(ui: &Main, state: &Rc<RefCell<Library>>) {
 mod checks;
 #[cfg(test)]
 pub(super) use checks::check_immediate_preview;
+
+/// Preview or full screen, where a photo shows large.
+fn large_view(ui: &Main) -> bool {
+    ui.get_workspace() == 0 && (ui.get_browser_view() == 3 || ui.get_full_photo())
+}
 
 #[cfg(test)]
 mod tests {

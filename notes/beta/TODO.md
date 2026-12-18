@@ -813,7 +813,7 @@ already done in Settings.
      automatically, with no Save: only the list of links is kept; the files stay where they are.
      Later: this works in every album and collection that is open, on every shelf (Photos,
      Video, Music, Books) and in Favorites, from the file manager and from Medley's own list.
-150. asked (2026-12-18). Preview, Large and full screen show a photo only at the quality its size needs:
+150. done (2026-12-18). Preview, Large and full screen show a photo only at the quality its size needs:
      the previous one stays until it is ready, never a blurred thumbnail first; the neighbour in
      the direction of travel is prepared ahead. The grid keeps its quick small thumbnails.
 151. reported (2026-12-18). Save a copy "no larger than 500 KB" gave 507,058 bytes:
