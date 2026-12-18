@@ -152,7 +152,7 @@ Also shown as: Tags, Remove tags.
 
 Edit menu, a photo's menu · Linux, with the file chooser
 
-Edit or a photo's menu, Edit metadata… changes a JPEG's or PNG's description, author, copyright, date taken, keywords and place (latitude and longitude) and writes them into a new copy where you choose, in the camera data and in XMP as the Metadata Working Group pairs them, the image data byte for byte. The photo's own XMP is updated and keeps every other property and language; Advanced edits the camera data or the XMP on its own. Save beside the photo keeps the fields in its sidecar, photo.jpg.xmp, the keywords as its tags, when Medley wrote that sidecar or there is none. The camera maker's own notes are left out of a copy. The original never changes.
+Edit or a photo's menu, Edit metadata… changes a JPEG's or PNG's description, author, copyright, date taken, keywords and place (latitude and longitude) and writes them into a new copy where you choose, in the camera data and in XMP as the Metadata Working Group pairs them, the image data byte for byte. The photo's own XMP is updated and keeps every other property and language; the Camera data (EXIF) and XMP tabs edit one standard on its own. Save beside the photo keeps the fields in its sidecar, photo.jpg.xmp, the keywords as its tags, when Medley wrote that sidecar or there is none. The camera maker's own notes are left out of a copy. The original never changes.
 
 ## View
 
@@ -288,9 +288,9 @@ View, Clear filters empties the search field and every filter of the filter bar.
 
 View menu
 
-View, Theme chooses the colours: Graphite, Light or Night. Detail level chooses Simple, with the common controls, or Advanced, with every control. Medley remembers both.
+View, Theme chooses the colours: Graphite, Light or Night. Medley remembers it.
 
-Also shown as: Graphite, Light, Night, Detail level, Simple, Advanced.
+Also shown as: Graphite, Light, Night.
 
 ## Browse
 
@@ -560,7 +560,7 @@ Tools, Translate… translates text on this computer between English, German, Fr
 
 Tools menu, a photo's menu · Linux, with the file chooser
 
-Tools, Clean metadata… lists what the photo carries besides its pixels, by group: the place, the camera, the dates, the author, captions, previews and more. It saves a copy without the groups you tick, the image data byte for byte, so the quality stays the same. In Advanced it also saves a plain JPEG for StegoCode.
+Tools, Clean metadata… lists what the photo carries besides its pixels, by group: the place, the camera, the dates, the author, captions, previews and more. It saves a copy without the groups you tick, the image data byte for byte, so the quality stays the same. It also saves a plain JPEG for StegoCode.
 
 ### File structure…
 
@@ -572,7 +572,7 @@ Tools, File structure… lists the parts of the photo's file in order, such as t
 
 Tools menu · Linux, with an installed hex editor
 
-Tools, Open in hex editor shows the photo's file byte by byte in GHex, Okteta, Bless or wxHexEditor, whichever is installed; the row shows only when one is, and works in Advanced. The editor opens the photo itself; Medley writes nothing. There, Save replaces the photo with the changed bytes and Save As writes them to another file, which keeps the photo as it was. Open the folder again to see a saved change in Medley.
+Tools, Open in hex editor shows the photo's file byte by byte in GHex, Okteta, Bless or wxHexEditor, whichever is installed; the row shows only when one is. The editor opens the photo itself; Medley writes nothing. There, Save replaces the photo with the changed bytes and Save As writes them to another file, which keeps the photo as it was. Open the folder again to see a saved change in Medley.
 
 ### Pixel info
 
@@ -602,7 +602,7 @@ Tools, File associations… shows which program opens JPEG, PNG, WebP, TIFF, GIF
 
 Tools menu · keys `Ctrl+,`
 
-Tools, Settings… sets the theme, the detail level, the slideshow (seconds, order, end and file name), the shared thumbnail cache, whether File → Recent keeps its list and the key sequence that opens StegoCode.
+Tools, Settings… sets the theme, the slideshow (seconds, order, end and file name), the shared thumbnail cache, whether File → Recent keeps its list and the key sequence that opens StegoCode.
 
 ## Help
 

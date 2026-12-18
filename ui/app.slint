@@ -53,7 +53,8 @@ export component Main inherits Window {
     background: Theme.bg;
     default-font-family: Theme.font;
     default-font-size: 13px;
-    in-out property <int> depth: 0;
+    // Photo details shows its further details; they fold away otherwise.
+    in-out property <bool> details-more: true;
     in-out property <int> workspace: 0;
     // View → Compare (workspace 2): the photos, where the second differs from the first, how
     // much changed, and what shows while they load or why they could not be read.
@@ -197,6 +198,8 @@ export component Main inherits Window {
     // The project's address, which About shows.
     in property <string> project-page;
     in property <[Cell]> browser-facts;
+    // The photo's further facts, which Photo details folds away.
+    in property <[Cell]> browser-more-facts;
     in property <string> browser-path;
     in property <string> stegocode-keys: "Ctrl+F5";
     // StegoCode is built in; without it nothing in the window offers it.
@@ -210,11 +213,12 @@ export component Main inherits Window {
     callback save-shortcut(string) -> string;
     property <string> settings-keys;
     property <string> settings-problem;
-    // Saves the preferences whenever the theme, the detail level or the menu bar changes.
+    // Saves the preferences whenever the theme, the fold of the further details or the menu bar
+    // changes.
     callback preferences-changed();
     property <int> theme-now: Theme.v;
     changed theme-now => { root.preferences-changed(); }
-    changed depth => { root.preferences-changed(); }
+    changed details-more => { root.preferences-changed(); }
     changed menu-visible => { root.preferences-changed(); }
     in-out property <bool> folders-visible: true;
     in-out property <bool> collections-visible: true;
@@ -397,7 +401,7 @@ export component Main inherits Window {
     in-out property <[CleanRow]> clean-rows;
     in property <bool> clean-profile;
     in property <bool> clean-orientation;
-    // The photo is a JPEG; the plain form for StegoCode shows in Advanced.
+    // The photo is a JPEG, so the plain form for StegoCode is offered.
     in property <bool> clean-jpeg;
     in-out property <bool> keep-orientation: true;
     callback clean-metadata();
@@ -417,7 +421,7 @@ export component Main inherits Window {
         view: root.browser-view, sort: root.browser-sort, group: root.browser-group,
         zoom: root.photo-zoom, can-zoom: root.browser-native-preview, full: root.full-photo,
         details: root.details-visible, folders: root.folders-visible, menu: root.menu-visible,
-        theme: Theme.v, depth: root.depth, can-undo: root.edit-can-undo, can-redo: root.edit-can-redo,
+        theme: Theme.v, can-undo: root.edit-can-undo, can-redo: root.edit-can-redo,
         pending: root.edits-pending, stegocode-keys: root.stegocode-keys,
         extra-copies: root.duplicate-plan.length, marked: root.browser-marked,
         browse: Organizer.browse, in-album: Organizer.in-album, missing: Organizer.missing,
@@ -797,15 +801,6 @@ export component Main inherits Window {
                             pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { MenuRows.open-menu(12); title-menu.show(); } }
                         }
                     }
-                    VerticalLayout { width: 104px; alignment: center;
-                        Action { text: "Simple"; active: root.depth == 0; clicked => { root.depth = 0; } }
-                    }
-                    VerticalLayout { width: 104px; alignment: center;
-                        Action { text: "Advanced"; active: root.depth == 1; clicked => { root.depth = 1; } }
-                    }
-                    VerticalLayout { width: 1px; alignment: center;
-                        Rectangle { height: 24px; background: Theme.edge; }
-                    }
                     VerticalLayout { width: 120px; alignment: center;
                         HorizontalLayout { spacing: 6px;
                             Action { width: 36px; text: "−"; accessible-role: button; accessible-label: "Minimize window"; clicked => { root.window-control(0); } }
@@ -833,7 +828,7 @@ export component Main inherits Window {
                 query <=> root.query; search-request: root.search-request;
                 filter-label: root.browser-filter-label; clear-filter => { root.clear-filter(); }
                 path: root.browser-path; location: root.browser-location; structure: root.browser-structure; selected-tags: root.browser-tags; selected-caption: root.browser-caption;
-                depth: root.depth; state: root.menu-state;
+                more <=> root.details-more; more-facts: root.browser-more-facts; state: root.menu-state;
                 view <=> root.browser-view; sort <=> root.browser-sort; group <=> root.browser-group;
                 folders-visible: root.folders-visible; collections-visible: root.collections-visible; details-visible: root.details-visible;
                 fullscreen-photo: root.photo-full; slideshow: root.slideshow;
@@ -917,7 +912,7 @@ export component Main inherits Window {
                 clean-save => { root.clean-metadata(); }
                 clean-plain => { root.clean-plain(); }
                 clean-rows <=> root.clean-rows; clean-orientation: root.clean-orientation; clean-supported: root.clean-supported;
-                clean-plain-offered: root.clean-jpeg && root.depth == 1 && root.stegocode-built;
+                clean-plain-offered: root.clean-jpeg && root.stegocode-built;
                 keep-orientation <=> root.keep-orientation;
                 drag-box(ax, ay, bx, by) => { return root.crop-drag(ax, ay, bx, by, root.crop-preset, root.crop-portrait, root.edit-width, root.edit-height); }
                 typed-box(b, height-leads) => { return root.crop-typed(b, root.crop-preset, root.crop-portrait, root.edit-width, root.edit-height, height-leads); }
@@ -1002,7 +997,7 @@ export component Main inherits Window {
     meta-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 500px) / 2; y: Math.max(16px, (root.height - 640px) / 2); width: 500px;
         MetaDialog {
             meta <=> root.meta; meta-exif <=> root.meta-exif; meta-xmp <=> root.meta-xmp; tab <=> root.meta-tab;
-            advanced: root.depth == 1; beside: root.meta-beside;
+            beside: root.meta-beside;
             cancel => { meta-popup.close(); root.refocus(); }
             save => { meta-popup.close(); root.refocus(); root.meta-save(); }
             save-beside => { meta-popup.close(); root.refocus(); root.meta-save-beside(); }
@@ -1094,7 +1089,7 @@ export component Main inherits Window {
     }
     settings-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(48px, (root.height - 660px) / 2); width: 520px;
         SettingsDialog {
-            theme: Theme.v; depth <=> root.depth; slide-seconds <=> root.slide-seconds; thumbnail-cache <=> root.thumbnail-cache;
+            theme: Theme.v; slide-seconds <=> root.slide-seconds; thumbnail-cache <=> root.thumbnail-cache;
             slide-random <=> root.slide-random; slide-repeat <=> root.slide-repeat; slide-names <=> root.slide-names;
             stegocode: root.stegocode-built;
             cache-switched => { root.thumbnail-cache-switched(); root.preferences-changed(); }

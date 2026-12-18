@@ -128,7 +128,10 @@ component Details inherits Rectangle {
     in property <string> structure;
     in property <string> selected-tags;
     in property <string> selected-caption;
-    in property <int> depth;
+    // A photo's further facts, and whether they show: the camera's settings and the file's
+    // structure fold away under their heading.
+    in property <[Cell]> more-facts;
+    in-out property <bool> more: true;
     callback command(Command);
     // Reads the book, plays the track or the video chosen.
     callback open();
@@ -167,18 +170,35 @@ component Details inherits Rectangle {
                 if root.kind == 0: Fact { label: "File size"; value: root.rows[root.selected].size; }
                 if root.kind == 0: Fact { label: "Format"; value: root.rows[root.selected].format; }
                 for fact in root.facts: Fact { label: fact.label; value: fact.value; }
+                if root.kind == 0: Rule {}
+                if root.kind == 0: HorizontalLayout {
+                    height: 28px;
+                    Caption { text: "More details"; horizontal-stretch: 1; vertical-alignment: center; }
+                    Action {
+                        width: 32px;
+                        text: root.more ? "−" : "+";
+                        accessible-role: button;
+                        accessible-label: "More details";
+                        accessible-expandable: true;
+                        accessible-expanded: root.more;
+                        clicked => { root.more = !root.more; }
+                    }
+                }
+                if root.kind == 0 && root.more: VerticalLayout {
+                    spacing: 10px;
+                    for fact in root.more-facts: Fact { label: fact.label; value: fact.value; }
+                    HorizontalLayout {
+                        height: 28px;
+                        Caption { text: "File structure"; horizontal-stretch: 1; }
+                        Action { text: "Open…"; clicked => { root.command(Command.file-structure); } }
+                    }
+                    Text { text: root.structure; color: Theme.soft; wrap: word-wrap; font-size: 11px; font-family: Theme.mono; }
+                }
                 Rule {}
                 Caption { text: "Tags"; height: 20px; }
                 Text { text: root.selected-tags == "" ? "No tags" : root.selected-tags; color: Theme.soft; wrap: word-wrap; }
                 if root.selected-caption != "": Text { text: root.selected-caption; color: Theme.text; wrap: word-wrap; }
                 Action { text: "Edit tags…"; clicked => { root.command(Command.edit-tags); } }
-                if root.depth == 1 && root.kind == 0: Rule {}
-                if root.depth == 1 && root.kind == 0: HorizontalLayout {
-                    height: 28px;
-                    Heading { text: "File structure"; horizontal-stretch: 1; }
-                    Action { text: "Open…"; clicked => { root.command(Command.file-structure); } }
-                }
-                if root.depth == 1 && root.kind == 0: Text { text: root.structure; color: Theme.soft; wrap: word-wrap; font-size: 11px; font-family: Theme.mono; }
                 Rule {}
                 if root.kind == 0: Action { text: "Edit photo…"; primary: true; clicked => { root.command(Command.edit-photo); } }
                 if root.kind == 0: Action { text: "Clean metadata…"; clicked => { root.command(Command.clean); } }
@@ -248,7 +268,8 @@ export component Viewer inherits Rectangle {
     in property <string> structure;
     in property <string> selected-tags;
     in property <string> selected-caption;
-    in property <int> depth;
+    in property <[Cell]> more-facts;
+    in-out property <bool> more: true;
     in property <MenuState> state;
     in property <bool> folders-visible: true;
     in property <bool> collections-visible: true;
@@ -515,7 +536,8 @@ export component Viewer inherits Rectangle {
             structure: root.structure;
             selected-tags: root.selected-tags;
             selected-caption: root.selected-caption;
-            depth: root.depth;
+            more-facts: root.more-facts;
+            more <=> root.more;
             command(c) => { root.command(c); }
             open => { root.open-file(root.selected); }
         }

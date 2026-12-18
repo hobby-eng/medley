@@ -619,6 +619,7 @@ fn extra_copies(sets: &[Vec<PathBuf>]) -> Vec<(PathBuf, PathBuf)> {
 fn forget_selection(ui: &Main) {
     ui.set_browser_path("".into());
     ui.set_browser_facts(ModelRc::new(VecModel::<Cell>::default()));
+    ui.set_browser_more_facts(ModelRc::new(VecModel::<Cell>::default()));
     ui.set_clean_rows(ModelRc::new(VecModel::default()));
     ui.set_clean_profile(false);
     ui.set_clean_jpeg(false);
@@ -628,17 +629,20 @@ fn forget_selection(ui: &Main) {
     commands::forget_edit(ui);
 }
 fn show_inspection(ui: &Main, inspection: io::Inspection) {
-    let facts = inspection
-        .facts
-        .into_iter()
-        .map(|(label, value)| Cell {
-            label: label.into(),
-            value: value.into(),
-            note: "".into(),
-            warn: false,
-        })
-        .collect::<Vec<_>>();
-    ui.set_browser_facts(ModelRc::new(VecModel::from(facts)));
+    let cells = |facts: Vec<(String, String)>| {
+        let cells: Vec<Cell> = facts
+            .into_iter()
+            .map(|(label, value)| Cell {
+                label: label.into(),
+                value: value.into(),
+                note: "".into(),
+                warn: false,
+            })
+            .collect();
+        ModelRc::new(VecModel::from(cells))
+    };
+    ui.set_browser_facts(cells(inspection.facts));
+    ui.set_browser_more_facts(cells(inspection.more));
     ui.set_clean_rows(clean_rows(&inspection.survey));
     ui.set_clean_profile(inspection.survey.profile);
     ui.set_clean_jpeg(inspection.jpeg);

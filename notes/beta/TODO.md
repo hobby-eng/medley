@@ -886,7 +886,7 @@ already done in Settings.
      folder's own, or also every file in all its subfolders. With subfolders, the list reads them
      on a thread with a limit on depth and count, skips links that loop, shows each file's
      subfolder (and can group by it), and stops when another folder opens; the choice stays.
-171. decided (2026-12-18). Simple and Advanced go: the two buttons in the title bar, the
+171. done (2026-12-18). Simple and Advanced go: the two buttons in the title bar, the
      View rows and the Settings choice. Everything Advanced offered shows always: the file
      structure in Photo details, Open in hex editor, the plain JPEG for StegoCode in Clean
      metadata, the EXIF and XMP tabs of Edit metadata. Photo details shows every fact; the

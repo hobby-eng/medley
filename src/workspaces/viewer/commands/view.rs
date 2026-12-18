@@ -1,5 +1,5 @@
 //! View: how the photos show (view, sort, groups, zoom), full screen and the slideshow, the bars
-//! and panels, the filters, the theme and the detail level.
+//! and panels, the filters and the theme.
 use super::keys::{Key, ctrl, ctrl_shift, plain};
 use super::{
     Command, Entry, Help, Main, Organizer, PhotoGrid, Situation, Theme, in_viewer, viewer_photo,
@@ -671,29 +671,11 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         help: Help::Text(
-            "View, Theme chooses the colours: Graphite, Light or Night. Detail level chooses \
-             Simple, with the common controls, or Advanced, with every control. Medley remembers \
-             both.",
+            "View, Theme chooses the colours: Graphite, Light or Night. Medley remembers it.",
         ),
         ..Entry::submenu(Command::Theme, "Theme")
     },
     theme!(ThemeGraphite, "Graphite", 3),
     theme!(ThemeLight, "Light", 4),
     theme!(ThemeNight, "Night", 1),
-    Entry {
-        help: Help::With(Command::Theme),
-        ..Entry::submenu(Command::DetailLevel, "Detail level")
-    },
-    Entry {
-        checked: |s| s.state.depth == 0,
-        run: |ui, _| ui.set_depth(0),
-        help: Help::With(Command::Theme),
-        ..Entry::new(Command::DepthSimple, "Simple")
-    },
-    Entry {
-        checked: |s| s.state.depth == 1,
-        run: |ui, _| ui.set_depth(1),
-        help: Help::With(Command::Theme),
-        ..Entry::new(Command::DepthAdvanced, "Advanced")
-    },
 ];

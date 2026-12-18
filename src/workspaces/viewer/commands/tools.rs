@@ -13,8 +13,8 @@ fn some_photos(s: &Situation) -> bool {
 const CLEAN_HELP: &str = if cfg!(feature = "stegocode") {
     "Tools, Clean metadata… lists what the photo carries besides its pixels, by group: the place, \
      the camera, the dates, the author, captions, previews and more. It saves a copy without the \
-     groups you tick, the image data byte for byte, so the quality stays the same. In Advanced it \
-     also saves a plain JPEG for StegoCode."
+     groups you tick, the image data byte for byte, so the quality stays the same. It also \
+     saves a plain JPEG for StegoCode."
 } else {
     "Tools, Clean metadata… lists what the photo carries besides its pixels, by group: the place, \
      the camera, the dates, the author, captions, previews and more. It saves a copy without the \
@@ -23,12 +23,12 @@ const CLEAN_HELP: &str = if cfg!(feature = "stegocode") {
 
 /// The manual's text of Settings; the key sequence is there only where StegoCode is built.
 const SETTINGS_HELP: &str = if cfg!(feature = "stegocode") {
-    "Tools, Settings… sets the theme, the detail level, the slideshow (seconds, order, end and \
-     file name), the shared thumbnail cache, whether File → Recent keeps its list and the key \
-     sequence that opens StegoCode."
+    "Tools, Settings… sets the theme, the slideshow (seconds, order, end and file name), the \
+     shared thumbnail cache, whether File → Recent keeps its list and the key sequence that \
+     opens StegoCode."
 } else {
-    "Tools, Settings… sets the theme, the detail level, the slideshow (seconds, order, end and \
-     file name), the shared thumbnail cache and whether File → Recent keeps its list."
+    "Tools, Settings… sets the theme, the slideshow (seconds, order, end and file name), the \
+     shared thumbnail cache and whether File → Recent keeps its list."
 };
 
 pub(super) const ENTRIES: &[Entry] = &[
@@ -143,12 +143,12 @@ pub(super) const ENTRIES: &[Entry] = &[
             hex: true,
             ..Needs::NOTHING
         },
-        enabled: |s| with_photo(s) && s.state.depth == 1,
+        enabled: with_photo,
         run: |ui, _| ui.global::<System>().invoke_act(Command::OpenHex),
         help: Help::Text(
             "Tools, Open in hex editor shows the photo's file byte by byte in GHex, Okteta, \
-             Bless or wxHexEditor, whichever is installed; the row shows only when one is, and \
-             works in Advanced. The editor opens the photo itself; Medley writes nothing. \
+             Bless or wxHexEditor, whichever is installed; the row shows only when one is. The \
+             editor opens the photo itself; Medley writes nothing. \
              There, Save replaces the photo with the changed bytes and Save As writes them to \
              another file, which keeps the photo as it was. Open the folder again to see a \
              saved change in Medley.",

@@ -179,6 +179,8 @@ fn fill(ui: &Main) {
         fact("Taken", "2026-04-10 10:30"),
         fact("Camera make", "Public Camera"),
         fact("Camera model", "X100"),
+    ])));
+    ui.set_browser_more_facts(ModelRc::new(VecModel::from(vec![
         fact("Exposure time", "1/250 s"),
         fact("Aperture", "f/5.6"),
         fact("ISO", "200"),
@@ -555,8 +557,8 @@ const SCREENS: &[Screen] = &[
         setup: |ui| ui.set_browser_view(4),
     },
     Screen {
-        name: "advanced",
-        setup: |ui| ui.set_depth(1),
+        name: "more-details-folded",
+        setup: |ui| ui.set_details_more(false),
     },
     Screen {
         name: "no-menu-no-panels",
@@ -717,7 +719,6 @@ const SCREENS: &[Screen] = &[
                 has_xmp: false,
             });
             ui.set_meta_beside(true);
-            ui.set_depth(1);
             ui.invoke_show_metadata();
         },
     },

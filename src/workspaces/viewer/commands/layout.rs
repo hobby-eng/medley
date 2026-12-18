@@ -92,7 +92,7 @@ pub(super) const LAYOUT: &[Layout] = &[
             &[row(C::FullScreen), row(C::Slideshow), row(C::Compare)],
             &[row(C::GridSize), row(C::SplitView)],
             &[row(C::ToolbarsPanels), row(C::ClearFilters)],
-            &[row(C::Theme), row(C::DetailLevel)],
+            &[row(C::Theme)],
         ],
     ),
     list(
@@ -359,10 +359,6 @@ pub(super) const LAYOUT: &[Layout] = &[
             row(C::ThemeLight),
             row(C::ThemeNight),
         ]],
-    ),
-    list(
-        Slot::Sub(C::DetailLevel),
-        &[&[row(C::DepthSimple), row(C::DepthAdvanced)]],
     ),
     list(
         Slot::Sub(C::Rotate),

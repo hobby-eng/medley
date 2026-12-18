@@ -209,9 +209,9 @@ Later editor work:
       with every editor tool), filled shapes and an image watermark.
 - [x] Save a copy can keep the metadata (date taken, camera, lens; GPS on its own switch).
 - [x] Slideshow settings: random order, repeat or stop at the end, file name shown or hidden.
-- [x] Open in hex editor, in Advanced, for an installed GHex, Okteta, Bless or wxHexEditor on
+- [x] Open in hex editor for an installed GHex, Okteta, Bless or wxHexEditor on
       Linux, on the photo itself: the editor's Save replaces it, Save As writes a copy.
-- [ ] A read-only hex view in Advanced inside File structure (click a segment to see its bytes),
+- [ ] A read-only hex view inside File structure (click a segment to see its bytes),
       and Open in hex editor for HxD on Windows and Hex Fiend on macOS.
 
 Acceptance: synthetic folders cover each command; links survive renames made in Medley; no file
@@ -241,8 +241,8 @@ moves without a preview and a confirmation.
       once allowed, and stay a week in the cache.
 - [x] Edit metadata for JPEG: description, author, copyright, date taken and keywords written to
       EXIF and a new XMP block as a copy, never over the original.
-- [x] Edit metadata: an XMP reader so existing XMP is updated too, separate EXIF and XMP tabs in
-      Advanced, the place as coordinates, PNG, and a sidecar instead of a copy.
+- [x] Edit metadata: an XMP reader so existing XMP is updated too, separate EXIF and XMP tabs,
+      the place as coordinates, PNG, and a sidecar instead of a copy.
 - [ ] Edit metadata: the place chosen as a city from a list kept on the computer.
 - [x] Tags and captions written to XMP: a `photo.jpg.xmp` sidecar by default, read back when a
       folder opens and moved along with its photo, and the XMP of saved copies.
@@ -278,8 +278,8 @@ MIT OR Apache-2.0 and keeps risky C parsers out of the main process.
       for saving; HEIC saving only through libheif with kvazaar (BSD), never x265 (GPL).
 - [ ] Metadata: `kamadak-exif` to read, `little_exif` to write; resizing with
       `fast_image_resize`.
-- [ ] Quality settings for every save format: ready levels in Simple, every encoder parameter in
-      Advanced; conversion from any supported format to any other.
+- [ ] Quality settings for every save format: ready levels, and every encoder parameter under a
+      fold; conversion from any supported format to any other.
 - [ ] PSD (the flattened composite with `zune-psd`; layers are not saved), OpenRaster (own reader
       on `zip`, `roxmltree` and `png`), TTF and OTF font previews (`skrifa`, `swash`), and DICOM
       as an ordinary image (first frame, brightness and contrast).

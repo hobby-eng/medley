@@ -217,6 +217,7 @@ pub(in crate::workspaces::viewer::library) fn inspection(
     let facts = facts.0;
     Inspection {
         facts,
+        more: Vec::new(),
         survey: Default::default(),
         cleanable: false,
         jpeg: false,

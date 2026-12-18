@@ -64,9 +64,10 @@ AppImage; the [roadmap](docs/ROADMAP.md#6-desktop-distribution) lists them.
 Open a folder with **Ctrl+O** or drop one on the window. Its photos appear as a grid, a list, a
 table, one large photo above a filmstrip, or large tiles (**Ctrl+1** to **Ctrl+5**). The folder
 tree on the left shows the folders above and inside the open one (**F9** hides it); the details
-panel on the right shows the size, format, date taken, camera make and model, exposure time,
-aperture, ISO, exposure bias, flash, focal length, GPS latitude and longitude, artist, copyright,
-software and comments and, in Advanced mode, the file structure (**Ctrl+I** hides it). The View
+panel on the right shows the size, format, date taken, camera make and model, GPS latitude and
+longitude, artist, copyright and comments; the exposure time, aperture, ISO, exposure bias, flash,
+focal length, lens, orientation, software and the file structure sit under More details, which
+folds away with its + and − (**Ctrl+I** hides the panel). The View
 menu also hides the search bar, the toolbar, the filmstrip and the status bar; Medley remembers
 them. **Properties…** (**Alt+Enter**) shows every fact of the file in one window, with its dates,
 permissions, owner, coding and colour profile; a click on a value copies it.
@@ -164,8 +165,8 @@ The editor's **Clean metadata** tool lists what the photo carries by group (loca
 lens, dates, author, captions, software, maker notes, previews, XMP, colour profile, other) and
 saves a copy without the groups you tick, while the image data stays byte for byte; it works for
 JPEG and PNG. The camera data block is written again without the chosen tags, and its maker
-notes go with any such change, since their offsets would no longer hold. In Advanced, **Save
-plain JPEG for StegoCode…** keeps nothing but the image and a basic header, the form StegoCode's
+notes go with any such change, since their offsets would no longer hold. **Save plain JPEG for
+StegoCode…** keeps nothing but the image and a basic header, the form StegoCode's
 strictest setting takes; a progressive JPEG or one whose colours need its Adobe header is
 refused.
 
@@ -180,9 +181,8 @@ background** works on GNOME and KDE Plasma; Medley copies the photo to
 
 ## Settings
 
-**Tools → Settings…** (**Ctrl+,**) sets the theme (Graphite, Light or Night), the detail level,
-the seconds between slides, whether thumbnails go to the shared cache and the StegoCode key
-sequence. Medley keeps them in `~/.config/medley/settings.txt`, readable only by your account. The
+**Tools → Settings…** (**Ctrl+,**) sets the theme (Graphite, Light or Night), the seconds between
+slides, whether thumbnails go to the shared cache and the StegoCode key sequence. Medley keeps them in `~/.config/medley/settings.txt`, readable only by your account. The
 cache's files name the photos they show and stay after the photos are gone, also for photos on
 removable or encrypted drives; with the cache off, thumbnails are made anew each time.
 
@@ -190,8 +190,9 @@ removable or encrypted drives; with the cache off, thumbnails are made anew each
 
 Press **Ctrl+F5** or choose **Tools → StegoCode…** to open StegoCode. Press it again or choose
 **Close session** to return to the same photo. Medley asks about unsaved work before leaving. Each
-new session starts with an empty carrier list. The two windows share the theme, detail level and
-menu visibility; other Medley windows are hidden while StegoCode is open.
+new session starts with an empty carrier list. StegoCode runs in a process of its own, with all its
+protections, while the photo viewer stays an ordinary program: the viewer's windows hide and wait
+until StegoCode closes.
 
 Ctrl+F5 is only the default. Settings records another sequence of up to three steps, such as
 Ctrl+F5 followed by P, each within two seconds; the first step needs Ctrl or Alt. A build can set

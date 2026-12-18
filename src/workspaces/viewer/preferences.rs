@@ -1,5 +1,6 @@
-//! Preferences of a viewer window: the theme, the detail level, the menu bar and the StegoCode
-//! key sequence. The main window reads them at start; every window writes them when they change.
+//! Preferences of a viewer window: the theme, the fold of the further details, the menu bar and
+//! the StegoCode key sequence. The main window reads them at start; every window writes them when
+//! they change.
 //! A build without StegoCode keeps the saved sequence as it found it and offers no keys for it.
 use super::{Main, MapView, Panels, PhotoGrid, Theme};
 use crate::settings::{Bars, Settings};
@@ -45,7 +46,7 @@ fn shared_keys() -> String {
 pub(super) fn load(ui: &Main) {
     let settings = Settings::load(Settings::new(built_in()));
     ui.global::<Theme>().set_v(settings.theme);
-    ui.set_depth(settings.depth);
+    ui.set_details_more(settings.more_details);
     ui.set_menu_visible(settings.menu_visible);
     ui.set_slide_seconds(settings.slide_seconds);
     ui.set_slide_random(settings.slide_random);
@@ -118,7 +119,7 @@ pub(super) fn copy_bars(from: &Main, to: &Main) {
 fn current(ui: &Main) -> Settings {
     Settings {
         theme: ui.global::<Theme>().get_v(),
-        depth: ui.get_depth(),
+        more_details: ui.get_details_more(),
         menu_visible: ui.get_menu_visible(),
         slide_seconds: ui.get_slide_seconds(),
         slide_random: ui.get_slide_random(),

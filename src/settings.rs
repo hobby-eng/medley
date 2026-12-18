@@ -9,8 +9,9 @@ use std::path::PathBuf;
 pub struct Settings {
     /// 3 Graphite, 4 Light, 1 Night.
     pub theme: i32,
-    /// 0 Simple, 1 Advanced.
-    pub depth: i32,
+    /// Photo details shows its further details (the camera's settings, the file's structure);
+    /// they fold away otherwise.
+    pub more_details: bool,
     pub menu_visible: bool,
     /// Seconds between slides, 2 to 60.
     pub slide_seconds: i32,
@@ -77,7 +78,7 @@ impl Settings {
     pub fn new(stegocode_keys: &str) -> Self {
         Self {
             theme: 3,
-            depth: 0,
+            more_details: true,
             menu_visible: true,
             slide_seconds: 5,
             slide_random: false,
@@ -117,7 +118,8 @@ impl Settings {
                         settings.theme = theme;
                     }
                 }
-                "detail" => settings.depth = i32::from(value == "advanced"),
+                // The detail level of earlier versions is gone: every control shows.
+                "more-details" => settings.more_details = value != "hidden",
                 "menu" => settings.menu_visible = value != "hidden",
                 "slide-seconds" => {
                     if let Ok(seconds @ 2..=60) = value.parse() {
@@ -192,13 +194,9 @@ impl Settings {
             format!("toolbar-buttons = {}\n", self.toolbar_buttons)
         };
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\ndetail = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\n",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\n",
             self.theme,
-            if self.depth == 1 {
-                "advanced"
-            } else {
-                "simple"
-            },
+            shown(self.more_details),
             shown(self.menu_visible),
             self.slide_seconds,
             if self.slide_random {
@@ -265,7 +263,7 @@ mod tests {
     fn settings_read_back_and_ignore_what_they_do_not_know() {
         let mut settings = Settings::new("Ctrl+F5");
         settings.theme = 4;
-        settings.depth = 1;
+        settings.more_details = false;
         settings.menu_visible = false;
         settings.slide_seconds = 9;
         settings.slide_random = true;
@@ -288,6 +286,12 @@ mod tests {
         );
         let read = Settings::parse(&text, Settings::new(""));
         assert!(read.slide_random && !read.slide_repeat && !read.slide_names);
+        assert!(!read.more_details, "a folded panel stays folded");
+        let earlier = Settings::parse("detail = advanced\ntheme = 4\n", Settings::new(""));
+        assert!(
+            earlier.more_details && earlier.theme == 4,
+            "the old detail level is passed over and the further details show"
+        );
         assert_eq!(read.toolbar_buttons, "list grid space slideshow");
         let planted = Settings::parse("toolbar-buttons = grid\rtheme = 1", Settings::new(""));
         assert_eq!(

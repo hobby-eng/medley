@@ -2,7 +2,7 @@
 //! a JPEG or PNG, written into a new copy as the Metadata Working Group pairs them:
 //! ImageDescription with dc:description, Artist with dc:creator, Copyright with dc:rights,
 //! DateTimeOriginal with photoshop:DateCreated, keywords in dc:subject, and the place as EXIF
-//! GPS coordinates. Both standards are written, or in Advanced one of them on its own. A photo's
+//! GPS coordinates. Both standards are written, or one of them on its own from its tab. A photo's
 //! own XMP is updated where it holds these properties and kept as it is everywhere else, other
 //! languages included; a new packet is made only when it has none. The image data is copied byte
 //! for byte. Rewriting the camera data leaves out the maker's own notes, whose offsets would no
@@ -215,7 +215,7 @@ pub fn write_to(bytes: &[u8], fields: &Fields, target: Target) -> Result<Vec<u8>
     if target != Target::Exif && container::is_png(bytes) && unreadable_xmp(bytes) {
         return Err(
             "This PNG keeps its XMP compressed or in an older form, which Medley does not \
-             change; edit the camera data on its own in Advanced."
+             change; edit the camera data on its own in the Camera data (EXIF) tab."
                 .into(),
         );
     }

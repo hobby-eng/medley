@@ -35,7 +35,8 @@ impl Windows {
         self.0.borrow_mut().main = Some(ui.as_weak());
     }
 
-    /// An opener for the viewer of `parent`: new windows take its theme and detail level.
+    /// An opener for the viewer of `parent`: new windows take its theme and its fold of the
+    /// further details.
     pub fn opener(&self, parent: &Main) -> library::Opener {
         let windows = Rc::downgrade(&self.0);
         let parent = parent.as_weak();
@@ -53,7 +54,7 @@ impl Windows {
     fn open(&self, parent: &Main, path: PathBuf) -> Result<(), PlatformError> {
         let ui = Main::new()?;
         ui.global::<Theme>().set_v(parent.global::<Theme>().get_v());
-        ui.set_depth(parent.get_depth());
+        ui.set_details_more(parent.get_details_more());
         ui.set_menu_visible(parent.get_menu_visible());
         super::preferences::copy_bars(parent, &ui);
         ui.set_thumbnail_cache(parent.get_thumbnail_cache());

@@ -250,6 +250,9 @@ pub(super) struct Facts {
 /// What the details panel and the clean dialog show about the selected photo.
 pub(super) struct Inspection {
     pub facts: Vec<(String, String)>,
+    /// A photo's further facts, which Photo details folds away: the camera's settings, the lens,
+    /// the orientation and the software.
+    pub more: Vec<(String, String)>,
     pub survey: Survey,
     /// Metadata can be removed byte for byte: JPEG and PNG.
     pub cleanable: bool,
