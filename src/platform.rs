@@ -121,6 +121,8 @@ pub mod chooser {
 
 /// The programs that open a photo, and the file manager.
 pub mod desktop {
+    #[cfg(feature = "network")]
+    pub use super::system::desktop::search_web;
     pub use super::system::desktop::{apps_for, hex_editor, launch, open_web, show_in_folder};
 }
 
@@ -175,11 +177,17 @@ pub mod audio {
     pub use super::system::audio::open;
 }
 
+/// Read aloud, for the book reader.
+#[cfg(feature = "books")]
+pub mod speech {
+    pub use super::system::speech::{Speech, available};
+}
+
 /// Book pages that need a system program: PDF, DjVu and RAR comic archives.
 #[cfg(feature = "books")]
 pub mod books {
     pub use super::system::books::{
-        djvu_page, djvu_pages, pdf_info, pdf_page, pdf_pages, rar_file, rar_names,
+        djvu_page, djvu_pages, pdf_info, pdf_page, rar_file, rar_names,
     };
 }
 

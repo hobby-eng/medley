@@ -77,6 +77,12 @@ pub struct Book {
     /// The archive's pictures or the EPUB's chapters, in reading order; a FictionBook's
     /// chapters themselves, as text.
     pub parts: Vec<String>,
+    /// The book's contents: each chapter's title and the page it starts on, from 1; none
+    /// when the book names none.
+    pub contents: Vec<(String, usize)>,
+    /// The title and authors the book names, for a quote.
+    pub title: Option<String>,
+    pub authors: Vec<String>,
 }
 
 /// Opens a book: counts its pages and finds its parts.
@@ -85,30 +91,175 @@ pub fn open(path: &Path) -> Result<Book, String> {
     if !std::fs::metadata(path).is_ok_and(|meta| meta.is_file()) {
         return Err("The book is not a file.".into());
     }
-    let (pages, parts) = match kind {
-        Kind::Pdf => (crate::platform::books::pdf_pages(path)?, Vec::new()),
-        Kind::Djvu => (crate::platform::books::djvu_pages(path)?, Vec::new()),
+    let mut named = Details::default();
+    let (pages, parts, contents) = match kind {
+        Kind::Pdf => {
+            let info = crate::platform::books::pdf_info(path)?;
+            let pages = info
+                .pages
+                .ok_or("The PDF does not say how many pages it has.")?;
+            named.title = info.title;
+            named.authors = info.author.into_iter().collect();
+            (pages, Vec::new(), Vec::new())
+        }
+        Kind::Djvu => (
+            crate::platform::books::djvu_pages(path)?,
+            Vec::new(),
+            Vec::new(),
+        ),
         Kind::Cbz => {
             let parts = pictures(zip_names(path)?);
-            (parts.len(), parts)
+            (parts.len(), parts, Vec::new())
         }
         Kind::Cbr => {
             let parts = pictures(crate::platform::books::rar_names(path)?);
-            (parts.len(), parts)
+            (parts.len(), parts, Vec::new())
         }
         Kind::Epub => {
-            let parts = spine(path)?;
-            (parts.len(), parts)
+            let (package, opf) = package(path)?;
+            let parts = chapters_of(&package, &opf);
+            if parts.is_empty() {
+                return Err("The EPUB lists no chapters.".into());
+            }
+            let contents = epub_contents(path, &package, &opf, &parts);
+            named = package_details(&opf);
+            (parts.len(), parts, contents)
         }
         Kind::Fb2 => {
-            let parts = in_parts(fb2_chapters(&fb2_text(&fb2_bytes(path)?)));
-            (parts.len(), parts)
+            let xml = fb2_text(&fb2_bytes(path)?);
+            named = title_info(&xml);
+            let chapters = fb2_chapters(&xml);
+            let (parts, starts) = in_parts(chapters.clone());
+            let contents = chapters
+                .iter()
+                .zip(starts)
+                .filter_map(|(chapter, start)| Some((title_of(chapter)?, start + 1)))
+                .collect();
+            (parts.len(), parts, contents)
         }
     };
     if pages == 0 {
         return Err("The book has no pages Medley can show.".into());
     }
-    Ok(Book { kind, pages, parts })
+    Ok(Book {
+        kind,
+        pages,
+        parts,
+        contents,
+        title: named.title,
+        authors: named.authors,
+    })
+}
+
+/// The longest title the contents show, in characters.
+const TITLE: usize = 80;
+
+/// A chapter's title: its first line, cut short when long.
+fn title_of(chapter: &str) -> Option<String> {
+    let line = chapter
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())?;
+    let mut title: String = line.chars().take(TITLE).collect();
+    if line.chars().count() > TITLE {
+        title.push('…');
+    }
+    Some(title)
+}
+
+/// An EPUB's contents from its own table: the navigation document of EPUB 3, else the NCX of
+/// EPUB 2, each entry on the page of the chapter it points to; none without a table.
+fn epub_contents(
+    path: &Path,
+    package: &str,
+    opf: &str,
+    chapters: &[String],
+) -> Vec<(String, usize)> {
+    let page_of = |href: &str, base: &str| {
+        let target = join(base, href)?;
+        chapters.iter().position(|c| *c == target).map(|at| at + 1)
+    };
+    let items = tags(opf, "item");
+    // EPUB 3: the item the manifest marks as the navigation document.
+    let nav = items
+        .iter()
+        .find(|tag| {
+            attribute(tag, "properties").is_some_and(|p| p.split_whitespace().any(|w| w == "nav"))
+        })
+        .and_then(|tag| join(package, &entities(attribute(tag, "href")?)));
+    if let Some(nav) = nav
+        && let Ok(bytes) = zip_file(path, &nav)
+    {
+        let xhtml = String::from_utf8_lossy(&bytes);
+        // The navigation element marked as the table of contents, else the first.
+        let toc = xhtml
+            .find("epub:type=\"toc\"")
+            .or_else(|| xhtml.find("epub:type='toc'"))
+            .and_then(|at| xhtml[..at].rfind("<nav").map(|start| &xhtml[start..]))
+            .or_else(|| xhtml.find("<nav").map(|start| &xhtml[start..]))
+            .unwrap_or(&xhtml);
+        let toc = toc.find("</nav>").map_or(toc, |end| &toc[..end]);
+        let entries = links(toc)
+            .into_iter()
+            .filter_map(|(href, text)| Some((title_of(&text)?, page_of(&href, &nav)?)))
+            .take(ENTRIES)
+            .collect::<Vec<_>>();
+        if !entries.is_empty() {
+            return entries;
+        }
+    }
+    // EPUB 2: the NCX the manifest lists.
+    let ncx = items
+        .iter()
+        .find(|tag| attribute(tag, "media-type") == Some("application/x-dtbncx+xml"))
+        .and_then(|tag| join(package, &entities(attribute(tag, "href")?)));
+    let Some(ncx) = ncx else {
+        return Vec::new();
+    };
+    let Ok(bytes) = zip_file(path, &ncx) else {
+        return Vec::new();
+    };
+    let xml = String::from_utf8_lossy(&bytes);
+    xml.split("<navPoint")
+        .skip(1)
+        .filter_map(|point| {
+            let label = element_text(point, "text")?;
+            let href = tags(point, "content")
+                .first()
+                .and_then(|tag| attribute(tag, "src"))
+                .map(entities)?;
+            Some((title_of(&label)?, page_of(&href, &ncx)?))
+        })
+        .take(ENTRIES)
+        .collect()
+}
+
+/// The links of an XHTML text: each one's address and its text.
+fn links(xhtml: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut rest = xhtml;
+    while let Some(start) = rest.find("<a") {
+        let tail = &rest[start..];
+        // `<abbr`, `<aside` and the like are no links.
+        if !tail[2..].starts_with(|c: char| c.is_whitespace() || c == '>') {
+            rest = &tail[2..];
+            continue;
+        }
+        let Some(head_end) = tail.find('>') else {
+            break;
+        };
+        let head = &tail[..head_end];
+        let Some(close) = tail.find("</a>") else {
+            break;
+        };
+        if let Some(href) = attribute(head, "href")
+            && head_end < close
+        {
+            found.push((entities(href), text_of(&tail[head_end + 1..close])));
+        }
+        rest = &tail[close + 4..];
+    }
+    found
 }
 
 /// Page `page`, from 1, drawn `width` pixels wide where it is a picture.
@@ -132,22 +283,57 @@ pub fn page(path: &Path, book: &Book, page: usize, width: u32) -> Result<Page, S
         Kind::Djvu => picture(crate::platform::books::djvu_page(path, page, width)?),
         Kind::Cbz => picture(zip_file(path, part()?)?),
         Kind::Cbr => picture(crate::platform::books::rar_file(path, part()?)?),
-        // A FictionBook's parts are already no longer than the window lays out at once.
-        Kind::Fb2 => Ok(Page::Text(part()?.clone())),
-        Kind::Epub => {
-            let bytes = zip_file(path, part()?)?;
-            Ok(Page::Text(capped(text_of(&String::from_utf8_lossy(
-                &bytes,
-            )))))
+        Kind::Fb2 | Kind::Epub => Ok(Page::Text(page_text(path, book, page)?)),
+    }
+}
+
+/// The text page `page`, from 1, of a book read as text shows, as the reader shows it: a
+/// FictionBook's part, which is already no longer than the window lays out at once, or an
+/// EPUB's chapter as text, cut there.
+pub fn page_text(path: &Path, book: &Book, page: usize) -> Result<String, String> {
+    TextPages::open(path, book)?.text(page)
+}
+
+/// The text pages of a book read as text, for reading many of them: an EPUB's archive is opened
+/// once.
+pub struct TextPages<'a> {
+    book: &'a Book,
+    archive: Option<zip::ZipArchive<std::fs::File>>,
+}
+
+impl<'a> TextPages<'a> {
+    pub fn open(path: &Path, book: &'a Book) -> Result<Self, String> {
+        let archive = match book.kind {
+            Kind::Fb2 => None,
+            Kind::Epub => Some(open_zip(path)?),
+            _ => return Err("This book's pages are pictures.".into()),
+        };
+        Ok(Self { book, archive })
+    }
+
+    /// Page `page`, from 1, as the reader shows it.
+    pub fn text(&mut self, page: usize) -> Result<String, String> {
+        let part = page
+            .checked_sub(1)
+            .and_then(|at| self.book.parts.get(at))
+            .ok_or("There is no such page.")?;
+        match &mut self.archive {
+            None => Ok(part.clone()),
+            Some(archive) => Ok(capped(text_of(&String::from_utf8_lossy(&entry_bytes(
+                archive, part,
+            )?)))),
         }
     }
 }
 
 /// Chapters split at paragraphs into parts no longer than one text the window lays out at
-/// once, so every page of a long book can be read; at most `ENTRIES` parts.
-fn in_parts(chapters: Vec<String>) -> Vec<String> {
+/// once, so every page of a long book can be read; at most `ENTRIES` parts. With them, the part
+/// each chapter starts on, from 0.
+fn in_parts(chapters: Vec<String>) -> (Vec<String>, Vec<usize>) {
     let mut parts = Vec::new();
+    let mut starts = Vec::new();
     for chapter in chapters {
+        starts.push(parts.len());
         let mut rest = chapter.as_str();
         while let Some((cut, _)) = rest.char_indices().nth(TEXT_LIMIT) {
             // The last paragraph break before the limit, else the limit itself.
@@ -163,7 +349,8 @@ fn in_parts(chapters: Vec<String>) -> Vec<String> {
             break;
         }
     }
-    parts
+    starts.retain(|&start| start < parts.len());
+    (parts, starts)
 }
 
 /// What `pdfinfo` says of a PDF.
@@ -262,7 +449,7 @@ pub fn details(path: &Path) -> Details {
             let chapters = fb2_chapters(&xml);
             let chars = chapters.iter().map(|c| c.chars().count()).sum();
             Details {
-                reader_pages: Some(in_parts(chapters).len()).filter(|p| *p > 0),
+                reader_pages: Some(in_parts(chapters).0.len()).filter(|p| *p > 0),
                 printed_pages: printed(chars),
                 ..title_info(&xml)
             }
@@ -760,9 +947,20 @@ fn zip_names(path: &Path) -> Result<Vec<String>, String> {
 
 /// One file of a ZIP archive, at most `ENTRY_LIMIT` bytes.
 fn zip_file(path: &Path, name: &str) -> Result<Vec<u8>, String> {
+    entry_bytes(&mut open_zip(path)?, name)
+}
+
+/// An archive opened for reading its entries.
+fn open_zip(path: &Path) -> Result<zip::ZipArchive<std::fs::File>, String> {
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let mut archive =
-        zip::ZipArchive::new(file).map_err(|e| format!("The archive could not be read: {e}"))?;
+    zip::ZipArchive::new(file).map_err(|e| format!("The archive could not be read: {e}"))
+}
+
+/// One entry of an opened archive, within the size Medley reads.
+fn entry_bytes(
+    archive: &mut zip::ZipArchive<std::fs::File>,
+    name: &str,
+) -> Result<Vec<u8>, String> {
     let entry = archive
         .by_name(name)
         .map_err(|e| format!("{name} could not be read: {e}"))?;
@@ -928,17 +1126,6 @@ fn join(base: &str, href: &str) -> Option<String> {
         }
     }
     Some(parts.join("/"))
-}
-
-/// An EPUB's chapters in reading order: the container names the package, whose spine lists the
-/// manifest's items.
-fn spine(path: &Path) -> Result<Vec<String>, String> {
-    let (package, opf) = package(path)?;
-    let chapters = chapters_of(&package, &opf);
-    if chapters.is_empty() {
-        return Err("The EPUB lists no chapters.".into());
-    }
-    Ok(chapters)
 }
 
 /// The chapters a package's spine lists, in reading order, as paths in the archive.
@@ -1337,8 +1524,9 @@ mod tests {
         let paragraph = "word ".repeat(999) + "end";
         let chapter = vec![paragraph; 60].join("\n");
         let total = chapter.chars().count();
-        let parts = in_parts(vec![chapter, "Short".into()]);
+        let (parts, starts) = in_parts(vec![chapter, "Short".into()]);
         assert!(parts.len() >= 3, "{}", parts.len());
+        assert_eq!(starts, [0, parts.len() - 1], "where each chapter starts");
         assert!(parts.iter().all(|part| part.chars().count() <= TEXT_LIMIT));
         assert!(
             parts[..parts.len() - 1]

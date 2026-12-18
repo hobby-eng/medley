@@ -11,6 +11,8 @@ import { Action, Caption, Heading, Rule } from "common/browser.slint";
 export struct BookRow { name: string, kind: string, place: string }
 // A bookmark or a note of the open book.
 export struct MarkRow { page: int, text: string, note: bool }
+// A line of the open book's contents: a chapter's title and the page it starts on.
+export struct ContentsRow { title: string, page: int }
 
 export global Books {
     in property <[BookRow]> rows;
@@ -66,6 +68,61 @@ export global Books {
     in property <bool> saving;
     callback sign-page();
     callback save-signed();
+    // The text pages' look, kept in Settings: the letters' size in pixels, 12 to 32, and the
+    // theme: 0 as Medley, 1 light, 2 sepia, 3 dark.
+    in-out property <int> font-size: 16;
+    in-out property <int> theme;
+    callback look-changed();
+    // Done with the text chosen on the page shown, between two byte offsets of it, equal when
+    // nothing is chosen: 1 copy as a quote, 2 search the book, 3 search the web, 4 read aloud
+    // from there.
+    callback text-action(int, int, int);
+    // Stops reading aloud: from the menu, and as the window hides.
+    callback stop-reading();
+    in property <bool> can-search-web;
+    in property <bool> can-speak;
+    in property <bool> speaking;
+    // Find: the text looked for, the bar shown, and a search forward or back from the text
+    // chosen, between two byte offsets of the page shown.
+    in-out property <string> find-text;
+    in-out property <bool> finding;
+    // The bar, as it opens, looks for the text at once.
+    in-out property <bool> find-on-open;
+    callback find(bool, int, int);
+    // Text Rust chooses on the page shown, such as a match found: its byte offsets, and a count
+    // that changes each time.
+    in property <int> choose-from;
+    in property <int> choose-to;
+    in property <int> chosen;
+    // The book's contents: each chapter's title and the page it starts on.
+    in property <[ContentsRow]> contents;
+    // The page shown has a bookmark, which the menu can take away; the window full screen.
+    in property <bool> bookmarked;
+    callback unbookmark();
+    callback full-screen();
+}
+
+// A row of the reader's menu.
+component MenuLine inherits Rectangle {
+    in property <string> text;
+    in property <bool> available: true;
+    callback chosen();
+    height: 28px;
+    border-radius: 4px;
+    background: line-touch.has-hover && root.available ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    Text {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.text;
+        color: root.available ? Theme.text : Theme.muted;
+        font-size: 13px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    line-touch := TouchArea { enabled: root.available; clicked => { root.chosen(); } }
 }
 
 component BookLine inherits Rectangle {
@@ -132,7 +189,10 @@ export component BooksPane inherits VerticalLayout {
         vertical-stretch: 1;
         property <int> turned: Books.turned;
         changed turned => {
-            self.focus();
+            // Find's field keeps the keys while it is open.
+            if !Books.finding { self.focus(); }
+            // The caret goes to the top too, so the next page's text does not scroll to it.
+            words.set-selection-offsets(0, 0);
             if !Books.is-text { pictures.content-y = 0; } else { words-view.content-y = 0; }
         }
         // The signature starts in the page's lower right, which comes into view.
@@ -141,6 +201,43 @@ export component BooksPane inherits VerticalLayout {
             if self.signing { pictures.content-y = Math.min(0, pictures.visible-height - pictures.content-height); }
         }
         init => { self.focus(); }
+        // The text pages' paper and ink as the theme chosen gives them.
+        property <color> paper: Books.theme == 1 ? #fbfaf6 : Books.theme == 2 ? #f3ead6 : Books.theme == 3 ? #1d1e20 : Theme.panel;
+        property <color> ink: Books.theme == 1 ? #1d1d1f : Books.theme == 2 ? #5b4636 : Books.theme == 3 ? #d6d6d2 : Theme.text;
+        property <color> chosen-paper: Books.theme == 1 || Books.theme == 2 ? #b9d3f7 : Books.theme == 3 ? #3b5a86 : Theme.sel;
+        // The text chosen on the page when the menu opened, as byte offsets.
+        property <int> chosen-from;
+        property <int> chosen-to;
+        property <length> menu-x;
+        property <length> menu-y;
+        // The keys that turn and scroll the pages; true when the key was one of them.
+        function turn(e: KeyEvent) -> bool {
+            if e.text == Key.RightArrow || e.text == Key.PageDown || e.text == " " { Books.go(Books.page + 1); return true; }
+            if e.text == Key.LeftArrow || e.text == Key.PageUp { Books.go(Books.page - 1); return true; }
+            if e.text == Key.Home { Books.go(1); return true; }
+            if e.text == Key.End { Books.go(Books.pages); return true; }
+            if e.text == Key.DownArrow { self.scroll(60px); return true; }
+            if e.text == Key.UpArrow { self.scroll(-60px); return true; }
+            if e.modifiers.control && (e.text == "f" || e.text == "F") && Books.is-text { self.start-find(); return true; }
+            return false;
+        }
+        // Asks the find field, shown or about to be, for the keys.
+        property <int> find-asked;
+        function start-find() { Books.finding = true; self.find-asked += 1; }
+        // The menu at a point of the window, with the text chosen then.
+        function open-menu(x: length, y: length, from: int, to: int) {
+            self.chosen-from = Math.min(from, to);
+            self.chosen-to = Math.max(from, to);
+            self.menu-x = Math.max(0px, Math.min(x - self.absolute-position.x, self.width - 330px));
+            self.menu-y = Math.max(0px, Math.min(y - self.absolute-position.y, self.height - 420px));
+            reader-menu.show();
+        }
+        // Rust chose text on the page shown, such as a match found: it is chosen and in view.
+        property <int> chosen-count: Books.chosen;
+        changed chosen-count => {
+            // Shown without taking the keys, which stay with Find's field.
+            if Books.is-text { words.set-selection-offsets(Books.choose-from, Books.choose-to); }
+        }
         function scroll(by: length) {
             if !Books.is-text {
                 pictures.content-y = Math.min(0, Math.max(pictures.visible-height - pictures.content-height, pictures.content-y - by));
@@ -150,12 +247,8 @@ export component BooksPane inherits VerticalLayout {
         }
         key-pressed(e) => {
             if Typing.keeps(e) { return accept; }
-            if e.text == Key.RightArrow || e.text == Key.PageDown || e.text == " " { Books.go(Books.page + 1); return accept; }
-            if e.text == Key.LeftArrow || e.text == Key.PageUp { Books.go(Books.page - 1); return accept; }
-            if e.text == Key.Home { Books.go(1); return accept; }
-            if e.text == Key.End { Books.go(Books.pages); return accept; }
-            if e.text == Key.DownArrow { self.scroll(60px); return accept; }
-            if e.text == Key.UpArrow { self.scroll(-60px); return accept; }
+            if self.turn(e) { return accept; }
+            if e.text == Key.Escape && Books.finding { Books.finding = false; self.focus(); return accept; }
             return reject;
         }
         VerticalLayout {
@@ -167,7 +260,7 @@ export component BooksPane inherits VerticalLayout {
             Action { text: "← Books"; compact: true; focus-on-click: false; clicked => { Books.back(); } }
             Caption { text: Books.title; horizontal-stretch: 1; min-width: 40px; font-size: 12px; }
             Action { text: "◀"; compact: true; focus-on-click: false; width: 36px; accessible-role: button; accessible-label: "Previous page"; available: Books.page > 1; clicked => { Books.go(Books.page - 1); } }
-            LineEdit {
+            page-field := LineEdit {
                 width: 64px;
                 text <=> Books.page-entry;
                 horizontal-alignment: center;
@@ -183,11 +276,39 @@ export component BooksPane inherits VerticalLayout {
             if Books.signing: Action { text: "Cancel"; compact: true; focus-on-click: false; clicked => { Books.signing = false; } }
         }
         Rule {}
+        // Find: the text looked for through the book's pages, forward or back.
+        if Books.finding && Books.is-text: HorizontalLayout {
+            height: Theme.control-height + 8px;
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 6px;
+            Caption { text: "Find"; width: 36px; }
+            find-field := LineEdit {
+                horizontal-stretch: 1;
+                text <=> Books.find-text;
+                placeholder-text: "Text in the book";
+                init => {
+                    self.focus();
+                    // From the text the menu was opened on: the page's own selection went as the
+                    // field took the keys.
+                    if Books.find-on-open {
+                        Books.find-on-open = false;
+                        Books.find(true, reader.chosen-from, reader.chosen-to);
+                    }
+                }
+                property <int> asked: reader.find-asked;
+                changed asked => { self.focus(); }
+                accepted => { Books.find(true, words.anchor-position-byte-offset, words.cursor-position-byte-offset); }
+            }
+            Action { text: "Previous"; compact: true; focus-on-click: false; available: Books.find-text != ""; clicked => { Books.find(false, words.anchor-position-byte-offset, words.cursor-position-byte-offset); } }
+            Action { text: "Next"; compact: true; focus-on-click: false; available: Books.find-text != ""; clicked => { Books.find(true, words.anchor-position-byte-offset, words.cursor-position-byte-offset); } }
+            Action { text: "×"; compact: true; focus-on-click: false; width: 32px; accessible-role: button; accessible-label: "Close find"; clicked => { Books.finding = false; reader.focus(); } }
+        }
         HorizontalLayout {
             vertical-stretch: 1;
             page-area := Rectangle {
                 horizontal-stretch: 1;
-                background: Theme.panel;
+                background: Books.is-text ? reader.paper : Theme.panel;
                 changed width => { Books.resized(self.width); }
                 init => { Books.resized(self.width); }
                 Rectangle {
@@ -200,8 +321,16 @@ export component BooksPane inherits VerticalLayout {
                             height: parent.width * (Books.picture.height / Math.max(1, Books.picture.width));
                             source: Books.picture;
                             image-fit: contain;
-                            // A click on the page gives the keys back to the reader.
-                            TouchArea { clicked => { reader.focus(); } }
+                            // A click on the page gives the keys back to the reader; a right click
+                            // opens its menu.
+                            TouchArea {
+                                clicked => { reader.focus(); }
+                                pointer-event(e) => {
+                                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right && !Books.signing {
+                                        reader.open-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, 0, 0);
+                                    }
+                                }
+                            }
                             // The signature to lay on the page: a drag moves it, its corner
                             // resizes it, its shape kept; it stays on the page.
                             if Books.signing: sign-box := Rectangle {
@@ -266,19 +395,48 @@ export component BooksPane inherits VerticalLayout {
                         visible: Books.is-text;
                         content-width: self.visible-width;
                         content-height: Math.max(self.visible-height, words.preferred-height + 48px);
-                        words := Text {
-                            x: 32px;
-                            y: 24px;
-                            width: parent.width - 64px;
-                            text: Books.text;
-                            wrap: word-wrap;
-                            color: Theme.text;
-                            font-size: 15px;
-                        }
+                        // Beneath the text, which passes it the right button: the menu, with the
+                        // text chosen.
                         TouchArea {
                             width: parent.width;
                             height: Math.max(words.preferred-height + 48px, words-view.visible-height);
                             clicked => { reader.focus(); }
+                            pointer-event(e) => {
+                                if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                                    reader.open-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, words.anchor-position-byte-offset, words.cursor-position-byte-offset);
+                                }
+                            }
+                        }
+                        // The page's text, read only, chosen with the mouse as in a text field.
+                        words := TextInput {
+                            x: 32px;
+                            y: 24px;
+                            width: parent.width - 64px;
+                            height: self.preferred-height;
+                            text: Books.text;
+                            read-only: true;
+                            single-line: false;
+                            wrap: word-wrap;
+                            color: reader.ink;
+                            font-size: Books.font-size * 1px;
+                            selection-background-color: reader.chosen-paper;
+                            selection-foreground-color: reader.ink;
+                            accessible-label: "Page text";
+                            key-pressed(e) => {
+                                if e.modifiers.control && (e.text == "c" || e.text == "C" || e.text == "a" || e.text == "A") { return reject; }
+                                if reader.turn(e) { return accept; }
+                                return reject;
+                            }
+                            // The text chosen, or a match found, stays in view.
+                            cursor-position-changed(point) => {
+                                let top = self.y + point.y;
+                                let bottom = top + Books.font-size * 1.6px;
+                                if top < -words-view.content-y {
+                                    words-view.content-y = Math.min(0px, -(top - 12px));
+                                } else if bottom > -words-view.content-y + words-view.visible-height {
+                                    words-view.content-y = Math.max(words-view.visible-height - words-view.content-height, -(bottom + 12px - words-view.visible-height));
+                                }
+                            }
                         }
                     }
                 }
@@ -321,6 +479,90 @@ export component BooksPane inherits VerticalLayout {
                     accepted => { Books.add-note(); }
                 }
                 Action { text: "Add note"; compact: true; focus-on-click: false; available: Books.note-entry != ""; clicked => { Books.add-note(); } }
+            }
+        }
+    }
+    // The reader's menu: what can be done with the text chosen, then with the page and the book.
+    reader-menu := PopupWindow {
+        x: reader.menu-x;
+        y: reader.menu-y;
+        width: 320px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.panel;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.edge;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000060;
+            VerticalLayout {
+                padding: 6px;
+                spacing: 0px;
+                if Books.is-text && reader.chosen-to > reader.chosen-from: VerticalLayout {
+                    MenuLine { text: "Copy"; chosen => { reader-menu.close(); words.copy(); } }
+                    MenuLine { text: "Copy as quote"; chosen => { reader-menu.close(); Books.text-action(1, reader.chosen-from, reader.chosen-to); } }
+                    MenuLine { text: "Search in the book"; chosen => { reader-menu.close(); Books.text-action(2, reader.chosen-from, reader.chosen-to); } }
+                    if Books.can-search-web: MenuLine { text: "Search the web"; chosen => { reader-menu.close(); Books.text-action(3, reader.chosen-from, reader.chosen-to); } }
+                    Rule {}
+                }
+                if Books.is-text && Books.can-speak && !Books.speaking: MenuLine { text: reader.chosen-to > reader.chosen-from ? "Read aloud from here" : "Read the page aloud"; chosen => { reader-menu.close(); Books.text-action(4, reader.chosen-from, reader.chosen-to); } }
+                if Books.speaking: MenuLine { text: "Stop reading aloud"; chosen => { reader-menu.close(); Books.stop-reading(); } }
+                MenuLine { text: Books.bookmarked ? "Remove the bookmark" : "Bookmark this page"; chosen => { reader-menu.close(); if Books.bookmarked { Books.unbookmark(); } else { Books.bookmark(); } } }
+                if Books.is-text: MenuLine { text: "Select the page"; chosen => { reader-menu.close(); words.select-all(); words.focus(); } }
+                MenuLine { text: "Go to page…"; chosen => { reader-menu.close(); page-field.focus(); } }
+                if Books.contents.length > 0: MenuLine { text: "Contents…"; chosen => { reader-menu.close(); contents-menu.show(); } }
+                if Books.is-text: MenuLine { text: "Find…"; chosen => { reader-menu.close(); reader.start-find(); } }
+                if Books.is-text: Rule {}
+                if Books.is-text: HorizontalLayout {
+                    height: 30px;
+                    spacing: 4px;
+                    padding-left: 10px;
+                    Caption { text: "Text size"; horizontal-stretch: 1; }
+                    Action { text: "A−"; compact: true; width: 44px; focus-on-click: false; available: Books.font-size > 12; clicked => { Books.font-size -= 1; Books.look-changed(); } }
+                    Action { text: "A+"; compact: true; width: 44px; focus-on-click: false; available: Books.font-size < 32; clicked => { Books.font-size += 1; Books.look-changed(); } }
+                }
+                if Books.is-text: HorizontalLayout {
+                    height: 30px;
+                    spacing: 4px;
+                    padding-left: 10px;
+                    Caption { text: "Theme"; width: 48px; }
+                    for name[i] in ["Medley", "Light", "Sepia", "Dark"]: Action {
+                        text: name;
+                        compact: true;
+                        focus-on-click: false;
+                        horizontal-stretch: 1;
+                        primary: Books.theme == i;
+                        clicked => { Books.theme = i; Books.look-changed(); }
+                    }
+                }
+                Rule {}
+                MenuLine { text: "Full screen"; chosen => { reader-menu.close(); Books.full-screen(); } }
+            }
+        }
+    }
+    // The book's contents: a click goes to the chapter.
+    contents-menu := PopupWindow {
+        x: Math.max(0px, (reader.width - 360px) / 2);
+        y: 48px;
+        width: 360px;
+        height: Math.min(reader.height - 64px, Books.contents.length * 30px + 56px);
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.panel;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.edge;
+            VerticalLayout {
+                padding: 8px;
+                spacing: 4px;
+                Heading { text: "Contents"; font-size: 13px; height: 28px; }
+                ListView {
+                    vertical-stretch: 1;
+                    for row in Books.contents: MenuLine {
+                        text: row.title + "  ·  " + row.page;
+                        chosen => { contents-menu.close(); Books.go(row.page); }
+                    }
+                }
             }
         }
     }

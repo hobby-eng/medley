@@ -48,7 +48,7 @@ use super::{
     PropertyRow, SideTile, Split, System,
 };
 #[cfg(feature = "books")]
-use super::{BookRow, Books, MarkRow};
+use super::{BookRow, Books, ContentsRow, MarkRow};
 #[cfg(feature = "music")]
 use super::{Music, TrackRow};
 use crate::files;
@@ -1186,7 +1186,7 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
 }
 /// Puts public text on the clipboard and says so in the status line.
 /// Returns whether the clipboard took the text.
-fn copy_text(ui: &Main, text: &str, done: &str) -> bool {
+pub(super) fn copy_text(ui: &Main, text: &str, done: &str) -> bool {
     // Slint 1.19 offers the clipboard through its pinned context API.
     match slint::private_unstable_api::ensure_context() {
         Ok(context) => {

@@ -157,8 +157,9 @@ pub fn launch(app: &App, photo: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Opens an `https://` page in the browser the desktop chooses; only ever on a click, and only
-/// for Medley's own pages. Medley itself sends nothing; the browser loads the page.
+/// Opens an `https://` page in the browser the desktop chooses; only ever on a click, for
+/// Medley's own pages and, in a build with the network feature, a search the person asks for.
+/// Medley itself sends nothing; the browser loads the page.
 pub fn open_web(address: &str) -> Result<(), String> {
     if !address.starts_with("https://") || address.chars().any(|c| c.is_whitespace()) {
         return Err("Only an https:// address opens in the browser.".into());
@@ -173,18 +174,36 @@ pub fn open_web(address: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The bytes with every one outside the unreserved set, and `keep`, percent-encoded.
+fn percent_encoded(bytes: &[u8], keep: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len());
+    for &byte in bytes {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) || keep.contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
 /// A `file://` URI with every byte outside the unreserved set percent-encoded.
 pub(super) fn file_uri(path: &Path) -> String {
     use std::os::unix::ffi::OsStrExt;
-    let mut uri = String::from("file://");
-    for &byte in path.as_os_str().as_bytes() {
-        if byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte) {
-            uri.push(char::from(byte));
-        } else {
-            uri.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    uri
+    format!(
+        "file://{}",
+        percent_encoded(path.as_os_str().as_bytes(), b"/")
+    )
+}
+
+/// Searches the web for the text in the browser the desktop chooses, through DuckDuckGo, which
+/// keeps no record of who searched; only on a click.
+#[cfg(feature = "network")]
+pub fn search_web(text: &str) -> Result<(), String> {
+    open_web(&format!(
+        "https://duckduckgo.com/?q={}",
+        percent_encoded(text.as_bytes(), b"")
+    ))
 }
 
 /// Shows the photo selected in the file manager, or opens its folder when the file manager does

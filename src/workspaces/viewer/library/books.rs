@@ -3,6 +3,8 @@
 //! the newest wish first, for the width the pane shows. The last page, bookmarks and notes go
 //! into `books::Shelf`, never into the book; notes export as a new text file. Nothing is read
 //! while StegoCode is open.
+mod reading;
+
 use super::{BookRow, Books, Library, Main, MarkRow, Organizer, io::thumbnails};
 use crate::books::{Mark, Shelf};
 use crate::files;
@@ -48,6 +50,10 @@ enum News {
     Drawn(PathBuf, usize, Result<DrawnPage, String>),
     Chosen(PathBuf),
     Exported(Result<PathBuf, String>),
+    /// Reading aloud ended, or why it could not.
+    Spoken(Result<(), String>),
+    /// What Find job `u64` found on the other pages for the text looked for, if anything.
+    Found(u64, String, Option<reading::Match>),
     /// The signed copy of a PDF written, or why not.
     Signed(u64, Result<PathBuf, String>),
 }
@@ -97,6 +103,23 @@ pub(super) struct State {
     placing: u64,
     /// A signed copy is being written, for this placing.
     writing: Option<u64>,
+    /// Text to choose once the page it is on is drawn: the page, and its start and end.
+    choose_on: Option<(usize, (usize, usize))>,
+    /// The last match Find found, and how many searches of other pages have started, which
+    /// a search under way reads to stop once another has.
+    last_match: Option<reading::Match>,
+    finding_job: Arc<std::sync::atomic::AtomicU64>,
+    /// Reading aloud, while it goes on.
+    speech: Option<Arc<crate::platform::speech::Speech>>,
+}
+
+impl Drop for State {
+    /// Reading aloud ends with the window.
+    fn drop(&mut self) {
+        if let Some(speech) = &self.speech {
+            speech.stop();
+        }
+    }
 }
 
 impl State {
@@ -123,6 +146,10 @@ impl State {
             signature: None,
             placing: 0,
             writing: None,
+            choose_on: None,
+            last_match: None,
+            finding_job: Arc::default(),
+            speech: None,
         }
     }
 
@@ -396,8 +423,17 @@ impl Library {
         if !turned {
             return;
         }
-        // A signature is placed on the page it was begun on.
+        // A signature is placed on the page it was begun on, and a match waiting for another
+        // page is let go.
         self.end_signing(ui);
+        if self
+            .books
+            .choose_on
+            .is_some_and(|(wanted, _)| wanted != page)
+        {
+            self.books.choose_on = None;
+        }
+        self.show_bookmarked(ui);
         books.set_turned(books.get_turned().wrapping_add(1));
         let kept = self
             .books
@@ -432,7 +468,36 @@ impl Library {
             .collect();
         marks.sort_by_key(|mark| (mark.page, mark.note));
         self.books.marks.set_vec(marks);
-        let _ = ui;
+        self.show_bookmarked(ui);
+    }
+
+    /// Whether the page shown has a bookmark, for the reader's menu.
+    fn show_bookmarked(&mut self, ui: &Main) {
+        let Some((path, page)) = self.books.open.as_ref().map(|o| (o.path.clone(), o.page)) else {
+            return;
+        };
+        let marked = self
+            .books
+            .shelf()
+            .books
+            .get(&path)
+            .is_some_and(|reading| reading.bookmarks.iter().any(|mark| mark.page == page));
+        ui.global::<Books>().set_bookmarked(marked);
+    }
+
+    /// Takes away the bookmark of the page shown.
+    fn unbookmark(&mut self, ui: &Main) {
+        let Some((path, page)) = self.books.open.as_ref().map(|o| (o.path.clone(), o.page)) else {
+            return;
+        };
+        let kept = self.books.change(|shelf| {
+            let reading = shelf.books.entry(path).or_default();
+            reading.bookmarks.retain(|mark| mark.page != page);
+        });
+        if let Err(error) = kept {
+            ui.global::<Books>().set_problem(error.into());
+        }
+        self.show_marks(ui);
     }
 
     fn add_mark(&mut self, ui: &Main, note: bool) {
@@ -558,6 +623,10 @@ impl Library {
                     books.set_pages(i32::try_from(opened.pages).unwrap_or(i32::MAX));
                     books.set_is_text(opened.kind.is_text());
                     books.set_can_sign(opened.kind == book::Kind::Pdf);
+                    books.set_can_search_web(cfg!(feature = "network"));
+                    books.set_can_speak(crate::platform::speech::available());
+                    books.set_finding(false);
+                    self.forget_find(ui);
                     self.end_signing(ui);
                     books.set_picture(Image::default());
                     books.set_text("".into());
@@ -570,6 +639,7 @@ impl Library {
                     });
                     self.go_to(ui, start);
                     self.show_marks(ui);
+                    self.show_contents(ui);
                 }
                 News::Opened(path, Err(error)) => {
                     self.books.opening = None;
@@ -598,6 +668,13 @@ impl Library {
                                 self.books.kept_problem.clone().unwrap_or_default().into(),
                             );
                             books.set_text(text.into());
+                            // A match Find found on this page is chosen now it shows.
+                            if let Some((wanted, (start, end))) = self.books.choose_on
+                                && wanted == page
+                            {
+                                self.books.choose_on = None;
+                                self.choose(ui, start, end);
+                            }
                         }
                         Err(error) => books.set_problem(error.into()),
                     }
@@ -612,6 +689,14 @@ impl Library {
                     );
                 }
                 News::Exported(Err(error)) => ui.set_browser_status(error.into()),
+                News::Found(job, needle, found) => self.found_elsewhere(ui, job, &needle, found),
+                News::Spoken(said) => {
+                    self.books.speech = None;
+                    books.set_speaking(false);
+                    if let Err(error) = said {
+                        ui.set_browser_status(error.into());
+                    }
+                }
                 News::Signed(placing, written) => {
                     self.books.writing = None;
                     books.set_saving(false);
@@ -805,6 +890,8 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     on!(on_back, |library, ui| {
+        library.stop_reading();
+        library.forget_find(&ui);
         library.books.open = None;
         library.books.opening = None;
         let books = ui.global::<Books>();
@@ -826,6 +913,30 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     });
     on!(on_export_notes, |library, ui| library.export_notes(&ui));
     on!(on_sign_page, |library, ui| library.begin_signing(&ui));
+    on!(on_text_action, |library, ui, action, from, to| library
+        .text_action(&ui, action, from, to));
+    on!(on_find, |library, ui, forward, from, to| library
+        .find_in_book(&ui, forward, from, to));
+    on!(on_unbookmark, |library, ui| library.unbookmark(&ui));
+    on!(on_stop_reading, |library, ui| {
+        let _ = ui;
+        library.stop_reading();
+    });
+    {
+        let weak = ui.as_weak();
+        books.on_full_screen(move || {
+            if let Some(ui) = weak.upgrade() {
+                let window = ui.window();
+                window.set_fullscreen(!window.is_fullscreen());
+            }
+        });
+        let weak = ui.as_weak();
+        books.on_look_changed(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.invoke_preferences_changed();
+            }
+        });
+    }
     on!(on_save_signed, |library, ui| library.save_signed(&ui));
     on!(on_remove_from_album, |library, ui, index| {
         if let Ok(index) = usize::try_from(index) {

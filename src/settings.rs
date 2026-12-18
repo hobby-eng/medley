@@ -45,6 +45,10 @@ pub struct Settings {
     /// Browse → Map loads its background from OpenStreetMap's tile servers. Off until the person
     /// allows it in the map or in Settings.
     pub map_tiles: bool,
+    /// The book reader's text: its size in pixels, 12 to 32, and its theme: 0 as Medley, 1
+    /// light, 2 sepia, 3 dark.
+    pub reader_font: i32,
+    pub reader_theme: i32,
 }
 
 /// The bars of the viewer that View shows or hides; all show on a first run.
@@ -102,6 +106,8 @@ impl Settings {
             compare: true,
             toolbar_buttons: String::new(),
             map_tiles: false,
+            reader_font: 16,
+            reader_theme: 0,
         }
     }
 
@@ -151,6 +157,19 @@ impl Settings {
                 "grid" => settings.grid = value == "shown",
                 "shelves-panel" => settings.bars.shelves = value != "hidden",
                 "map-tiles" => settings.map_tiles = value == "openstreetmap",
+                "reader-font-size" => {
+                    if let Ok(size @ 12..=32) = value.parse::<i32>() {
+                        settings.reader_font = size;
+                    }
+                }
+                "reader-theme" => {
+                    settings.reader_theme = match value {
+                        "light" => 1,
+                        "sepia" => 2,
+                        "dark" => 3,
+                        _ => 0,
+                    };
+                }
                 "editor-view" => settings.compare = value != "single",
                 // Names of letters, digits and dashes only, so no line can be split by it.
                 "toolbar-buttons"
@@ -210,7 +229,7 @@ impl Settings {
             format!("toolbar-buttons = {}\n", self.toolbar_buttons)
         };
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\nask-before-trash = {}\nask-before-replace = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\n",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\nask-before-trash = {}\nask-before-replace = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\nreader-font-size = {}\nreader-theme = {}\n",
             self.theme,
             shown(self.more_details),
             self.sidebar_width,
@@ -243,6 +262,13 @@ impl Settings {
                 "openstreetmap"
             } else {
                 "off"
+            },
+            self.reader_font,
+            match self.reader_theme {
+                1 => "light",
+                2 => "sepia",
+                3 => "dark",
+                _ => "medley",
             }
         )
     }
@@ -299,6 +325,8 @@ mod tests {
         settings.compare = false;
         settings.toolbar_buttons = "list grid space slideshow".into();
         settings.map_tiles = true;
+        settings.reader_font = 20;
+        settings.reader_theme = 2;
         let text = settings.text();
         assert!(text.contains("toolbar-buttons = list grid space slideshow\n"));
         assert!(text.contains("map-tiles = openstreetmap\n"));
@@ -309,6 +337,11 @@ mod tests {
         let read = Settings::parse(&text, Settings::new(""));
         assert!(read.slide_random && !read.slide_repeat && !read.slide_names);
         assert!(!read.more_details, "a folded panel stays folded");
+        assert_eq!(
+            (read.reader_font, read.reader_theme),
+            (20, 2),
+            "the reader's look"
+        );
         assert_eq!(read.sidebar_width, 260);
         assert!(
             !read.ask_trash && !read.ask_replace,

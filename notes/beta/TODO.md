@@ -939,7 +939,11 @@ already done in Settings.
      give, Wiktionary for words; or Open in the browser at translate.google.com. Nothing goes out
      while StegoCode is open. A decision of the owner, recorded in DECISIONS, against the rule
      of no new network behaviour.
-176. asked (2026-12-18; with 175). A right click in the reader opens a context menu. On chosen
+176. part done (2026-12-18; with 175): the reader's text is chosen with the mouse, and its
+     menu has Copy, Copy as quote, Search in the book, Search the web (network builds), Read
+     aloud, Bookmark/remove, Select the page, Go to page…, Contents…, Find…, text size, theme
+     and Full screen. Still to come: Highlight, Add note on chosen text, Look up, Translate,
+     Reading mode. A right click in the reader opens a context menu. On chosen
      text: Copy; Copy as quote (with the book, author and page); Look up; Translate; Search in
      the book; Search the web; Highlight in one of four colours; Add note; Read aloud from here
      (the system's speech, where installed). Anywhere on the page: Bookmark this page (or remove

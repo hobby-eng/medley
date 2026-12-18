@@ -24,6 +24,9 @@ pub mod print;
 pub mod scanner;
 #[path = "linux/share.rs"]
 pub mod share;
+#[cfg(feature = "books")]
+#[path = "linux/speech.rs"]
+pub mod speech;
 #[path = "linux/tools.rs"]
 mod tools;
 pub use tools::{held as tools_held, hold as hold_tools};

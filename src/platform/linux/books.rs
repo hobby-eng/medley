@@ -17,13 +17,6 @@ const NO_POPPLER: &str = "PDF pages need Poppler's tools: install poppler-utils.
 const NO_DJVULIBRE: &str = "DjVu pages need DjVuLibre's tools: install djvulibre-bin.";
 const NO_UNRAR: &str = "RAR comic books need unrar: install unrar.";
 
-/// The number of pages of a PDF.
-pub fn pdf_pages(path: &Path) -> Result<usize, String> {
-    pdf_info(path)?
-        .pages
-        .ok_or_else(|| "The PDF does not say how many pages it has.".into())
-}
-
 /// What a PDF says about itself, through `pdfinfo`.
 pub fn pdf_info(path: &Path) -> Result<crate::media::books::PdfInfo, String> {
     let text = run(PDFINFO, &[absolute(path)?], NO_POPPLER)?;

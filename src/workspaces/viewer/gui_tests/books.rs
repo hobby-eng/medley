@@ -58,9 +58,14 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
                 ),
                 (
                     "content.opf",
-                    b"<package><metadata><dc:title>A Story</dc:title><dc:creator>Ann Lee</dc:creator><dc:language>en</dc:language></metadata><manifest><item id=\"a\" href=\"a.xhtml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>",
+                    b"<package><metadata><dc:title>A Story</dc:title><dc:creator>Ann Lee</dc:creator><dc:language>en</dc:language></metadata><manifest><item id=\"a\" href=\"a.xhtml\"/><item id=\"b\" href=\"b.xhtml\"/><item id=\"nav\" href=\"nav.xhtml\" properties=\"nav\"/></manifest><spine><itemref idref=\"a\"/><itemref idref=\"b\"/></spine></package>",
                 ),
                 ("a.xhtml", b"<html><body><p>Once upon a time.</p></body></html>"),
+                ("b.xhtml", b"<html><body><p>Far away, a dragon slept.</p></body></html>"),
+                (
+                    "nav.xhtml",
+                    b"<html><body><nav epub:type=\"toc\"><ol><li><a href=\"a.xhtml\">Chapter One</a></li><li><a href=\"b.xhtml#start\">Chapter Two</a></li></ol></nav></body></html>",
+                ),
             ])?,
         )?;
         // A one-page PDF, last by name; Poppler draws it where it is installed.
@@ -97,7 +102,7 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
         })?;
         let shown = facts(&ui);
         for (label, value) in [
-            ("Reader pages", "1"),
+            ("Reader pages", "2"),
             ("Printed pages", "about 1"),
             ("Language", "English (en)"),
             ("Format", "EPUB"),
@@ -153,6 +158,40 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
         })?;
         assert!(books.get_is_text());
         assert!(!books.get_can_sign(), "only a PDF is signed");
+        // The reader's menu: Find chooses the match, the contents name the chapter, and a
+        // bookmark comes and goes.
+        books.set_find_text("UPON".into());
+        let before = books.get_chosen();
+        books.invoke_find(true, 0, 0);
+        assert_eq!(books.get_chosen(), before + 1, "a match chosen");
+        assert_eq!((books.get_choose_from(), books.get_choose_to()), (5, 9));
+        let contents = books.get_contents();
+        assert_eq!(contents.row_count(), 2);
+        assert_eq!(contents.row_data(0).unwrap().title, "Chapter One");
+        assert_eq!(contents.row_data(1).unwrap().page, 2);
+        books.invoke_bookmark();
+        assert!(books.get_bookmarked());
+        books.invoke_unbookmark();
+        assert!(!books.get_bookmarked(), "the menu takes it away");
+        // Find goes to the next chapter, as the reader shows it, and back round the book.
+        books.set_find_text("dragon".into());
+        let before = books.get_chosen();
+        books.invoke_find(true, 0, 0);
+        wait(&ui, "the match in the next chapter", |ui| {
+            let books = ui.global::<Books>();
+            books.get_page() == 2 && books.get_chosen() == before + 1
+        })?;
+        assert_eq!((books.get_choose_from(), books.get_choose_to()), (12, 18));
+        books.set_find_text("ONCE".into());
+        books.invoke_find(false, 0, 0);
+        wait(&ui, "the match back round the book", |ui| {
+            let books = ui.global::<Books>();
+            books.get_page() == 1 && books.get_chosen() == before + 2
+        })?;
+        assert_eq!((books.get_choose_from(), books.get_choose_to()), (0, 4));
+        // Copy as quote, with the book's title and author taken when it opened.
+        books.invoke_text_action(1, 0, 4);
+        assert_eq!(ui.get_browser_status(), "Copied the quote.");
         if poppler {
             // A PDF page is signed into a new copy; the book stays as it was.
             books.invoke_open(2);

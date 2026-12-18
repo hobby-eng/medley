@@ -58,6 +58,35 @@ pub mod desktop {
     pub fn open_web(_address: &str) -> Result<(), String> {
         Err(MISSING.into())
     }
+
+    #[cfg(feature = "network")]
+    pub fn search_web(_text: &str) -> Result<(), String> {
+        Err(MISSING.into())
+    }
+}
+
+#[cfg(feature = "books")]
+pub mod speech {
+    use super::MISSING;
+
+    pub fn available() -> bool {
+        false
+    }
+
+    /// No speech here.
+    pub struct Speech;
+
+    impl Speech {
+        pub fn start(_text: &str) -> Result<Self, String> {
+            Err(MISSING.into())
+        }
+
+        pub fn ended(&self) -> Option<Result<(), String>> {
+            Some(Ok(()))
+        }
+
+        pub fn stop(&self) {}
+    }
 }
 
 pub mod trash {
@@ -271,10 +300,6 @@ pub mod audio {
 pub mod books {
     use super::MISSING;
     use std::path::Path;
-
-    pub fn pdf_pages(_path: &Path) -> Result<usize, String> {
-        Err(MISSING.into())
-    }
 
     pub fn pdf_info(_path: &Path) -> Result<crate::media::books::PdfInfo, String> {
         Err(MISSING.into())

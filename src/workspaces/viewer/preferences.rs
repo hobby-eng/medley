@@ -2,7 +2,7 @@
 //! the StegoCode key sequence. The main window reads them at start; every window writes them when
 //! they change.
 //! A build without StegoCode keeps the saved sequence as it found it and offers no keys for it.
-use super::{Main, MapView, Panels, PhotoGrid, Theme};
+use super::{Books, Main, MapView, Panels, PhotoGrid, Theme};
 use crate::settings::{Bars, Settings};
 #[cfg(feature = "stegocode")]
 use crate::workspaces::stegocode::shortcut;
@@ -81,6 +81,9 @@ pub(super) fn load(ui: &Main) {
     grid.set_shown(settings.grid);
     grid.set_size(settings.grid_size);
     ui.set_edit_compare(settings.compare);
+    let books = ui.global::<Books>();
+    books.set_font_size(settings.reader_font);
+    books.set_theme(settings.reader_theme);
     allow_map(settings.map_tiles);
     let map = ui.global::<MapView>();
     map.set_can_go_online(cfg!(feature = "network"));
@@ -156,6 +159,8 @@ fn current(ui: &Main) -> Settings {
         compare: ui.get_edit_compare(),
         toolbar_buttons: super::toolbar::current(ui).text(),
         map_tiles: map_allowed(),
+        reader_font: ui.global::<Books>().get_font_size().clamp(12, 32),
+        reader_theme: ui.global::<Books>().get_theme().clamp(0, 3),
         bars: Bars {
             search: ui.global::<Panels>().get_search(),
             toolbar: ui.global::<Panels>().get_toolbar(),

@@ -1,0 +1,360 @@
+//! The reader's menu and Find for books read as text: the text chosen copied as a quote,
+//! looked for through the book or on the web, read aloud; Find from page to page; the contents;
+//! a bookmark taken away. The text chosen comes as byte offsets of the page shown, which is the
+//! text Rust gave the window; other pages are read as the reader shows them, on a thread, once
+//! StegoCode is closed.
+use super::super::{Books, ContentsRow, Library, Main};
+use super::{News, thumbnails};
+use crate::files;
+use slint::{ComponentHandle, ModelRc, VecModel};
+use std::sync::{Arc, atomic::AtomicU64, atomic::Ordering};
+
+/// The menu's actions on the text chosen, as ui/books.slint numbers them; Stop has a callback
+/// of its own.
+const QUOTE: i32 = 1;
+const SEARCH_BOOK: i32 = 2;
+#[cfg(feature = "network")]
+const SEARCH_WEB: i32 = 3;
+const READ_ALOUD: i32 = 4;
+
+/// The longest text searched for on the web, in characters.
+#[cfg(feature = "network")]
+const LONGEST_SEARCH: usize = 500;
+
+/// A match Find found: what was looked for, the page, and its start and end on the page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Match {
+    needle: String,
+    page: usize,
+    start: usize,
+    end: usize,
+}
+
+/// The page's text between two byte offsets, either way round; empty when they are not on
+/// character boundaries of it.
+fn between(text: &str, from: i32, to: i32) -> &str {
+    let (Ok(a), Ok(b)) = (usize::try_from(from.min(to)), usize::try_from(from.max(to))) else {
+        return "";
+    };
+    text.get(a..b.min(text.len())).unwrap_or("")
+}
+
+/// Where `needle` next shows in `text`, case aside, from byte `from` going forward or before
+/// it going back: its start and end in `text`. Letters are compared as lower case, one by one,
+/// so the offsets stay those of `text`.
+pub(super) fn find_folded(
+    text: &str,
+    needle: &str,
+    from: usize,
+    forward: bool,
+) -> Option<(usize, usize)> {
+    let fold = |c: char| c.to_lowercase().next().unwrap_or(c);
+    let wanted: Vec<char> = needle.chars().map(fold).collect();
+    if wanted.is_empty() {
+        return None;
+    }
+    let mut from = from.min(text.len());
+    while !text.is_char_boundary(from) {
+        from += 1;
+    }
+    let matches_at = |at: usize| {
+        let mut chars = text[at..].chars();
+        wanted
+            .iter()
+            .all(|&w| chars.next().is_some_and(|c| fold(c) == w))
+    };
+    let found = if forward {
+        text[from..]
+            .char_indices()
+            .map(|(at, _)| from + at)
+            .find(|&at| matches_at(at))
+    } else {
+        text[..from]
+            .char_indices()
+            .rev()
+            .map(|(at, _)| at)
+            .find(|&at| matches_at(at))
+    };
+    found.map(|at| {
+        let end = text[at..]
+            .char_indices()
+            .nth(wanted.len())
+            .map_or(text.len(), |(len, _)| at + len);
+        (at, end)
+    })
+}
+
+impl Library {
+    /// The reader's menu acted on the text chosen on the page shown.
+    pub(super) fn text_action(&mut self, ui: &Main, action: i32, from: i32, to: i32) {
+        let books = ui.global::<Books>();
+        let shown = books.get_text();
+        let chosen = between(&shown, from, to).trim().to_owned();
+        match action {
+            QUOTE if !chosen.is_empty() => {
+                let quote = self.quote(&chosen);
+                super::super::copy_text(ui, &quote, "Copied the quote.");
+            }
+            SEARCH_BOOK if !chosen.is_empty() => {
+                books.set_find_text(chosen.into());
+                self.books.last_match = None;
+                if books.get_finding() {
+                    self.find_in_book(ui, true, from.max(to), from.max(to));
+                } else {
+                    // The bar opens first and looks once it has the keys, so the match it
+                    // chooses stays chosen.
+                    books.set_find_on_open(true);
+                    books.set_finding(true);
+                }
+            }
+            #[cfg(feature = "network")]
+            SEARCH_WEB if !chosen.is_empty() && !thumbnails::held() => {
+                let query: String = chosen.chars().take(LONGEST_SEARCH).collect();
+                if let Err(error) = crate::platform::desktop::search_web(&query) {
+                    ui.set_browser_status(error.into());
+                }
+            }
+            READ_ALOUD => {
+                // From the start of the text chosen to the page's end; the whole page when
+                // nothing is chosen.
+                let start = if from == to {
+                    0
+                } else {
+                    usize::try_from(from.min(to)).unwrap_or(0)
+                };
+                let rest = shown.get(start..).unwrap_or(&shown).to_owned();
+                self.read_aloud(ui, rest);
+            }
+            _ => {}
+        }
+    }
+
+    /// The text chosen as a quote: in quotation marks, then the book's author and title, when
+    /// it can be read now, and the page.
+    fn quote(&self, chosen: &str) -> String {
+        let Some(open) = &self.books.open else {
+            return chosen.to_owned();
+        };
+        let title = open
+            .book
+            .title
+            .clone()
+            .unwrap_or_else(|| files::label(&open.path));
+        let mut source = open.book.authors.join(", ");
+        if !source.is_empty() {
+            source.push_str(", ");
+        }
+        format!("“{chosen}” — {source}{title}, page {}", open.page)
+    }
+
+    /// Reads the text aloud; a thread hears when it ends, and Stop ends it.
+    fn read_aloud(&mut self, ui: &Main, text: String) {
+        if thumbnails::held() || text.trim().is_empty() || self.books.speech.is_some() {
+            return;
+        }
+        let speech = match crate::platform::speech::Speech::start(&text) {
+            Ok(speech) => Arc::new(speech),
+            Err(error) => {
+                ui.set_browser_status(error.into());
+                return;
+            }
+        };
+        let (news, heard) = (self.books.news.clone(), Arc::clone(&speech));
+        let started = std::thread::Builder::new()
+            .name("viewer-book-speech".into())
+            .spawn(move || {
+                let said = loop {
+                    if let Some(said) = heard.ended() {
+                        break said;
+                    }
+                    // StegoCode opening hides every window: reading aloud ends with them.
+                    if thumbnails::held() {
+                        heard.stop();
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                };
+                let _ = news.send(News::Spoken(said));
+            });
+        if started.is_err() {
+            speech.stop();
+            return;
+        }
+        self.books.speech = Some(speech);
+        ui.global::<Books>().set_speaking(true);
+    }
+
+    /// Stops reading aloud, if it goes on.
+    pub(super) fn stop_reading(&mut self) {
+        if let Some(speech) = &self.books.speech {
+            speech.stop();
+        }
+    }
+
+    /// Lets go of Find's search and its matches, as another book opens or the reader closes.
+    pub(super) fn forget_find(&mut self, ui: &Main) {
+        self.books.finding_job.fetch_add(1, Ordering::Relaxed);
+        self.books.last_match = None;
+        self.books.choose_on = None;
+        if ui.get_browser_status().starts_with("Looking for") {
+            ui.set_browser_status("".into());
+        }
+    }
+
+    /// Find: the text looked for, from the match last found on this page or else from the text
+    /// chosen on it (byte offsets), forward or back; the page shown first, then the others on a
+    /// thread, round the book once. The match is chosen on its page.
+    pub(super) fn find_in_book(&mut self, ui: &Main, forward: bool, from: i32, to: i32) {
+        let books = ui.global::<Books>();
+        let needle = books.get_find_text().to_string();
+        let Some(open) = &self.books.open else {
+            return;
+        };
+        if needle.trim().is_empty() || !open.book.kind.is_text() {
+            return;
+        }
+        let page = open.page;
+        let here = match &self.books.last_match {
+            Some(last) if last.needle == needle && last.page == page => {
+                if forward {
+                    last.end
+                } else {
+                    last.start
+                }
+            }
+            _ => usize::try_from(if forward { from.max(to) } else { from.min(to) }).unwrap_or(0),
+        };
+        if let Some((start, end)) = find_folded(&books.get_text(), &needle, here, forward) {
+            self.show_match(
+                ui,
+                Match {
+                    needle,
+                    page,
+                    start,
+                    end,
+                },
+            );
+            return;
+        }
+        // The other pages are read as the reader shows them, on a thread of their own, which
+        // stops once a search since asked for has started.
+        let job = self.books.finding_job.fetch_add(1, Ordering::Relaxed) + 1;
+        let current: Arc<AtomicU64> = Arc::clone(&self.books.finding_job);
+        let (path, book, news) = (
+            open.path.clone(),
+            Arc::clone(&open.book),
+            self.books.news.clone(),
+        );
+        ui.set_browser_status(format!("Looking for “{needle}”…").into());
+        let _ = std::thread::Builder::new()
+            .name("viewer-book-find".into())
+            .spawn(move || {
+                thumbnails::wait_while_held();
+                let Ok(mut pages) = crate::media::books::TextPages::open(&path, &book) else {
+                    return;
+                };
+                let parts = book.pages;
+                let found = (1..=parts).find_map(|step| {
+                    if current.load(Ordering::Relaxed) != job {
+                        return None;
+                    }
+                    let other = if forward {
+                        (page - 1 + step) % parts
+                    } else {
+                        (page - 1 + parts * 2 - step) % parts
+                    };
+                    let text = pages.text(other + 1).ok()?;
+                    let at = if forward { 0 } else { text.len() };
+                    let (start, end) = find_folded(&text, &needle, at, forward)?;
+                    Some(Match {
+                        needle: needle.clone(),
+                        page: other + 1,
+                        start,
+                        end,
+                    })
+                });
+                let _ = news.send(News::Found(job, needle, found));
+            });
+    }
+
+    /// What the thread of Find found on the other pages; a search since asked for wins.
+    pub(super) fn found_elsewhere(
+        &mut self,
+        ui: &Main,
+        job: u64,
+        needle: &str,
+        found: Option<Match>,
+    ) {
+        if job != self.books.finding_job.load(Ordering::Relaxed) {
+            return;
+        }
+        match found {
+            Some(found) => self.show_match(ui, found),
+            None => ui.set_browser_status(format!("“{needle}” is not in the book.").into()),
+        }
+    }
+
+    /// A match found: chosen now on the page shown, else once its page is drawn.
+    fn show_match(&mut self, ui: &Main, found: Match) {
+        ui.set_browser_status("".into());
+        let here = self.books.open.as_ref().map(|open| open.page);
+        let (page, start, end) = (found.page, found.start, found.end);
+        self.books.last_match = Some(found);
+        if here == Some(page) {
+            self.choose(ui, start, end);
+        } else {
+            self.books.choose_on = Some((page, (start, end)));
+            self.go_to(ui, page);
+        }
+    }
+
+    /// Chooses text on the page shown.
+    pub(super) fn choose(&mut self, ui: &Main, start: usize, end: usize) {
+        let books = ui.global::<Books>();
+        let offset = |at: usize| i32::try_from(at).unwrap_or(i32::MAX);
+        books.set_choose_from(offset(start));
+        books.set_choose_to(offset(end));
+        books.set_chosen(books.get_chosen().wrapping_add(1));
+    }
+
+    /// The book's contents, a line for each chapter with the page it starts on, as the book
+    /// names them.
+    pub(super) fn show_contents(&self, ui: &Main) {
+        let rows: Vec<ContentsRow> = self
+            .books
+            .open
+            .iter()
+            .flat_map(|open| open.book.contents.iter())
+            .map(|(title, page)| ContentsRow {
+                title: title.into(),
+                page: i32::try_from(*page).unwrap_or(i32::MAX),
+            })
+            .collect();
+        ui.global::<Books>()
+            .set_contents(ModelRc::new(VecModel::from(rows)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_is_found_case_aside_forward_and_back() {
+        let text = "Ёлка и ЁЛКА, then ёлка.";
+        let first = find_folded(text, "ёлка", 0, true).unwrap();
+        assert_eq!(&text[first.0..first.1], "Ёлка");
+        let second = find_folded(text, "ёлка", first.1, true).unwrap();
+        assert_eq!(&text[second.0..second.1], "ЁЛКА");
+        let back = find_folded(text, "ЁЛКА", second.0, false).unwrap();
+        assert_eq!(back, first, "back from the second finds the first");
+        assert!(find_folded(text, "нет", 0, true).is_none());
+        assert!(find_folded(text, "", 0, true).is_none());
+        assert_eq!(
+            find_folded(text, "ёлка", 1, true),
+            Some(second),
+            "off a boundary"
+        );
+        assert_eq!(between(text, 2, 0), "Ё", "either way round");
+        assert_eq!(between(text, 1, 2), "", "not on a character boundary");
+    }
+}
