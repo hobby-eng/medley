@@ -36,7 +36,18 @@ pub(super) enum Pane {
 enum Opening {
     AllFavorites,
     Collection(Id),
+    /// The photos a collection holds itself, beside its albums.
+    CollectionPhotos(Id),
     Album(Id),
+}
+
+/// A list of the store that holds photos: an album, a collection's own photos, or the
+/// favorites.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Holder {
+    Album(Id),
+    Collection(Id),
+    Favorites,
 }
 
 /// A plan waiting for its confirmation in the plan dialog.
@@ -60,6 +71,8 @@ pub(super) struct Organizing {
     shelf_rows: Vec<Opening>,
     /// The collection whose albums the Albums list shows.
     collection: Option<Id>,
+    /// The lists that drops waiting for the worker go into, in their order.
+    pub(super) dropping: std::collections::VecDeque<Holder>,
     /// The Add to album menu: each collection with its album ids, then the loose albums.
     picks: Vec<(Id, Vec<Id>)>,
     /// The Place menu of the album whose menu opened: the collections of its own shelf.
@@ -97,6 +110,7 @@ impl Organizing {
             collection_rows: Vec::new(),
             shelf_rows: Vec::new(),
             collection: None,
+            dropping: std::collections::VecDeque::new(),
             picks: Vec::new(),
             places: Vec::new(),
             loose: Vec::new(),
@@ -125,11 +139,13 @@ impl Organizing {
         self.store.clone().ok_or(albums::Error::NoFolder)
     }
 
-    /// The album the photo list shows.
-    pub(super) fn album(&self) -> Option<&Id> {
-        match &self.shown {
-            Some(Opening::Album(id)) => Some(id),
-            _ => None,
+    /// The list of the store the photos shown belong to.
+    pub(super) fn holder(&self) -> Option<Holder> {
+        match self.shown.as_ref()? {
+            Opening::Album(id) => Some(Holder::Album(id.clone())),
+            Opening::CollectionPhotos(id) => Some(Holder::Collection(id.clone())),
+            Opening::AllFavorites => Some(Holder::Favorites),
+            Opening::Collection(_) => None,
         }
     }
 
@@ -200,6 +216,16 @@ impl Library {
                 "All favorites".to_owned(),
                 self.organizing.shelf.all_favorites(),
             ),
+            Opening::CollectionPhotos(id) => match self.organizing.shelf.collection(id) {
+                Some(collection) => (
+                    format!("Photos in {}", collection.name()),
+                    collection.photos().to_vec(),
+                ),
+                None => {
+                    ui.set_browser_status(albums::Error::Gone.to_string().into());
+                    return;
+                }
+            },
             // An album of music or books opens in its own pane.
             Opening::Album(id) if self.open_on_shelf(ui, id) => return,
             Opening::Album(id) => match self.organizing.store().and_then(|store| store.album(id)) {
@@ -227,7 +253,10 @@ impl Library {
         let (present, missing) = self.list_links(links);
         self.organizing.shown = Some(opening);
         let global = ui.global::<Organizer>();
-        global.set_in_album(self.organizing.album().is_some());
+        global.set_in_album(matches!(
+            self.organizing.holder(),
+            Some(Holder::Album(_) | Holder::Collection(_))
+        ));
         global.set_missing(i32::try_from(missing).unwrap_or(i32::MAX));
         global.set_browse(Pane::Photos as i32);
         self.open_folder = None;
@@ -338,9 +367,13 @@ impl Library {
     /// how many could not be read. A size the facts gave is used as it is; only the others are
     /// asked of the system.
     fn links(&self) -> (Vec<Link>, usize) {
+        self.links_of(self.targets())
+    }
+
+    /// Links to these files, with their sizes; also how many could not be read.
+    fn links_of(&self, paths: Vec<PathBuf>) -> (Vec<Link>, usize) {
         let mut unreadable = 0;
-        let links = self
-            .targets()
+        let links = paths
             .into_iter()
             .filter_map(|path| {
                 let known = self
@@ -361,14 +394,11 @@ impl Library {
         (links, unreadable)
     }
 
-    /// The note for photos that could not be read and were left out.
-    fn left_out(unreadable: usize) -> String {
+    /// The note for things that could not be read and were left out.
+    fn left_out(unreadable: usize, (one, many): (&str, &str)) -> String {
         match unreadable {
             0 => String::new(),
-            n => format!(
-                " {} could not be read and stayed out.",
-                count(n, "photo", "photos")
-            ),
+            n => format!(" {} could not be read and stayed out.", count(n, one, many)),
         }
     }
 
@@ -381,19 +411,17 @@ impl Library {
         } else {
             self.links()
         };
-        let result = self.organizing.store().and_then(|store| {
-            if starred {
-                store.unstar(&targets)
-            } else {
-                store.star(&links)
-            }
-        });
+        let result = if starred {
+            self.remove_from(&Holder::Favorites, &targets)
+        } else {
+            self.add_to(&Holder::Favorites, &links)
+        };
         let message = match &result {
             Ok(n) if starred => format!("Took the star off {}.", count(*n, "photo", "photos")),
             Ok(n) => format!(
                 "Starred {}; they are in Favorites.{}",
                 count(*n, "photo", "photos"),
-                Self::left_out(unreadable)
+                Self::left_out(unreadable, ("photo", "photos"))
             ),
             Err(error) => error.to_string(),
         };
@@ -462,46 +490,229 @@ impl Library {
     /// Adds the chosen photos to an album; the files stay where they are.
     fn add_to_album(&mut self, ui: &Main, album: &Id) {
         let (links, unreadable) = self.links();
-        let name = self
-            .organizing
-            .shelf
-            .album(album)
-            .map(|a| a.name().to_owned())
-            .unwrap_or_default();
-        let message = match self
-            .organizing
-            .store()
-            .and_then(|store| store.add(album, &links))
-        {
-            Ok(0) => format!("{name} holds these photos already."),
-            Ok(n) => format!(
-                "Added {} to {name}. The files stay where they are.{}",
-                count(n, "photo", "photos"),
-                Self::left_out(unreadable)
-            ),
-            Err(error) => error.to_string(),
-        };
+        let holder = Holder::Album(album.clone());
+        let result = self.add_to(&holder, &links);
+        let message = Self::added(
+            &self.holder_name(&holder),
+            result,
+            unreadable,
+            ("photo", "photos"),
+        );
         self.reload_albums(ui);
         ui.set_browser_status(message.into());
     }
 
-    /// Takes the chosen photos out of the album the list shows.
-    fn remove_from_album(&mut self, ui: &Main) {
-        let Some(album) = self.organizing.album().cloned() else {
+    /// The list dropped files go into: the album of music or books open in its pane, the
+    /// collection of photos or videos or Favorites whose albums show, else the album, the
+    /// collection's own photos or the favorites the photo list shows, also behind tags, dates,
+    /// people or the map; none while a folder or chosen files show.
+    fn drop_target(&self, ui: &Main) -> Option<Holder> {
+        let browse = ui.global::<Organizer>().get_browse();
+        if browse == Pane::Albums as i32 {
+            // A collection of music or books, or All albums, takes no files: they open instead.
+            let collection = self.organizing.collection.as_ref()?;
+            if *collection == Id::favorites() {
+                return Some(Holder::Favorites);
+            }
+            let held = self.organizing.shelf.collection(collection)?;
+            return holds_files(held.media()).then(|| Holder::Collection(collection.clone()));
+        }
+        if browse == Pane::Music as i32 || browse == Pane::Books as i32 {
+            // A folder of music or books dropped there opens, as before.
+            return self.pane_album(browse).cloned().map(Holder::Album);
+        }
+        // Tags, dates, people and the map stand before the photo list: its list takes them.
+        self.organizing.holder()
+    }
+
+    /// The album of music or books that pane `browse` shows, if it is one of those.
+    fn pane_album(&self, browse: i32) -> Option<&Id> {
+        #[cfg(feature = "music")]
+        if browse == Pane::Music as i32 {
+            return self.music.album.as_ref();
+        }
+        #[cfg(feature = "books")]
+        if browse == Pane::Books as i32 {
+            return self.books.album.as_ref();
+        }
+        let _ = browse;
+        None
+    }
+
+    /// Takes the files of a drop: into the album or collection open, kept at once with no Save,
+    /// only as links, the files staying where they are; else folders open and files are listed,
+    /// as before. Nothing is taken while StegoCode is open.
+    pub(super) fn take_drop(&mut self, ui: &Main) {
+        let paths = std::mem::take(&mut self.dropped);
+        if super::io::thumbnails::held() {
+            return;
+        }
+        if let Some(holder) = self.drop_target(ui) {
+            // The worker finds the files and their sizes; `gathered` puts them in.
+            self.organizing.dropping.push_back(holder);
+            ui.set_browser_status("Adding the dropped files…".into());
+            self.send(ui, Request::Gather(paths));
+            return;
+        }
+        // A folder replaces the list, and dropped files are added to it after.
+        let (folders, files): (Vec<PathBuf>, Vec<PathBuf>) =
+            paths.into_iter().partition(|path| path.is_dir());
+        for folder in folders {
+            self.send(ui, Request::Folder(self.next_scan(), folder));
+        }
+        if !files.is_empty() {
+            self.send(ui, Request::Files(self.scan_id(), files));
+        }
+    }
+
+    /// Puts the files the worker gathered for a drop into the list it was dropped on, those that
+    /// belong on its shelf, and shows the list anew.
+    pub(super) fn gathered(&mut self, ui: &Main, links: Vec<Link>, left: usize) {
+        let Some(holder) = self.organizing.dropping.pop_front() else {
             return;
         };
-        let paths = self.targets();
-        match self
-            .organizing
-            .store()
-            .and_then(|store| store.remove(&album, &paths))
+        let name = self.holder_name(&holder);
+        let media = self.holder_media(&holder);
+        let total = links.len();
+        let links: Vec<Link> = links
+            .into_iter()
+            .filter(|link| fits(media, link.path()))
+            .collect();
+        let mut notes = String::new();
+        if links.len() < total {
+            notes.push_str(&format!(
+                " {} of another kind stayed out.",
+                count(total - links.len(), "file", "files")
+            ));
+        }
+        if left > 0 {
+            notes.push_str(&format!(
+                " {} stayed out: Medley does not open them, could not read them, or a drop \
+                 holds no more.",
+                count(left, "file", "files")
+            ));
+        }
+        if links.is_empty() {
+            ui.set_browser_status(format!("Nothing was added to {name}.{notes}").into());
+            return;
+        }
+        let result = self.add_to(&holder, &links);
+        let added = matches!(result, Ok(n) if n > 0);
+        let message = Self::added(&name, result, 0, ("file", "files")) + &notes;
+        self.reload_albums(ui);
+        // The list shows anew only while it is what shows and nothing else is opening.
+        let browse = ui.global::<Organizer>().get_browse();
+        if added
+            && let Holder::Album(album) = &holder
+            && self.pane_album(browse) == Some(album)
         {
+            let album = album.clone();
+            self.open_on_shelf(ui, &album);
+        } else if added
+            && browse == Pane::Photos as i32
+            && self.organizing.pending.is_none()
+            && self.organizing.holder().as_ref() == Some(&holder)
+        {
+            self.reopen(ui, Some(message));
+            return;
+        }
+        ui.set_browser_status(message.into());
+    }
+
+    /// Puts photos into a list of the store; returns how many went in.
+    fn add_to(&self, holder: &Holder, links: &[Link]) -> Result<usize, albums::Error> {
+        self.organizing.store().and_then(|store| match holder {
+            Holder::Album(album) => store.add(album, links),
+            Holder::Collection(collection) => store.add_to_collection(collection, links),
+            Holder::Favorites => store.star(links),
+        })
+    }
+
+    /// Takes photos out of a list of the store; returns how many left it.
+    fn remove_from(&self, holder: &Holder, paths: &[PathBuf]) -> Result<usize, albums::Error> {
+        self.organizing.store().and_then(|store| match holder {
+            Holder::Album(album) => store.remove(album, paths),
+            Holder::Collection(collection) => store.remove_from_collection(collection, paths),
+            Holder::Favorites => store.unstar(paths),
+        })
+    }
+
+    /// The photos a list of the store holds, as it is now.
+    pub(super) fn holder_links(&self, holder: &Holder) -> Result<Vec<Link>, albums::Error> {
+        let store = self.organizing.store()?;
+        match holder {
+            Holder::Album(album) => Ok(store.album(album)?.photos().to_vec()),
+            Holder::Collection(collection) => store
+                .shelf()?
+                .collection(collection)
+                .map(|c| c.photos().to_vec())
+                .ok_or(albums::Error::Gone),
+            Holder::Favorites => Ok(store.shelf()?.all_favorites()),
+        }
+    }
+
+    /// A list's name, as messages give it.
+    fn holder_name(&self, holder: &Holder) -> String {
+        let shelf = &self.organizing.shelf;
+        match holder {
+            Holder::Album(album) => shelf.album(album).map(|a| a.name().to_owned()),
+            Holder::Collection(collection) => {
+                shelf.collection(collection).map(|c| c.name().to_owned())
+            }
+            Holder::Favorites => Some(albums::FAVORITES.to_owned()),
+        }
+        .unwrap_or_default()
+    }
+
+    /// The shelf a list stands on.
+    fn holder_media(&self, holder: &Holder) -> albums::Media {
+        let shelf = &self.organizing.shelf;
+        match holder {
+            Holder::Album(album) => shelf.media_of(album),
+            Holder::Collection(collection) => shelf
+                .collection(collection)
+                .map_or(albums::Media::Photos, albums::Collection::media),
+            Holder::Favorites => albums::Media::Photos,
+        }
+    }
+
+    /// How adding to `name` went, with the things named as `nouns`.
+    fn added(
+        name: &str,
+        result: Result<usize, albums::Error>,
+        unreadable: usize,
+        (one, many): (&str, &str),
+    ) -> String {
+        match result {
+            Ok(0) if unreadable > 0 => format!(
+                "Nothing was added.{}",
+                Self::left_out(unreadable, (one, many))
+            ),
+            Ok(0) => format!("{name} holds these {many} already."),
+            Ok(n) => format!(
+                "Added {} to {name}; only links are kept, the files stay where they are.{}",
+                count(n, one, many),
+                Self::left_out(unreadable, (one, many))
+            ),
+            Err(error) => error.to_string(),
+        }
+    }
+
+    /// Takes the chosen photos out of the album, or the collection, the list shows.
+    fn remove_from_album(&mut self, ui: &Main) {
+        let (holder, what) = match self.organizing.holder() {
+            Some(holder @ Holder::Album(_)) => (holder, "album"),
+            Some(holder @ Holder::Collection(_)) => (holder, "collection"),
+            _ => return,
+        };
+        let paths = self.targets();
+        match self.remove_from(&holder, &paths) {
             Ok(n) => {
                 self.reload_albums(ui);
                 self.drop_listed(ui, &paths);
                 let photos = count(n, "photo", "photos");
                 ui.set_browser_status(
-                    format!("Took {photos} out of the album. The files stay where they are.")
+                    format!("Took {photos} out of the {what}. The files stay where they are.")
                         .into(),
                 );
             }
@@ -606,7 +817,8 @@ impl Library {
                     shelf.album(id).map(|a| a.name()).unwrap_or_default()
                 ),
                 "Only the album's list is deleted. Its photos stay where they are, in their \
-                 folders and in other albums.",
+                 folders and in other albums."
+                    .to_owned(),
                 "Delete album",
             ),
             Plan::DeleteCollection(id) => (
@@ -614,12 +826,19 @@ impl Library {
                     "Delete the collection {}?",
                     shelf.collection(id).map(|c| c.name()).unwrap_or_default()
                 ),
-                "Its albums stay and stand alone; no photo changes.",
+                match shelf.collection(id).map_or(0, |c| c.photos().len()) {
+                    0 => "Its albums stay and stand alone; no photo changes.".to_owned(),
+                    n => format!(
+                        "Its albums stay and stand alone; its {} of its own leave the list, \
+                         the files stay where they are.",
+                        count(n, "photo", "photos")
+                    ),
+                },
                 "Delete collection",
             ),
             Plan::Move(..) => return,
         };
-        self.ask_plan(ui, plan, &title, text, Vec::new(), confirm);
+        self.ask_plan(ui, plan, &title, &text, Vec::new(), confirm);
     }
 
     /// Carries out the confirmed plan.
@@ -867,4 +1086,23 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             library.borrow_mut().confirm_plan(&ui);
         }
     });
+}
+
+/// Whether lists of a shelf hold files of their own beside albums: those of photos and videos,
+/// which the photo list shows.
+fn holds_files(media: albums::Media) -> bool {
+    matches!(media, albums::Media::Photos | albums::Media::Video)
+}
+
+/// Whether a file belongs on a shelf: tracks on Music, books on Books, photos and videos on
+/// the others.
+fn fits(media: albums::Media, path: &std::path::Path) -> bool {
+    let kind = files::kind_of(path);
+    match media {
+        albums::Media::Music => kind == Some(files::FileKind::Music),
+        albums::Media::Books => kind == Some(files::FileKind::Book),
+        albums::Media::Photos | albums::Media::Video => {
+            matches!(kind, Some(files::FileKind::Photo | files::FileKind::Video))
+        }
+    }
 }

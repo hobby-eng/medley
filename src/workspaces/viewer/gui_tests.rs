@@ -761,6 +761,20 @@ fn check_albums(ui: &Main, base: &Path, store: &Path) -> Outcome {
         "taken out of the album, the file stays"
     );
     assert!(base.join("sea.jpg").is_file());
+    // A file dropped on the open album goes into it and shows at once, with no Save.
+    ui.invoke_browser_drop(base.join("sea.jpg").to_string_lossy().as_ref().into());
+    wait(ui, "the dropped file in the album", |ui| {
+        names(ui).len() == 2
+    })?;
+    assert!(names(ui).iter().any(|n| n == "sea.jpg"));
+    assert!(organizer.get_in_album(), "the album still shows");
+    let lists: Vec<String> = std::fs::read_dir(store.join("albums"))?
+        .filter_map(|e| std::fs::read_to_string(e.ok()?.path()).ok())
+        .collect();
+    assert!(
+        lists.iter().any(|t| t.contains("/sea.jpg")),
+        "the album keeps the dropped file"
+    );
     check_collections(ui)
 }
 

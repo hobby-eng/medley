@@ -157,6 +157,8 @@ struct Library {
     printing: Option<io::PrintJob>,
     /// The photos Compare shows, for Save view.
     compared: std::cell::RefCell<Vec<PathBuf>>,
+    /// Files dropped on the window, gathered until the drop is over.
+    dropped: Vec<PathBuf>,
     /// The photos Move to trash asks about, while it asks, and those on their way to the trash.
     to_trash: Vec<PathBuf>,
     trashing: HashSet<PathBuf>,
@@ -435,6 +437,7 @@ impl Library {
             Event::Trashed(report) => self.trashed(ui, report),
             Event::Labelled(labels, message) => self.labelled(ui, labels, &message),
             Event::Listed(g, paths) if g == self.scan_id() => self.add_listed(ui, paths),
+            Event::Gathered(links, unreadable) => self.gathered(ui, links, unreadable),
             Event::Duplicates(g, sets, skipped, compared) if g == self.scan_id() => {
                 self.show_duplicates(ui, sets, skipped, compared)
             }
@@ -776,6 +779,7 @@ pub(super) fn wire(
         translation: translate::State::new(),
         printing: None,
         compared: std::cell::RefCell::default(),
+        dropped: Vec::new(),
         to_trash: Vec::new(),
         trashing: HashSet::new(),
     }));
@@ -868,16 +872,21 @@ fn wire_gallery(ui: &Main, state: &Rc<RefCell<Library>>) {
 }
 fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
     let (weak, library) = (ui.as_weak(), state.clone());
+    // The files of one drop come one by one; they are taken together once the drop is over.
     ui.on_browser_drop(move |path| {
-        if let Some(ui) = weak.upgrade() {
-            let s = library.borrow();
-            let path = PathBuf::from(path.as_str());
-            let request = if path.is_dir() {
-                Request::Folder(s.next_scan(), path)
-            } else {
-                Request::Files(s.scan_id(), vec![path])
-            };
-            s.send(&ui, request);
+        let Some(ui) = weak.upgrade() else { return };
+        let first = {
+            let mut s = library.borrow_mut();
+            s.dropped.push(PathBuf::from(path.as_str()));
+            s.dropped.len() == 1
+        };
+        if first {
+            let (weak, library) = (ui.as_weak(), library.clone());
+            Timer::single_shot(std::time::Duration::from_millis(50), move || {
+                if let Some(ui) = weak.upgrade() {
+                    library.borrow_mut().take_drop(&ui);
+                }
+            });
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());

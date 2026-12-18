@@ -35,6 +35,7 @@ impl Store {
             name: FAVORITES.to_owned(),
             media: super::super::Media::Photos,
             albums: categories.iter().map(|a| a.id.clone()).collect(),
+            photos: Vec::new(),
             kept: Vec::new(),
         })?;
         for album in &categories {

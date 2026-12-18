@@ -47,9 +47,10 @@ impl Library {
             count(going, "photo", "photos"),
             files::label(base)
         );
-        let text = "Each photo moves into a folder of its collection and album, made as needed. A \
-                    photo in several albums goes with the first and the others follow it; a name \
-                    taken there is never replaced.";
+        let text = "Each photo moves into a folder of its collection and album, or of its \
+                    collection alone for a collection's own photos, made as needed. A photo in \
+                    several albums goes with the first and the others follow it; a name taken \
+                    there is never replaced.";
         let confirm = if going == 0 { "" } else { "Arrange photos" };
         let lines = moves::describe_into(&plan, base);
         let base = Some(base.to_path_buf());
@@ -167,24 +168,20 @@ impl Library {
         problem
     }
 
-    /// Asks the worker to look for the shown album's missing photos in a folder.
+    /// Asks the worker to look for the missing photos of the album, or the collection, shown in
+    /// a folder.
     pub(super) fn choose_search_folder(&mut self, ui: &Main) {
-        let Some(album) = self.organizing.album().cloned() else {
-            return;
+        use super::organize::Holder;
+        let holder = match self.organizing.holder() {
+            Some(holder @ (Holder::Album(_) | Holder::Collection(_))) => holder,
+            _ => return,
         };
-        match self
-            .organizing
-            .store()
-            .and_then(|store| store.album(&album))
-        {
-            Ok(album) => {
+        match self.holder_links(&holder) {
+            Ok(links) => {
                 ui.set_browser_status(
                     "Choose the folder to look for the missing photos in…".into(),
                 );
-                self.send(
-                    ui,
-                    Request::FindMissing(self.scan_id(), album.photos().to_vec()),
-                );
+                self.send(ui, Request::FindMissing(self.scan_id(), links));
             }
             Err(error) => ui.set_browser_status(error.to_string().into()),
         }

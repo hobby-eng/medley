@@ -158,6 +158,43 @@ impl Store {
         Ok(added)
     }
 
+    /// Adds photos to the collection itself, beside its albums; returns how many were added.
+    /// Favorites keeps its photos in its categories and its list of stars instead.
+    pub fn add_to_collection(&self, collection: &Id, photos: &[Link]) -> Result<usize, Error> {
+        built_in(collection)?;
+        let mut held = self
+            .shelf()?
+            .collection(collection)
+            .cloned()
+            .ok_or(Error::Gone)?;
+        if !matches!(held.media, super::Media::Photos | super::Media::Video) {
+            return Err(Error::WrongShelf);
+        }
+        let added = super::add_links(&mut held.photos, photos)?;
+        if added > 0 {
+            self.save_collection(&held)?;
+        }
+        Ok(added)
+    }
+
+    /// Takes photos out of the collection itself; the files stay. Returns how many.
+    pub fn remove_from_collection(
+        &self,
+        collection: &Id,
+        paths: &[PathBuf],
+    ) -> Result<usize, Error> {
+        let mut held = self
+            .shelf()?
+            .collection(collection)
+            .cloned()
+            .ok_or(Error::Gone)?;
+        let removed = super::remove_links(&mut held.photos, paths);
+        if removed > 0 {
+            self.save_collection(&held)?;
+        }
+        Ok(removed)
+    }
+
     /// Takes photos out of the album; the files stay. Returns how many were taken out.
     pub fn remove(&self, album: &Id, paths: &[PathBuf]) -> Result<usize, Error> {
         let mut held = self.album(album)?;
@@ -233,6 +270,7 @@ impl Store {
             name,
             media,
             albums: Vec::new(),
+            photos: Vec::new(),
             kept: Vec::new(),
         };
         self.save_collection(&collection)?;
@@ -295,9 +333,9 @@ impl Store {
         Ok(())
     }
 
-    /// Points the links of every album at the new paths of photos that Medley renamed or moved;
-    /// returns how many links changed. An album that cannot be saved does not stop the others;
-    /// the first such failure is returned once every album was tried.
+    /// Points the links of every album and collection at the new paths of photos that Medley
+    /// renamed or moved; returns how many links changed. A list that cannot be saved does not
+    /// stop the others; the first such failure is returned once every list was tried.
     pub fn relink(&self, moves: &[(PathBuf, PathBuf)]) -> Result<usize, Error> {
         let map: HashMap<&Path, &Path> = moves
             .iter()
@@ -318,6 +356,17 @@ impl Store {
             let n = held.relink(&map);
             if n > 0 {
                 match self.save_album(&held) {
+                    Ok(()) => changed += n,
+                    Err(error) => {
+                        failure.get_or_insert(error);
+                    }
+                }
+            }
+        }
+        for mut held in shelf.collections {
+            let n = super::relink_links(&mut held.photos, &map);
+            if n > 0 {
+                match self.save_collection(&held) {
                     Ok(()) => changed += n,
                     Err(error) => {
                         failure.get_or_insert(error);
@@ -460,6 +509,54 @@ mod tests {
 
     fn link(path: &str) -> Link {
         Link::new(PathBuf::from(path), 10)
+    }
+
+    #[test]
+    fn a_collection_holds_photos_of_its_own() -> Result<(), Box<dyn std::error::Error>> {
+        let (store, base) = store()?;
+        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+            let trips = store.create_collection("Trips")?;
+            let sea = store.create_album("Sea", "", Some(&trips), "")?;
+            store.add(&sea, &[link("/p/a.jpg")])?;
+            assert_eq!(
+                store.add_to_collection(&trips, &[link("/p/a.jpg"), link("/p/b.jpg")])?,
+                2
+            );
+            assert_eq!(store.add_to_collection(&trips, &[link("/p/b.jpg")])?, 0);
+            assert_eq!(
+                store.add_to_collection(&Id::favorites(), &[link("/p/c.jpg")]),
+                Err(Error::BuiltIn),
+                "Favorites takes stars, not photos of its own"
+            );
+            let songs = store.create_collection_on("Songs", crate::albums::Media::Music)?;
+            assert_eq!(
+                store.add_to_collection(&songs, &[link("/m/a.mp3")]),
+                Err(Error::WrongShelf),
+                "music stays in albums"
+            );
+            // Moved by Medley, the photo keeps its place in the collection.
+            assert_eq!(store.relink(&[("/p/b.jpg".into(), "/q/b.jpg".into())])?, 1);
+            let shelf = store.shelf()?;
+            let held = shelf.collection(&trips).ok_or("no collection")?;
+            assert_eq!(held.photos(), &[link("/p/a.jpg"), link("/q/b.jpg")]);
+            assert_eq!(shelf.count_on(crate::albums::Media::Photos), 2);
+            // Arranged, a photo of an album goes with the album; the collection's own photos
+            // lie in the collection's folder.
+            let placed = shelf.arrangement();
+            assert!(placed.contains(&("/p/a.jpg".into(), PathBuf::from("Trips/Sea"))));
+            assert!(placed.contains(&("/q/b.jpg".into(), PathBuf::from("Trips"))));
+            assert_eq!(
+                store.remove_from_collection(&trips, &["/q/b.jpg".into()])?,
+                1
+            );
+            assert_eq!(
+                store.shelf()?.collection(&trips).map(|c| c.photos().len()),
+                Some(1)
+            );
+            Ok(())
+        })();
+        std::fs::remove_dir_all(base)?;
+        result
     }
 
     #[test]

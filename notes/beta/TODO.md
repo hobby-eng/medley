@@ -807,7 +807,7 @@ already done in Settings.
      others, turned, flipped, made see-through and cropped; Save writes the result.
 148. done (2026-12-18). Keys in the viewer: Del asks whether to delete the file (to the
      trash), with "Do not ask again", then deletes; F2 renames; other usual keys alike.
-149. asked (2026-12-18). With a collection or album of the Photos shelf open, files
+149. done (2026-12-18), but for Medley's own list (177). With a collection or album of the Photos shelf open, files
      dragged into the window go into it and show at once. A photo goes into a collection itself
      or into an album, not only into an album inside a collection. What goes in stays, kept
      automatically, with no Save: only the list of links is kept; the files stay where they are.
@@ -942,3 +942,9 @@ already done in Settings.
      it); Select the page; Go to page…; Contents; Find…; Reading mode (Pages, Chapter,
      Continuous); Font size larger or smaller; Theme (light, sepia, dark); Full screen. Notes and
      highlights stay with the book's bookmarks and go out with Export notes….
+
+177. asked (2026-12-18). Photos dragged from Medley's own list onto an album or a collection
+     of the side panels go into it, as files from the file manager do (149). Slint 1.19's
+     DragArea carries a DataTransfer that only its unstable API builds, so this needs a drag of
+     Medley's own: a tile pressed and moved carries the selection, and the side panel's row under
+     the pointer takes it when let go.

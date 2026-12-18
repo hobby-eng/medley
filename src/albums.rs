@@ -1,6 +1,6 @@
 //! Albums and collections: named lists of references to photos that stay where they are. An album
 //! holds photos and carries categories, which work like tags for albums; a collection holds
-//! albums, and an album may also stand alone. Nothing here moves, renames or changes a photo.
+//! albums and photos of its own, and an album may also stand alone. Nothing here moves, renames or changes a photo.
 //! Each album and each collection is one small text file of a [`Store`].
 //!
 //! Favorites is a collection every store has: its albums are the favorite categories, Travel,
@@ -63,6 +63,8 @@ pub enum Error {
     NotPrivate(String),
     /// Favorites and its list of starred photos are built in: they are never deleted or renamed.
     BuiltIn,
+    /// Only collections of photos and videos hold files of their own beside their albums.
+    WrongShelf,
 }
 
 impl std::fmt::Display for Error {
@@ -79,7 +81,10 @@ impl std::fmt::Display for Error {
             Self::TooManyCategories => {
                 write!(f, "An album has at most {MAX_CATEGORIES} categories.")
             }
-            Self::TooManyPhotos => write!(f, "An album holds at most {MAX_PHOTOS} photos."),
+            Self::TooManyPhotos => write!(
+                f,
+                "An album or a collection holds at most {MAX_PHOTOS} photos."
+            ),
             Self::TooMany => write!(
                 f,
                 "Medley keeps at most {MAX_ALBUMS} albums and {MAX_COLLECTIONS} collections."
@@ -87,6 +92,10 @@ impl std::fmt::Display for Error {
             Self::BuiltIn => write!(
                 f,
                 "{FAVORITES} is built in and cannot be deleted or renamed."
+            ),
+            Self::WrongShelf => write!(
+                f,
+                "Only collections of photos and videos hold files of their own."
             ),
             Self::Broken(file) => write!(
                 f,
@@ -226,13 +235,7 @@ impl Album {
         if self.media != Media::Photos {
             out.push_str(&format!("media = {}\n", self.media.key()));
         }
-        for link in &self.photos {
-            out.push_str(&format!(
-                "photo = {} {}\n",
-                link.size,
-                text::encode_path(&link.path)
-            ));
-        }
+        write_links(&mut out, &self.photos);
         keep_lines(&mut out, &self.kept);
         out
     }
@@ -272,12 +275,7 @@ impl Album {
                 Some(("category", value)) if album.categories.len() < MAX_CATEGORIES => {
                     clean_name(value).map(|c| album.categories.push(c)).is_ok()
                 }
-                Some(("photo", value)) if album.photos.len() < MAX_PHOTOS => {
-                    let link = value.split_once(' ').and_then(|(size, path)| {
-                        Some(Link::new(text::decode_path(path)?, size.parse().ok()?))
-                    });
-                    link.map(|l| album.photos.push(l)).is_some()
-                }
+                Some(("photo", value)) => read_link(&mut album.photos, value),
                 _ => false,
             };
             if !read {
@@ -287,47 +285,81 @@ impl Album {
         (!album.name.is_empty()).then_some(album)
     }
 
-    /// Adds the photos the album does not hold yet; returns how many were added.
     fn add(&mut self, links: &[Link]) -> Result<usize, Error> {
-        let mut held: HashSet<PathBuf> = self.photos.iter().map(|l| l.path.clone()).collect();
-        let new: Vec<Link> = links
-            .iter()
-            .filter(|link| held.insert(link.path.clone()))
-            .cloned()
-            .collect();
-        if self.photos.len() + new.len() > MAX_PHOTOS {
-            return Err(Error::TooManyPhotos);
-        }
-        let added = new.len();
-        self.photos.extend(new);
-        Ok(added)
+        add_links(&mut self.photos, links)
     }
 
-    /// Drops the photos at these paths; returns how many were dropped.
     fn remove(&mut self, paths: &[PathBuf]) -> usize {
-        let gone: HashSet<&Path> = paths.iter().map(PathBuf::as_path).collect();
-        let before = self.photos.len();
-        self.photos
-            .retain(|link| !gone.contains(link.path.as_path()));
-        before - self.photos.len()
+        remove_links(&mut self.photos, paths)
     }
 
-    /// Points links at the new paths of moved or renamed photos; returns how many changed. A
-    /// photo moved onto a path the album holds already is listed once.
     fn relink(&mut self, moves: &HashMap<&Path, &Path>) -> usize {
-        let mut changed = 0;
-        for link in &mut self.photos {
-            if let Some(to) = moves.get(link.path.as_path()) {
-                link.path = to.to_path_buf();
-                changed += 1;
-            }
-        }
-        if changed > 0 {
-            let mut seen = HashSet::new();
-            self.photos.retain(|link| seen.insert(link.path.clone()));
-        }
-        changed
+        relink_links(&mut self.photos, moves)
     }
+}
+
+/// A list's photo line, `photo = <size> <path>`, read onto `photos`; false when it does not
+/// read or the list is full.
+fn read_link(photos: &mut Vec<Link>, value: &str) -> bool {
+    if photos.len() >= MAX_PHOTOS {
+        return false;
+    }
+    let link = value
+        .split_once(' ')
+        .and_then(|(size, path)| Some(Link::new(text::decode_path(path)?, size.parse().ok()?)));
+    link.map(|l| photos.push(l)).is_some()
+}
+
+/// The photo lines of a list.
+fn write_links(out: &mut String, photos: &[Link]) {
+    for link in photos {
+        out.push_str(&format!(
+            "photo = {} {}\n",
+            link.size,
+            text::encode_path(&link.path)
+        ));
+    }
+}
+
+/// Adds the photos a list does not hold yet; returns how many were added.
+fn add_links(photos: &mut Vec<Link>, links: &[Link]) -> Result<usize, Error> {
+    let mut held: HashSet<PathBuf> = photos.iter().map(|l| l.path.clone()).collect();
+    let new: Vec<Link> = links
+        .iter()
+        .filter(|link| held.insert(link.path.clone()))
+        .cloned()
+        .collect();
+    if photos.len() + new.len() > MAX_PHOTOS {
+        return Err(Error::TooManyPhotos);
+    }
+    let added = new.len();
+    photos.extend(new);
+    Ok(added)
+}
+
+/// Drops the photos at these paths from a list; returns how many were dropped.
+fn remove_links(photos: &mut Vec<Link>, paths: &[PathBuf]) -> usize {
+    let gone: HashSet<&Path> = paths.iter().map(PathBuf::as_path).collect();
+    let before = photos.len();
+    photos.retain(|link| !gone.contains(link.path.as_path()));
+    before - photos.len()
+}
+
+/// Points a list's links at the new paths of moved or renamed photos; returns how many changed.
+/// A photo moved onto a path the list holds already is listed once.
+fn relink_links(photos: &mut Vec<Link>, moves: &HashMap<&Path, &Path>) -> usize {
+    let mut changed = 0;
+    for link in photos.iter_mut() {
+        if let Some(to) = moves.get(link.path.as_path()) {
+            link.path = to.to_path_buf();
+            changed += 1;
+        }
+    }
+    if changed > 0 {
+        let mut seen = HashSet::new();
+        photos.retain(|link| seen.insert(link.path.clone()));
+    }
+    changed
 }
 
 /// The shelves the collections stand on, one for each kind of file.
@@ -379,6 +411,8 @@ pub struct Collection {
     name: String,
     media: Media,
     albums: Vec<Id>,
+    /// Photos the collection holds itself, beside its albums.
+    photos: Vec<Link>,
     /// Lines Medley does not read, written back as they were.
     kept: Vec<String>,
 }
@@ -394,9 +428,20 @@ impl Collection {
         &self.name
     }
 
+    /// The photos the collection holds itself, in the order they were added.
+    pub fn photos(&self) -> &[Link] {
+        &self.photos
+    }
+
+    /// The shelf the collection stands on.
+    pub fn media(&self) -> Media {
+        self.media
+    }
+
     fn text(&self) -> String {
         let mut out = format!(
-            "# Medley collection. Each album line names a file in the albums folder.\nname = {}\n",
+            "# Medley collection. Each album line names a file in the albums folder; each photo\n\
+             # line holds the size of a file of its own in bytes and its path.\nname = {}\n",
             self.name
         );
         // A collection of photos writes no line, as before shelves were.
@@ -406,6 +451,7 @@ impl Collection {
         for album in &self.albums {
             out.push_str(&format!("album = {}\n", album.as_str()));
         }
+        write_links(&mut out, &self.photos);
         keep_lines(&mut out, &self.kept);
         out
     }
@@ -416,6 +462,7 @@ impl Collection {
             name: String::new(),
             media: Media::Photos,
             albums: Vec::new(),
+            photos: Vec::new(),
             kept: Vec::new(),
         };
         for (pair, line) in text::entries(source) {
@@ -441,6 +488,7 @@ impl Collection {
                         None => false,
                     }
                 }
+                Some(("photo", value)) => read_link(&mut collection.photos, value),
                 _ => false,
             };
             if !read {
@@ -553,8 +601,8 @@ impl Shelf {
             .collect()
     }
 
-    /// How many different files a shelf's albums hold; the photos' shelf counts the favorites
-    /// and the albums no collection holds too.
+    /// How many different files a shelf's albums and collections hold; the photos' shelf
+    /// counts the favorites and the albums no collection holds too.
     pub fn count_on(&self, media: Media) -> usize {
         let mut seen: HashSet<&Path> = HashSet::new();
         let shelves = self.media_map();
@@ -562,6 +610,15 @@ impl Shelf {
             if shelves.get(&album.id) == Some(&media) {
                 seen.extend(album.photos.iter().map(|link| link.path.as_path()));
             }
+        }
+        // Favorites holds its photos in its categories and its stars, never lines of its own.
+        let favorites = Id::favorites();
+        for collection in self
+            .collections
+            .iter()
+            .filter(|c| c.media == media && c.id != favorites)
+        {
+            seen.extend(collection.photos.iter().map(|link| link.path.as_path()));
         }
         if media == Media::Photos {
             seen.extend(self.starred.iter().map(|link| link.path.as_path()));
@@ -587,20 +644,23 @@ impl Shelf {
     }
 
     /// Tools → Arrange files by collections…: each listed photo once, with the folders it goes
-    /// into, `Collection/Album`: the collections in their order, Favorites left out, then the
-    /// albums no collection holds under "Albums without a collection". A photo in several albums
-    /// goes with the first and stays listed by the others, which follow it.
+    /// into, `Collection/Album`, or `Collection` for a collection's own photos after its albums:
+    /// the collections in their order, Favorites left out, then the albums no collection holds
+    /// under "Albums without a collection". A photo in several lists goes with the first and
+    /// stays listed by the others, which follow it.
     pub fn arrangement(&self) -> Vec<(PathBuf, PathBuf)> {
         let favorites = Id::favorites();
         let mut seen = HashSet::new();
         let mut placed = Vec::new();
-        let mut place = |collection: &str, album: &Album| {
-            let folder = PathBuf::from(folder_name(collection)).join(folder_name(album.name()));
-            for link in &album.photos {
+        let mut place = |folder: PathBuf, photos: &[Link]| {
+            for link in photos {
                 if seen.insert(link.path().to_path_buf()) {
                     placed.push((link.path().to_path_buf(), folder.clone()));
                 }
             }
+        };
+        let within = |collection: &str, album: &Album| {
+            PathBuf::from(folder_name(collection)).join(folder_name(album.name()))
         };
         // Only photos are arranged: music and books keep their own places.
         let shelves = self.media_map();
@@ -611,11 +671,16 @@ impl Shelf {
             .filter(|c| c.id != favorites && c.media == Media::Photos)
         {
             for album in self.albums_of(collection).into_iter().filter(|a| photos(a)) {
-                place(collection.name(), album);
+                place(within(collection.name(), album), &album.photos);
             }
+            // The collection's own photos lie in its folder, beside its albums' folders.
+            place(
+                PathBuf::from(folder_name(collection.name())),
+                &collection.photos,
+            );
         }
         for album in self.standalone().into_iter().filter(|a| photos(a)) {
-            place("Albums without a collection", album);
+            place(within("Albums without a collection", album), &album.photos);
         }
         placed
     }
@@ -824,6 +889,21 @@ mod tests {
             media: Media::Photos,
             kept: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_collection_reads_its_photos_wherever_an_older_medley_left_them() {
+        // An older Medley keeps the photo lines it does not read after its own lines.
+        let id = Id::parse("00000000000000ab").unwrap();
+        let text = "# Medley collection.\nname = Trips\nalbum = 00000000000000cd\n\
+                    # Lines this version of Medley does not read, kept as they were:\n\
+                    photo = 7 /p/sea.jpg\nmood = calm\n";
+        let read = Collection::parse(id.clone(), text).unwrap();
+        assert_eq!(read.photos(), &[Link::new("/p/sea.jpg".into(), 7)]);
+        let again = Collection::parse(id, &read.text()).unwrap();
+        assert_eq!(again.photos().len(), 1, "written once, read once");
+        assert_eq!(again.text().matches("photo = ").count(), 1);
+        assert!(again.text().contains("mood = calm"));
     }
 
     #[test]

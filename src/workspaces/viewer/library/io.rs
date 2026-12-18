@@ -74,6 +74,9 @@ pub(super) enum Request {
     CleanAll(u64, Vec<PathBuf>, Choice),
     Select(u64, PathBuf),
     BackgroundSelect(u64, PathBuf),
+    /// The files of a drop that go into an album or a collection, with their sizes: each file,
+    /// and a dropped folder's own files.
+    Gather(Vec<PathBuf>),
     Edit(u64, Change),
     Save(u64, SaveRequest),
     Clean(u64, Choice),
@@ -311,6 +314,9 @@ pub(super) enum Event {
     /// The labels the sidecars of these photos hold after a change, and how it went.
     Labelled(Vec<Labelled>, String),
     Listed(u64, Vec<PathBuf>),
+    /// The files a drop gathered, with their sizes, and how many stayed out: files Medley does
+    /// not open, could not read, or past the most one drop takes.
+    Gathered(Vec<crate::albums::Link>, usize),
     /// Sets of listed photos with identical bytes, two or more in each, how many files were too
     /// large to compare and how many photos were compared.
     Duplicates(u64, Vec<Vec<PathBuf>>, usize, usize),
@@ -527,6 +533,11 @@ impl Worker {
                 Err(error) => send(&self.events, Event::ScanAborted(g, error))?,
             },
             Request::Files(g, paths) => self.add_files(g, paths)?,
+            Request::Gather(paths) => {
+                thumbnails::wait_while_held();
+                let (links, unreadable) = gather(paths);
+                send(&self.events, Event::Gathered(links, unreadable))?;
+            }
             Request::BackgroundSelect(g, path) => {
                 self.deferred.preview = Some((g, path));
             }
@@ -835,10 +846,24 @@ fn folder_files(
     events: &mpsc::Sender<Event>,
     scan: &AtomicU64,
 ) -> Result<Vec<PathBuf>, String> {
+    let Some(files) = listed_in(&path, usize::MAX, || scan.load(Ordering::Relaxed) == g)? else {
+        return Ok(Vec::new());
+    };
+    send(events, Event::Folder(g, path))?;
+    Ok(files)
+}
+
+/// A folder's own files that Medley lists, without hidden subfolders' or any subfolder's, sorted
+/// by path, the first `most` of them; `None` once `still` says they are no longer wanted.
+fn listed_in(
+    path: &std::path::Path,
+    most: usize,
+    still: impl Fn() -> bool,
+) -> Result<Option<Vec<PathBuf>>, String> {
     let mut files = Vec::new();
-    for entry in std::fs::read_dir(&path).map_err(|e| e.to_string())? {
-        if scan.load(Ordering::Relaxed) != g {
-            return Ok(Vec::new());
+    for entry in std::fs::read_dir(path).map_err(|e| e.to_string())? {
+        if !still() {
+            return Ok(None);
         }
         let entry = entry.map_err(|e| e.to_string())?;
         let kind = entry.file_type().map_err(|e| e.to_string())?;
@@ -847,8 +872,43 @@ fn folder_files(
         }
     }
     files.sort();
-    send(events, Event::Folder(g, path))?;
-    Ok(files)
+    files.truncate(most);
+    Ok(Some(files))
+}
+
+/// The most files one drop puts into an album or a collection.
+const MOST_DROPPED: usize = 10_000;
+
+/// The files of a drop with their sizes: each file Medley lists, and a dropped folder's own
+/// files, at most `MOST_DROPPED`; also how many stayed out.
+fn gather(paths: Vec<PathBuf>) -> (Vec<crate::albums::Link>, usize) {
+    let mut found = Vec::new();
+    let mut left = 0;
+    for path in paths {
+        if path.is_dir() {
+            match listed_in(&path, usize::MAX, || true) {
+                Ok(Some(files)) => found.extend(files),
+                _ => left += 1,
+            }
+        } else if files::is_listed(&path) {
+            found.push(path);
+        } else {
+            left += 1;
+        }
+    }
+    left += found.len().saturating_sub(MOST_DROPPED);
+    found.truncate(MOST_DROPPED);
+    let links = found
+        .into_iter()
+        .filter_map(|path| match std::fs::metadata(&path) {
+            Ok(info) if info.is_file() => Some(crate::albums::Link::new(path, info.len())),
+            _ => {
+                left += 1;
+                None
+            }
+        })
+        .collect();
+    (links, left)
 }
 /// A photo for the models that look at it, faces and text: read as a regular file, decoded
 /// within memory limits by its content, turned upright as its EXIF orientation says, and shrunk

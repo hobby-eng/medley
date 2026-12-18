@@ -150,8 +150,8 @@ pub(super) const ENTRIES: &[Entry] = &[
         enabled: |s| viewer_photo(s) && s.state.in_album,
         run: |ui, _| organize(ui, Command::RemoveFromAlbum),
         help: Help::Text(
-            "In an album, Remove from album takes the selected photos out of it. The files \
-             stay.",
+            "In an album, or in a collection's own photos, Remove from album takes the selected \
+             photos out of it. The files stay.",
         ),
         ..Entry::new(Command::RemoveFromAlbum, "Remove from album")
     },
@@ -173,7 +173,8 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::Text(
             "Tools, Arrange files by collections… moves the photos albums list into folders \
              that follow them under a folder you choose, a folder for each collection with one \
-             for each of its albums, and Albums without a collection for the rest; Favorites \
+             for each of its albums and its own photos beside them, and Albums without a \
+             collection for the rest; Favorites \
              are left where they are. A list of every move comes first. A photo in several \
              albums goes with the first and the others follow it; a name taken there is never \
              replaced.",
@@ -205,7 +206,12 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, _| organize(ui, Command::OpenAlbum),
         help: Help::Text(
             "A click on an album, or Open album in its menu, lists its photos wherever they \
-             are. Photos that are no longer where the album says show as missing.",
+             are. Photos that are no longer where the album says show as missing. A collection \
+             of photos or videos holds photos of its own too, listed by its first row, Photos \
+             in it. Files dropped on the window from the file manager while an album, such a \
+             collection or Favorites is open go into it and show at once, kept with no Save: \
+             only links are kept and the files stay where they are; a dropped folder gives its \
+             own files, and only files of the shelf's kind go in.",
         ),
         ..Entry::new(Command::OpenAlbum, "Open album")
     },

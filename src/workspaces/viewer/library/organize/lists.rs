@@ -92,6 +92,23 @@ impl Library {
             });
             o.album_rows.push(Opening::AllFavorites);
         }
+        // A collection's own photos, beside its albums, open as a list of their own.
+        if let Some(collection) = collection
+            .filter(|c| !in_favorites && super::holds_files(c.media()) && !c.photos().is_empty())
+        {
+            rows.push(AlbumRow {
+                name: format!("Photos in {}", collection.name()).into(),
+                detail: format!(
+                    "{} of its own",
+                    count(collection.photos().len(), "photo", "photos")
+                )
+                .into(),
+                menu: false,
+                ..Default::default()
+            });
+            o.album_rows
+                .push(Opening::CollectionPhotos(collection.id().clone()));
+        }
         let mut previous = None;
         for album in albums {
             let heading = order.heading(album);
@@ -165,7 +182,11 @@ impl Library {
         let mut rows = Vec::new();
         o.shelf_rows.clear();
         let shown = o.shown.clone();
-        let current = |opening: &Opening| shown.as_ref() == Some(opening);
+        // A collection's own photos light up the collection's row.
+        let current = |opening: &Opening| match (shown.as_ref(), opening) {
+            (Some(Opening::CollectionPhotos(id)), Opening::Collection(row)) => id == row,
+            _ => shown.as_ref() == Some(opening),
+        };
         for collection in o.shelf.collections_on(o.media) {
             let opening = if *collection.id() == Id::favorites() {
                 Opening::AllFavorites

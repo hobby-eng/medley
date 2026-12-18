@@ -57,7 +57,7 @@ pub(super) struct State {
     listed_from: Option<PathBuf>,
     follows_main: bool,
     /// The album of the Music shelf the list shows, and how many of its tracks are missing.
-    album: Option<crate::albums::Id>,
+    pub(super) album: Option<crate::albums::Id>,
     missing: usize,
     /// A track chosen in the main list, which plays once its folder is listed here.
     asked: Option<PathBuf>,

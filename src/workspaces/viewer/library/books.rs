@@ -59,7 +59,7 @@ pub(super) struct State {
     listed_from: Option<PathBuf>,
     follows_main: bool,
     /// The album of the Books shelf the list shows, and how many of its books are missing.
-    album: Option<crate::albums::Id>,
+    pub(super) album: Option<crate::albums::Id>,
     missing: usize,
     open: Option<Open>,
     /// The book asked to open last, whose opening is still under way.
