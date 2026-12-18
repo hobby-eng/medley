@@ -828,20 +828,20 @@ already done in Settings.
      only decided by the photo's shape.
 155. asked (2026-12-18). Two fingers spread or pinched on a touchpad over the photo zoom
      it in and out, as the wheel does (preview, full screen, editor, Compare).
-156. reported (2026-12-18). Effects did not change the photo on a click: the click only
+156. done (2026-12-18). Effects did not change the photo on a click: the click only
      chose the effect, and Apply sat below every preview, out of view. A chosen effect shows on
      the result at once with its strength and size, live as they move; Apply and the sliders stay fixed outside the scrolling area, always in view;
      only the previews scroll; another effect or tool drops one not applied.
-157. reported (2026-12-18). Replace colour: an empty "With" showed as a white square, so
+157. done (2026-12-18). Replace colour: an empty "With" showed as a white square, so
      Apply looked broken. An empty colour shows as empty with "Choose a colour", Apply says what
      it waits for, and a click on a colour square opens one colour picker shared by every
      colour field (Replace colour, text, drawing, Join's background), with two tabs: Simple, the
      main colours as plain swatches, and Palette, the whole spectrum (a saturation and brightness
      square, a hue strip) with #RRGGBB.
-158. reported (2026-12-18). Ctrl+C and Ctrl+V did not work in a field (a colour code):
+158. done (2026-12-18). Ctrl+C and Ctrl+V did not work in a field (a colour code):
      in every text field of Medley the usual editing keys (copy, cut, paste, select all, undo)
      work, before any command of the window.
-159. reported (2026-12-18). Replace colour #B03F79 with #4F587F at tolerance 45 on a photo
+159. done (2026-12-18). Replace colour #B03F79 with #4F587F at tolerance 45 on a photo
      did not turn the pink MYPLAYROOM letters blue; something else seemed to change. Check the
      colour distance, the live preview and what the tolerance means; the result must change the
      colour picked.

@@ -3,6 +3,7 @@
 // thread and keeps the last page, the bookmarks and the notes in Medley's own data.
 import { ListView, LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
+import { Typing } from "common/typing.slint";
 import { Picker } from "common/widgets.slint";
 import { Action, Caption, Heading, Rule } from "common/browser.slint";
 
@@ -128,6 +129,7 @@ export component BooksPane inherits VerticalLayout {
             }
         }
         key-pressed(e) => {
+            if Typing.keeps(e) { return accept; }
             if e.text == Key.RightArrow || e.text == Key.PageDown || e.text == " " { Books.go(Books.page + 1); return accept; }
             if e.text == Key.LeftArrow || e.text == Key.PageUp { Books.go(Books.page - 1); return accept; }
             if e.text == Key.Home { Books.go(1); return accept; }

@@ -125,6 +125,23 @@ impl Effect {
     }
 }
 
+/// The photo with `effect` laid over it, as `apply` lays it, where the photo is small enough for
+/// effects (`fits`); else why not.
+pub fn checked(
+    image: &DynamicImage,
+    effect: Effect,
+    strength: u8,
+    size: u8,
+) -> Result<DynamicImage, String> {
+    if !fits(image.width(), image.height()) {
+        return Err(format!(
+            "Effects work on photos of up to {} megapixels; resize the photo first.",
+            MAX_PIXELS / 1_000_000
+        ));
+    }
+    Ok(apply(image, effect, strength, size))
+}
+
 /// The photo with `effect` laid over it at `strength`, 0 to 100, and `size`, 1 to 100, for the
 /// effects that have one; 0 changes nothing. An effect that counts (Raindrops) takes the strength
 /// as its amount and is laid on whole.

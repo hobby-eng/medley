@@ -435,8 +435,9 @@ fn check_rename(ui: &Main, base: &Path) -> Outcome {
     ui.set_browser_status("".into());
     ui.invoke_remove_tags();
     // Renames wait until the worker has written the change beside the photo.
+    // The tag list follows the message on a busy computer.
     wait(ui, "the tags taken off beside the photo", |ui| {
-        ui.get_browser_status().contains("Tags kept beside")
+        ui.get_browser_status().contains("Tags kept beside") && ui.get_tags().row_count() == 0
     })?;
     assert_eq!(
         ui.get_browser_caption(),

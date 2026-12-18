@@ -1,25 +1,56 @@
-//! Native file drops and full-screen transitions; public paths never enter password fields.
+//! Native file drops, full-screen transitions, and Ctrl with a letter on any keyboard layout;
+//! public paths never enter password fields.
 use super::*;
 #[cfg(target_os = "linux")]
 mod wayland;
-use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+use slint::winit_030::winit::event::{KeyEvent, WindowEvent};
+use slint::winit_030::winit::keyboard::{Key, KeyCode, ModifiersState, PhysicalKey};
+use slint::winit_030::{EventResult, WinitWindowAccessor};
 
 pub(super) fn wire(ui: &Main) -> Timer {
     let timer = Timer::default();
     #[cfg(target_os = "linux")]
     wire_wayland(&timer, ui);
     let weak = ui.as_weak();
-    ui.window().on_winit_window_event(move |_, event| {
-        let WindowEvent::DroppedFile(path) = event else {
-            return EventResult::Propagate;
-        };
-        if let Some(ui) = weak.upgrade()
-            && ui.window().is_visible()
-        {
-            drop_file(&ui, path);
-        }
-        EventResult::PreventDefault
-    });
+    let mut held = ModifiersState::empty();
+    ui.window()
+        .on_winit_window_event(move |window, event| match event {
+            WindowEvent::ModifiersChanged(modifiers) => {
+                held = modifiers.state();
+                EventResult::Propagate
+            }
+            // Ctrl with a letter of another alphabet, such as Ctrl+С on a Russian layout, comes
+            // as the Latin letter of the same key: shortcuts, and Copy, Paste, Cut and Select all
+            // in a text field, work whatever the layout.
+            // A key the system reports as held when the window gains the focus is no press.
+            WindowEvent::KeyboardInput {
+                event,
+                is_synthetic: false,
+                ..
+            } if held.control_key() && !held.alt_key() => {
+                let Some(letter) = latin_letter(event, held.shift_key()) else {
+                    return EventResult::Propagate;
+                };
+                let text = slint::SharedString::from(letter);
+                window.dispatch_event(if !event.state.is_pressed() {
+                    slint::platform::WindowEvent::KeyReleased { text }
+                } else if event.repeat {
+                    slint::platform::WindowEvent::KeyPressRepeated { text }
+                } else {
+                    slint::platform::WindowEvent::KeyPressed { text }
+                });
+                EventResult::PreventDefault
+            }
+            WindowEvent::DroppedFile(path) => {
+                if let Some(ui) = weak.upgrade()
+                    && ui.window().is_visible()
+                {
+                    drop_file(&ui, path);
+                }
+                EventResult::PreventDefault
+            }
+            _ => EventResult::Propagate,
+        });
     let weak = ui.as_weak();
     ui.on_window_control(move |action| {
         if let Some(ui) = weak.upgrade() {
@@ -37,6 +68,57 @@ pub(super) fn wire(ui: &Main) -> Timer {
         }
     });
     timer
+}
+
+/// The Latin letter at the place of a key that typed a letter of another alphabet, upper case
+/// with Shift; none for a Latin letter or another key.
+fn latin_letter(event: &KeyEvent, shift: bool) -> Option<String> {
+    const LETTERS: [(KeyCode, char); 26] = [
+        (KeyCode::KeyA, 'a'),
+        (KeyCode::KeyB, 'b'),
+        (KeyCode::KeyC, 'c'),
+        (KeyCode::KeyD, 'd'),
+        (KeyCode::KeyE, 'e'),
+        (KeyCode::KeyF, 'f'),
+        (KeyCode::KeyG, 'g'),
+        (KeyCode::KeyH, 'h'),
+        (KeyCode::KeyI, 'i'),
+        (KeyCode::KeyJ, 'j'),
+        (KeyCode::KeyK, 'k'),
+        (KeyCode::KeyL, 'l'),
+        (KeyCode::KeyM, 'm'),
+        (KeyCode::KeyN, 'n'),
+        (KeyCode::KeyO, 'o'),
+        (KeyCode::KeyP, 'p'),
+        (KeyCode::KeyQ, 'q'),
+        (KeyCode::KeyR, 'r'),
+        (KeyCode::KeyS, 's'),
+        (KeyCode::KeyT, 't'),
+        (KeyCode::KeyU, 'u'),
+        (KeyCode::KeyV, 'v'),
+        (KeyCode::KeyW, 'w'),
+        (KeyCode::KeyX, 'x'),
+        (KeyCode::KeyY, 'y'),
+        (KeyCode::KeyZ, 'z'),
+    ];
+    let Key::Character(typed) = &event.logical_key else {
+        return None;
+    };
+    if typed.is_ascii() {
+        return None;
+    }
+    let PhysicalKey::Code(code) = event.physical_key else {
+        return None;
+    };
+    let letter = LETTERS.iter().find(|(key, _)| *key == code)?.1;
+    Some(
+        if shift {
+            letter.to_ascii_uppercase()
+        } else {
+            letter
+        }
+        .to_string(),
+    )
 }
 
 fn drop_file(ui: &Main, path: &std::path::Path) {

@@ -327,7 +327,7 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
-    ui.on_edit_replace(move || {
+    ui.on_edit_live(move || {
         if let Some(ui) = weak.upgrade() {
             send_live(&ui, &library);
         }
@@ -338,11 +338,15 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
             send_change(&ui, &library, session::Change::Pick(x, y));
         }
     });
-    ui.on_colour_of(|text| match parse(&text) {
+    let colours = ui.global::<super::super::Colours>();
+    colours.on_of(|text| match parse(&text) {
         Some([r, g, b]) => slint::Color::from_rgb_u8(r, g, b),
         None => slint::Color::from_argb_u8(0, 0, 0, 0),
     });
-    ui.on_colour_valid(|text| parse(&text).is_some());
+    colours.on_valid(|text| parse(&text).is_some());
+    colours.on_code(|colour| {
+        crate::media::replace::hex([colour.red(), colour.green(), colour.blue()]).into()
+    });
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_edit_histogram_wanted(move |wanted| {
         if let Some(ui) = weak.upgrade() {
@@ -573,6 +577,16 @@ pub(super) fn live_to(ui: &Main, library: &Library) {
     let levels = levels_of(&ui.get_levels());
     // Tenths of a degree; the window keeps degrees.
     let angle = (ui.get_edit_angle() * 10.0).round().clamp(-450.0, 450.0) as i16;
+    let effect = ui.get_effect_settings();
+    let look = crate::media::effects::Effect::from_index(effect.choice).map(|effect_kind| {
+        // Sliders 1 to 100.
+        let level = |value: f32| value.round().clamp(1.0, 100.0) as u8;
+        session::Look {
+            effect: effect_kind,
+            strength: level(effect.strength),
+            size: level(effect.size),
+        }
+    });
     let live = session::Live {
         angle,
         tone: adjust_of(&ui.get_tone()),
@@ -580,6 +594,7 @@ pub(super) fn live_to(ui: &Main, library: &Library) {
         curve: Curve::new(levels.channel, &curve_points(ui)),
         replace,
         mark: replace.is_some() && replacing.mark,
+        look,
     };
     library.send(
         ui,

@@ -1,0 +1,26 @@
+// Keys a text field keeps while it has the focus, even those it does not use, such as Ctrl+Y or
+// any editing key in a field that can only be read: no window command runs on them, so typing
+// never copies the photo, undoes an edit of it or turns to the next one. Ctrl with Shift passes
+// on, except Ctrl+Shift+Z (redo): those are the window's shortcuts.
+export global Typing {
+    public pure function keeps(e: KeyEvent) -> bool {
+        if !TextInputInterface.text-input-focused || e.modifiers.alt || e.modifiers.meta {
+            return false;
+        }
+        if e.modifiers.control {
+            if e.text == "z" || e.text == "Z" {
+                return true;
+            }
+            if e.modifiers.shift {
+                return false;
+            }
+            return e.text == "a" || e.text == "c" || e.text == "v" || e.text == "x" || e.text == "y"
+                || e.text == "A" || e.text == "C" || e.text == "V" || e.text == "X" || e.text == "Y"
+                || e.text == Key.LeftArrow || e.text == Key.RightArrow || e.text == Key.Home || e.text == Key.End
+                || e.text == Key.Backspace || e.text == Key.Delete;
+        }
+        return e.text == Key.LeftArrow || e.text == Key.RightArrow || e.text == Key.UpArrow || e.text == Key.DownArrow
+            || e.text == Key.Home || e.text == Key.End || e.text == Key.Backspace || e.text == Key.Delete
+            || e.text == Key.PageUp || e.text == Key.PageDown || e.text == " ";
+    }
+}

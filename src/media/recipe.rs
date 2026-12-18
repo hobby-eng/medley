@@ -119,13 +119,7 @@ impl Step {
             Step::Extract(channel) => edit::extract(image, *channel),
             Step::Flatten(background) => edit::flatten(image, *background),
             Step::Effect(effect, strength, size) => {
-                if !effects::fits(image.width(), image.height()) {
-                    return Err(format!(
-                        "Effects work on photos of up to {} megapixels; resize the photo first.",
-                        effects::MAX_PIXELS / 1_000_000
-                    ));
-                }
-                effects::apply(image, *effect, *strength, *size)
+                effects::checked(image, *effect, *strength, *size)?
             }
             Step::Levels(settings) => edit::levels(image, *settings),
             Step::Replace(settings) => replace::replace(image, *settings),

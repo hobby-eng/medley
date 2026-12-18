@@ -94,9 +94,10 @@ pub(super) enum Use {
     Fill([u8; 3]),
 }
 
-/// The settings the preview follows before they become steps, in the order it applies them:
-/// the straightening, the colour sliders, the levels, the curve, then a colour replacement,
-/// which `mark` shows as a highlight of the pixels it would change instead.
+/// The settings the preview follows before they become steps, in the order it applies them: an
+/// effect, where Apply puts it, after the steps; the straightening, the colour sliders, the
+/// levels, the curve, then a colour replacement, which `mark` shows as a highlight of the pixels
+/// it would change instead.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Live {
     /// Tenths of a degree, clockwise when positive.
@@ -106,6 +107,22 @@ pub(super) struct Live {
     pub curve: Curve,
     pub replace: Option<Replace>,
     pub mark: bool,
+    /// The effect chosen, its strength and its size, before it is applied.
+    pub look: Option<Look>,
+}
+
+/// An effect with its strength and size, as Effects shows it before it is applied.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Look {
+    pub effect: Effect,
+    pub strength: u8,
+    pub size: u8,
+}
+
+impl Look {
+    fn on(self, image: &DynamicImage) -> Result<DynamicImage, String> {
+        effects::checked(image, self.effect, self.strength, self.size)
+    }
 }
 
 /// What the window shows about the edit.
@@ -295,6 +312,7 @@ pub(super) struct Session {
     curve: Curve,
     replace: Option<Replace>,
     mark: bool,
+    look: Option<Look>,
     /// The Levels tool is open, so each preview sends its histogram.
     histogram: bool,
 }
@@ -322,6 +340,7 @@ impl Session {
             curve: Curve::default(),
             replace: None,
             mark: false,
+            look: None,
             histogram: false,
         }
     }
@@ -360,7 +379,14 @@ impl Session {
             Change::Looks => return self.looks(events),
             Change::Step(kind, values) => {
                 let step = self.step(kind, values)?;
-                self.recipe.push(step)?;
+                let effect = matches!(step, Step::Effect(..));
+                let pushed = self.recipe.push(step);
+                // An effect applied, or refused at the step limit, is no longer shown live: the
+                // window has dropped its choice either way.
+                if effect {
+                    self.look = None;
+                }
+                pushed?;
                 self.replay()?;
             }
             Change::Tone(serial, live) => {
@@ -375,6 +401,7 @@ impl Session {
                 self.curve = live.curve;
                 self.replace = live.replace;
                 self.mark = live.mark;
+                self.look = live.look;
             }
             Change::ApplyReplace => {
                 self.apply_live(true)?;
@@ -522,6 +549,7 @@ impl Session {
         self.curve = Curve::default();
         self.replace = None;
         self.mark = false;
+        self.look = None;
     }
 
     /// Sends the colour of the edited photo at pixel `x`, `y` of the full photo, with the live
@@ -582,8 +610,10 @@ impl Session {
     }
 
     fn show(&self, events: &std::sync::mpsc::Sender<Event>) -> Result<(), String> {
-        let straight = (self.angle != 0).then(|| edit::straighten(&self.shown, self.angle));
-        let image = edit::adjust(straight.as_ref().unwrap_or(&self.shown), self.tone);
+        let looked = self.look.map(|look| look.on(&self.shown)).transpose()?;
+        let base = looked.as_ref().unwrap_or(&self.shown);
+        let straight = (self.angle != 0).then(|| edit::straighten(base, self.angle));
+        let image = edit::adjust(straight.as_ref().unwrap_or(base), self.tone);
         // The histogram Levels works on, while it is open: of the photo before the live levels.
         let counts = self
             .histogram
@@ -687,6 +717,9 @@ impl Session {
     /// The full photo with every step and the live colour settings.
     pub fn render(&self) -> Result<DynamicImage, String> {
         let mut full = self.recipe.render(&self.source)?;
+        if let Some(look) = self.look {
+            full = look.on(&full)?;
+        }
         if self.angle != 0 {
             full = edit::straighten(&full, self.angle);
         }
@@ -720,6 +753,7 @@ impl Session {
             && self.levels.is_neutral()
             && self.curve.is_neutral()
             && self.replace.is_none()
+            && self.look.is_none()
         {
             "copy"
         } else {
@@ -1145,6 +1179,57 @@ mod tests {
         edit.change(Change::ApplyLevels, &tone, &events).unwrap();
         assert_eq!(edit.status().steps, 1, "the curve became a step");
         assert_eq!(edit.render().unwrap(), shown, "and nothing moved");
+    }
+
+    #[test]
+    fn a_live_effect_shows_until_applied_and_then_counts_once() {
+        let mut edit = session();
+        let (events, _received) = mpsc::channel();
+        let tone = AtomicU64::new(1);
+        let plain = edit.render().unwrap();
+        let effect = Effect::from_index(2).unwrap();
+        let chosen = Live {
+            look: Some(Look {
+                effect,
+                strength: 60,
+                size: effects::SIZE,
+            }),
+            ..Live::default()
+        };
+        edit.change(Change::Tone(1, chosen), &tone, &events)
+            .unwrap();
+        let shown = edit.render().unwrap();
+        assert_ne!(shown, plain, "the chosen effect shows on the photo");
+        assert_eq!(edit.status().steps, 0, "and is no step yet");
+        edit.change(Change::Step(10, [2, 60, 0, 0]), &tone, &events)
+            .unwrap();
+        assert_eq!(edit.status().steps, 1, "Apply made it a step");
+        assert_eq!(
+            edit.render().unwrap(),
+            shown,
+            "the step alone gives what showed: the effect is not applied twice"
+        );
+        // With brighter colours set and not applied, the effect still shows where Apply puts
+        // it: under the live colours.
+        let brighter = Adjust {
+            brightness: 40,
+            ..Adjust::default()
+        };
+        let both = Live {
+            tone: brighter,
+            look: Some(Look {
+                effect: Effect::from_index(9).unwrap(),
+                strength: 100,
+                size: effects::SIZE,
+            }),
+            ..Live::default()
+        };
+        tone.store(2, Ordering::Relaxed);
+        edit.change(Change::Tone(2, both), &tone, &events).unwrap();
+        let shown = edit.render().unwrap();
+        edit.change(Change::Step(10, [9, 100, 0, 0]), &tone, &events)
+            .unwrap();
+        assert_eq!(edit.render().unwrap(), shown, "Apply changes nothing seen");
     }
 
     #[test]

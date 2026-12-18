@@ -6,6 +6,7 @@ import { Action, Caption, Heading, Rule } from "common/browser.slint";
 import { Choices } from "common/menus.slint";
 import { CleanRow } from "editor.slint";
 import { PhotoGrid } from "common/grid.slint";
+import { ColourField, Colours } from "common/colour.slint";
 
 // The frame every dialog shares.
 export component DialogFrame inherits Rectangle {
@@ -655,9 +656,6 @@ export struct JoinSettings { layout: int, gap: int, colour: string, clear: bool,
 export component JoinDialog inherits DialogFrame {
     in property <int> photos;
     in-out property <JoinSettings> settings;
-    // The colour typed, and whether it reads as one.
-    pure callback colour-of(string) -> color;
-    pure callback colour-valid(string) -> bool;
     callback cancel();
     callback join();
     VerticalLayout { padding: 20px; spacing: 12px;
@@ -676,15 +674,12 @@ export component JoinDialog inherits DialogFrame {
             SpinBox { width: 128px; minimum: 0; maximum: 400; value <=> root.settings.gap; }
         }
         Caption { text: "Background"; height: 16px; font-size: 11px; }
-        HorizontalLayout { spacing: 8px; height: Theme.control-height;
-            Rectangle { width: 28px; border-radius: 4px; border-width: 1px; border-color: Theme.edge; background: root.settings.clear && root.settings.format == 0 ? transparent : root.colour-of(root.settings.colour); }
-            LineEdit { enabled: !(root.settings.clear && root.settings.format == 0); placeholder-text: "#RRGGBB"; text <=> root.settings.colour; }
-        }
+        ColourField { enabled: !(root.settings.clear && root.settings.format == 0); none: root.settings.clear && root.settings.format == 0; text <=> root.settings.colour; }
         CheckBox { text: "Clear background"; enabled: root.settings.format == 0; checked <=> root.settings.clear; }
         Caption { text: "Format"; height: 16px; font-size: 11px; }
         Seg { items: ["PNG", "JPEG"]; current <=> root.settings.format; }
         Text { text: "Medley writes a new file where you choose; the photos stay as they are. A sheet over 32 megapixels is made smaller as a whole."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-        Buttons { confirm-text: "Choose file and join…"; available: (root.settings.clear && root.settings.format == 0) || root.colour-valid(root.settings.colour); cancel => { root.cancel(); } confirm => { root.join(); } }
+        Buttons { confirm-text: "Choose file and join…"; available: (root.settings.clear && root.settings.format == 0) || Colours.valid(root.settings.colour); cancel => { root.cancel(); } confirm => { root.join(); } }
     }
 }
 

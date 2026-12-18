@@ -19,10 +19,12 @@ import { TextRecognition, TextDialog } from "text.slint";
 import { Translation, TranslateDialog } from "translate.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
-import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings, SelectSettings } from "editor.slint";
+import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, EffectSettings, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings, SelectSettings } from "editor.slint";
+import { Colours } from "common/colour.slint";
+import { Typing } from "common/typing.slint";
 import { Compare, ComparePhoto } from "compare.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, FaceModelsDialog, PrintDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation }
+export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, TextSettings, DrawSettings, ComparePhoto, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -301,7 +303,10 @@ export component Main inherits Window {
     callback curve-clear();
     // Replace colour's settings, live in the preview until applied.
     in-out property <ReplaceSettings> replacing: { tolerance: 20 };
-    callback edit-replace();
+    // The effect chosen and its settings, live in the preview until applied.
+    in-out property <EffectSettings> effect-settings: { choice: -1, strength: 100, size: 50 };
+    // A live setting changed: the colours, levels, replacement or effect shown on the photo.
+    callback edit-live();
     callback edit-apply-replace();
     callback edit-pick(int, int);
     // Image → Auto-crop borders…: Rust finds the border and puts the crop box inside it.
@@ -312,8 +317,6 @@ export component Main inherits Window {
             root.edit-find-borders();
         }
     }
-    pure callback colour-of(string) -> color;
-    pure callback colour-valid(string) -> bool;
     // The levels changed, or the editor asks for them to become a step.
     callback edit-levels();
     callback edit-apply-levels();
@@ -407,7 +410,7 @@ export component Main inherits Window {
     property <int> discard-action;
     property <int> discard-index;
     property <bool> has-photo: root.browser-selected >= 0;
-    property <bool> edits-pending: root.edit-steps > 0 || !Tones.neutral(root.tone) || !Tones.levels-neutral(root.levels) || root.curve-changed || (root.colour-valid(root.replacing.from) && root.colour-valid(root.replacing.to)) || root.text-settings.text != "";
+    property <bool> edits-pending: root.edit-steps > 0 || !Tones.neutral(root.tone) || !Tones.levels-neutral(root.levels) || root.curve-changed || (Colours.valid(root.replacing.from) && Colours.valid(root.replacing.to)) || root.text-settings.text != "" || root.effect-settings.choice >= 0;
     // What the rows of the menus depend on; Rust reads it as a menu opens or a key is pressed.
     out property <MenuState> menu-state: {
         workspace: root.workspace, has-photo: root.has-photo, photos: root.browser-rows.length,
@@ -543,6 +546,7 @@ export component Main inherits Window {
         root.text-settings.text = "";
         root.levels = Tones.no-levels;
         root.replacing = { tolerance: 20 };
+        root.effect-settings.choice = -1;
     }
     function leave-editor() {
         root.edit-peek = false;
@@ -754,6 +758,8 @@ export component Main inherits Window {
             return reject;
         }
         key-pressed(e) => {
+            // A text field keeps its editing keys, even those it did not use.
+            if Typing.keeps(e) { return accept; }
             if root.workspace == 1 && e.text == "\\" && e.modifiers.control == e.modifiers.alt && root.has-photo { root.edit-peek = true; return accept; }
             let step = root.shortcut-step(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift);
             if step == 3 { root.run(Command.stegocode); return accept; }
@@ -899,11 +905,11 @@ export component Main inherits Window {
                 apply-levels => { root.edit-apply-levels(); root.reset-live(); }
                 histogram-wanted(wanted) => { root.edit-histogram-wanted(wanted); }
                 replace-values <=> root.replacing;
-                replace-changed => { root.edit-replace(); }
+                replace-changed => { root.edit-live(); }
+                effect-values <=> root.effect-settings;
+                effect-changed => { root.edit-live(); }
                 apply-replace => { root.edit-apply-replace(); root.reset-live(); }
                 pick(x, y) => { root.edit-pick(x, y); }
-                colour-of(text) => { return root.colour-of(text); }
-                colour-valid(text) => { return root.colour-valid(text); }
                 undo => { root.run(Command.undo); }
                 redo => { root.run(Command.redo); }
                 reset => { root.run(Command.reset-edits); }
@@ -1043,8 +1049,6 @@ export component Main inherits Window {
         JoinDialog {
             photos: root.batch-photos;
             settings <=> root.join-settings;
-            colour-of(text) => { return root.colour-of(text); }
-            colour-valid(text) => { return root.colour-valid(text); }
             cancel => { join-popup.close(); root.refocus(); }
             join => { join-popup.close(); root.refocus(); root.join-images(); }
         }

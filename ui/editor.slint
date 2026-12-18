@@ -7,6 +7,10 @@ import { Theme } from "common/theme.slint";
 import { Action, Caption, Heading, Rule } from "common/browser.slint";
 import { Filmstrip, PhotoRow } from "common/gallery.slint";
 import { Panels } from "common/panels.slint";
+import { ColourField, Colours } from "common/colour.slint";
+
+// The effect chosen (-1 for none), its strength and its size, both 1 to 100.
+export struct EffectSettings { choice: int, strength: float, size: float }
 
 // The colour tool's sliders: exposure in hundredths of a stop (−300 to 300), gamma in hundredths
 // (20 to 300, neutral at 100), sharpening 0 to 100, the rest −100 to 100 and neutral at 0.
@@ -136,9 +140,7 @@ export component Editor inherits Rectangle {
     callback apply-replace();
     // A click on the result picks the colour at that pixel of the photo.
     callback pick(int, int);
-    pure callback colour-of(string) -> color;
-    pure callback colour-valid(string) -> bool;
-    property <bool> replace-ready: root.colour-valid(root.replace-values.from) && root.colour-valid(root.replace-values.to);
+    property <bool> replace-ready: Colours.valid(root.replace-values.from) && Colours.valid(root.replace-values.to);
     // Levels: the settings, live in the preview until applied, and the histogram of the channel.
     in-out property <LevelSettings> level-values: Tones.no-levels;
     in property <image> histogram;
@@ -156,14 +158,14 @@ export component Editor inherits Rectangle {
     callback curve-reset();
     // The Levels tool opened or closed.
     callback histogram-wanted(bool);
-    // Effects: the previews Rust made, the effect chosen and its strength.
+    // Effects: the previews Rust made, and the effect chosen with its strength and size, shown on
+    // the photo as they change until applied.
     in property <[EffectLook]> looks;
-    property <int> effect-choice: -1;
-    property <float> effect-strength: 100;
-    property <float> effect-size: 50;
+    in-out property <EffectSettings> effect-values: { choice: -1, strength: 100, size: 50 };
+    callback effect-changed();
     // The Effects tool wants its previews of the photo as it is now.
     callback looks-wanted();
-    changed selected => { stage.fit(); root.whole-quad(); root.clear-outline(); root.text-changed(); if root.tool == 6 { root.effect-choice = -1; root.looks-wanted(); } root.histogram-wanted(root.tool == 7); }
+    changed selected => { stage.fit(); root.whole-quad(); root.clear-outline(); root.text-changed(); if root.tool == 6 { root.effect-values.choice = -1; root.looks-wanted(); } root.histogram-wanted(root.tool == 7); }
     // Apply, Undo, Redo and Reset all change the photo the previews show.
     changed steps => { if root.tool == 6 { root.looks-wanted(); } }
     in-out property <bool> before;
@@ -330,7 +332,7 @@ export component Editor inherits Rectangle {
     }
     changed image-width => { root.whole-crop(); root.reset-resize(); root.whole-quad(); root.clear-outline(); }
     changed image-height => { root.whole-crop(); root.reset-resize(); root.whole-quad(); root.clear-outline(); }
-    changed tool => { root.before = false; root.text-changed(); if root.tool != 1 && root.angle != 0 { root.angle = 0; root.send-tone(); } if root.tool == 0 { root.whole-crop(); } if root.tool == 9 { root.whole-quad(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } root.histogram-wanted(root.tool == 7); if root.tool != 8 && root.replace-values.mark { root.replace-values.mark = false; root.replace-changed(); } }
+    changed tool => { root.before = false; root.text-changed(); if root.tool != 6 && root.effect-values.choice >= 0 { root.effect-values.choice = -1; root.effect-changed(); } if root.tool != 1 && root.angle != 0 { root.angle = 0; root.send-tone(); } if root.tool == 0 { root.whole-crop(); } if root.tool == 9 { root.whole-quad(); } if root.tool == 2 { root.reset-resize(); } if root.tool == 6 { root.looks-wanted(); } root.histogram-wanted(root.tool == 7); if root.tool != 8 && root.replace-values.mark { root.replace-values.mark = false; root.replace-changed(); } }
     // The editor opens on its last tool: the previews and the histogram it needs follow.
     init => {
         root.whole-crop(); root.reset-resize();
@@ -520,7 +522,7 @@ export component Editor inherits Rectangle {
                         Path {
                             width: parent.width; height: parent.height;
                             viewbox-width: parent.width / 1px; viewbox-height: parent.height / 1px;
-                            stroke: root.colour-of(root.draw-values.colour); stroke-width: Math.max(1px, root.draw-values.width / 100 * Math.min(stage.shown-w, stage.shown-h));
+                            stroke: Colours.of(root.draw-values.colour); stroke-width: Math.max(1px, root.draw-values.width / 100 * Math.min(stage.shown-w, stage.shown-h));
                             stroke-line-cap: round;
                             opacity: root.draw-values.opacity / 100;
                             commands: root.draw-values.shape == 0 ? root.stroke-path
@@ -813,7 +815,8 @@ export component Editor inherits Rectangle {
             }
             Rectangle { width: 1px; background: Theme.line; }
             Rectangle { width: root.width < 1100px ? 244px : 272px; background: Theme.panel;
-                ScrollView { horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
+                VerticalLayout {
+                    ScrollView { horizontal-scrollbar-policy: always-off; content-width: self.visible-width; vertical-stretch: 1;
                     VerticalLayout { padding: 20px; spacing: 12px; alignment: start;
                         Heading { text: ["Crop", "Rotate and flip", "Resize", "Adjust colours", "Remove red eye", "Clean metadata", "Effects", "Levels", "Replace colour", "Correct perspective", "Add text", "Draw", "Select"][root.tool]; height: 28px; }
                         if root.tool == 0: VerticalLayout { spacing: 12px;
@@ -860,20 +863,14 @@ export component Editor inherits Rectangle {
                             Text { text: "Keeps only the selection; the rest becomes transparent. Save as PNG, WebP or TIFF to keep it so."; color: Theme.soft; wrap: word-wrap; font-size: 11px; }
                             Action { text: "Copy selection"; available: root.outline != ""; clicked => { root.use-selection(2); } }
                             Caption { text: "Fill colour"; height: 16px; font-size: 11px; }
-                            HorizontalLayout { spacing: 8px; height: Theme.control-height;
-                                Rectangle { width: 28px; border-radius: 4px; border-width: 1px; border-color: Theme.edge; background: root.colour-of(root.select-values.colour); }
-                                LineEdit { placeholder-text: "#RRGGBB"; text <=> root.select-values.colour; }
-                            }
-                            Action { text: "Fill selection"; available: root.outline != "" && root.colour-valid(root.select-values.colour); clicked => { root.use-selection(1); } }
+                            ColourField { text <=> root.select-values.colour; }
+                            Action { text: "Fill selection"; available: root.outline != "" && Colours.valid(root.select-values.colour); clicked => { root.use-selection(1); } }
                         }
                         if root.tool == 11: VerticalLayout { spacing: 10px;
                             Text { text: "Drag on the photo to draw. Each stroke is a step that Undo takes back."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             Seg { items: ["Pen", "Line", "Arrow", "Box", "Ellipse"]; current <=> root.draw-values.shape; }
                             Caption { text: "Colour"; height: 16px; font-size: 11px; }
-                            HorizontalLayout { spacing: 8px; height: Theme.control-height;
-                                Rectangle { width: 28px; border-radius: 4px; border-width: 1px; border-color: Theme.edge; background: root.colour-of(root.draw-values.colour); }
-                                LineEdit { placeholder-text: "#RRGGBB"; text <=> root.draw-values.colour; }
-                            }
+                            ColourField { text <=> root.draw-values.colour; }
                             Setting { label: "Width"; minimum: 0.1; maximum: 10; value <=> root.draw-values.width; shown: (Math.round(root.draw-values.width * 10) / 10) + " %"; }
                             Setting { label: "Opacity"; minimum: 1; maximum: 100; value <=> root.draw-values.opacity; shown: Math.round(root.draw-values.opacity) + " %"; }
                         }
@@ -882,10 +879,7 @@ export component Editor inherits Rectangle {
                             LineEdit { placeholder-text: "Text"; text <=> root.text-values.text; edited => { root.text-changed(); } }
                             Setting { label: "Size"; minimum: 1; maximum: 30; value <=> root.text-values.size; shown: Math.round(root.text-values.size) + " %"; changed => { root.text-changed(); } }
                             Caption { text: "Colour"; height: 16px; font-size: 11px; }
-                            HorizontalLayout { spacing: 8px; height: Theme.control-height;
-                                Rectangle { width: 28px; border-radius: 4px; border-width: 1px; border-color: Theme.edge; background: root.colour-of(root.text-values.colour); }
-                                LineEdit { placeholder-text: "#RRGGBB"; text <=> root.text-values.colour; edited(text) => { if root.colour-valid(text) { root.text-changed(); } } }
-                            }
+                            ColourField { text <=> root.text-values.colour; edited(text) => { if text != "" { root.text-changed(); } } }
                             Setting { label: "Opacity"; minimum: 1; maximum: 100; value <=> root.text-values.opacity; shown: Math.round(root.text-values.opacity) + " %"; changed => { root.text-changed(); } }
                             Seg { items: ["Top", "Middle", "Bottom"]; current <=> root.text-values.row; changed => { root.text-changed(); } }
                             Seg { items: ["Left", "Centre", "Right"]; current <=> root.text-values.column; changed => { root.text-changed(); } }
@@ -947,22 +941,19 @@ export component Editor inherits Rectangle {
                         if root.tool == 8: VerticalLayout { spacing: 10px;
                             Text { text: "Click the photo to pick the colour to replace, or type it as #RRGGBB or as 161, 178, 195, the way Pixel info copies it."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             Caption { text: "Replace"; height: 16px; font-size: 11px; }
-                            HorizontalLayout { spacing: 8px; height: Theme.control-height;
-                                Rectangle { width: 28px; border-radius: 4px; border-width: 1px; border-color: Theme.edge; background: root.colour-of(root.replace-values.from); }
-                                // A half-typed colour sends nothing, so the preview does not flicker.
-                                LineEdit { placeholder-text: "Pick or type a colour"; text <=> root.replace-values.from; edited(text) => { if text == "" || root.colour-valid(text) { root.replace-changed(); } } }
-                            }
+                            ColourField { placeholder: "Pick or type a colour"; text <=> root.replace-values.from; edited => { root.replace-changed(); } }
                             Caption { text: "With"; height: 16px; font-size: 11px; }
-                            HorizontalLayout { spacing: 8px; height: Theme.control-height;
-                                Rectangle { width: 28px; border-radius: 4px; border-width: 1px; border-color: Theme.edge; background: root.colour-of(root.replace-values.to); }
-                                LineEdit { placeholder-text: "#RRGGBB"; text <=> root.replace-values.to; edited(text) => { if text == "" || root.colour-valid(text) { root.replace-changed(); } } }
-                            }
+                            ColourField { placeholder: "Choose a colour"; text <=> root.replace-values.to; edited => { root.replace-changed(); } }
                             Setting { label: "Tolerance"; minimum: 0; maximum: 100; value <=> root.replace-values.tolerance; shown: Math.round(root.replace-values.tolerance); changed => { root.replace-changed(); } }
                             Seg { items: ["Keep shading", "Flat colour"]; current: root.replace-values.flat ? 1 : 0; changed => { root.replace-values.flat = self.current == 1; root.replace-changed(); } }
                             CheckBox { text: "Show what changes"; checked <=> root.replace-values.mark; toggled => { root.replace-changed(); } }
                             HorizontalLayout { spacing: 8px;
                                 Action { text: "Reset"; horizontal-stretch: 1; available: root.replace-values.from != "" || root.replace-values.to != ""; clicked => { root.replace-values = { tolerance: 20 }; root.replace-changed(); } }
                                 Action { text: "Apply"; primary: true; horizontal-stretch: 1; available: root.replace-ready; clicked => { root.apply-replace(); } }
+                            }
+                            if !root.replace-ready: Text {
+                                text: !Colours.valid(root.replace-values.from) ? "Pick the colour to replace: click it on the photo, or choose it." : "Choose the colour it becomes.";
+                                color: Theme.soft; wrap: word-wrap; font-size: 12px;
                             }
                         }
                         if root.tool == 7: VerticalLayout { spacing: 10px;
@@ -1017,7 +1008,7 @@ export component Editor inherits Rectangle {
                             if !root.curves-shown: Text { text: "Dark values below Input black turn black and bright ones above Input white turn white; Middle tones brightens or darkens what lies between."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                         }
                         if root.tool == 6: VerticalLayout { spacing: 10px;
-                            Text { text: "Choose an effect, set its strength (and its size, where it has one) and apply it; each is one edit step. The previews show each at full strength."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            Text { text: "Click an effect to see it on the photo, set its strength (and its size, where it has one) below, then apply it; each is one edit step. The small previews show each at full strength."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             // Two columns of previews.
                             looks := Rectangle {
                                 property <length> cell: (self.width - 8px) / 2;
@@ -1029,30 +1020,21 @@ export component Editor inherits Rectangle {
                                     width: looks.cell;
                                     height: looks.cell * 0.75 + 22px;
                                     border-radius: 5px;
-                                    background: root.effect-choice == i ? Theme.sel : pick.has-hover || keys.has-focus ? Theme.hover : transparent;
+                                    background: root.effect-values.choice == i ? Theme.sel : pick.has-hover || keys.has-focus ? Theme.hover : transparent;
                                     border-width: keys.has-focus ? 1px : 0px;
                                     border-color: Theme.accent;
                                     accessible-role: button; accessible-label: look.name;
-                                    accessible-action-default => { root.effect-choice = i; }
+                                    accessible-action-default => { root.effect-values.choice = i; root.effect-changed(); }
                                     Image { x: 3px; y: 3px; width: parent.width - 6px; height: looks.cell * 0.75 - 6px; source: look.preview; image-fit: contain; }
-                                    Caption { x: 4px; y: looks.cell * 0.75; width: parent.width - 8px; height: 18px; text: look.name; color: root.effect-choice == i ? Theme.accent : Theme.text; }
-                                    pick := TouchArea { mouse-cursor: pointer; clicked => { root.effect-choice = i; keys.focus(); } }
+                                    Caption { x: 4px; y: looks.cell * 0.75; width: parent.width - 8px; height: 18px; text: look.name; color: root.effect-values.choice == i ? Theme.accent : Theme.text; }
+                                    pick := TouchArea { mouse-cursor: pointer; clicked => { root.effect-values.choice = i; root.effect-changed(); keys.focus(); } }
                                     keys := FocusScope {
                                         key-pressed(e) => {
-                                            if e.text == " " || e.text == Key.Return { root.effect-choice = i; return accept; }
+                                            if e.text == " " || e.text == Key.Return { root.effect-values.choice = i; root.effect-changed(); return accept; }
                                             return reject;
                                         }
                                     }
                                 }
-                            }
-                            property <bool> chosen: root.effect-choice >= 0 && root.effect-choice < root.looks.length;
-                            Setting { label: chosen && root.looks[root.effect-choice].counted ? "Amount" : "Strength"; minimum: 1; maximum: 100; value <=> root.effect-strength; shown: Math.round(root.effect-strength) + "%"; }
-                            if chosen && root.looks[root.effect-choice].sized: Setting { label: "Size"; minimum: 1; maximum: 100; value <=> root.effect-size; shown: Math.round(root.effect-size); }
-                            Action {
-                                text: root.effect-choice >= 0 && root.effect-choice < root.looks.length ? "Apply " + root.looks[root.effect-choice].name : "Apply";
-                                primary: true;
-                                available: root.selected >= 0 && root.effect-choice >= 0;
-                                clicked => { root.step(10, root.effect-choice, Math.round(root.effect-strength), Math.round(root.effect-size), 0); }
                             }
                         }
                         if root.tool == 5: VerticalLayout { spacing: 12px;
@@ -1077,6 +1059,28 @@ export component Editor inherits Rectangle {
                             Action { text: "Save cleaned copy…"; primary: true; available: root.selected >= 0 && root.clean-supported; clicked => { root.clean-save(); } }
                             if root.clean-plain-offered: Text { text: "A plain JPEG keeps nothing but the image and a basic header, the form StegoCode's strictest setting takes. The image data stays byte for byte; the orientation and the colour profile go too, so a turned or wide-gamut photo may look different."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             if root.clean-plain-offered: Action { text: "Save plain JPEG for StegoCode…"; available: root.selected >= 0; clicked => { root.clean-plain(); } }
+                        }
+                    }
+                }
+                    // The effect's settings and Apply stay in view below the previews, however
+                    // far they scroll.
+                    if root.tool == 6: Rectangle {
+                        background: Theme.panel;
+                        VerticalLayout {
+                            padding: 20px;
+                            padding-top: 12px;
+                            spacing: 10px;
+                            Rectangle { height: 1px; background: Theme.line; }
+                            property <bool> chosen: root.effect-values.choice >= 0 && root.effect-values.choice < root.looks.length;
+                            Setting { label: chosen && root.looks[root.effect-values.choice].counted ? "Amount" : "Strength"; minimum: 1; maximum: 100; value <=> root.effect-values.strength; shown: Math.round(root.effect-values.strength) + "%"; changed => { if chosen { root.effect-changed(); } } }
+                            if chosen && root.looks[root.effect-values.choice].sized: Setting { label: "Size"; minimum: 1; maximum: 100; value <=> root.effect-values.size; shown: Math.round(root.effect-values.size); changed => { if chosen { root.effect-changed(); } } }
+                            Action {
+                                text: chosen ? "Apply " + root.looks[root.effect-values.choice].name : "Apply";
+                                primary: true;
+                                available: root.selected >= 0 && chosen;
+                                // The step takes the effect's place in the preview: Rust drops the live one with it.
+                                clicked => { root.step(10, root.effect-values.choice, Math.round(root.effect-values.strength), Math.round(root.effect-values.size), 0); root.effect-values.choice = -1; }
+                            }
                         }
                     }
                 }
