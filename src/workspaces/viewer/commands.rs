@@ -277,9 +277,9 @@ fn never(_: &Situation) -> bool {
 fn in_viewer(s: &Situation) -> bool {
     s.viewer()
 }
-/// A photo is selected, and Compare, which shows others, is not open.
+/// A photo is selected in the viewer or the editor: not in Compare or on Join images' canvas.
 fn with_photo(s: &Situation) -> bool {
-    s.photo() && s.state.workspace != 2
+    s.photo() && matches!(s.state.workspace, 0 | 1)
 }
 fn viewer_photo(s: &Situation) -> bool {
     s.viewer() && s.photo()

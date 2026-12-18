@@ -72,6 +72,8 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         #[cfg(feature = "translate")]
         translation: super::translate::State::new(),
         printing: None,
+        canvas: None,
+        canvases: 0,
         compared: std::cell::RefCell::default(),
         dropped: Vec::new(),
         to_trash: Vec::new(),

@@ -645,6 +645,80 @@ fn check_selection(ui: &Main) -> Outcome {
     Ok(())
 }
 
+/// Join images opens a canvas of the chosen photos, where each moves, turns and goes up the
+/// stack, and the sheet fits them.
+fn check_canvas(ui: &Main) -> Outcome {
+    ui.set_workspace(0);
+    ui.invoke_browser_pick(0, false, false);
+    ui.invoke_browser_pick(1, true, false);
+    let mut settings = ui.get_join_settings();
+    (settings.layout, settings.gap) = (0, 0);
+    ui.set_join_settings(settings);
+    ui.invoke_join_images();
+    wait(ui, "the canvas", |ui| {
+        ui.get_workspace() == 3 && ui.get_canvas_layers().row_count() == 2
+    })?;
+    // A row of two 64 × 48 photos.
+    assert_eq!((ui.get_canvas_width(), ui.get_canvas_height()), (128, 48));
+    let layer = |i: usize| ui.get_canvas_layers().row_data(i).unwrap();
+    assert_eq!((layer(1).x, layer(1).w, layer(1).h), (64.0, 64.0, 48.0));
+    ui.invoke_canvas_select(0);
+    assert_eq!(ui.get_canvas_selected(), 0);
+    ui.invoke_canvas_place(0, 10.0, 5.0, 32.0);
+    assert_eq!(
+        (layer(0).x, layer(0).y, layer(0).w, layer(0).h),
+        (10.0, 5.0, 32.0, 24.0)
+    );
+    ui.invoke_canvas_turn(0, 1);
+    assert_eq!(
+        (layer(0).w, layer(0).h),
+        (24.0, 32.0),
+        "turned about its middle"
+    );
+    let name = layer(0).name;
+    ui.invoke_canvas_order(0, 2);
+    assert_eq!(
+        (layer(1).name, ui.get_canvas_selected()),
+        (name, 1),
+        "on top"
+    );
+    let mut shape = ui.get_canvas_shape();
+    shape.opacity = 50.0;
+    ui.set_canvas_shape(shape);
+    ui.invoke_canvas_shaped(1);
+    assert_eq!(layer(1).opacity, 0.5);
+    ui.invoke_canvas_fit_sheet();
+    // The turned photo's left edge, at 14, starts the sheet now.
+    assert_eq!((ui.get_canvas_width(), ui.get_canvas_height()), (114, 48));
+    assert_eq!((layer(0).x, layer(1).x), (50.0, 0.0), "both moved with it");
+    ui.invoke_canvas_remove(0);
+    ui.invoke_canvas_remove(0);
+    assert_eq!(ui.get_canvas_layers().row_count(), 1, "one photo stays");
+    // A crop as the photo shows, then leaving drops the canvas.
+    ui.invoke_canvas_select(0);
+    let mut shape = ui.get_canvas_shape();
+    shape.left = 25.0;
+    ui.set_canvas_shape(shape);
+    ui.invoke_canvas_shaped(0);
+    let cropped = layer(0);
+    assert!(
+        cropped.w < 64.0 && cropped.x > 0.0,
+        "the right edge stays: {}",
+        cropped.x
+    );
+    ui.set_canvas_background("#12345".into());
+    ui.invoke_canvas_sheet_changed();
+    assert!(
+        ui.get_browser_status().contains("#RRGGBB"),
+        "a bad colour is told"
+    );
+    ui.set_workspace(0);
+    wait(ui, "the canvas let go as the view leaves it", |ui| {
+        ui.get_canvas_layers().row_count() == 0
+    })?;
+    Ok(())
+}
+
 /// View → Compare opens on two marked photos and reads them with their difference; Esc and the
 /// ticked row go back.
 fn check_compare(ui: &Main) -> Outcome {
@@ -1092,6 +1166,7 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         details::check_properties_after_rename(&ui)?;
         check_selection(&ui)?;
         check_compare(&ui)?;
+        check_canvas(&ui)?;
         check_favorites_and_browse(&ui)?;
         check_albums(&ui, &base, &store)?;
         details::check_properties_key(&ui)?;

@@ -1,7 +1,8 @@
 // The photo editor: tools on the left, the photo in the middle, the tool's settings on the
 // right. Every change is an edit step; the original file is never written.
-import { SpinBox, Slider, ScrollView, CheckBox, LineEdit, TextEdit } from "std-widgets.slint";
+import { ScrollView, CheckBox, LineEdit, TextEdit } from "std-widgets.slint";
 import { Seg, Picker } from "common/widgets.slint";
+import { Field, Setting } from "common/fields.slint";
 import { GridLines } from "common/grid.slint";
 import { Theme } from "common/theme.slint";
 import { Action, Caption, Heading, Rule } from "common/browser.slint";
@@ -83,51 +84,6 @@ export struct EditBox { x: int, y: int, w: int, h: int }
 // One group of metadata the Clean tool lists: its number in Rust's `clean::Group::ALL`, its name,
 // a note such as its size, and whether the cleaned copy leaves it out.
 export struct CleanRow { group: int, label: string, detail: string, remove: bool }
-
-// A number field with its caption on the left, so it fits the narrow settings panel.
-component Field inherits HorizontalLayout {
-    in property <string> label;
-    in property <int> minimum;
-    in property <int> maximum;
-    in-out property <int> value;
-    in property <bool> enabled: true;
-    callback edited(int);
-    spacing: 8px;
-    height: 32px;
-    Caption { text: root.label; width: 64px; }
-    SpinBox {
-        horizontal-stretch: 1;
-        enabled: root.enabled;
-        minimum: root.minimum;
-        maximum: root.maximum;
-        value <=> root.value;
-        edited(v) => { root.edited(v); }
-    }
-}
-
-// A slider with its caption and current value.
-component Setting inherits VerticalLayout {
-    in property <string> label;
-    in property <float> minimum;
-    in property <float> maximum;
-    in property <string> shown;
-    in-out property <float> value;
-    callback changed();
-    spacing: 2px;
-    HorizontalLayout {
-        height: 18px;
-        Caption { text: root.label; horizontal-stretch: 1; }
-        Caption { text: root.shown; color: Theme.text; horizontal-alignment: right; }
-    }
-    Slider {
-        height: 24px;
-        minimum: root.minimum;
-        maximum: root.maximum;
-        step: 1;
-        value <=> root.value;
-        changed => { root.changed(); }
-    }
-}
 
 // How before and after lie, and Show original, which the top bar puts in one row or two.
 component ShowBefore inherits HorizontalLayout {

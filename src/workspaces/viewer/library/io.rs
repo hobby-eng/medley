@@ -2,6 +2,7 @@
 //! photos come from the threads in `thumbnails`.
 pub(super) mod compare;
 mod convert;
+pub(super) use convert::CanvasOpened;
 mod details;
 mod duplicates;
 #[cfg(feature = "faces")]
@@ -123,9 +124,16 @@ pub(super) enum Request {
     PrintThrough(share::PrintJob, String, u32, crate::media::pdf::Page),
     /// Open this photo in the hex editor installed.
     OpenHex(PathBuf),
-    /// Join these photos on one sheet, as a PNG or else a JPEG, written where the person
-    /// chooses.
-    Join(Vec<PathBuf>, crate::media::join::Sheet, bool),
+    /// Join images' canvas for these photos, laid out as the sheet says, to be written as a
+    /// JPEG or else a PNG.
+    OpenCanvas(Vec<PathBuf>, crate::media::join::Sheet, bool),
+    /// Canvas number `u64` put together and written, JPEG or PNG.
+    SaveCanvas(
+        u64,
+        crate::media::canvas::Sheet,
+        Vec<crate::media::canvas::Layer>,
+        bool,
+    ),
     /// Read which program opens each photo type.
     ReadAssociations,
     /// Make Medley the program for these types, or put back the earlier programs with none.
@@ -296,6 +304,10 @@ pub(super) struct Inspection {
     pub properties: Vec<properties::Line>,
 }
 pub(super) enum Event {
+    /// Join images' canvas, opened, or why not.
+    Canvas(Result<Box<convert::CanvasOpened>, String>),
+    /// Canvas number `u64` written, or why not, as the status says it.
+    CanvasSaved(u64, String),
     /// The desktop's print dialog did not open: the photo for Medley's own, the printers CUPS
     /// knows and why.
     PrintHere(Box<share::PrintJob>, Result<Vec<String>, String>, String),
@@ -675,13 +687,24 @@ impl Worker {
                 convert::split_scan(&events, session.path(), &session.render()?)?;
             }
             Request::OpenHex(photo) => share::open_hex(&self.events, photo)?,
-            Request::Join(paths, sheet, jpeg) => {
+            Request::OpenCanvas(paths, sheet, jpeg) => {
                 let events = self.events.clone();
                 std::thread::Builder::new()
-                    .name("viewer-join".into())
+                    .name("viewer-canvas".into())
                     .spawn(move || {
-                        let message = convert::join(&paths, sheet, jpeg).unwrap_or_else(|e| e);
-                        let _ = send(&events, Event::Message(message));
+                        let opened = convert::open_canvas(&paths, sheet, jpeg).map(Box::new);
+                        let _ = send(&events, Event::Canvas(opened));
+                    })
+                    .map_err(|e| e.to_string())?;
+            }
+            Request::SaveCanvas(canvas, sheet, layers, jpeg) => {
+                let events = self.events.clone();
+                std::thread::Builder::new()
+                    .name("viewer-canvas-save".into())
+                    .spawn(move || {
+                        let message =
+                            convert::save_canvas(sheet, &layers, jpeg).unwrap_or_else(|e| e);
+                        let _ = send(&events, Event::CanvasSaved(canvas, message));
                     })
                     .map_err(|e| e.to_string())?;
             }

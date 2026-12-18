@@ -1,0 +1,50 @@
+// The number fields and sliders the editor's panels and Join images' canvas share, each with its
+// caption.
+import { SpinBox, Slider } from "std-widgets.slint";
+import { Caption } from "browser.slint";
+import { Theme } from "theme.slint";
+
+// A number field with its caption on the left, so it fits the narrow settings panel.
+export component Field inherits HorizontalLayout {
+    in property <string> label;
+    in property <int> minimum;
+    in property <int> maximum;
+    in-out property <int> value;
+    in property <bool> enabled: true;
+    callback edited(int);
+    spacing: 8px;
+    height: 32px;
+    Caption { text: root.label; width: 64px; }
+    SpinBox {
+        horizontal-stretch: 1;
+        enabled: root.enabled;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        value <=> root.value;
+        edited(v) => { root.edited(v); }
+    }
+}
+
+// A slider with its caption and current value.
+export component Setting inherits VerticalLayout {
+    in property <string> label;
+    in property <float> minimum;
+    in property <float> maximum;
+    in property <string> shown;
+    in-out property <float> value;
+    callback changed();
+    spacing: 2px;
+    HorizontalLayout {
+        height: 18px;
+        Caption { text: root.label; horizontal-stretch: 1; }
+        Caption { text: root.shown; color: Theme.text; horizontal-alignment: right; }
+    }
+    Slider {
+        height: 24px;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        step: 1;
+        value <=> root.value;
+        changed => { root.changed(); }
+    }
+}

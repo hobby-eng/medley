@@ -251,15 +251,14 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
         let Some(ui) = weak.upgrade() else { return };
         let settings = ui.get_join_settings();
         let jpeg = settings.format == 1;
-        let background = if settings.clear && !jpeg {
-            [0, 0, 0, 0]
-        } else {
-            match parse(&settings.colour) {
-                Some([r, g, b]) => [r, g, b, 255],
-                None => {
-                    ui.set_browser_status("Type the background as #RRGGBB.".into());
-                    return;
-                }
+        // A clear sheet keeps the colour typed, for when it is made opaque on the canvas.
+        let clear = settings.clear && !jpeg;
+        let background = match (parse(&settings.colour), clear) {
+            (Some([r, g, b]), _) => [r, g, b, if clear { 0 } else { 255 }],
+            (None, true) => [255, 255, 255, 0],
+            (None, false) => {
+                ui.set_browser_status("Type the background as #RRGGBB.".into());
+                return;
             }
         };
         let sheet = crate::media::join::Sheet {
@@ -275,8 +274,8 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
             );
             return;
         }
-        ui.set_browser_status(format!("Joining {} photos…", paths.len()).into());
-        library.send(&ui, Request::Join(paths, sheet, jpeg));
+        ui.set_browser_status(format!("Laying {} photos on the canvas…", paths.len()).into());
+        library.send(&ui, Request::OpenCanvas(paths, sheet, jpeg));
     });
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_edit_select(move |action| {

@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings } from "../ui/app.slint";
-    export { Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
+    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings } from "../ui/app.slint";
+    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -442,6 +442,37 @@ const SCREENS: &[Screen] = &[
                 row("Travel", "17 photos · Holiday · made 2026-12-12", true),
             ]));
             organizer.set_browse(1);
+        },
+    },
+    Screen {
+        name: "join-canvas",
+        setup: |ui| {
+            let layer = |seed, x: f32, y: f32, w: f32, h: f32, opacity: f32| CanvasLayer {
+                picture: picture(160, 120, seed),
+                x,
+                y,
+                w,
+                h,
+                opacity,
+                name: format!("holiday-0{seed}.jpg").into(),
+            };
+            ui.set_canvas_layers(model(vec![
+                layer(1, 20.0, 20.0, 800.0, 600.0, 1.0),
+                layer(2, 840.0, 20.0, 800.0, 600.0, 1.0),
+                layer(3, 600.0, 380.0, 480.0, 360.0, 0.7),
+            ]));
+            ui.set_canvas_width(1660);
+            ui.set_canvas_height(760);
+            ui.set_canvas_background("#FFFFFF".into());
+            ui.set_canvas_selected(2);
+            ui.set_canvas_shape(CanvasShape {
+                opacity: 70.0,
+                left: 0.0,
+                top: 5.0,
+                right: 0.0,
+                bottom: 0.0,
+            });
+            ui.set_workspace(3);
         },
     },
     Screen {

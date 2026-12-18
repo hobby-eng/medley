@@ -23,8 +23,9 @@ import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, EffectSettings, Lev
 import { Colours } from "common/colour.slint";
 import { Typing } from "common/typing.slint";
 import { Compare, ComparePhoto, CompareView } from "compare.slint";
+import { JoinCanvas, CanvasLayer, CanvasShape } from "canvas.slint";
 import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, MetaTag, FaceModelsDialog, PrintDialog, SignatureDialog } from "dialogs.slint";
-export { Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
+export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -43,6 +44,9 @@ export component Main inherits Window {
             root.compare-difference = @image-url("");
             root.compare-left();
         }
+        // So do the canvas's photos, however it closes.
+        if root.on-canvas && root.workspace != 3 { root.canvas-left(); }
+        root.on-canvas = root.workspace == 3;
         root.comparing = root.workspace == 2;
     }
     property <bool> comparing;
@@ -726,6 +730,30 @@ export component Main inherits Window {
     // Tools → Join images…: its settings, kept while Medley runs, and the join itself.
     in-out property <JoinSettings> join-settings: { gap: 12, colour: "#FFFFFF" };
     callback join-images();
+    // Join images' canvas: its photos, the one chosen and its opacity and crop, the sheet, and
+    // whether it is written as a JPEG and is being written now.
+    in property <[CanvasLayer]> canvas-layers;
+    in-out property <int> canvas-selected: -1;
+    in-out property <CanvasShape> canvas-shape;
+    in-out property <int> canvas-width;
+    in-out property <int> canvas-height;
+    in-out property <string> canvas-background;
+    in-out property <bool> canvas-clear;
+    in property <bool> canvas-jpeg;
+    in property <bool> canvas-saving;
+    callback canvas-select(int);
+    callback canvas-place(int, float, float, float);
+    callback canvas-order(int, int);
+    callback canvas-turn(int, int);
+    callback canvas-flip(int, bool);
+    callback canvas-shaped(int);
+    callback canvas-remove(int);
+    callback canvas-sheet-changed();
+    callback canvas-fit-sheet();
+    callback canvas-save();
+    // The window left the canvas.
+    callback canvas-left();
+    property <bool> on-canvas;
     // File → Import from scanner…: the scanners found, the one chosen, the settings, while it
     // looks or scans, what it last said and the pages scanned.
     in property <[string]> scan-names;
@@ -957,6 +985,29 @@ export component Main inherits Window {
                 command(c) => { root.run(c); }
                 stop-slideshow => { root.stop-slideshow(); }
                 open-file(i) => { root.browser-open-file(i); }
+            }
+            if root.workspace == 3: JoinCanvas {
+                vertical-stretch: 1;
+                layers: root.canvas-layers;
+                selected <=> root.canvas-selected;
+                shape <=> root.canvas-shape;
+                sheet-width <=> root.canvas-width;
+                sheet-height <=> root.canvas-height;
+                paper <=> root.canvas-background;
+                clear <=> root.canvas-clear;
+                jpeg: root.canvas-jpeg;
+                saving: root.canvas-saving;
+                select(i) => { root.canvas-select(i); }
+                place(i, x, y, w) => { root.canvas-place(i, x, y, w); }
+                order(i, step) => { root.canvas-order(i, step); }
+                turn(i, quarters) => { root.canvas-turn(i, quarters); }
+                flip(i, vertical) => { root.canvas-flip(i, vertical); }
+                shaped(i) => { root.canvas-shaped(i); }
+                remove(i) => { root.canvas-remove(i); }
+                sheet-changed => { root.canvas-sheet-changed(); }
+                fit-sheet => { root.canvas-fit-sheet(); }
+                save => { root.canvas-save(); }
+                back => { root.workspace = 0; }
             }
             if root.workspace == 2: Compare {
                 vertical-stretch: 1;

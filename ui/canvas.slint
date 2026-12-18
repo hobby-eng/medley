@@ -1,0 +1,199 @@
+// Tools → Join images…, Open canvas: the photos chosen, laid on a sheet as the dialog's layout
+// puts them, each one moved with a drag, resized by its corner, stacked, turned, flipped, made
+// see-through and cropped; Save puts the sheet together at full size as a new file. Rust
+// (library/canvas.rs) keeps the photos and draws each one's small copy as it is shaped.
+import { ScrollView, CheckBox } from "std-widgets.slint";
+import { Theme } from "common/theme.slint";
+import { Action, Caption, Heading, Rule } from "common/browser.slint";
+import { ColourField, Colours } from "common/colour.slint";
+import { Field, Setting } from "common/fields.slint";
+
+// A photo on the sheet: its small copy as shaped, its place and size in the sheet's pixels, its
+// opacity from 0 to 1, and its name.
+export struct CanvasLayer { picture: image, x: float, y: float, w: float, h: float, opacity: float, name: string }
+// The chosen photo's opacity and crop, each edge's crop in percent of the photo, 0 to 45.
+export struct CanvasShape { opacity: float, left: float, top: float, right: float, bottom: float }
+
+export component JoinCanvas inherits Rectangle {
+    in property <[CanvasLayer]> layers;
+    in-out property <int> selected: -1;
+    in-out property <CanvasShape> shape;
+    // The sheet's size in pixels, its colour as typed, and whether it is clear instead.
+    in-out property <int> sheet-width;
+    in-out property <int> sheet-height;
+    in-out property <string> paper;
+    in-out property <bool> clear;
+    // JPEG or PNG, and whether the sheet is being written.
+    in property <bool> jpeg;
+    in property <bool> saving;
+    callback select(int);
+    // A photo at a new place and width, its shape kept.
+    callback place(int, float, float, float);
+    // A photo moved in the stack: to the bottom (-2), down one (-1), up one (1) or to the top (2).
+    callback order(int, int);
+    callback turn(int, int);
+    callback flip(int, bool);
+    callback shaped(int);
+    callback remove(int);
+    callback sheet-changed();
+    callback fit-sheet();
+    callback save();
+    callback back();
+    background: Theme.bg;
+    // A photo taken off from the panel takes the panel's controls with it: the keys come back
+    // here.
+    changed selected => { if self.selected < 0 { keys.focus(); } }
+    // Esc goes back, Delete takes the chosen photo off the sheet, from wherever the keys are.
+    keys := FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.back(); return accept; }
+            if e.text == Key.Delete && root.selected >= 0 { root.remove(root.selected); return accept; }
+            return reject;
+        }
+    VerticalLayout {
+        HorizontalLayout {
+            height: Theme.control-height + 16px;
+            padding: 8px;
+            padding-left: 12px;
+            spacing: 8px;
+            Action { text: "← Back"; compact: true; clicked => { root.back(); } }
+            Caption { text: "Join images: " + root.layers.length + " photos on a sheet of " + root.sheet-width + " × " + root.sheet-height + " px"; horizontal-stretch: 1; }
+            Action { text: root.saving ? "Saving…" : "Save…"; primary: true; available: !root.saving && root.layers.length > 0; clicked => { root.save(); } }
+        }
+        Rule {}
+        HorizontalLayout {
+            vertical-stretch: 1;
+            stage := Rectangle {
+                horizontal-stretch: 1;
+                clip: true;
+                // The sheet fitted into the stage with a margin.
+                property <float> k: Math.min((self.width - 48px) / Math.max(1, root.sheet-width) / 1px, (self.height - 48px) / Math.max(1, root.sheet-height) / 1px);
+                property <length> ox: (self.width - root.sheet-width * self.k * 1px) / 2;
+                property <length> oy: (self.height - root.sheet-height * self.k * 1px) / 2;
+                // A press on the empty stage lets go of the chosen photo.
+                TouchArea { clicked => { keys.focus(); root.select(-1); } }
+                sheet := Rectangle {
+                    x: stage.ox;
+                    y: stage.oy;
+                    width: root.sheet-width * stage.k * 1px;
+                    height: root.sheet-height * stage.k * 1px;
+                    background: root.clear ? #ffffff : Colours.of(root.paper);
+                    // A clear sheet shows as a light check.
+                    if root.clear: Rectangle {
+                        background: @linear-gradient(45deg, #d8d8d8 25%, #ffffff 25%, #ffffff 50%, #d8d8d8 50%, #d8d8d8 75%, #ffffff 75%);
+                    }
+                }
+                // The photos, past the sheet's edges too, so that one moved off it can be taken
+                // back; what lies off the sheet is dimmed below.
+                Rectangle {
+                    x: stage.ox;
+                    y: stage.oy;
+                    for layer[i] in root.layers: Image {
+                        x: layer.x * stage.k * 1px;
+                        y: layer.y * stage.k * 1px;
+                        width: layer.w * stage.k * 1px;
+                        height: layer.h * stage.k * 1px;
+                        source: layer.picture;
+                        image-fit: fill;
+                        opacity: layer.opacity;
+                        accessible-role: image;
+                        accessible-label: layer.name;
+                        TouchArea {
+                            mouse-cursor: move;
+                            pointer-event(e) => {
+                                if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { keys.focus(); root.select(i); }
+                            }
+                            moved => {
+                                if self.pressed && root.selected == i {
+                                    root.place(i, layer.x + (self.mouse-x - self.pressed-x) / stage.k / 1px, layer.y + (self.mouse-y - self.pressed-y) / stage.k / 1px, layer.w);
+                                }
+                            }
+                        }
+                    }
+                }
+                // What lies off the sheet, dimmed; the photos under it still take a press.
+                Rectangle { x: 0; y: 0; width: parent.width; height: stage.oy; background: Theme.bg; opacity: 0.7; }
+                Rectangle { x: 0; y: stage.oy + sheet.height; width: parent.width; height: Math.max(0px, parent.height - self.y); background: Theme.bg; opacity: 0.7; }
+                Rectangle { x: 0; y: stage.oy; width: stage.ox; height: sheet.height; background: Theme.bg; opacity: 0.7; }
+                Rectangle { x: stage.ox + sheet.width; y: stage.oy; width: Math.max(0px, parent.width - self.x); height: sheet.height; background: Theme.bg; opacity: 0.7; }
+                // The chosen photo's frame and the corner that resizes it, over the sheet's edge too.
+                if root.selected >= 0 && root.selected < root.layers.length: Rectangle {
+                    property <CanvasLayer> chosen: root.layers[root.selected];
+                    x: stage.ox + self.chosen.x * stage.k * 1px;
+                    y: stage.oy + self.chosen.y * stage.k * 1px;
+                    width: self.chosen.w * stage.k * 1px;
+                    height: self.chosen.h * stage.k * 1px;
+                    border-width: 2px;
+                    border-color: Theme.accent;
+                    Rectangle {
+                        x: parent.width - 8px;
+                        y: parent.height - 8px;
+                        width: 16px;
+                        height: 16px;
+                        border-radius: 3px;
+                        background: Theme.accent;
+                        TouchArea {
+                            mouse-cursor: nwse-resize;
+                            moved => {
+                                if self.pressed {
+                                    // Across or down, whichever went further, the shape kept;
+                                    // never smaller than a few screen pixels.
+                                    let chosen = root.layers[root.selected];
+                                    let across = (self.mouse-x - self.pressed-x) / stage.k / 1px;
+                                    let down = (self.mouse-y - self.pressed-y) / stage.k / 1px * chosen.w / Math.max(0.001, chosen.h);
+                                    let grow = Math.abs(across) >= Math.abs(down) ? across : down;
+                                    root.place(root.selected, chosen.x, chosen.y, Math.max(8 / stage.k, chosen.w + grow));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle { width: 1px; background: Theme.line; }
+            ScrollView {
+                width: 272px;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+                    alignment: start;
+                    Heading { text: "Sheet"; font-size: 13px; }
+                    Field { label: "Width"; minimum: 1; maximum: 16384; value <=> root.sheet-width; edited => { root.sheet-changed(); } }
+                    Field { label: "Height"; minimum: 1; maximum: 16384; value <=> root.sheet-height; edited => { root.sheet-changed(); } }
+                    ColourField { enabled: !(root.clear && !root.jpeg); none: root.clear && !root.jpeg; text <=> root.paper; edited(text) => { if text != "" { root.sheet-changed(); } } }
+                    CheckBox { text: "Clear background"; enabled: !root.jpeg; checked <=> root.clear; toggled => { root.sheet-changed(); } }
+                    Action { text: "Fit sheet to the photos"; clicked => { root.fit-sheet(); } }
+                    Rule {}
+                    if root.selected < 0: Text { text: "Click a photo to change it."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                    if root.selected >= 0 && root.selected < root.layers.length: VerticalLayout {
+                        spacing: 8px;
+                        Heading { text: root.layers[root.selected].name; font-size: 13px; }
+                        Text { text: "Drag it to move it; drag its corner to resize it."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                        HorizontalLayout { spacing: 6px; height: Theme.control-height;
+                            Action { text: "To back"; compact: true; horizontal-stretch: 1; clicked => { root.order(root.selected, -2); } }
+                            Action { text: "Down"; compact: true; horizontal-stretch: 1; clicked => { root.order(root.selected, -1); } }
+                            Action { text: "Up"; compact: true; horizontal-stretch: 1; clicked => { root.order(root.selected, 1); } }
+                            Action { text: "To front"; compact: true; horizontal-stretch: 1; clicked => { root.order(root.selected, 2); } }
+                        }
+                        HorizontalLayout { spacing: 6px; height: Theme.control-height;
+                            Action { text: "↺"; compact: true; horizontal-stretch: 1; accessible-role: button; accessible-label: "Turn left"; clicked => { root.turn(root.selected, 3); } }
+                            Action { text: "↻"; compact: true; horizontal-stretch: 1; accessible-role: button; accessible-label: "Turn right"; clicked => { root.turn(root.selected, 1); } }
+                            Action { text: "⇋"; compact: true; horizontal-stretch: 1; accessible-role: button; accessible-label: "Flip horizontally"; clicked => { root.flip(root.selected, false); } }
+                            Action { text: "⇵"; compact: true; horizontal-stretch: 1; accessible-role: button; accessible-label: "Flip vertically"; clicked => { root.flip(root.selected, true); } }
+                        }
+                        Setting { label: "Opacity"; minimum: 1; maximum: 100; shown: Math.round(root.shape.opacity) + " %"; value <=> root.shape.opacity; changed => { root.shaped(root.selected); } }
+                        Caption { text: "Crop, percent of the photo"; height: 16px; font-size: 11px; }
+                        Setting { label: "Left"; minimum: 0; maximum: 45; shown: Math.round(root.shape.left) + " %"; value <=> root.shape.left; changed => { root.shaped(root.selected); } }
+                        Setting { label: "Top"; minimum: 0; maximum: 45; shown: Math.round(root.shape.top) + " %"; value <=> root.shape.top; changed => { root.shaped(root.selected); } }
+                        Setting { label: "Right"; minimum: 0; maximum: 45; shown: Math.round(root.shape.right) + " %"; value <=> root.shape.right; changed => { root.shaped(root.selected); } }
+                        Setting { label: "Bottom"; minimum: 0; maximum: 45; shown: Math.round(root.shape.bottom) + " %"; value <=> root.shape.bottom; changed => { root.shaped(root.selected); } }
+                        Action { text: "Take off the sheet"; clicked => { root.remove(root.selected); } }
+                    }
+                    Rule {}
+                    Text { text: "Save puts the sheet together at full size and writes a new " + (root.jpeg ? "JPEG" : "PNG") + " file where you choose; the photos stay as they are."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                }
+            }
+        }
+    }
+    }
+}

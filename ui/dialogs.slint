@@ -710,8 +710,8 @@ export component JoinDialog inherits DialogFrame {
         CheckBox { text: "Clear background"; enabled: root.settings.format == 0; checked <=> root.settings.clear; }
         Caption { text: "Format"; height: 16px; font-size: 11px; }
         Seg { items: ["PNG", "JPEG"]; current <=> root.settings.format; }
-        Text { text: "Medley writes a new file where you choose; the photos stay as they are. A sheet over 32 megapixels is made smaller as a whole."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-        Buttons { confirm-text: "Choose file and join…"; available: (root.settings.clear && root.settings.format == 0) || Colours.valid(root.settings.colour); cancel => { root.cancel(); } confirm => { root.join(); } }
+        Text { text: "The photos open on a canvas laid out this way, where each can be moved, resized, stacked, turned, flipped, made see-through and cropped; Save writes a new file where you choose, and the photos stay as they are. A sheet over 32 megapixels is made smaller as a whole."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Buttons { confirm-text: "Open canvas"; available: (root.settings.clear && root.settings.format == 0) || Colours.valid(root.settings.colour); cancel => { root.cancel(); } confirm => { root.join(); } }
     }
 }
 

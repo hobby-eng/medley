@@ -4,7 +4,8 @@
 //! each into cells as large as the smallest photo; no photo is enlarged. A sheet larger than the
 //! editor's limits is scaled down as a whole.
 use super::edit::{MAX_PIXELS, MAX_SIDE};
-use image::{DynamicImage, Rgba, RgbaImage, imageops};
+#[cfg(test)]
+use image::{DynamicImage, RgbaImage};
 
 /// How the photos are laid out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,40 +141,30 @@ fn layout(sizes: &[(u32, u32)], layout: Layout, gap: f64, scale: f64) -> Plan {
     Plan { size, places }
 }
 
-/// An empty sheet of the plan's size in the background colour.
-pub fn canvas(plan: &Plan, sheet: Sheet) -> RgbaImage {
-    RgbaImage::from_pixel(plan.size.0, plan.size.1, Rgba(sheet.background))
-}
-
-/// Lays one photo on the sheet at its place, scaled to it.
-pub fn lay(canvas: &mut RgbaImage, image: &DynamicImage, (x, y, w, h): (u32, u32, u32, u32)) {
-    let piece = if (w, h) == (image.width(), image.height()) {
-        image.to_rgba8()
-    } else if image.width() > w.saturating_mul(3) && image.height() > h.saturating_mul(3) {
-        // A fast shrink to twice the size first, then the careful filter on what is left.
-        image
-            .thumbnail_exact(w * 2, h * 2)
-            .resize_exact(w, h, imageops::FilterType::Lanczos3)
-            .to_rgba8()
-    } else {
-        image
-            .resize_exact(w, h, imageops::FilterType::Lanczos3)
-            .to_rgba8()
-    };
-    imageops::overlay(canvas, &piece, i64::from(x), i64::from(y));
-}
-
-/// The photos joined on one sheet; `None` as `plan` says. Medley itself lays one photo at a
-/// time, so as to hold only one in memory.
+/// The photos joined on one sheet, through the canvas as Join images opens it; `None` as
+/// `plan` says.
 #[cfg(test)]
 fn join(images: &[DynamicImage], sheet: Sheet) -> Option<RgbaImage> {
+    use super::canvas::{self, Layer};
     let sizes: Vec<(u32, u32)> = images.iter().map(|i| (i.width(), i.height())).collect();
     let plan = plan(&sizes, sheet)?;
-    let mut sheet_image = canvas(&plan, sheet);
-    for (image, &place) in images.iter().zip(&plan.places) {
-        lay(&mut sheet_image, image, place);
-    }
-    Some(sheet_image)
+    let layers: Vec<Layer> = (0..images.len())
+        .map(|n| Layer::new(n.to_string().into(), sizes[n], plan.places[n]))
+        .collect();
+    let paper = canvas::Sheet {
+        width: plan.size.0,
+        height: plan.size.1,
+        background: sheet.background,
+    };
+    canvas::render(paper, &layers, |layer| {
+        let n: usize = layer
+            .path
+            .to_string_lossy()
+            .parse()
+            .map_err(|_| "no such photo")?;
+        Ok(images[n].clone())
+    })
+    .ok()
 }
 
 #[cfg(test)]

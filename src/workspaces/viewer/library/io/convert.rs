@@ -243,15 +243,11 @@ pub(super) fn save_view(
     let view = crate::media::views::render(&sizes, panes, layout, |i| {
         decoded(&paths[i], sizes[i], "saving the view")
     })?;
-    let mut bytes = std::io::Cursor::new(Vec::new());
-    view.write_to(&mut bytes, image::ImageFormat::Png)
-        .map_err(|e| e.to_string())?;
-    files::publish_copy(&target, bytes.get_ref(), first)?;
+    let (width, height) = view.dimensions();
+    files::publish_copy(&target, &encoded_sheet(view, false)?, first)?;
     Ok(format!(
-        "Saved the view as {}, {} × {} px.",
-        files::label(&target),
-        view.width(),
-        view.height()
+        "Saved the view as {}, {width} × {height} px.",
+        files::label(&target)
     ))
 }
 
@@ -284,48 +280,88 @@ fn decoded(path: &Path, size: (u32, u32), doing: &str) -> Result<image::DynamicI
     }
 }
 
-/// Joins the photos on one sheet and writes it as a new file where the person chooses, PNG or
-/// JPEG. The file is chosen first; the sizes come from the headers, and each photo is then
-/// decoded and laid on the sheet in turn, so only one photo and the sheet are in memory.
-pub(super) fn join(
+/// A joined sheet as the bytes of a JPEG, its transparency dropped, or a PNG.
+fn encoded_sheet(sheet: image::RgbaImage, jpeg: bool) -> Result<Vec<u8>, String> {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    if jpeg {
+        let rgb = image::DynamicImage::ImageRgba8(sheet).to_rgb8();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 92)
+            .encode_image(&rgb)
+            .map_err(|e| e.to_string())?;
+    } else {
+        sheet
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(bytes.into_inner())
+}
+
+/// The longest side of the small copy of each photo the canvas shows.
+const CANVAS_PREVIEW: u32 = 512;
+
+/// Join images' canvas as the dialog lays it out: the sheet, each photo laid at its place, and a
+/// small copy of each for the window, with whether it is to be written as a JPEG.
+pub(in super::super) struct CanvasOpened {
+    pub sheet: crate::media::canvas::Sheet,
+    pub layers: Vec<crate::media::canvas::Layer>,
+    pub previews: Vec<image::RgbaImage>,
+    pub jpeg: bool,
+}
+
+/// Opens Join images' canvas for the photos, laid out as `sheet` says; one photo is decoded at a
+/// time and only its small copy kept.
+pub(super) fn open_canvas(
     paths: &[PathBuf],
     sheet: crate::media::join::Sheet,
     jpeg: bool,
-) -> Result<String, String> {
-    use crate::media::join;
+) -> Result<CanvasOpened, String> {
+    use crate::media::{canvas, join};
     if !(2..=join::MOST).contains(&paths.len()) {
         return Err(format!("Join images takes 2 to {} photos.", join::MOST));
     }
     let sizes = sizes_of(paths)?;
     let plan = join::plan(&sizes, sheet).ok_or("These photos cannot be joined.")?;
-    let first = &paths[0];
+    let mut layers = Vec::with_capacity(paths.len());
+    let mut previews = Vec::with_capacity(paths.len());
+    for ((path, &place), &size) in paths.iter().zip(&plan.places).zip(&sizes) {
+        let photo = decoded(path, size, "opening the canvas")?;
+        previews.push(photo.thumbnail(CANVAS_PREVIEW, CANVAS_PREVIEW).to_rgba8());
+        layers.push(canvas::Layer::new(path.clone(), size, place));
+    }
+    Ok(CanvasOpened {
+        sheet: canvas::Sheet {
+            width: plan.size.0,
+            height: plan.size.1,
+            background: sheet.background,
+        },
+        layers,
+        previews,
+        jpeg,
+    })
+}
+
+/// Puts the canvas together at full size and writes it as a new file where the person chooses,
+/// PNG or JPEG; only one photo and the sheet are in memory at a time.
+pub(super) fn save_canvas(
+    sheet: crate::media::canvas::Sheet,
+    layers: &[crate::media::canvas::Layer],
+    jpeg: bool,
+) -> Result<String, String> {
+    let first = &layers.first().ok_or("The canvas has no photos.")?.path;
     let extension = if jpeg { "jpg" } else { "png" };
     let suggested = files::free_name(first, "joined", extension);
     let Some(target) = files::choose_new(extension, &suggested)? else {
-        return Ok("Join images cancelled; nothing was written.".into());
+        return Ok("Save cancelled; nothing was written.".into());
     };
-    let mut canvas = join::canvas(&plan, sheet);
-    for ((path, &place), &size) in paths.iter().zip(&plan.places).zip(&sizes) {
-        join::lay(&mut canvas, &decoded(path, size, "joining")?, place);
-    }
-    let mut bytes = std::io::Cursor::new(Vec::new());
-    if jpeg {
-        let rgb = image::DynamicImage::ImageRgba8(canvas).to_rgb8();
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 92)
-            .encode_image(&rgb)
-            .map_err(|e| e.to_string())?;
-    } else {
-        canvas
-            .write_to(&mut bytes, image::ImageFormat::Png)
-            .map_err(|e| e.to_string())?;
-    }
-    files::publish_copy(&target, bytes.get_ref(), first)?;
+    let made = crate::media::canvas::render(sheet, layers, |layer| {
+        decoded(&layer.path, layer.natural, "the canvas was open")
+    })?;
+    files::publish_copy(&target, &encoded_sheet(made, jpeg)?, first)?;
     Ok(format!(
-        "Joined {} photos into {}, {} × {} px.",
-        paths.len(),
+        "Saved the canvas as {}, {} × {} px.",
         files::label(&target),
-        plan.size.0,
-        plan.size.1
+        sheet.width,
+        sheet.height
     ))
 }
 

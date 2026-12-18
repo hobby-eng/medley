@@ -802,7 +802,7 @@ already done in Settings.
      Medley recognises its text and draws the translation over it, line by line; in the book
      reader, translate the page or a selection. The separate Translate window alone is not what
      was asked.
-147. asked (2026-12-18). Join images opens a canvas instead of saving at once: the photos
+147. done (2026-12-18). Join images opens a canvas instead of saving at once: the photos
      side by side, each can be selected, moved, made larger or smaller, put above or below the
      others, turned, flipped, made see-through and cropped; Save writes the result.
 148. done (2026-12-18). Keys in the viewer: Del asks whether to delete the file (to the

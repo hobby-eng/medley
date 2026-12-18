@@ -200,8 +200,14 @@ pub(super) const ENTRIES: &[Entry] = &[
              brought to the lowest photo's height; in a column, to the narrowest photo's width; \
              or in a grid of cells the size of the smallest photo. A gap of up to 400 pixels \
              goes round and between them, on a colour you type or, for PNG, clear. No photo is \
-             enlarged, and a sheet over 32 megapixels is made smaller as a whole. The new file \
-             is written where you choose; the photos stay as they are.",
+             enlarged, and a sheet over 32 megapixels is made smaller as a whole. Open canvas \
+             shows them laid out so on a sheet: drag a photo to move it and its corner to resize \
+             it; put it to the back, down, up or to the front; turn it, flip it, make it \
+             see-through, crop each of its edges as it shows, or take it off the sheet \
+             (Delete). Change the sheet's size and colour, make it clear for a PNG, or fit the \
+             sheet to the photos; what lies off the sheet shows dimmed. Save puts the sheet \
+             together at full size and writes a new file where you choose; the photos stay as \
+             they are. Back or Esc leaves the canvas, and what was not saved goes.",
         ),
         ..Entry::new(Command::JoinImages, "Join images…")
     },

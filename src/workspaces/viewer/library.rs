@@ -5,6 +5,7 @@ mod actions;
 #[cfg(feature = "books")]
 mod books;
 mod browse;
+mod canvas;
 mod catalogue;
 mod commands;
 pub(super) use commands::offer_fonts;
@@ -159,6 +160,9 @@ struct Library {
     translation: translate::State,
     /// The photo Medley's own print dialog prints, while it is open.
     printing: Option<io::PrintJob>,
+    /// Join images' canvas, while it is open, and how many have opened.
+    canvas: Option<canvas::Canvas>,
+    canvases: u64,
     /// The photos Compare shows, for Save view.
     compared: std::cell::RefCell<Vec<PathBuf>>,
     /// Files dropped on the window, gathered until the drop is over.
@@ -574,6 +578,8 @@ impl Library {
                 commands::show_histogram(ui, channel, &counts);
             }
             Event::Message(message) => ui.set_browser_status(message.into()),
+            Event::Canvas(opened) => self.open_canvas(ui, opened),
+            Event::CanvasSaved(canvas, message) => self.canvas_saved(ui, canvas, &message),
             Event::PrintHere(job, printers, why) => self.offer_print(ui, *job, printers, &why),
             Event::Targets(targets) => self.show_targets(ui, targets),
             // The paths are absolute, so a plan holds whatever the list shows now.
@@ -896,6 +902,8 @@ pub(super) fn wire(
         #[cfg(feature = "translate")]
         translation: translate::State::new(),
         printing: None,
+        canvas: None,
+        canvases: 0,
         compared: std::cell::RefCell::default(),
         dropped: Vec::new(),
         to_trash: Vec::new(),
@@ -913,6 +921,7 @@ pub(super) fn wire(
     share::wire(ui, &state);
     printing::wire(ui, &state);
     signing::wire(ui, &state);
+    canvas::wire(ui, &state);
     #[cfg(feature = "faces")]
     faces::wire(ui, &state);
     pixels::wire(ui, &state);
