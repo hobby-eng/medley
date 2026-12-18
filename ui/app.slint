@@ -156,7 +156,7 @@ export component Main inherits Window {
     // The selected photo's caption, and whether another program wrote its sidecar.
     in property <string> browser-caption;
     in property <bool> browser-labels-foreign;
-    in property <string> browser-status: "Open a folder or add photos";
+    in-out property <string> browser-status: "Open a folder or add photos";
     in-out property <string> tag-text;
     in-out property <string> tag-caption;
     // Opens a folder; opens one photo in a window of its own; adds chosen photos to the list.
@@ -224,6 +224,7 @@ export component Main inherits Window {
     in property <bool> browser-native-preview;
     callback enter-private();
     in-out property <int> edit-tool;
+    changed edit-tool => { root.browser-status = root.browser-path; }
     in-out property <bool> edit-before;
     in-out property <float> edit-zoom: 1;
     // \ held in the editor.

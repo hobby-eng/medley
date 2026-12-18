@@ -121,6 +121,35 @@ component Setting inherits VerticalLayout {
     }
 }
 
+// How before and after lie, and Show original, which the top bar puts in one row or two.
+component ShowBefore inherits HorizontalLayout {
+    in property <bool> compare;
+    in-out property <int> arrangement;
+    in-out property <bool> before;
+    in property <int> tool;
+    in property <int> selected;
+    spacing: 8px;
+    if root.compare: Seg {
+        width: 210px;
+        items: ["Auto", "Side", "Stacked"];
+        current <=> root.arrangement;
+        accessible-role: list;
+        accessible-label: "How before and after lie";
+    }
+    Action { text: "Show original"; width: 120px; active: root.before || root.tool == 5; available: root.selected >= 0 && root.tool != 5 && !root.compare; clicked => { root.before = !root.before; } }
+}
+
+// Undo and Redo inside a tool's panel, beside the ones above the photo, one step at a time.
+component StepButtons inherits HorizontalLayout {
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    callback undo();
+    callback redo();
+    spacing: 8px;
+    Action { text: "Undo"; available: root.can-undo; horizontal-stretch: 1; clicked => { root.undo(); } }
+    Action { text: "Redo"; available: root.can-redo; horizontal-stretch: 1; clicked => { root.redo(); } }
+}
+
 export component Editor inherits Rectangle {
     in property <[PhotoRow]> rows;
     in property <int> selected;
@@ -384,6 +413,8 @@ export component Editor inherits Rectangle {
             Rectangle { width: 1px; background: Theme.line; }
             VerticalLayout {
                 horizontal-stretch: 1;
+                // A window too narrow for one row of buttons puts the comparison's on a second.
+                property <bool> one-row: root.width >= (root.compare ? 1400px : 1200px);
                 HorizontalLayout { padding: 8px; height: Theme.control-height + 16px; spacing: 8px;
                     Action { text: "Back to photos"; clicked => { root.back(); } }
                     Action { text: "Undo"; width: 72px; available: root.can-undo; clicked => { root.undo(); } }
@@ -391,14 +422,11 @@ export component Editor inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                     Action { text: "Reset edits"; available: root.steps > 0; clicked => { root.reset(); } }
                     Action { text: "Before and after"; active: root.compare; available: root.selected >= 0 && root.tool != 5; clicked => { root.compare = !root.compare; root.before = false; root.compare-changed(); } }
-                    if root.compare: Seg {
-                        width: 210px;
-                        items: ["Auto", "Side", "Stacked"];
-                        current <=> root.arrangement;
-                        accessible-role: list;
-                        accessible-label: "How before and after lie";
-                    }
-                    Action { text: "Show original"; active: root.before || root.tool == 5; available: root.selected >= 0 && root.tool != 5 && !root.compare; clicked => { root.before = !root.before; } }
+                    if parent.one-row: ShowBefore { compare: root.compare; arrangement <=> root.arrangement; before <=> root.before; tool: root.tool; selected: root.selected; }
+                }
+                if !self.one-row: HorizontalLayout { padding-left: 8px; padding-right: 8px; padding-bottom: 8px; height: Theme.control-height + 8px; spacing: 8px;
+                    Rectangle { horizontal-stretch: 1; }
+                    ShowBefore { compare: root.compare; arrangement <=> root.arrangement; before <=> root.before; tool: root.tool; selected: root.selected; }
                 }
                 stage := Rectangle { background: Theme.panel2; vertical-stretch: 1; clip: true;
                     property <float> iw: Math.max(1, root.image-width);
@@ -922,6 +950,7 @@ export component Editor inherits Rectangle {
                         }
                         if root.tool == 11: VerticalLayout { spacing: 10px;
                             Text { text: "Drag on the photo to draw. Each stroke is a step that Undo takes back."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            StepButtons { can-undo: root.can-undo; can-redo: root.can-redo; undo => { root.undo(); } redo => { root.redo(); } }
                             Seg { items: ["Pen", "Line", "Arrow", "Box", "Ellipse"]; current <=> root.draw-values.shape; }
                             Caption { text: "Colour"; height: 16px; font-size: 11px; }
                             ColourField { text <=> root.draw-values.colour; }
@@ -930,6 +959,7 @@ export component Editor inherits Rectangle {
                         }
                         if root.tool == 10: VerticalLayout { spacing: 10px;
                             Text { text: "One line on the photo, kept the same size on the photo and its preview."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            StepButtons { can-undo: root.can-undo; can-redo: root.can-redo; undo => { root.undo(); } redo => { root.redo(); } }
                             LineEdit { placeholder-text: "Text"; text <=> root.text-values.text; edited => { root.text-changed(); } }
                             Setting { label: "Size"; minimum: 1; maximum: 30; value <=> root.text-values.size; shown: Math.round(root.text-values.size) + " %"; changed => { root.text-changed(); } }
                             Caption { text: "Colour"; height: 16px; font-size: 11px; }

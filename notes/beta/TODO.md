@@ -850,7 +850,7 @@ already done in Settings.
      italic and underline; alignment left, centre, right and justified for text of several lines.
 161. asked (2026-12-18). Signature: draw a signature with the mouse or a pen once, keep it,
      and place it on a photo or on a page of a PDF, as signing a document.
-162. asked (2026-12-18). Draw and Text panels get Undo and Redo of their own, one step at
+162. done (2026-12-18). Draw and Text panels get Undo and Redo of their own, one step at
      a time, besides the ones above the photo; the status line drops the last tool's hint
      ("Put the four corners…") when the tool changes.
 163. asked (2026-12-18). What is drawn stays objects: a shape, line, arrow or stroke is
