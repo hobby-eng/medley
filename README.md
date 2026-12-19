@@ -79,7 +79,7 @@ photos. **Open file…** shows a single photo in a window of its own and leaves 
 it is. **F1** opens the manual and **Ctrl+F1** lists every key; the menus show the keys of their
 commands.
 
-Medley reads JPEG, PNG, WebP, TIFF, GIF and BMP. A folder may hold any number of photos: only
+Medley reads JPEG, PNG, WebP, TIFF, GIF and BMP, and shows icons (ICO) and TGA pictures. A folder may hold any number of photos: only
 the photos in view are drawn, their thumbnails are made first on several threads, and thumbnails
 a few screens away are dropped from memory. Settings can keep thumbnails in the shared cache,
 `~/.cache/thumbnails`, which other photo programs on Linux use too, so a folder opens quickly the

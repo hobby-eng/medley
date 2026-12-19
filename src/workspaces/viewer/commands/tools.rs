@@ -254,8 +254,8 @@ pub(super) const ENTRIES: &[Entry] = &[
         },
         run: |ui, _| ui.invoke_show_associations(),
         help: Help::Text(
-            "Tools, File associations… shows which program opens JPEG, PNG, WebP, TIFF, GIF and \
-             BMP photos for this account, on Linux. Tick the types Medley should open and Make \
+            "Tools, File associations… shows which program opens each type of photo Medley \
+             reads, JPEG, PNG, WebP, TIFF, GIF, BMP, ICO and TGA, for this account, on Linux. Tick the types Medley should open and Make \
              Medley the default: Medley writes its own entry among the account's programs, \
              hidden from the menus and starting this copy of Medley, sets itself through the \
              desktop, and keeps the programs it replaces. With nothing ticked it only writes \

@@ -1,20 +1,19 @@
 //! The filters of the photo list beside the search text: a tag, a format, a shape, a range of
 //! dates and a range of file sizes. They apply together; an empty field filters nothing.
 use super::{Filters, Main, browse, catalogue::Item};
+use crate::files;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 /// Bytes in a MiB, the unit of the file size column and of the filter bar.
 const MIB: f64 = 1_048_576.0;
 
-/// The file extensions of each format the bar offers, by its index from 1.
-const FORMATS: [&[&str]; 6] = [
-    &["JPG", "JPEG"],
-    &["PNG"],
-    &["WEBP"],
-    &["TIF", "TIFF"],
-    &["GIF"],
-    &["BMP"],
-];
+/// The formats the bar offers after "Any": every photo format Medley reads.
+pub(super) fn show_formats(ui: &Main) {
+    let mut offered: Vec<SharedString> = vec!["Any".into()];
+    offered.extend(files::PHOTO_FORMATS.iter().map(|format| format.name.into()));
+    ui.global::<Filters>()
+        .set_formats(ModelRc::new(VecModel::from(offered)));
+}
 
 /// The shape a photo must have.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,8 +81,8 @@ pub(super) fn show_tags(ui: &Main, tags: &[String]) {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Filter {
     tag: Option<String>,
-    /// The extensions, in upper case, of the chosen format.
-    format: Option<&'static [&'static str]>,
+    /// The chosen format.
+    format: Option<&'static files::PhotoFormat>,
     shape: Option<Shape>,
     /// Date keys `YYYY`, `YYYY-MM` or `YYYY-MM-DD`: a photo's day must not come before `from`,
     /// and its year, month or day must not come after `until`.
@@ -112,8 +111,7 @@ impl Filter {
             format: usize::try_from(fields.format)
                 .ok()
                 .and_then(|index| index.checked_sub(1))
-                .and_then(|index| FORMATS.get(index))
-                .copied(),
+                .and_then(|index| files::PHOTO_FORMATS.get(index)),
             shape: match fields.shape {
                 1 => Some(Shape::Landscape),
                 2 => Some(Shape::Portrait),
@@ -134,7 +132,7 @@ impl Filter {
         self.tag.as_ref().is_none_or(|tag| item.tags.contains(tag))
             && self
                 .format
-                .is_none_or(|extensions| extensions.contains(&item.row.format.as_str()))
+                .is_none_or(|format| files::photo_format(&item.row.format) == Some(format))
             && self.shape.is_none_or(|shape| fits(shape, item.pixels))
             && self.dates_admit(&item.date)
             && self.sizes_admit(item)

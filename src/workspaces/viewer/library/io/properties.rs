@@ -81,7 +81,10 @@ pub(super) fn lines(
         ),
     ));
     // The format the bytes have, whatever the name says; a name of another format is noted.
-    if let Ok(format) = image::guess_format(bytes) {
+    if let Some(format) = crate::media::picture::reader(std::io::Cursor::new(bytes))
+        .ok()
+        .and_then(|reader| reader.format())
+    {
         let named = image::ImageFormat::from_path(path).ok();
         let value = match named {
             Some(named) if named != format && format_name(named) != format_name(format) => format!(
@@ -132,15 +135,11 @@ pub(super) fn lines(
 
 /// The usual name of a format.
 fn format_name(format: image::ImageFormat) -> &'static str {
-    match format {
-        image::ImageFormat::Jpeg => "JPEG",
-        image::ImageFormat::Png => "PNG",
-        image::ImageFormat::WebP => "WebP",
-        image::ImageFormat::Tiff => "TIFF",
-        image::ImageFormat::Gif => "GIF",
-        image::ImageFormat::Bmp => "BMP",
-        _ => "Other",
-    }
+    format
+        .extensions_str()
+        .iter()
+        .find_map(|extension| files::photo_format(extension))
+        .map_or("Other", |format| format.name)
 }
 
 #[cfg(test)]

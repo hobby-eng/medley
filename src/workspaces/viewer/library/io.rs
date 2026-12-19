@@ -17,7 +17,7 @@ use super::session::{Change, SaveRequest, Session, Status};
 use crate::albums;
 use crate::files;
 use crate::media::clean::{Choice, Survey};
-use image::{DynamicImage, ImageReader, metadata::Orientation};
+use image::{DynamicImage, metadata::Orientation};
 pub(super) use share::PrintJob;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::{
@@ -1287,9 +1287,8 @@ fn associations(
                 };
                 result.unwrap_or_else(|error| error)
             });
-            let rows = files_of::TYPES
-                .iter()
-                .map(|&(mime, name)| {
+            let rows = files_of::types()
+                .map(|(mime, name)| {
                     let id = files_of::default_for(mime);
                     let medley = id.as_deref() == Some(files_of::ENTRY);
                     let program = id.as_deref().map(files_of::name_of).unwrap_or_default();
@@ -1324,9 +1323,7 @@ fn associations(
 /// The size a photo shows at, upright, from its header and its EXIF orientation, without
 /// decoding its pixels; it agrees with `decode_bytes`.
 fn upright_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    let reader = ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
-        .ok()?;
+    let reader = crate::media::picture::reader(Cursor::new(bytes)).ok()?;
     let (width, height) = reader.into_dimensions().ok()?;
     let turned = crate::media::container::exif_block(bytes)
         .and_then(crate::media::exif::parse)

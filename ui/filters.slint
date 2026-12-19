@@ -11,7 +11,8 @@ export global Filters {
     // "Any" first, then the tags of the listed photos.
     in property <[string]> tags: ["Any"];
     in-out property <int> tag;
-    // 0 any, 1 JPEG, 2 PNG, 3 WebP, 4 TIFF, 5 GIF, 6 BMP.
+    // "Any" first, then the photo formats Medley reads; the chosen one by its place.
+    in property <[string]> formats: ["Any"];
     in-out property <int> format;
     // 0 any, 1 landscape, 2 portrait, 3 square.
     in-out property <int> shape;
@@ -94,7 +95,7 @@ export component FilterBar inherits VerticalLayout {
         spacing: 8px;
         height: Theme.control-height;
         Picker { horizontal-stretch: 1; label: "Tag"; options: Filters.tags; current <=> Filters.tag; changed => { root.changed(); } }
-        Picker { horizontal-stretch: 1; label: "Format"; options: ["Any", "JPEG", "PNG", "WebP", "TIFF", "GIF", "BMP"]; current <=> Filters.format; changed => { root.changed(); } }
+        Picker { horizontal-stretch: 1; label: "Format"; options: Filters.formats; current <=> Filters.format; changed => { root.changed(); } }
         Picker { horizontal-stretch: 1; label: "Shape"; options: ["Any", "Landscape", "Portrait", "Square"]; current <=> Filters.shape; changed => { root.changed(); } }
         if !root.narrow: Range { label: "Date"; low-hint: "2024"; high-hint: "2025-06"; field: 88px; low <=> Filters.from; high <=> Filters.until; edited => { root.changed(); } }
         if !root.narrow: Range { label: "Size MiB"; low-hint: "0.5"; high-hint: "20"; field: 52px; low <=> Filters.smallest; high <=> Filters.largest; edited => { root.changed(); } }

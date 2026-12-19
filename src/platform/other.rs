@@ -311,7 +311,9 @@ pub mod associations {
     use super::MISSING;
 
     pub const ENTRY: &str = "medley.desktop";
-    pub const TYPES: [(&str, &str); 0] = [];
+    pub fn types() -> impl Iterator<Item = (&'static str, &'static str)> {
+        std::iter::empty()
+    }
 
     pub fn default_for(_mime: &str) -> Option<String> {
         None

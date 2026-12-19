@@ -266,6 +266,7 @@ MIT OR Apache-2.0 and keeps risky C parsers out of the main process.
 
 - [ ] Base: `image` 0.25 for PNG, TIFF, GIF, BMP, ICO, TGA, QOI, OpenEXR, WebP and AVIF (saving
       through `ravif`); JPEG reading with `zune-jpeg`, at reduced scale for first thumbnails.
+      Read so far: PNG, TIFF, GIF, BMP, ICO, TGA and WebP.
 - [ ] JPEG saving with mozjpeg (IJG, Zlib and BSD-3), which encodes only Medley's own pixels.
 - [ ] WebP: `image-webp` to read and save without loss; libwebp (`webp`) only for lossy saving,
       never for reading untrusted files.

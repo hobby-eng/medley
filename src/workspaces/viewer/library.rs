@@ -902,6 +902,7 @@ pub(super) fn wire(
     opener: Opener,
     store: Option<crate::albums::Store>,
 ) -> Result<Timer, String> {
+    filters::show_formats(ui);
     let (events, incoming) = mpsc::channel();
     let counters = Counters {
         scan: Arc::new(AtomicU64::new(1)),

@@ -15,14 +15,16 @@ pub const ENTRY: &str = "medley.desktop";
 /// replaced.
 const MARK: &str = "X-Medley-Entry=true";
 /// The photo types Medley opens, with their names.
-pub const TYPES: [(&str, &str); 6] = [
-    ("image/jpeg", "JPEG"),
-    ("image/png", "PNG"),
-    ("image/webp", "WebP"),
-    ("image/tiff", "TIFF"),
-    ("image/gif", "GIF"),
-    ("image/bmp", "BMP"),
-];
+pub fn types() -> impl Iterator<Item = (&'static str, &'static str)> {
+    crate::files::PHOTO_FORMATS
+        .iter()
+        .flat_map(|format| format.types.iter().map(move |mime| (*mime, format.name)))
+}
+
+/// Whether Medley opens photos of this type.
+fn known(mime: &str) -> bool {
+    types().any(|(known, _)| known == mime)
+}
 
 /// Whether `gio` is there to read and set the choices.
 pub fn available() -> bool {
@@ -83,15 +85,10 @@ fn quoted(path: &Path) -> Option<String> {
     Some(out.replace('\\', "\\\\"))
 }
 
-/// Medley's desktop entry for the program at `program`; with `types` it names the photo types
-/// it opens, so the desktop offers Medley for them.
-fn entry_text(program: &Path, types: bool) -> Option<String> {
-    let types = if types {
-        let list: String = TYPES.iter().map(|(mime, _)| format!("{mime};")).collect();
-        format!("MimeType={list}\n")
-    } else {
-        String::new()
-    };
+/// Medley's desktop entry for the program at `program`; with `listed` it names those photo
+/// types, as its `MimeType` key lists them, so the desktop offers Medley for them.
+fn entry_text(program: &Path, listed: Option<&str>) -> Option<String> {
+    let types = listed.map_or_else(String::new, |list| format!("MimeType={list}\n"));
     Some(format!(
         "[Desktop Entry]\nType=Application\nName=Medley\nGenericName=Photo viewer\n\
          Comment=View, edit and organize photos\nExec={} %F\nIcon={APP_ID}\n\
@@ -101,16 +98,35 @@ fn entry_text(program: &Path, types: bool) -> Option<String> {
     ))
 }
 
-/// Writes or refreshes Medley's desktop entry for the running program, with its photo types.
+/// Writes or refreshes Medley's desktop entry for the running program, with every photo type
+/// it opens.
 fn install_entry() -> Result<(), String> {
-    write_entry(&program()?, true)
+    write_entry(&program()?, Some(&all_listed()))
+}
+
+/// Every photo type Medley opens, as an entry's `MimeType` key lists them.
+fn all_listed() -> String {
+    types().map(|(mime, _)| format!("{mime};")).collect()
+}
+
+/// The types an entry lists that Medley still opens, as its `MimeType` key holds them.
+fn listed_types(text: &str) -> Option<String> {
+    let list = text
+        .lines()
+        .find_map(|line| line.strip_prefix("MimeType="))?;
+    Some(
+        list.split(';')
+            .filter(|mime| known(mime))
+            .map(|mime| format!("{mime};"))
+            .collect(),
+    )
 }
 
 /// Writes Medley's desktop entry for `program` where it differs from the one there; an entry of
 /// that name that Medley did not write is left alone.
-fn write_entry(program: &Path, types: bool) -> Result<(), String> {
+fn write_entry(program: &Path, listed: Option<&str>) -> Result<(), String> {
     let folder = applications().ok_or("The data folder is unknown.")?;
-    let text = entry_text(program, types)
+    let text = entry_text(program, listed)
         .ok_or("Medley's own path holds a % or a control character, which an entry cannot name.")?;
     write_own(&folder.join(ENTRY), text.as_bytes(), MARK.as_bytes())
 }
@@ -153,10 +169,11 @@ pub fn describe() -> Result<(), String> {
     match entry_now() {
         Some(text) if text.contains(MARK) => {
             let program = program_in(&text).ok_or("Medley's entry names no program.")?;
-            write_entry(Path::new(&program), text.contains("\nMimeType="))
+            // The types it lists stay as they are: a newer Medley adds none without a click.
+            write_entry(Path::new(&program), listed_types(&text).as_deref())
         }
         Some(_) => Err("Another program's entry has Medley's name; it stays.".into()),
-        None => write_entry(&program()?, false),
+        None => write_entry(&program()?, None),
     }
 }
 
@@ -249,8 +266,7 @@ pub fn earlier() -> Vec<(String, String)> {
         .lines()
         .filter_map(|line| {
             let (mime, id) = line.split_once('\t')?;
-            let known = TYPES.iter().any(|(m, _)| *m == mime);
-            (known && id.ends_with(".desktop") && !id.contains('/') && id != ENTRY)
+            (known(mime) && id.ends_with(".desktop") && !id.contains('/') && id != ENTRY)
                 .then(|| (mime.to_owned(), id.to_owned()))
         })
         .collect()
@@ -293,7 +309,7 @@ pub fn make_default(types: &[&str]) -> Result<usize, String> {
     let mut kept = earlier();
     let mut wanted = Vec::new();
     for &mime in types {
-        if !TYPES.iter().any(|(m, _)| *m == mime) {
+        if !known(mime) {
             continue;
         }
         let now = default_for(mime);
@@ -359,18 +375,28 @@ mod tests {
 
     #[test]
     fn the_entry_quotes_the_program_and_lists_the_types() {
-        let text = entry_text(Path::new("/opt/my apps/me\"dley"), true).unwrap();
+        let text = entry_text(Path::new("/opt/my apps/me\"dley"), Some(&all_listed())).unwrap();
+        // An entry written before keeps its types: a newer Medley adds none, and drops what it
+        // no longer opens.
+        assert_eq!(
+            listed_types("[Desktop Entry]\nMimeType=image/jpeg;text/x-other;image/png;\n")
+                .as_deref(),
+            Some("image/jpeg;image/png;")
+        );
+        assert_eq!(listed_types("[Desktop Entry]\nName=Medley\n"), None);
         assert!(
             text.contains("Exec=\"/opt/my apps/me\\\\\"dley\" %F\n"),
             "{text}"
         );
-        assert!(text.contains(
-            "MimeType=image/jpeg;image/png;image/webp;image/tiff;image/gif;image/bmp;\n"
-        ));
-        assert!(text.contains(MARK));
-        assert!(entry_text(Path::new("/opt/a\nb"), true).is_none());
+        assert!(text.contains("MimeType=image/jpeg;image/png;"), "{text}");
         assert!(
-            entry_text(Path::new("/opt/100%d/medley"), true).is_none(),
+            types().all(|(mime, _)| text.contains(&format!("{mime};"))),
+            "every type Medley opens: {text}"
+        );
+        assert!(text.contains(MARK));
+        assert!(entry_text(Path::new("/opt/a\nb"), None).is_none());
+        assert!(
+            entry_text(Path::new("/opt/100%d/medley"), None).is_none(),
             "a % is never written"
         );
         assert!(text.contains("NoDisplay=true\n"));
@@ -383,13 +409,13 @@ mod tests {
             "the icon carries its mark"
         );
         for program in ["/opt/my apps/medley", "/opt/a$b/`me`/\\x\"y\\\\z/medley"] {
-            let text = entry_text(Path::new(program), true).unwrap();
+            let text = entry_text(Path::new(program), None).unwrap();
             assert_eq!(program_in(&text).as_deref(), Some(program), "{text}");
             // Read back and written again, the entry stays the same.
-            let again = entry_text(Path::new(&program_in(&text).unwrap()), true).unwrap();
+            let again = entry_text(Path::new(&program_in(&text).unwrap()), None).unwrap();
             assert_eq!(again, text);
         }
-        let plain = entry_text(Path::new("/opt/medley"), false).unwrap();
+        let plain = entry_text(Path::new("/opt/medley"), None).unwrap();
         assert!(
             !plain.contains("MimeType="),
             "an entry written at start opens no type"

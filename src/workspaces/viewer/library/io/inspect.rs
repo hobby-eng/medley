@@ -59,11 +59,11 @@ pub(super) fn facts(path: PathBuf) -> Facts {
     }
 }
 
-/// The pixel size of a WebP, GIF, BMP or TIFF file from its header. JPEG is left out: the image
+/// The pixel size of a photo other than a JPEG from its header. JPEG is left out: the image
 /// crate reads a whole JPEG file before it reports the size.
 fn other_size(mut reader: BufReader<std::fs::File>) -> Option<(u32, u32)> {
     reader.seek(SeekFrom::Start(0)).ok()?;
-    let reader = image::ImageReader::new(reader).with_guessed_format().ok()?;
+    let reader = crate::media::picture::reader(reader).ok()?;
     if reader.format() == Some(image::ImageFormat::Jpeg) {
         return None;
     }

@@ -197,8 +197,66 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
     crate::platform::chooser::choose(role, operation)
 }
 
-/// File name extensions of the photos Medley opens, in lowercase.
-pub const PHOTO_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "tif", "tiff", "gif", "bmp"];
+/// A kind of photo Medley reads: its usual name, its file name extensions in lowercase, and the
+/// MIME types File associations offers Medley for.
+#[derive(Debug, PartialEq, Eq)]
+pub struct PhotoFormat {
+    pub name: &'static str,
+    pub extensions: &'static [&'static str],
+    pub types: &'static [&'static str],
+}
+
+/// The photos Medley reads, in the order the format filter offers them.
+pub const PHOTO_FORMATS: &[PhotoFormat] = &[
+    PhotoFormat {
+        name: "JPEG",
+        extensions: &["jpg", "jpeg"],
+        types: &["image/jpeg"],
+    },
+    PhotoFormat {
+        name: "PNG",
+        extensions: &["png"],
+        types: &["image/png"],
+    },
+    PhotoFormat {
+        name: "WebP",
+        extensions: &["webp"],
+        types: &["image/webp"],
+    },
+    PhotoFormat {
+        name: "TIFF",
+        extensions: &["tif", "tiff"],
+        types: &["image/tiff"],
+    },
+    PhotoFormat {
+        name: "GIF",
+        extensions: &["gif"],
+        types: &["image/gif"],
+    },
+    PhotoFormat {
+        name: "BMP",
+        extensions: &["bmp"],
+        types: &["image/bmp"],
+    },
+    PhotoFormat {
+        name: "ICO",
+        extensions: &["ico"],
+        types: &["image/vnd.microsoft.icon"],
+    },
+    PhotoFormat {
+        name: "TGA",
+        extensions: &["tga"],
+        types: &["image/x-tga"],
+    },
+];
+
+/// The format of a photo with this file name extension, in any case.
+pub fn photo_format(extension: &str) -> Option<&'static PhotoFormat> {
+    let extension = extension.to_ascii_lowercase();
+    PHOTO_FORMATS
+        .iter()
+        .find(|format| format.extensions.contains(&extension.as_str()))
+}
 
 /// What a listed file is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -264,7 +322,11 @@ pub fn listed_patterns() -> Vec<(&'static str, Vec<String>)> {
             .flat_map(|e| [format!("*.{e}"), format!("*.{}", e.to_ascii_uppercase())])
             .collect()
     };
-    let mut kinds = vec![("Photos", patterns(PHOTO_EXTENSIONS))];
+    let photos: Vec<&str> = PHOTO_FORMATS
+        .iter()
+        .flat_map(|format| format.extensions.iter().copied())
+        .collect();
+    let mut kinds = vec![("Photos", patterns(&photos))];
     #[cfg(feature = "books")]
     {
         let mut books = patterns(crate::media::books::EXTENSIONS);
@@ -286,7 +348,8 @@ pub fn is_listed(path: &Path) -> bool {
 pub fn is_photo(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| PHOTO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+        .and_then(photo_format)
+        .is_some()
 }
 
 /// A length of time as "3:07" or "1:02:03".

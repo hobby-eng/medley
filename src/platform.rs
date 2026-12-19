@@ -114,14 +114,12 @@ fn language_of(locale: &str) -> Option<String> {
 
 /// The MIME type of a listed file, from its name: photos, books, music and video.
 pub fn mime(path: &Path) -> Option<&'static str> {
-    Some(match crate::files::extension_of(path)?.as_str() {
+    let extension = crate::files::extension_of(path)?;
+    if let Some(format) = crate::files::photo_format(&extension) {
+        return format.types.first().copied();
+    }
+    Some(match extension.as_str() {
         crate::files::ZIPPED_FB2 => "application/x-zip-compressed-fb2",
-        "jpg" | "jpeg" => "image/jpeg",
-        "png" => "image/png",
-        "webp" => "image/webp",
-        "tif" | "tiff" => "image/tiff",
-        "gif" => "image/gif",
-        "bmp" => "image/bmp",
         "epub" => "application/epub+zip",
         "fb2" => "application/x-fictionbook+xml",
         "pdf" => "application/pdf",
@@ -179,8 +177,8 @@ pub mod fonts {
 /// File associations: the program that opens each photo type, and Medley as that program.
 pub mod associations {
     pub use super::system::associations::{
-        ENTRY, TYPES, default_for, describe, earlier, entry_current, entry_program, make_default,
-        name_of, put_back,
+        ENTRY, default_for, describe, earlier, entry_current, entry_program, make_default, name_of,
+        put_back, types,
     };
 }
 

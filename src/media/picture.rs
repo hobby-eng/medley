@@ -4,16 +4,66 @@
 use image::{DynamicImage, ImageReader, Limits};
 use std::io::Cursor;
 
+/// Whether the first bytes look like a TGA file's header, which carries no mark of its own: no
+/// colour map or one, and a kind of picture TGA knows.
+fn looks_like_tga(head: &[u8]) -> bool {
+    matches!(head, [_, 0 | 1, 1 | 2 | 3 | 9 | 10 | 11, ..])
+}
+
+/// A reader of the picture `source` holds, its format known from its first bytes; a TGA file's
+/// from the shape of its header. A picture of no format Medley reads gets a reader that says
+/// so when it decodes.
+pub fn reader<R: std::io::BufRead + std::io::Seek>(source: R) -> std::io::Result<ImageReader<R>> {
+    let reader = ImageReader::new(source).with_guessed_format()?;
+    if reader.format().is_some() {
+        return Ok(reader);
+    }
+    let mut source = reader.into_inner();
+    let tga = looks_like_tga(source.fill_buf()?);
+    let mut reader = ImageReader::new(source);
+    if tga {
+        reader.set_format(image::ImageFormat::Tga);
+    }
+    Ok(reader)
+}
+
 /// The bytes decoded as whatever picture they hold, at most `side` pixels each way and
 /// `memory` bytes while decoding.
 pub fn decode(bytes: &[u8], side: u32, memory: u64) -> Result<DynamicImage, String> {
-    let mut reader = ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
-        .map_err(|e| e.to_string())?;
+    let mut reader = reader(Cursor::new(bytes)).map_err(|e| e.to_string())?;
     let mut limits = Limits::default();
     limits.max_alloc = Some(memory);
     limits.max_image_width = Some(side);
     limits.max_image_height = Some(side);
     reader.limits(limits);
     reader.decode().map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icons_and_targa_pictures_are_read() -> Result<(), String> {
+        let picture = DynamicImage::ImageRgba8(image::RgbaImage::from_fn(5, 3, |x, y| {
+            image::Rgba([
+                u8::try_from(x * 50).unwrap_or(0),
+                u8::try_from(y * 80).unwrap_or(0),
+                9,
+                255,
+            ])
+        }));
+        for format in [image::ImageFormat::Tga, image::ImageFormat::Ico] {
+            let mut bytes = Vec::new();
+            picture
+                .write_to(&mut Cursor::new(&mut bytes), format)
+                .map_err(|e| e.to_string())?;
+            let read = decode(&bytes, 100, 1 << 20)?;
+            assert_eq!(read.to_rgba8(), picture.to_rgba8(), "{format:?}");
+        }
+        assert!(decode(b"not a picture at all", 100, 1 << 20).is_err());
+        assert!(!looks_like_tga(b"no"), "too short");
+        assert!(!looks_like_tga(&[0, 7, 2]), "no such colour map");
+        Ok(())
+    }
 }

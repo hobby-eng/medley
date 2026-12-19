@@ -32,6 +32,8 @@ image = { version = "=0.25.10", default-features = false, features = [
   "tiff",
   "gif",
   "bmp",
+  "ico",
+  "tga",
 ] }
 # Already in Slint's lockfile through winit; draws the letters of Add text and Add watermark.
 ab_glyph = { version = "=0.2.32", default-features = false, features = ["std"] }
