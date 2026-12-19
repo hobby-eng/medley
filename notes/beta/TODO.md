@@ -905,7 +905,11 @@ already done in Settings.
      extended ones (file structure and the camera's further data) sit under a heading that folds
      with + / −, and the fold stays for the next start. The saved `depth` setting is read and
      ignored.
-172. asked (2026-12-18). People get names. From Find photos of this person, or a Person in
+172. done (2026-12-18): Name… above a person's photos (People or Find photos with this face)
+     names the marked or shown photos: first and last name, comment, tags, kept with the face
+     in people.txt beside the albums; People lists and recognizes people by name, the search
+     box finds them, a same name merges, Rename…, Take out and Forget name. Checked by unit
+     tests; the window test with portraits runs by hand. As asked: People get names. From Find photos of this person, or a Person in
      Browse > People, mark all or some of the photos found and name the person: first name, last
      name, a comment and tags. The name stays with the face descriptions kept in Medley's data
      folder (never written into the photos unless asked), so a later search recognizes the

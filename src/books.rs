@@ -6,6 +6,7 @@
 //! for a bookmark or a note, its text; for text kept, its start and end on the page, its colour,
 //! the text and its note; separated by tabs. A tab, a line break and a backslash in a field are
 //! escaped.
+use crate::fields::{escape, unescape};
 use crate::files::{self, owner};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -65,32 +66,6 @@ pub struct Reading {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Shelf {
     pub books: BTreeMap<PathBuf, Reading>,
-}
-
-fn escape(text: &str) -> String {
-    text.replace('\\', "\\\\")
-        .replace('\t', "\\t")
-        .replace('\n', "\\n")
-        .replace('\r', "\\r")
-}
-
-fn unescape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match chars.next() {
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            Some('r') => out.push('\r'),
-            Some(other) => out.push(other),
-            None => out.push('\\'),
-        }
-    }
-    out
 }
 
 impl Shelf {

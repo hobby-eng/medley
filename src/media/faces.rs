@@ -258,6 +258,18 @@ fn unit(mut numbers: Vec<f32>) -> Vec<f32> {
     numbers
 }
 
+/// The average of descriptions, scaled to length 1: one face for several.
+pub fn mean<'a>(descriptions: impl IntoIterator<Item = &'a [f32]>) -> Vec<f32> {
+    let mut sum: Vec<f32> = Vec::new();
+    for description in descriptions {
+        if sum.is_empty() {
+            sum = vec![0.0; description.len()];
+        }
+        sum.iter_mut().zip(description).for_each(|(s, d)| *s += d);
+    }
+    unit(sum)
+}
+
 /// How alike two descriptions are, as a cosine: 1 the same, 0 unrelated.
 pub fn likeness(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()

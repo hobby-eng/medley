@@ -163,6 +163,8 @@ pub(super) struct Query<'a> {
     pub folded: Option<&'a std::collections::HashSet<String>>,
     /// The folder open, whose subfolders the folder groups name from it.
     pub root: Option<&'a Path>,
+    /// The names of the people on each photo, lowercase, which the search text may name.
+    pub names: Option<&'a HashMap<PathBuf, String>>,
 }
 
 /// What names a group for folding: the grouping and the group's key, so that a group folded
@@ -257,7 +259,11 @@ pub(super) fn order<'a>(items: impl Iterator<Item = &'a Item>, query: &Query<'_>
     let count = considered.len();
     let mut keyed: Vec<(usize, String)> = considered
         .into_iter()
-        .filter(|(i, _)| matches(items[*i], &settings.text) && settings.filter.admits(items[*i]))
+        .filter(|(i, _)| {
+            let item = items[*i];
+            (matches(item, &settings.text) || named(item, &settings.text, query.names))
+                && settings.filter.admits(item)
+        })
         .collect();
     // Date groups follow a date order from the newest; other groups keep their own order.
     let newest_first = query.duplicates.is_none()
@@ -299,6 +305,14 @@ pub(super) fn order<'a>(items: impl Iterator<Item = &'a Item>, query: &Query<'_>
         keys,
         considered: count,
     }
+}
+
+/// Whether a person on the photo has a name that contains the lowercase search text.
+fn named(item: &Item, text: &str, names: Option<&HashMap<PathBuf, String>>) -> bool {
+    !text.is_empty()
+        && names
+            .and_then(|names| names.get(item.path()))
+            .is_some_and(|names| names.contains(text))
 }
 
 /// Whether the name or a tag contains the lowercase search text.
@@ -638,6 +652,7 @@ mod tests {
             narrow: None,
             folded: None,
             root: None,
+            names: None,
         };
         order(items.iter(), &query)
     }
@@ -796,6 +811,25 @@ mod tests {
     }
 
     #[test]
+    fn the_search_finds_a_photo_by_the_name_of_a_person_on_it() {
+        let items = [item("/p/a.jpg", "", 1), item("/p/b.jpg", "", 1)];
+        let mut settings = settings(keys::NAME, 0);
+        settings.text = "ann".into();
+        let names: HashMap<PathBuf, String> = [(PathBuf::from("/p/b.jpg"), "\nann lee".to_owned())]
+            .into_iter()
+            .collect();
+        let query = Query {
+            settings: &settings,
+            duplicates: None,
+            narrow: None,
+            folded: None,
+            root: None,
+            names: Some(&names),
+        };
+        assert_eq!(order(items.iter(), &query).shown, vec![1]);
+    }
+
+    #[test]
     fn a_folded_group_counts_its_photos_but_shows_none() {
         let items = [
             item("/p/a.jpg", "2025-03-01 10:00", 1),
@@ -811,6 +845,7 @@ mod tests {
             narrow: None,
             folded: Some(&folded),
             root: None,
+            names: None,
         };
         let ordered = order(items.iter(), &query);
         assert_eq!(ordered.shown, vec![2], "only 2026's photo shows");
@@ -953,6 +988,7 @@ mod tests {
                 narrow: Some(&narrow),
                 folded: None,
                 root: None,
+                names: None,
             };
             let ordered = order(items.iter(), &query);
             assert_eq!(ordered.considered, ordered.shown.len());
@@ -987,6 +1023,7 @@ mod tests {
             narrow: None,
             folded: None,
             root: None,
+            names: None,
         };
         let ordered = order(items.iter(), &query);
         assert_eq!(ordered.shown, vec![0, 1]);

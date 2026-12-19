@@ -36,11 +36,19 @@ pub(in crate::workspaces::viewer) enum Job {
     Forget,
 }
 
-/// The faces of each photo of a search, and the photos of each person they make, the person
-/// with the most photos first.
+/// The faces of each photo of a search, and the people they make, the person with the most
+/// photos first.
 pub(in crate::workspaces::viewer) struct Indexed {
     pub found: Vec<(PathBuf, Vec<Found>)>,
-    pub people: Vec<BTreeSet<PathBuf>>,
+    pub people: Vec<Group>,
+}
+
+/// A person the faces of a search make: the photos, each counted once, and the face, the
+/// average of the faces' descriptions.
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::workspaces::viewer) struct Group {
+    pub photos: BTreeSet<PathBuf>,
+    pub face: Vec<f32>,
 }
 
 /// What the faces thread tells the window.
@@ -208,21 +216,29 @@ fn fetch(_: &AtomicBool, _: &mpsc::Sender<Event>) -> Result<(), String> {
     )
 }
 
-/// The photos of each person, people with the most photos first. A photo counts once per person.
-fn people(found: &[(PathBuf, Vec<Found>)]) -> Vec<BTreeSet<PathBuf>> {
+/// The people the faces make, people with the most photos first. A photo counts once per person.
+fn people(found: &[(PathBuf, Vec<Found>)]) -> Vec<Group> {
     let faces: Vec<(&PathBuf, &Found)> = found
         .iter()
         .flat_map(|(path, faces)| faces.iter().map(move |face| (path, face)))
         .collect();
     let descriptions: Vec<Vec<f32>> = faces.iter().map(|(_, f)| f.description.clone()).collect();
-    let mut people: Vec<BTreeSet<PathBuf>> = Vec::new();
-    for ((path, _), person) in faces.iter().zip(faces::group(&descriptions)) {
+    let mut people: Vec<(BTreeSet<PathBuf>, Vec<&[f32]>)> = Vec::new();
+    for ((path, face), person) in faces.iter().zip(faces::group(&descriptions)) {
         if people.len() <= person {
-            people.resize(person + 1, BTreeSet::new());
+            people.resize_with(person + 1, Default::default);
         }
-        people[person].insert((*path).clone());
+        people[person].0.insert((*path).clone());
+        people[person].1.push(&face.description);
     }
-    people.sort_by_key(|photos| std::cmp::Reverse(photos.len()));
+    let mut people: Vec<Group> = people
+        .into_iter()
+        .map(|(photos, faces)| Group {
+            photos,
+            face: faces::mean(faces),
+        })
+        .collect();
+    people.sort_by_key(|group| std::cmp::Reverse(group.photos.len()));
     people
 }
 
@@ -423,10 +439,11 @@ mod tests {
         let people = people(&index);
         assert_eq!(people.len(), 2);
         assert_eq!(
-            people[0],
+            people[0].photos,
             BTreeSet::from([PathBuf::from("2.jpg"), PathBuf::from("3.jpg")])
         );
-        assert_eq!(people[1], BTreeSet::from([PathBuf::from("1.jpg")]));
+        assert_eq!(people[1].photos, BTreeSet::from([PathBuf::from("1.jpg")]));
+        assert_eq!(people[0].face, vec![1.0, 0.0], "the faces' average");
     }
 
     #[test]

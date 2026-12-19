@@ -41,6 +41,18 @@ export global Organizer {
     // The people the faces of the listed photos make, and how far the search for them is.
     in property <[CountRow]> people;
     in property <string> people-note;
+    // The list shows one person's photos, who may have a name; Name… fills the fields, and
+    // person-photos counts the photos it names: the marked ones, else every one shown.
+    in property <bool> person-open;
+    in property <bool> person-named;
+    in-out property <string> person-first;
+    in-out property <string> person-last;
+    in-out property <string> person-comment;
+    in-out property <string> person-tags;
+    in property <int> person-photos;
+    // 0 Name…, 1 Take out, 2 Forget the name.
+    callback person-act(int);
+    callback person-save();
     in property <[ShelfRow]> shelf;
     // 0 name, 1 date made, 2 folder, 3 category.
     in-out property <int> album-sort;

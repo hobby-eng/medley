@@ -261,6 +261,10 @@ export component Viewer inherits Rectangle {
     callback lines-wanted(LineMetrics, length, length);
     callback go-lines(int, int);
     callback fold(int);
+    // Forget name asks for a second click; another person's photos ask again.
+    property <bool> forget-asked;
+    property <string> person-shown: Organizer.person-open && Organizer.person-named ? root.filter-label : "";
+    changed person-shown => { self.forget-asked = false; }
     callback strip-shown(int, int);
     in property <[FolderRow]> folders;
     in property <[string]> tags;
@@ -442,6 +446,13 @@ export component Viewer inherits Rectangle {
                         spacing: 12px;
                         Heading { text: root.filter-label != "" ? root.filter-label : root.location; overflow: elide; horizontal-stretch: 1; }
                         if root.filter-label != "" && root.state.extra-copies > 0: VerticalLayout { alignment: center; Action { text: "Move extra copies to trash…"; clicked => { root.command(Command.trash-copies); } } }
+                        // One person's photos: name them, take some out, or forget the name.
+                        if Organizer.person-open: VerticalLayout { alignment: center; Action { text: Organizer.person-named ? "Rename…" : "Name…"; clicked => { Organizer.person-act(0); } } }
+                        if Organizer.person-open && Organizer.person-named: VerticalLayout { alignment: center; Action { text: "Take out"; available: root.state.marked > 0 || root.selected >= 0; clicked => { Organizer.person-act(1); } } }
+                        if Organizer.person-open && Organizer.person-named: VerticalLayout { alignment: center; Action {
+                            text: root.forget-asked ? "Forget it: click again" : "Forget name";
+                            clicked => { if root.forget-asked { root.forget-asked = false; Organizer.person-act(2); } else { root.forget-asked = true; } }
+                        } }
                         if root.filter-label != "": VerticalLayout { alignment: center; Action { text: "Show all photos"; clicked => { root.clear-filter(); } } }
                         if Organizer.in-album && Organizer.missing > 0: VerticalLayout { alignment: center; Action { text: "Find " + Organizer.missing + " missing…"; clicked => { root.command(Command.find-missing); } } }
                         Caption {

@@ -5,10 +5,14 @@
 mod albums;
 #[cfg(feature = "books")]
 mod books;
+#[cfg(any(feature = "books", feature = "faces"))]
+mod fields;
 mod files;
 mod media;
 #[cfg(feature = "network")]
 mod network;
+#[cfg(feature = "faces")]
+mod people;
 mod platform;
 mod recent;
 mod settings;

@@ -310,6 +310,8 @@ impl Library {
         self.duplicates = None;
         self.narrow = None;
         self.folded.clear();
+        #[cfg(feature = "faces")]
+        self.forget_found();
         self.layout.scroll_to(0.0);
         let mut present = Vec::new();
         let mut missing = 0;
@@ -340,6 +342,8 @@ impl Library {
         self.organizing.shown = None;
         self.organizing.pending = None;
         self.narrow = None;
+        #[cfg(feature = "faces")]
+        self.forget_found();
         let global = ui.global::<Organizer>();
         global.set_in_album(false);
         global.set_missing(0);

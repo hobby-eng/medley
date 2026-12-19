@@ -224,6 +224,39 @@ export component TagsDialog inherits DialogFrame {
     }
 }
 
+// A person's name, comment and tags, for the photos marked or every photo of the person shown.
+export component PersonDialog inherits DialogFrame {
+    in-out property <string> first;
+    in-out property <string> last;
+    in-out property <string> comment;
+    in-out property <string> tags;
+    in property <int> photos;
+    in property <bool> named;
+    callback cancel();
+    callback save();
+    // Return saves only a name.
+    function enter() { if root.first != "" || root.last != "" { root.save(); } }
+    init => { first-field.focus-all(); }
+    VerticalLayout { padding: 20px; spacing: 10px;
+        Heading { text: root.named ? "Rename this person" : "Name this person"; height: 28px; }
+        Caption { text: "First name"; height: 16px; font-size: 11px; }
+        first-field := LineField { text <=> root.first; accepted => { root.enter(); } }
+        Caption { text: "Last name"; height: 16px; font-size: 11px; }
+        LineField { text <=> root.last; accepted => { root.enter(); } }
+        Caption { text: "Comment"; height: 16px; font-size: 11px; }
+        LineField { text <=> root.comment; accepted => { root.enter(); } }
+        Caption { text: "Tags, separated with commas"; height: 16px; font-size: 11px; }
+        LineField { text <=> root.tags; accepted => { root.enter(); } }
+        Text {
+            text: "Names " + (root.photos == 1 ? "1 photo" : root.photos + " photos") + ": the photos marked, else every photo shown. A name someone has already joins the two. Names stay on this computer, in Medley's own folder, never in the photos.";
+            color: Theme.soft;
+            wrap: word-wrap;
+            font-size: 12px;
+        }
+        Buttons { confirm-text: "Save name"; available: root.first != "" || root.last != ""; cancel => { root.cancel(); } confirm => { root.save(); } }
+    }
+}
+
 // Asked before unsaved edits are dropped.
 export component DiscardDialog inherits DialogFrame {
     in property <string> name;
@@ -1013,7 +1046,7 @@ export component FaceModelsDialog inherits DialogFrame {
         }
         Text { text: root.ready ? "Both files are here and ready." : root.online ? "Download fetches them from github.com/opencv/opencv_zoo and checks each file before keeping it." : "This Medley does not go online: put the two files in ~/.local/share/medley/models by hand."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         if root.status != "": Text { text: root.status; color: Theme.text; wrap: word-wrap; font-size: 12px; }
-        Text { text: "What Medley learns of each face stays in ~/.local/share/medley/faces.txt for this account alone. Forget faces deletes it."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Text { text: "What Medley learns of each face stays in ~/.local/share/medley/faces.txt for this account alone. Forget faces deletes it, and the faces kept with the names of people in people.txt; the names stay, and a person named again is recognized again."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         HorizontalLayout { alignment: end; spacing: 8px;
             Action { text: "Forget faces"; width: 120px; clicked => { root.forget(); } }
             Rectangle { horizontal-stretch: 1; }

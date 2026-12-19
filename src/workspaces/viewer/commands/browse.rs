@@ -67,7 +67,15 @@ pub(super) const ENTRIES: &[Entry] = &[
              person shows their photos. The first time, Tools, Face models… fetches the two \
              model files it needs. What Medley learns of each face stays in \
              ~/.local/share/medley/faces.txt for this account alone, so a photo is read once \
-             while it stays the same; Forget faces in Tools, Face models… deletes it.",
+             while it stays the same; Forget faces in Tools, Face models… deletes it. Above a \
+             person's photos, or the photos Find photos with this face shows, Name… gives the \
+             person a first and last name, a comment and tags, on the photos marked or every \
+             one shown; the name stays in people.txt beside the albums, never in the photos, \
+             so People lists the person by name, recognizes them in other photos, and the \
+             search box finds their photos by it. A name someone has already joins the two; \
+             Rename… changes it, Take out takes the photos marked, or the one selected, out of \
+             the person, to show apart and be named as someone else, and Forget name, clicked \
+             twice, forgets it.",
         ),
         ..Entry::new(Command::BrowsePeople, "People")
     },

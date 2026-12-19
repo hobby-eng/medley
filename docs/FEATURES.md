@@ -330,7 +330,7 @@ Browse, Map (Alt+6) shows where the listed photos were taken, from their GPS pos
 
 Browse menu · keys `Alt+7`
 
-Browse, People (Alt+7) finds the faces in the listed photos on this computer and groups them into people, the person with the most photos first; a click on a person shows their photos. The first time, Tools, Face models… fetches the two model files it needs. What Medley learns of each face stays in ~/.local/share/medley/faces.txt for this account alone, so a photo is read once while it stays the same; Forget faces in Tools, Face models… deletes it.
+Browse, People (Alt+7) finds the faces in the listed photos on this computer and groups them into people, the person with the most photos first; a click on a person shows their photos. The first time, Tools, Face models… fetches the two model files it needs. What Medley learns of each face stays in ~/.local/share/medley/faces.txt for this account alone, so a photo is read once while it stays the same; Forget faces in Tools, Face models… deletes it. Above a person's photos, or the photos Find photos with this face shows, Name… gives the person a first and last name, a comment and tags, on the photos marked or every one shown; the name stays in people.txt beside the albums, never in the photos, so People lists the person by name, recognizes them in other photos, and the search box finds their photos by it. A name someone has already joins the two; Rename… changes it, Take out takes the photos marked, or the one selected, out of the person, to show apart and be named as someone else, and Forget name, clicked twice, forgets it.
 
 ### Music
 

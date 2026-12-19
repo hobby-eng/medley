@@ -24,7 +24,7 @@ import { Colours } from "common/colour.slint";
 import { Typing } from "common/typing.slint";
 import { Compare, ComparePhoto, CompareView } from "compare.slint";
 import { JoinCanvas, CanvasLayer, CanvasShape } from "canvas.slint";
-import { SaveDialog, RenameDialog, TagsDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, MetaTag, FaceModelsDialog, PrintDialog, SignatureDialog } from "dialogs.slint";
+import { SaveDialog, RenameDialog, TagsDialog, PersonDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, MetaTag, FaceModelsDialog, PrintDialog, SignatureDialog } from "dialogs.slint";
 export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
@@ -864,6 +864,7 @@ export component Main inherits Window {
     // Find photos with this face and Rotate, Auto by content.
     callback face-act(Command);
     public function show-face-models() { face-models-popup.show(); }
+    public function show-person() { person-popup.show(); }
     // Tools → Recognize text…: the text of the selected photo.
     public function show-text-recognition() { text-popup.show(); }
     // Tools → Translate…: text translated on this computer.
@@ -1144,6 +1145,15 @@ export component Main inherits Window {
             tags <=> root.tag-text; caption <=> root.tag-caption; foreign: !root.has-selection && root.browser-labels-foreign; adding: root.has-selection; photos: root.browser-marked;
             cancel => { tags-popup.close(); root.refocus(); }
             apply => { root.tags-save(root.tag-text, root.tag-caption); tags-popup.close(); root.refocus(); }
+        }
+    }
+    person-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 420px) / 2; y: Math.max(72px, root.height / 4); width: 420px;
+        PersonDialog {
+            first <=> Organizer.person-first; last <=> Organizer.person-last;
+            comment <=> Organizer.person-comment; tags <=> Organizer.person-tags;
+            photos: Organizer.person-photos; named: Organizer.person-named;
+            cancel => { person-popup.close(); root.refocus(); }
+            save => { Organizer.person-save(); person-popup.close(); root.refocus(); }
         }
     }
     discard-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 440px) / 2; y: Math.max(72px, root.height / 3); width: 440px;

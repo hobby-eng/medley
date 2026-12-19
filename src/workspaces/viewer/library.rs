@@ -131,6 +131,8 @@ struct Library {
     narrow: Option<order::Narrow>,
     /// The groups folded under their heading while the folder stays open, by `order::fold_key`.
     folded: HashSet<String>,
+    /// The names of the people on each photo, lowercase, for the search box.
+    person_names: HashMap<PathBuf, String>,
     /// The `order::fold_key` of each group shown, in order.
     group_keys: Vec<String>,
     /// Albums, collections and favorites.
@@ -361,6 +363,7 @@ impl Library {
             narrow: self.narrow.as_ref(),
             folded: Some(&self.folded),
             root: self.open_folder.as_deref(),
+            names: Some(&self.person_names),
         };
         let order::Ordered {
             shown: visible,
@@ -369,6 +372,8 @@ impl Library {
             considered,
         } = order::order(self.items.iter(), &query);
         self.group_keys = keys;
+        #[cfg(feature = "faces")]
+        self.show_naming(ui);
         ui.set_browser_folded(groups.iter().any(|group| group.folded));
         ui.global::<Filters>()
             .set_total(i32::try_from(considered).unwrap_or(i32::MAX));
@@ -930,6 +935,7 @@ pub(super) fn wire(
         duplicates: None,
         narrow: None,
         folded: HashSet::new(),
+        person_names: HashMap::new(),
         group_keys: Vec::new(),
         organizing: organize::Organizing::new(store),
         opener,

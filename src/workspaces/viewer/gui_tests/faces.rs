@@ -48,6 +48,36 @@ fn people_find_face_and_auto_rotate_work_on_portraits() -> Outcome {
             2,
             "Person 1 shows two photos"
         );
+        // Named on its photos, the person shows by name; the search box finds them by it, and
+        // the name kept beside the albums recognizes them in the next search.
+        let organizer = ui.global::<Organizer>();
+        assert!(organizer.get_person_open() && !organizer.get_person_named());
+        organizer.invoke_person_act(0);
+        organizer.set_person_first("Ann".into());
+        organizer.set_person_last("Lee".into());
+        organizer.invoke_person_save();
+        assert!(organizer.get_person_named());
+        assert_eq!(ui.get_browser_filter_label().as_str(), "Ann Lee");
+        let kept = std::fs::read_to_string(base.join(".medley-albums").join("people.txt"))?;
+        assert!(kept.contains("Ann\tLee"), "{kept}");
+        ui.invoke_clear_filter();
+        ui.set_query("ann lee".into());
+        ui.invoke_browser_filter();
+        assert_eq!(
+            ui.get_browser_rows().row_count(),
+            2,
+            "the search finds them by name"
+        );
+        ui.set_query("".into());
+        ui.invoke_browser_filter();
+        ui.invoke_run(Command::BrowsePeople);
+        wait(&ui, "the people again", |ui| {
+            ui.global::<Organizer>()
+                .get_people()
+                .iter()
+                .any(|r| r.name.as_str() == "Ann Lee")
+        })?;
+        ui.global::<Organizer>().invoke_open_person(0);
         ui.invoke_clear_filter();
         ui.invoke_browser_select(2);
         ui.invoke_run(Command::FindFace);
