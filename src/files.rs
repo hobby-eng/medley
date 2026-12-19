@@ -293,6 +293,13 @@ pub const PHOTO_FORMATS: &[PhotoFormat] = &[
         ticked_first: true,
     },
     PhotoFormat {
+        name: "PSD",
+        extensions: &["psd", "psb"],
+        types: &["image/vnd.adobe.photoshop"],
+        // Layered pictures stay with the program that edits them unless ticked.
+        ticked_first: false,
+    },
+    PhotoFormat {
         name: "Camera raw",
         extensions: crate::media::raw::EXTENSIONS,
         types: crate::media::raw::TYPES,

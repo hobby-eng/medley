@@ -454,6 +454,9 @@ already done in Settings.
      MRW, X3F) shown by the largest JPEG preview the camera keeps in the file's first 32 MiB,
      upright as the raw says, with the camera's facts from the raw; no new crate (rawler not
      needed for previews; developing raw data stays undone).
+     115 PSD done (2026-12-19): Photoshop's PSD and PSB shown by the merged picture (own reader,
+     no crate: RGB, greyscale, CMYK, indexed, bitmap; 8 or 16 bits; stored or PackBits; the
+     merged transparency); layers not read.
 116. asked (owner). Medical images as a card index, not for diagnosis: sort and group by the
      DICOM and NIfTI data (patient, study date, modality, body part, series), albums per patient
      or case, dates tree. Compare mode built on split view (75): two or more images side by side

@@ -71,6 +71,13 @@ pub(super) fn facts(path: PathBuf) -> Facts {
 /// crate reads a whole JPEG file before it reports the size.
 fn other_size(mut reader: BufReader<std::fs::File>) -> Option<(u32, u32)> {
     reader.seek(SeekFrom::Start(0)).ok()?;
+    // Photoshop's size stands in its first bytes.
+    if let Some(size) = std::io::BufRead::fill_buf(&mut reader)
+        .ok()
+        .and_then(crate::media::psd::size)
+    {
+        return Some(size);
+    }
     let reader = crate::media::picture::reader(reader).ok()?;
     if reader.format() == Some(image::ImageFormat::Jpeg) {
         return None;

@@ -91,6 +91,12 @@ pub(super) fn lines(
             "Format".into(),
             format!("Camera raw ({extension}), shown by the preview the camera keeps in it"),
         ));
+    } else if crate::media::psd::is_psd(bytes) {
+        facts.push((
+            "Image",
+            "Format".into(),
+            "Photoshop (PSD), shown by its merged picture".into(),
+        ));
     } else if let Some(format) = crate::media::picture::reader(std::io::Cursor::new(bytes))
         .ok()
         .and_then(|reader| reader.format())

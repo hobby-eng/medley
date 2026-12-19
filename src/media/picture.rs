@@ -4,6 +4,12 @@
 use image::{DynamicImage, ImageReader, Limits};
 use std::io::Cursor;
 
+/// The width and height a picture's header gives, without decoding it: Photoshop's, or what the
+/// image crate reads.
+pub fn size(bytes: &[u8]) -> Option<(u32, u32)> {
+    super::psd::size(bytes).or_else(|| reader(Cursor::new(bytes)).ok()?.into_dimensions().ok())
+}
+
 /// Whether the first bytes look like a TGA file's header, which carries no mark of its own: no
 /// colour map or one, and a kind of picture TGA knows.
 fn looks_like_tga(head: &[u8]) -> bool {
@@ -39,6 +45,9 @@ pub fn read(path: &std::path::Path) -> Result<Vec<u8>, String> {
 /// The bytes decoded as whatever picture they hold, at most `side` pixels each way and
 /// `memory` bytes while decoding.
 pub fn decode(bytes: &[u8], side: u32, memory: u64) -> Result<DynamicImage, String> {
+    if super::psd::is_psd(bytes) {
+        return super::psd::decode(bytes, side, memory);
+    }
     let mut reader = reader(Cursor::new(bytes)).map_err(|e| e.to_string())?;
     let mut limits = Limits::default();
     limits.max_alloc = Some(memory);

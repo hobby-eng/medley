@@ -285,7 +285,8 @@ MIT OR Apache-2.0 and keeps risky C parsers out of the main process.
       fold; conversion from any supported format to any other.
 - [ ] PSD (the flattened composite with `zune-psd`; layers are not saved), OpenRaster (own reader
       on `zip`, `roxmltree` and `png`), TTF and OTF font previews (`skrifa`, `swash`), and DICOM
-      as an ordinary image (first frame, brightness and contrast).
+      as an ordinary image (first frame, brightness and contrast). Done: PSD and PSB by their
+      merged picture with Medley's own reader (`media::psd`), no crate needed.
 
 Several images in one file share one model: each frame or page has a composited picture for the
 strip and the viewer and its stored bytes for saving, so one frame or page can change and the

@@ -32,6 +32,7 @@ pub mod pdf;
 pub mod pdf_sign;
 pub mod perspective;
 pub mod picture;
+pub mod psd;
 pub mod raw;
 pub mod recipe;
 pub mod replace;

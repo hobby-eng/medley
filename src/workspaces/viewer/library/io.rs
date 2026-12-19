@@ -21,7 +21,6 @@ use image::{DynamicImage, metadata::Orientation};
 pub(super) use share::PrintJob;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::{
-    io::Cursor,
     path::PathBuf,
     sync::{
         Arc,
@@ -1348,8 +1347,7 @@ fn associations(
 /// The size a photo shows at, upright, from its header and its EXIF orientation, without
 /// decoding its pixels; it agrees with `decode_bytes`.
 fn upright_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    let reader = crate::media::picture::reader(Cursor::new(bytes)).ok()?;
-    let (width, height) = reader.into_dimensions().ok()?;
+    let (width, height) = crate::media::picture::size(bytes)?;
     let turned = crate::media::container::exif_block(bytes)
         .and_then(crate::media::exif::parse)
         .and_then(|exif| exif.orientation)
@@ -1406,6 +1404,7 @@ pub(super) fn send(events: &mpsc::Sender<Event>, event: Event) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
 
     fn worker() -> (Worker, mpsc::Receiver<Event>) {
         let (events, receive) = mpsc::channel();
