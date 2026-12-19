@@ -1083,30 +1083,49 @@ fn folder_files(
     let note = cut.then(|| {
         format!(
             "Listed {} of the folder and its subfolders, as far as Medley reads: {}.",
-            match listed.len() {
-                1 => "1 file".to_owned(),
-                n => format!("{n} files"),
-            },
-            DEEP.said
+            super::organize::count(listed.len(), "file", "files"),
+            DEEP.said()
         )
     });
     Ok((listed, note))
 }
 
-/// How far a listing with subfolders reads: how deep, how many folders and how many files, and
-/// how the person is told.
+/// How far a listing with subfolders reads: how deep, how many folders and how many files.
 struct Reach {
     deepest: usize,
     folders: usize,
     files: usize,
-    said: &'static str,
+}
+
+impl Reach {
+    /// The reach as the person is told it.
+    fn said(&self) -> String {
+        format!(
+            "{} folders deep, {} folders and {} files at most",
+            self.deepest,
+            thousands(self.folders),
+            thousands(self.files)
+        )
+    }
+}
+
+/// A count with commas between its thousands.
+fn thousands(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
 }
 
 const DEEP: Reach = Reach {
     deepest: 16,
     folders: 10_000,
     files: 100_000,
-    said: "16 folders deep, 10,000 folders and 100,000 files at most",
 };
 
 /// Folders a listing with subfolders passes over though they are not hidden by name: the
@@ -1135,6 +1154,8 @@ fn listed_under(
     let mut seen = 1;
     let mut cut = false;
     'folders: while let Some((folder, depth)) = folders.pop_front() {
+        // Not a folder is read while StegoCode is open.
+        thumbnails::wait_while_held();
         let entries = match std::fs::read_dir(&folder) {
             Ok(entries) => entries,
             Err(error) if folder == path => return Err(error.to_string()),
@@ -1578,6 +1599,16 @@ mod tests {
     }
 
     #[test]
+    fn the_reach_is_told_with_its_thousands() {
+        assert_eq!(
+            DEEP.said(),
+            "16 folders deep, 10,000 folders and 100,000 files at most"
+        );
+        assert_eq!(thousands(1_234_567), "1,234,567");
+        assert_eq!(thousands(999), "999");
+    }
+
+    #[test]
     fn subfolders_are_listed_without_hidden_ones_or_links() -> Result<(), String> {
         let directory = folder("deep")?;
         let result = (|| {
@@ -1609,7 +1640,6 @@ mod tests {
                 deepest: 1,
                 folders: 10,
                 files: 10,
-                said: "",
             };
             let (listed, cut) = listed_under(&directory, &near, || true)?.ok_or("stopped")?;
             assert_eq!(listed.len(), 2, "the folder and trip, not trip/day 2");

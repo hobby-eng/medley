@@ -212,7 +212,7 @@ Also shown as: Name, Date made, Folder, Category.
 
 View menu
 
-View, Include subfolders lists the files of every subfolder with the folder's own, apart from hidden folders and links, at most 16 folders deep, 10,000 folders and 100,000 files; Group by, Folder puts them under their subfolder. Settings keeps the choice, under Folders.
+View, Include subfolders lists the files of every subfolder with the folder's own, apart from hidden folders, links, other drives mounted below and the system's own folders, at most 16 folders deep, 10,000 folders and 100,000 files; Group by, Folder puts them under their subfolder. Settings keeps the choice, under Folders.
 
 ### Full screen
 

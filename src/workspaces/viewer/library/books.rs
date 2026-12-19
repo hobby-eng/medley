@@ -1,6 +1,7 @@
 //! Browse → Books: the books of the main side's folder, or of another folder, and a reading mode
 //! for one of them. A book opens at the page where reading stopped; pages are drawn on a thread,
-//! the newest wish first, for the width the pane shows. The last page, bookmarks and notes go
+//! the newest wish first, for the width the pane shows, and in Continuous the chapters beside
+//! the one read are read in after it. The last page, the reading mode, bookmarks and notes go
 //! into `books::Shelf`, never into the book; notes export as a new text file. Nothing is read
 //! while StegoCode is open.
 mod reading;

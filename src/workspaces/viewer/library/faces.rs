@@ -1,7 +1,10 @@
 //! Faces in the viewer: Browse, People groups the faces of the listed photos into people; Find
 //! photos with this face shows the photos where the chosen photo's face appears; Rotate, Auto by
-//! content turns a photo so its faces stand upright; Tools, Face models… fetches the models. The
-//! work runs on the faces thread (`io::faces`).
+//! content turns a photo so its faces stand upright; Tools, Face models… fetches the models.
+//! Name… names the person shown on their photos, kept in `people::People` beside the albums,
+//! never in the photos: People then lists them by name, recognizes them again, and the search
+//! box finds them; Take out and Forget name undo it. The work runs on the faces thread
+//! (`io::faces`); names are not read or written while StegoCode is open.
 use super::io::Event;
 use super::io::faces::{Faces, Found, Group, Indexed, Job, Said};
 use super::order::Narrow;
@@ -280,6 +283,7 @@ impl Library {
             return;
         };
         if super::io::thumbnails::held() {
+            ui.set_browser_status("Names wait while StegoCode is open.".into());
             return;
         }
         match act {
@@ -303,19 +307,12 @@ impl Library {
             1 | 2 => {
                 let Some(name) = naming.name else { return };
                 let Some(file) = self.people_file() else {
+                    ui.set_browser_status("There is no folder to keep names in.".into());
                     return;
                 };
+                // The photos marked, else the one selected.
                 let taken: BTreeSet<PathBuf> = if act == 1 {
-                    let marked: Vec<PathBuf> = self
-                        .marked()
-                        .iter()
-                        .map(|item| self.items[*item].path().to_path_buf())
-                        .collect();
-                    if marked.is_empty() {
-                        self.selected.iter().cloned().collect()
-                    } else {
-                        marked.into_iter().collect()
-                    }
+                    self.targets().into_iter().collect()
                 } else {
                     BTreeSet::new()
                 };
@@ -369,9 +366,14 @@ impl Library {
                     }
                 });
                 match changed {
+                    // Another window forgot the name: the person shows nameless.
                     Ok(named) if !found => {
                         self.faces.named = named;
+                        if let Some(naming) = &mut self.faces.naming {
+                            naming.name = None;
+                        }
                         ui.set_browser_status(format!("No one is named {name} any more.").into());
+                        self.refresh(ui);
                     }
                     Ok(named) => {
                         self.faces.named = named;
@@ -409,6 +411,7 @@ impl Library {
             return;
         };
         if super::io::thumbnails::held() {
+            ui.set_browser_status("Names wait while StegoCode is open.".into());
             return;
         }
         let organizer = ui.global::<Organizer>();
@@ -805,9 +808,16 @@ pub(super) fn wire(ui: &Main, state: &std::rc::Rc<std::cell::RefCell<Library>>) 
                 library.refresh(&ui);
             }
             // The faces kept with the names go too; the names stay.
+            // Only a file that holds a face is written: forgetting writes no new one.
+            let faces_kept = library
+                .faces
+                .named
+                .people
+                .iter()
+                .any(|person| !person.faces.is_empty());
             if let Some(file) = library
                 .people_file()
-                .filter(|_| !super::io::thumbnails::held())
+                .filter(|file| faces_kept && file.exists() && !super::io::thumbnails::held())
                 && let Err(error) = People::update(&file, |people| {
                     for person in &mut people.people {
                         person.faces.clear();

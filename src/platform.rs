@@ -155,7 +155,8 @@ pub mod mounts {
 /// The programs that open a photo, and the file manager.
 pub mod desktop {
     pub use super::system::desktop::{apps_for, hex_editor, launch, open_web, show_in_folder};
-    #[cfg(feature = "network")]
+    // The book reader's look-ups in the browser.
+    #[cfg(all(feature = "network", feature = "books"))]
     pub use super::system::desktop::{look_up_web, search_web, translate_web};
 }
 

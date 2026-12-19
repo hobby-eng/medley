@@ -178,10 +178,13 @@ struct Library {
     trashing: HashSet<PathBuf>,
 }
 impl Library {
-    fn send(&self, ui: &Main, request: Request) {
-        if self.requests.send(request).is_err() {
+    /// Hands a request to the image worker; false, and said, when the worker has stopped.
+    fn send(&self, ui: &Main, request: Request) -> bool {
+        let sent = self.requests.send(request).is_ok();
+        if !sent {
             ui.set_browser_status("The image worker stopped.".into());
         }
+        sent
     }
     fn scan_id(&self) -> u64 {
         self.counters.scan.load(Ordering::Relaxed)

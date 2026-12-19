@@ -1,6 +1,8 @@
 //! The reader's menu and Find for books read as text: the text chosen copied as a quote,
-//! looked for through the book or on the web, read aloud, highlighted or kept with a note; Find
-//! from page to page; the contents; a bookmark taken away. The text chosen comes as byte offsets of the page shown, which is the
+//! looked for through the book or on the web, looked up in Wiktionary or translated (on this
+//! computer, or in the browser), read aloud, highlighted or kept with a note; Find from page to
+//! page; the contents; a bookmark taken away. The text chosen comes as byte offsets of the page
+//! shown, which is the
 //! text Rust gave the window; other pages are read as the reader shows them, on a thread, once
 //! StegoCode is closed.
 use super::super::{Books, ContentsRow, Library, Main};

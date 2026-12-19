@@ -417,7 +417,9 @@ already done in Settings.
      RENAME_NOREPLACE on Linux, renamex_np RENAME_EXCL on macOS, MoveFileEx without
      REPLACE_EXISTING on Windows; safe display of paths), used in every build with tests matching
      SPC's behaviour; the SPC allocator is installed only with `stegocode`.
-114. asked (owner, from IrfanView's Image menu). Small ones, to round 2: Image > Set DPI (writes
+114. done for the small ones (checked 2026-12-19): Image → Set DPI…, Swap colours, Extract
+     channel and Remove alpha channel… are built; Draw, Add text and the watermark too (160).
+     As asked: Small ones, to round 2: Image > Set DPI (writes
      the resolution into JPEG, PNG, TIFF metadata, no resampling); Swap colours > RGB to RBG, BGR,
      BRG, GRB, GBR; Extract channel > red, green, blue, alpha as a grey image; Remove alpha
      channel (flatten onto a chosen colour; greyed out when the photo has none). Each an editor
@@ -794,7 +796,9 @@ already done in Settings.
 144. done (2026-12-17, from 143). Tools > Translate…: offline translation of typed or pasted
      text in a window of its own, with fxtranslate's built-in models; 146 asks for translation
      where the text is instead.
-145. asked (2026-12-18). The folder shows every file Medley can open, not only photos:
+145. done (checked 2026-12-19): a folder lists photos, books, music and video, each with its
+     tile; a book or a track opens in its own mode, and File → Open file… offers them all. As
+     asked: The folder shows every file Medley can open, not only photos:
      books (EPUB, FB2 and fb2.zip, PDF, DjVu, CBZ, CBR), music and video, each with its tile;
      a book or a track opens in its own mode from the list, and File > Open file… offers and
      opens them too. FB2 reads.

@@ -199,6 +199,7 @@ pub(super) fn file_uri(path: &Path) -> String {
 /// Searches the web for the text in the browser the desktop chooses, through DuckDuckGo, which
 /// keeps no record of who searched; only on a click.
 #[cfg(feature = "network")]
+#[cfg_attr(not(feature = "books"), allow(dead_code))]
 pub fn search_web(text: &str) -> Result<(), String> {
     open_web(&format!(
         "https://duckduckgo.com/?q={}",
@@ -209,6 +210,7 @@ pub fn search_web(text: &str) -> Result<(), String> {
 /// Translates the text in the browser at Google Translate, into `to`, from the language it finds;
 /// only on a click.
 #[cfg(feature = "network")]
+#[cfg_attr(not(feature = "books"), allow(dead_code))]
 pub fn translate_web(text: &str, to: &str) -> Result<(), String> {
     open_web(&format!(
         "https://translate.google.com/?sl=auto&tl={}&text={}&op=translate",
@@ -220,6 +222,7 @@ pub fn translate_web(text: &str, to: &str) -> Result<(), String> {
 /// Looks the words up in Wiktionary in the browser, in the Wiktionary of `language`, a code of
 /// two or three letters; only on a click.
 #[cfg(feature = "network")]
+#[cfg_attr(not(feature = "books"), allow(dead_code))]
 pub fn look_up_web(words: &str, language: &str) -> Result<(), String> {
     if !matches!(language.len(), 2 | 3) || !language.bytes().all(|b| b.is_ascii_lowercase()) {
         return Err("Wiktionary has no such language.".into());

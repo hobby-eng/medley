@@ -1,7 +1,9 @@
 //! Tools → Translate…: text translated by `media::translate` on a thread of its own, which also
 //! fetches the chosen languages' models on a click, checking each file before it keeps it.
 //! Engines load once and stay; nothing is fetched or translated while StegoCode is open, and
-//! Stop ends a translation between paragraphs. Recognize text hands its text over.
+//! Stop ends a translation between paragraphs. Recognize text hands its text over, or its lines
+//! for Lay on the photo, which writes their translation over them on a copy; the book reader
+//! hands over the text chosen or the page.
 use super::{Library, Main, Translation, io::thumbnails};
 #[cfg(feature = "network")]
 use crate::files;
@@ -371,10 +373,14 @@ impl Library {
         .to_owned();
         translation.set_laying(true);
         translation.set_status("Writing the translation on a copy of the photo…".into());
-        self.send(
+        let sent = self.send(
             ui,
             super::io::Request::LayText(self.scan_id(), path, lines, language),
         );
+        if !sent {
+            translation.set_laying(false);
+            translation.set_status("The image worker stopped; nothing was written.".into());
+        }
     }
 
     /// The copy Lay on the photo wrote: said in Translate and the status bar, and listed when

@@ -67,16 +67,19 @@ pub mod desktop {
     }
 
     #[cfg(feature = "network")]
+    #[cfg_attr(not(feature = "books"), allow(dead_code))]
     pub fn search_web(_text: &str) -> Result<(), String> {
         Err(MISSING.into())
     }
 
     #[cfg(feature = "network")]
+    #[cfg_attr(not(feature = "books"), allow(dead_code))]
     pub fn translate_web(_text: &str, _to: &str) -> Result<(), String> {
         Err(MISSING.into())
     }
 
     #[cfg(feature = "network")]
+    #[cfg_attr(not(feature = "books"), allow(dead_code))]
     pub fn look_up_web(_words: &str, _language: &str) -> Result<(), String> {
         Err(MISSING.into())
     }

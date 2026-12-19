@@ -53,7 +53,7 @@ fn clean_one(path: &Path, folder: &Path, choice: Choice) -> Result<PathBuf, Stri
         .filter(|e| kind.contains(&e.as_str()));
     let extension = own.unwrap_or_else(|| usual.to_owned());
     let target = files::free_name_in(folder, &stem, &extension);
-    files::publish_copy(&target, &cleaned, path)?;
+    publish(&target, &cleaned, path)?;
     Ok(target)
 }
 
@@ -125,7 +125,7 @@ pub(super) fn split_scan(
         let target = files::free_name_in(&folder, &format!("{stem}-part-{}", n + 1), extension);
         let written = encoded
             .map_err(|e| e.to_string())
-            .and_then(|()| files::publish_copy(&target, &bytes, path));
+            .and_then(|()| publish(&target, &bytes, path));
         if let Err(error) = written {
             return send(
                 events,
@@ -222,7 +222,7 @@ fn convert_one(path: &Path, folder: &Path, request: &SaveRequest) -> Result<(), 
         .file_stem()
         .map_or_else(|| "photo".into(), |s| s.to_string_lossy().into_owned());
     let target = files::free_name_in(folder, &stem, output.format.extension());
-    files::publish_copy(&target, &encoded, path)
+    publish(&target, &encoded, path)
 }
 
 /// Writes Compare's view of `paths`, each photo in its pane as it shows, laid out as `layout`
@@ -244,7 +244,7 @@ pub(super) fn save_view(
         decoded(&paths[i], sizes[i], "saving the view")
     })?;
     let (width, height) = view.dimensions();
-    files::publish_copy(&target, &encoded_sheet(view, false)?, first)?;
+    publish(&target, &encoded_sheet(view, false)?, first)?;
     Ok(format!(
         "Saved the view as {}, {width} × {height} px.",
         files::label(&target)
@@ -272,6 +272,8 @@ pub(super) fn laid_text(
         .map(|([x, y, w, h], text)| ([grow(*x), grow(*y), grow(*w), grow(*h)], text.clone()))
         .collect();
     let mut laid = image::DynamicImage::ImageRgb8(photo);
+    // The fonts are files too, read once StegoCode is closed.
+    super::thumbnails::wait_while_held();
     let (written, left) = crate::media::text::over_lines(&mut laid, &lines, &text_fonts(language)?);
     // No line written: no copy that only repeats the photo.
     if written == 0 {
@@ -286,7 +288,7 @@ pub(super) fn laid_text(
     laid.write_to(&mut bytes, image::ImageFormat::Png)
         .map_err(|e| e.to_string())?;
     drop(laid);
-    files::publish_copy(&target, bytes.get_ref(), path)?;
+    publish(&target, bytes.get_ref(), path)?;
     let mut said = format!(
         "Wrote the translation over {}'s text as {}.",
         files::label(path),
@@ -312,6 +314,13 @@ fn text_fonts(language: &str) -> Result<Vec<crate::media::text::FontFace>, Strin
         .collect();
     fonts.push((crate::platform::fonts::sans()?, 0));
     Ok(fonts)
+}
+
+/// A new copy written once StegoCode is closed, as `files::publish_copy` writes it: never over
+/// the photo it comes from nor over any file.
+fn publish(target: &Path, bytes: &[u8], source: &Path) -> Result<(), String> {
+    super::thumbnails::wait_while_held();
+    files::publish_copy(target, bytes, source)
 }
 
 /// A photo's bytes, read once StegoCode is closed.
@@ -419,7 +428,7 @@ pub(super) fn save_canvas(
     let made = crate::media::canvas::render(sheet, layers, |layer| {
         decoded(&layer.path, layer.natural, "the canvas was open")
     })?;
-    files::publish_copy(&target, &encoded_sheet(made, jpeg)?, first)?;
+    publish(&target, &encoded_sheet(made, jpeg)?, first)?;
     Ok(format!(
         "Saved the canvas as {}, {} × {} px.",
         files::label(&target),
@@ -457,7 +466,7 @@ pub(super) fn panorama(paths: &[PathBuf], said: &dyn Fn(String)) -> Result<Strin
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 92)
         .encode_image(&rgb)
         .map_err(|e| e.to_string())?;
-    files::publish_copy(&target, bytes.get_ref(), first)?;
+    publish(&target, bytes.get_ref(), first)?;
     // A seam where the photos matched poorly may show.
     let poor: Vec<String> = steps
         .iter()
