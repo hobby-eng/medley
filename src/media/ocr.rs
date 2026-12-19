@@ -75,6 +75,10 @@ const LINE_WIDEST: u32 = 3200;
 /// How much more the Cyrillic reader must find to replace the first reader's line.
 const MARGIN: f32 = 1.1;
 
+/// The largest side a photo is read at; text this small in a larger photo is still legible.
+/// The areas of the lines read are in the pixels of the photo at this size.
+pub const READ_SIDE: u32 = 4000;
+
 /// A line of text: what it says, how sure the reader is, and where it lies in the photo.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {

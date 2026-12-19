@@ -24,6 +24,12 @@ export global Translation {
     callback fetch();
     callback stop();
     callback translate();
+    // The source is a photo's lines read, one a paragraph: Lay on the photo writes each line's
+    // translation over it, in a copy.
+    in property <bool> photo;
+    // A copy is being written.
+    in property <bool> laying;
+    callback lay-on-photo();
 }
 
 export component TranslateDialog inherits Rectangle {
@@ -87,6 +93,7 @@ export component TranslateDialog inherits Rectangle {
             if !Translation.busy && !Translation.ready && Translation.online: Action { text: "Download"; width: 110px; clicked => { Translation.fetch(); } }
             if !Translation.busy: Action { text: "Translate"; width: 110px; primary: true; available: Translation.ready && Translation.source != "" && Translation.from != Translation.to; clicked => { Translation.translate(); } }
             Rectangle { horizontal-stretch: 1; }
+            if Translation.photo: Action { text: "Lay on the photo"; width: 140px; available: Translation.result != "" && !Translation.busy && !Translation.laying; clicked => { Translation.lay-on-photo(); } }
             Action { text: "Copy all"; width: 96px; available: Translation.result != ""; clicked => { words.select-all(); words.copy(); words.clear-selection(); } }
             Action { text: "Close"; width: 90px; clicked => { root.close(); } }
         }

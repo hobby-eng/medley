@@ -8,6 +8,9 @@ use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
 use image::{DynamicImage, GenericImage, GenericImageView};
 use std::sync::Arc;
 
+/// A font file's bytes and its face in a collection, 0 for a single font.
+pub type FontFace = (Arc<Vec<u8>>, u32);
+
 /// The longest text, in characters.
 pub const LONGEST: usize = 2000;
 /// The most lines.
@@ -65,8 +68,9 @@ pub struct TextMark {
     /// A soft dark copy under the text, so it reads on light and dark parts alike.
     pub shadow: bool,
     pub style: Style,
-    /// The font file's bytes.
+    /// The font file's bytes, and which face of a collection it is, 0 for a single font.
     pub font: Arc<Vec<u8>>,
+    pub face: u32,
 }
 
 impl std::fmt::Debug for TextMark {
@@ -81,11 +85,17 @@ impl std::fmt::Debug for TextMark {
             .field("shadow", &self.shadow)
             .field("style", &self.style)
             .field("font", &self.font.len())
+            .field("face", &self.face)
             .finish()
     }
 }
 
 impl TextMark {
+    /// The font, as its face of a collection.
+    fn font_ref(&self) -> Result<FontRef<'_>, ab_glyph::InvalidFont> {
+        FontRef::try_from_slice_and_index(&self.font, self.face)
+    }
+
     /// The mark with its numbers in range, or why it cannot be drawn: no text, a control
     /// character other than a line break, a text too long or of too many lines, or a font that
     /// does not read.
@@ -110,8 +120,7 @@ impl TextMark {
         if self.text.lines().count() > MOST_LINES {
             return Err(format!("The text has more than {MOST_LINES} lines."));
         }
-        let font =
-            FontRef::try_from_slice(&self.font).map_err(|_| "The font could not be read.")?;
+        let font = self.font_ref().map_err(|_| "The font could not be read.")?;
         // A font whose letters have no height cannot be sized.
         let height = font.height_unscaled();
         if !height.is_finite() || height <= 0.0 {
@@ -139,7 +148,7 @@ struct Laid<'a> {
 /// The text's box on a photo of this size, in its pixels: left, top, width and height; `None`
 /// when the font does not read.
 pub fn bounds(mark: &TextMark, (width, height): (u32, u32)) -> Option<(f32, f32, f32, f32)> {
-    let font = FontRef::try_from_slice(&mark.font).ok()?;
+    let font = mark.font_ref().ok()?;
     let laid = lay(&font, mark, (width, height));
     Some((laid.corner.0, laid.corner.1, laid.size.0, laid.size.1))
 }
@@ -253,15 +262,22 @@ fn line_width(font: &FontRef<'_>, text: &str, px: f32) -> f32 {
 
 /// The photo with the text drawn on it. Only the pixels under the text change; on a photo of
 /// more than eight bits a channel those are written at eight bits.
+pub fn draw(image: &DynamicImage, mark: &TextMark) -> DynamicImage {
+    let mut out = image.clone();
+    draw_onto(&mut out, mark);
+    out
+}
+
+/// The text drawn onto the photo itself.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     clippy::cast_precision_loss,
     reason = "pixel places within the photo"
 )]
-pub fn draw(image: &DynamicImage, mark: &TextMark) -> DynamicImage {
-    let Ok(font) = FontRef::try_from_slice(&mark.font) else {
-        return image.clone();
+fn draw_onto(image: &mut DynamicImage, mark: &TextMark) {
+    let Ok(font) = mark.font_ref() else {
+        return;
     };
     let (width, height) = (image.width(), image.height());
     let laid = lay(&font, mark, (width, height));
@@ -284,7 +300,7 @@ pub fn draw(image: &DynamicImage, mark: &TextMark) -> DynamicImage {
     let right = ((laid.corner.0 + laid.size.0 + reach).ceil().max(0.0) as u32).min(width);
     let bottom = ((laid.corner.1 + laid.size.1 + reach).ceil().max(0.0) as u32).min(height);
     if right <= left || bottom <= top {
-        return image.clone();
+        return;
     }
     let area = Area {
         left,
@@ -331,14 +347,12 @@ pub fn draw(image: &DynamicImage, mark: &TextMark) -> DynamicImage {
             area.fill(&mut cover, (x, under, line_w + thicken, thick));
         }
     }
-    let mut out = image.clone();
     let opacity = f32::from(mark.opacity) / 100.0;
     let offset = shadow.round() as i64;
     if mark.shadow {
-        area.blend(&mut out, &cover, (offset, offset), [0, 0, 0], opacity * 0.6);
+        area.blend(image, &cover, (offset, offset), [0, 0, 0], opacity * 0.6);
     }
-    area.blend(&mut out, &cover, (0, 0), mark.colour, opacity);
-    out
+    area.blend(image, &cover, (0, 0), mark.colour, opacity);
 }
 
 /// The part of the photo the text may cover, where its coverage is kept.
@@ -483,6 +497,125 @@ fn letters(
     }
 }
 
+/// Text read on a photo laid over it in other words: each line's area covered in the colour
+/// around it, as the photo had it, and written again in a dark or light ink that reads on it, at
+/// the line's place, as tall as the line and no wider, in the first of `fonts` that has every
+/// letter of it. A line no font can write, or that cannot be drawn, is left as it was; returns
+/// how many lines were written, and how many were left.
+#[cfg_attr(not(all(feature = "ocr", feature = "translate")), allow(dead_code))]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    reason = "sizes and places within the photo"
+)]
+pub fn over_lines(
+    image: &mut DynamicImage,
+    lines: &[([u32; 4], String)],
+    fonts: &[FontFace],
+) -> (usize, usize) {
+    let (width, height) = (image.width(), image.height());
+    let shorter = f64::from(width.min(height).max(1));
+    let mut laid = Vec::new();
+    let mut left = 0;
+    // First every line's paper and text, from the photo as it was, so that a line's cover never
+    // takes the colour of another's new letters.
+    for ([x, y, w, h], text) in lines {
+        let (x, y) = ((*x).min(width), (*y).min(height));
+        let (w, h) = ((*w).min(width - x), (*h).min(height - y));
+        let text = text.replace('\n', " ");
+        if w == 0 || h == 0 || text.trim().is_empty() {
+            continue;
+        }
+        let Some((font, face)) = fonts.iter().find(|(font, face)| covers(font, *face, &text))
+        else {
+            left += 1;
+            continue;
+        };
+        let paper = surrounding(image, [x, y, w, h]);
+        let light =
+            0.299 * f64::from(paper[0]) + 0.587 * f64::from(paper[1]) + 0.114 * f64::from(paper[2]);
+        let mut mark = TextMark {
+            text,
+            size: (f64::from(h) * 0.8 / shorter * 1_000_000.0) as u32,
+            colour: if light > 140.0 {
+                [20, 20, 20]
+            } else {
+                [240, 240, 240]
+            },
+            opacity: 100,
+            place: 0,
+            at: Some((
+                (u64::from(x) * 1_000_000 / u64::from(width.max(1))) as u32,
+                (u64::from(y) * 1_000_000 / u64::from(height.max(1))) as u32,
+            )),
+            shadow: false,
+            style: Style::default(),
+            font: Arc::clone(font),
+            face: *face,
+        };
+        // As wide as the line read at most: a longer translation is written smaller.
+        if let Some((_, _, laid_w, _)) = bounds(&mark, (width, height))
+            && laid_w > w as f32
+        {
+            let scale = (w as f32 / laid_w).max(0.3);
+            mark.size = (mark.size as f32 * scale) as u32;
+        }
+        match mark.checked() {
+            Ok(mark) => laid.push(([x, y, w, h], paper, mark)),
+            Err(_) => left += 1,
+        }
+    }
+    for ([x, y, w, h], paper, _) in &laid {
+        for py in *y..y + h {
+            for px in *x..x + w {
+                image.put_pixel(px, py, image::Rgba([paper[0], paper[1], paper[2], 255]));
+            }
+        }
+    }
+    for (_, _, mark) in &laid {
+        draw_onto(image, mark);
+    }
+    (laid.len(), left)
+}
+
+/// Whether the font, as this face of a collection, has a letter for every character of the
+/// text but spaces.
+fn covers(font: &[u8], face: u32, text: &str) -> bool {
+    FontRef::try_from_slice_and_index(font, face).is_ok_and(|font| {
+        text.chars()
+            .filter(|c| !c.is_whitespace())
+            .all(|c| font.glyph_id(c).0 != 0)
+    })
+}
+
+/// The colour around an area of the photo: the middle value of each channel over the pixels
+/// just outside it, or inside its edge where the photo ends.
+fn surrounding(image: &DynamicImage, [x, y, w, h]: [u32; 4]) -> [u8; 3] {
+    let (width, height) = (image.width(), image.height());
+    let (left, top) = (x.saturating_sub(1), y.saturating_sub(1));
+    let (right, bottom) = ((x + w).min(width - 1), (y + h).min(height - 1));
+    let mut channels: [Vec<u8>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    let mut take = |px: u32, py: u32| {
+        let pixel = image.get_pixel(px, py);
+        for (channel, value) in channels.iter_mut().zip(pixel.0) {
+            channel.push(value);
+        }
+    };
+    for px in left..=right {
+        take(px, top);
+        take(px, bottom);
+    }
+    for py in top..=bottom {
+        take(left, py);
+        take(right, py);
+    }
+    channels.map(|mut values| {
+        values.sort_unstable();
+        values.get(values.len() / 2).copied().unwrap_or(255)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -511,6 +644,7 @@ mod tests {
             shadow: false,
             style: Style::default(),
             font,
+            face: 0,
         }
     }
 
@@ -525,6 +659,68 @@ mod tests {
 
     fn black() -> DynamicImage {
         DynamicImage::ImageRgb8(image::RgbImage::from_pixel(400, 300, image::Rgb([0, 0, 0])))
+    }
+
+    #[test]
+    fn a_line_read_is_covered_and_written_again_where_it_stands() {
+        let Some(font) = font() else {
+            return;
+        };
+        // A light page with a dark bar where a line of text was read.
+        let mut photo = image::RgbaImage::from_pixel(200, 80, image::Rgba([250, 248, 240, 255]));
+        for y in 30..46 {
+            for x in 20..150 {
+                photo.put_pixel(x, y, image::Rgba([10, 10, 10, 255]));
+            }
+        }
+        let photo = DynamicImage::ImageRgba8(photo);
+        assert_eq!(surrounding(&photo, [20, 30, 130, 16]), [250, 248, 240]);
+        let mut laid = photo.clone();
+        let (_, left) = over_lines(
+            &mut laid,
+            &[
+                ([20, 30, 130, 16], "Hallo Welt".into()),
+                ([20, 60, 100, 10], "\u{4F60}\u{597D}".into()),
+            ],
+            &[(Arc::clone(&font), 0)],
+        );
+        assert_eq!(
+            left,
+            usize::from(!covers(&font, 0, "\u{4F60}\u{597D}")),
+            "letters the font lacks"
+        );
+        let pixel = |x, y| laid.get_pixel(x, y).0;
+        // The bar is gone: the page's colour, with dark letters on it.
+        let dark = (30..46)
+            .flat_map(|y| (20..150).map(move |x| (x, y)))
+            .filter(|&(x, y)| pixel(x, y)[0] < 100)
+            .count();
+        assert!(
+            dark > 20 && dark < 130 * 16 / 2,
+            "letters, not the bar: {dark}"
+        );
+        assert_eq!(pixel(5, 5), [250, 248, 240, 255], "the rest stays");
+        assert_eq!(
+            pixel(160, 38),
+            [250, 248, 240, 255],
+            "nothing written past the line"
+        );
+        // A collection holding Chinese letters, where the computer has one, writes the line
+        // that the first font could not, digits and all.
+        if let Ok(wide) = std::fs::read("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc") {
+            let mut again = photo.clone();
+            let (written, left) = over_lines(
+                &mut again,
+                &[([20, 60, 100, 10], "\u{4F60}\u{597D} 2024".into())],
+                &[(Arc::clone(&font), 0), (Arc::new(wide), 2)],
+            );
+            assert_eq!(
+                (written, left),
+                (1, 0),
+                "the collection's face has the letters"
+            );
+            assert_ne!(again.to_rgba8(), photo.to_rgba8());
+        }
     }
 
     #[test]

@@ -150,6 +150,10 @@ pub(super) enum Request {
     ),
     /// Stitch these photos, left to right, into a panorama written where the person chooses.
     Panorama(Vec<PathBuf>),
+    /// A copy of the photo with these lines, each at its area as the text reader read it,
+    /// written over the text there.
+    #[cfg(all(feature = "ocr", feature = "translate"))]
+    LayText(u64, PathBuf, Vec<([u32; 4], String)>, String),
     /// Read these photos for comparison `g` and find where the second differs from the first;
     /// the counter moving past `g` stops it.
     Compare(u64, Vec<PathBuf>, Arc<AtomicU64>),
@@ -335,6 +339,9 @@ pub(super) enum Event {
     /// The labels the sidecars of these photos hold after a change, and how it went.
     Labelled(Vec<Labelled>, String),
     Listed(u64, Vec<PathBuf>),
+    /// The copy Lay on the photo wrote during scan `g`, with what to say, or why there is none.
+    #[cfg(all(feature = "ocr", feature = "translate"))]
+    Laid(u64, Result<(String, PathBuf), String>),
     /// The files a drop gathered, with their sizes, and how many stayed out: files Medley does
     /// not open, could not read, or past the most one drop takes.
     Gathered(Vec<crate::albums::Link>, usize),
@@ -753,6 +760,24 @@ impl Worker {
                         let _ = send(&events, Event::Message(message));
                     })
                     .map_err(|e| e.to_string())?;
+            }
+            #[cfg(all(feature = "ocr", feature = "translate"))]
+            Request::LayText(g, path, lines, language) => {
+                let events = self.events.clone();
+                let started = std::thread::Builder::new()
+                    .name("viewer-lay-text".into())
+                    .spawn(move || {
+                        // A panic still answers, so that Lay on the photo is offered again.
+                        let laid = std::panic::catch_unwind(|| {
+                            convert::laid_text(&path, &lines, &language)
+                        })
+                        .unwrap_or_else(|_| Err("Writing the translation broke off.".into()));
+                        let _ = send(&events, Event::Laid(g, laid));
+                    });
+                // A thread that would not start still answers, so Lay is offered again.
+                if let Err(error) = started {
+                    send(&self.events, Event::Laid(g, Err(error.to_string())))?;
+                }
             }
             Request::Compare(g, paths, current) => compare::start(&self.events, g, paths, current),
             Request::SaveView(paths, panes, layout) => {

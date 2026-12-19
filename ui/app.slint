@@ -1405,7 +1405,7 @@ export component Main inherits Window {
     translate-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 640px) / 2; y: Math.max(48px, (root.height - 600px) / 2); width: 640px; height: Math.min(600px, root.height - 64px);
         TranslateDialog { close => { translate-popup.close(); root.refocus(); } }
     }
-    text-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 640px) / 2; y: Math.max(48px, (root.height - 520px) / 2); width: 640px; height: Math.min(520px, root.height - 64px);
+    text-popup := PopupWindow { close-policy: close-on-click-outside; x: Math.max(8px, (root.width - 780px) / 2); y: Math.max(48px, (root.height - 520px) / 2); width: Math.min(780px, root.width - 16px); height: Math.min(520px, root.height - 64px);
         TextDialog { close => { text-popup.close(); root.refocus(); } }
     }
     face-models-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 500px) / 2; y: Math.max(48px, (root.height - 380px) / 2); width: 500px;

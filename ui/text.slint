@@ -21,6 +21,9 @@ export global TextRecognition {
     // Translate… hands the text to Tools → Translate…, when this Medley translates.
     in property <bool> can-translate;
     callback translate();
+    // Translate on the photo…: the lines read, each to be translated and written where it
+    // stands.
+    callback translate-photo();
 }
 
 export component TextDialog inherits Rectangle {
@@ -57,6 +60,7 @@ export component TextDialog inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
             Action { text: "Copy all"; width: 96px; available: TextRecognition.text != ""; clicked => { words.select-all(); words.copy(); words.clear-selection(); } }
             if TextRecognition.can-translate: Action { text: "Translate…"; width: 110px; available: TextRecognition.text != ""; clicked => { TextRecognition.translate(); } }
+            if TextRecognition.can-translate: Action { text: "On the photo…"; width: 130px; available: TextRecognition.text != "" && !TextRecognition.busy; clicked => { TextRecognition.translate-photo(); } }
             Action { text: "Save as text…"; width: 120px; available: TextRecognition.text != ""; clicked => { TextRecognition.save(); } }
             Action { text: "Close"; width: 90px; clicked => { root.close(); } }
         }

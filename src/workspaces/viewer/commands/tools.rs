@@ -117,7 +117,10 @@ pub(super) const ENTRIES: &[Entry] = &[
              models (Apache-2.0), which it fetches on a click the first time and checks before \
              keeping them in ~/.local/share/medley/models. Nothing of the photo leaves the \
              computer. Copy all puts the text on the clipboard, and Save as text… writes it to a \
-             new file.",
+             new file. Where this Medley translates, Translate… hands the text to Translate, and \
+             On the photo… hands it line by line: once translated there, Lay on the photo writes \
+             each line's translation over the line, in its place and height, on a new copy of \
+             the photo at its full size beside it; the photo stays as it is.",
         ),
         ..Entry::new(Command::RecognizeText, "Recognize text…")
     },

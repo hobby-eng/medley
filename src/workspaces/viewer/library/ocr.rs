@@ -20,8 +20,7 @@ use std::{
     },
 };
 
-/// The largest side a photo is read at; text this small in a larger photo is still legible.
-const READ_SIDE: u32 = 4000;
+use crate::media::ocr::READ_SIDE;
 
 enum Job {
     Fetch(Arc<AtomicBool>),
@@ -31,9 +30,9 @@ enum Job {
 enum News {
     /// A line about the fetch; with `Some`, the fetch ended and the models are there or not.
     Fetching(String, Option<bool>),
-    /// The text of a photo, or why it could not be read, and whether the models failed their
-    /// check, so they are fetched again.
-    Read(PathBuf, Result<String, String>, bool),
+    /// The lines of a photo, or why they could not be read, and whether the models failed
+    /// their check, so they are fetched again.
+    Read(PathBuf, Result<Vec<ocr::Line>, String>, bool),
     Saved(Result<PathBuf, String>),
 }
 
@@ -45,6 +44,9 @@ pub(super) struct State {
     stop: Arc<AtomicBool>,
     /// The photo whose text was asked for last.
     reading: Option<PathBuf>,
+    /// The lines read last, with the photo they were read on, for On the photo….
+    #[cfg_attr(not(feature = "translate"), allow(dead_code))]
+    lines: Option<(PathBuf, Vec<ocr::Line>)>,
 }
 
 impl State {
@@ -56,6 +58,7 @@ impl State {
             heard,
             stop: Arc::default(),
             reading: None,
+            lines: None,
         }
     }
 
@@ -128,7 +131,7 @@ fn do_job(job: Job, engine: &mut Option<Engine>, news: &mpsc::Sender<News>) -> N
         }
         Job::Read(path, stop) => {
             let mut bad_models = false;
-            let read = (|| -> Result<String, String> {
+            let read = (|| -> Result<Vec<ocr::Line>, String> {
                 if engine.is_none() {
                     let folder = model_folder().ok_or("There is no folder for the models.")?;
                     *engine = Some(Engine::load(&folder).inspect_err(|_| bad_models = true)?);
@@ -137,8 +140,7 @@ fn do_job(job: Job, engine: &mut Option<Engine>, news: &mpsc::Sender<News>) -> N
                 let photo = super::io::read_upright(&path, READ_SIDE)?;
                 // Stop, or StegoCode opening, ends the reading between lines.
                 let stopped = || stop.load(Ordering::Relaxed) || thumbnails::held();
-                let lines = engine.read(&photo, &stopped)?;
-                Ok(ocr::text_of(&lines))
+                engine.read(&photo, &stopped)
             })();
             News::Read(path, read, bad_models)
         }
@@ -258,6 +260,11 @@ impl Library {
                     if bad_models {
                         recognition.set_ready(false);
                     }
+                    let read = read.map(|lines| {
+                        let text = ocr::text_of(&lines);
+                        self.ocr.lines = Some((path.clone(), lines));
+                        text
+                    });
                     match read {
                         Ok(text) if text.is_empty() => {
                             recognition.set_status("No text was found in this photo.".into());
@@ -302,6 +309,24 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             if let Some(ui) = weak.upgrade() {
                 let text = ui.global::<TextRecognition>().get_text().to_string();
                 library.borrow_mut().translate_text(&ui, &text);
+            }
+        });
+        let (weak, library) = (ui.as_weak(), state.clone());
+        recognition.on_translate_photo(move || {
+            if let Some(ui) = weak.upgrade() {
+                let mut library = library.borrow_mut();
+                match library.ocr.lines.clone() {
+                    Some((path, lines)) if !lines.is_empty() => {
+                        let lines = lines
+                            .into_iter()
+                            .map(|line| (line.area, line.text))
+                            .collect();
+                        library.translate_photo(&ui, path, lines);
+                    }
+                    _ => ui
+                        .global::<TextRecognition>()
+                        .set_status("Read the photo's text first.".into()),
+                }
             }
         });
     }

@@ -578,7 +578,7 @@ Tools, Create panorama… joins 2 to 24 photos taken one after another along a r
 
 Tools menu
 
-Tools, Recognize text… reads the text of the selected photo on this computer, in English, German, French, Italian, Spanish, Chinese and Russian, with PaddleOCR's models (Apache-2.0), which it fetches on a click the first time and checks before keeping them in ~/.local/share/medley/models. Nothing of the photo leaves the computer. Copy all puts the text on the clipboard, and Save as text… writes it to a new file.
+Tools, Recognize text… reads the text of the selected photo on this computer, in English, German, French, Italian, Spanish, Chinese and Russian, with PaddleOCR's models (Apache-2.0), which it fetches on a click the first time and checks before keeping them in ~/.local/share/medley/models. Nothing of the photo leaves the computer. Copy all puts the text on the clipboard, and Save as text… writes it to a new file. Where this Medley translates, Translate… hands the text to Translate, and On the photo… hands it line by line: once translated there, Lay on the photo writes each line's translation over the line, in its place and height, on a new copy of the photo at its full size beside it; the photo stays as it is.
 
 ### Translate…
 

@@ -48,6 +48,31 @@ fn recognize_text_reads_the_selected_photo() -> Outcome {
             "{}",
             recognition.get_status()
         );
+        // On the photo…: the lines go to Translate one a paragraph; Lay on the photo writes a
+        // copy with what Translate gives in their place.
+        #[cfg(feature = "translate")]
+        {
+            use super::super::Translation;
+            recognition.invoke_translate_photo();
+            let translation = ui.global::<Translation>();
+            assert!(translation.get_photo());
+            assert_eq!(
+                translation.get_source().as_str(),
+                "Recognize text works\n\nGrüße aus München\n\nПривет, мир"
+            );
+            translation.set_result("Text works\n\nGreetings from Munich\n\nHello, world".into());
+            translation.invoke_lay_on_photo();
+            let copy = base.join("note-translated.png");
+            wait(&ui, "the copy with the translation", |_| copy.is_file())?;
+            let laid = image::open(&copy)?;
+            let page = image::open(&photo)?;
+            assert_eq!((laid.width(), laid.height()), (page.width(), page.height()));
+            assert_ne!(
+                laid.to_rgba8(),
+                page.to_rgba8(),
+                "the lines are written over"
+            );
+        }
         Ok(())
     })();
     std::fs::remove_dir_all(&base)?;
@@ -78,6 +103,7 @@ fn page(font: &std::path::Path, into: &std::path::Path) -> Outcome {
             at: None,
             style: crate::media::text::Style::default(),
             font: font.clone(),
+            face: 0,
         };
         image = crate::media::text::draw(&image, &mark);
     }

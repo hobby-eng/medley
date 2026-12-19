@@ -48,6 +48,44 @@ fn fontconfig() -> Option<std::path::PathBuf> {
     path.is_absolute().then_some(path)
 }
 
+/// The regular sans-serif font fontconfig chooses for a language, such as `zh-cn` or `ru`, with
+/// the face of a collection it chooses, when `fc-match` is there.
+#[cfg_attr(not(all(feature = "ocr", feature = "translate")), allow(dead_code))]
+pub fn for_language(language: &str) -> Option<(Arc<Vec<u8>>, u32)> {
+    if !(2..=10).contains(&language.len())
+        || !language
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b == b'-')
+    {
+        return None;
+    }
+    let output = std::process::Command::new("/usr/bin/fc-match")
+        .arg("--format=%{file}\t%{index}")
+        .arg(format!("sans-serif:lang={language}"))
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let answer = String::from_utf8(output.stdout).ok()?;
+    let (file, index) = answer.trim().split_once('\t')?;
+    // A variable font's instance stands in the high bits; the face is the low ones.
+    let face = index.trim().parse::<u32>().ok()? & 0xFFFF;
+    let path = PathBuf::from(file);
+    let collection = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("ttc"));
+    let info = std::fs::metadata(&path).ok()?;
+    let usable = path.is_absolute()
+        && info.is_file()
+        && info.len() <= LARGEST
+        && (collection || drawable(&path));
+    usable
+        .then(|| std::fs::read(&path).ok())
+        .flatten()
+        .map(|bytes| (Arc::new(bytes), face))
+}
+
 /// Whether a file is of a type Medley draws: TrueType or OpenType.
 fn drawable(path: &Path) -> bool {
     path.extension()

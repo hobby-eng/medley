@@ -1498,6 +1498,7 @@ mod tests {
             at: None,
             style: crate::media::text::Style::default(),
             font,
+            face: 0,
         };
         edit.change(Change::Text(Some(Arc::new(mark))), &tone, &events)
             .unwrap();
@@ -1670,6 +1671,7 @@ mod tests {
             at: None,
             style: crate::media::text::Style::default(),
             font,
+            face: 0,
         });
         // Sepia, which would tint the white text if it came after it.
         let marked = BatchSteps {

@@ -798,8 +798,10 @@ already done in Settings.
      books (EPUB, FB2 and fb2.zip, PDF, DjVu, CBZ, CBR), music and video, each with its tile;
      a book or a track opens in its own mode from the list, and File > Open file… offers and
      opens them too. FB2 reads.
-146. part done (2026-12-18; corrects 144): in the book reader, Translate… takes the text chosen
-     or the page. Left: the photo's text translated where it is. As asked: translation where
+146. done (2026-12-19; corrects 144): in the book reader, Translate… takes the text chosen
+     or the page; Recognize text's On the photo… hands the lines to Translate one by one, and
+     Lay on the photo writes each line's translation over it, in its place and height, on a new
+     copy. As asked: translation where
      the text is: click a photo,
      Medley recognises its text and draws the translation over it, line by line; in the book
      reader, translate the page or a selection. The separate Translate window alone is not what

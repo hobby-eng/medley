@@ -251,6 +251,69 @@ pub(super) fn save_view(
     ))
 }
 
+/// A copy of the photo at its full size with `lines`, whose areas are in the pixels of the
+/// photo as the text reader read it, written over the text they stand for, as a new PNG beside
+/// the photo; the photo stays as it is. Returns what to say and the copy.
+#[cfg(all(feature = "ocr", feature = "translate"))]
+pub(super) fn laid_text(
+    path: &Path,
+    lines: &[([u32; 4], String)],
+    language: &str,
+) -> Result<(String, std::path::PathBuf), String> {
+    super::thumbnails::wait_while_held();
+    let photo = super::read_upright(path, u32::MAX)?;
+    // The reader read the photo at READ_SIDE at most; its areas grow back to the full size.
+    let longest = photo.width().max(photo.height());
+    let read = longest.clamp(1, crate::media::ocr::READ_SIDE);
+    let grow =
+        |n: u32| u32::try_from(u64::from(n) * u64::from(longest) / u64::from(read)).unwrap_or(n);
+    let lines: Vec<([u32; 4], String)> = lines
+        .iter()
+        .map(|([x, y, w, h], text)| ([grow(*x), grow(*y), grow(*w), grow(*h)], text.clone()))
+        .collect();
+    let mut laid = image::DynamicImage::ImageRgb8(photo);
+    let (written, left) = crate::media::text::over_lines(&mut laid, &lines, &text_fonts(language)?);
+    // No line written: no copy that only repeats the photo.
+    if written == 0 {
+        return Err(
+            "No font on this computer has the letters of the translation; nothing was written."
+                .into(),
+        );
+    }
+    let target = files::free_name(path, "translated", "png");
+    // Written as it is, three channels, without a four-channel copy of a large photo.
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    laid.write_to(&mut bytes, image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    drop(laid);
+    files::publish_copy(&target, bytes.get_ref(), path)?;
+    let mut said = format!(
+        "Wrote the translation over {}'s text as {}.",
+        files::label(path),
+        files::label(&target)
+    );
+    if left > 0 {
+        said.push_str(&format!(
+            " {} no font on this computer could write stayed as {}.",
+            if left == 1 { "One line" } else { "Lines" },
+            if left == 1 { "it was" } else { "they were" }
+        ));
+    }
+    Ok((said, target))
+}
+
+/// The fonts a translation into `language` is written in: the one the system chooses for that
+/// language, which for Chinese, Japanese or Korean has their letters, then the usual
+/// sans-serif.
+#[cfg(all(feature = "ocr", feature = "translate"))]
+fn text_fonts(language: &str) -> Result<Vec<crate::media::text::FontFace>, String> {
+    let mut fonts: Vec<_> = crate::platform::fonts::for_language(language)
+        .into_iter()
+        .collect();
+    fonts.push((crate::platform::fonts::sans()?, 0));
+    Ok(fonts)
+}
+
 /// A photo's bytes, read once StegoCode is closed.
 fn read(path: &Path) -> Result<Vec<u8>, String> {
     super::thumbnails::read_when_free(path)

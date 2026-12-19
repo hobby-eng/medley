@@ -909,6 +909,7 @@ fn batch_watermark(ui: &Main) -> Option<std::sync::Arc<crate::media::text::TextM
         shadow: true,
         style: crate::media::text::Style::default(),
         font,
+        face: 0,
     };
     match mark.checked() {
         Ok(mark) => Some(std::sync::Arc::new(mark)),
@@ -986,6 +987,7 @@ pub(super) fn text_mark(ui: &Main) -> Option<std::sync::Arc<crate::media::text::
             make_italic,
         },
         font,
+        face: 0,
     };
     match mark.checked() {
         Ok(mark) => Some(std::sync::Arc::new(mark)),

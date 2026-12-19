@@ -627,6 +627,8 @@ impl Library {
                 commands::show_histogram(ui, channel, &counts);
             }
             Event::Message(message) => ui.set_browser_status(message.into()),
+            #[cfg(all(feature = "ocr", feature = "translate"))]
+            Event::Laid(g, laid) => self.laid(ui, g, laid),
             Event::Canvas(opened) => self.open_canvas(ui, opened),
             Event::CanvasSaved(canvas, message) => self.canvas_saved(ui, canvas, &message),
             Event::PrintHere(job, printers, why) => self.offer_print(ui, *job, printers, &why),

@@ -161,6 +161,8 @@ pub mod desktop {
 
 /// The system's fonts, for text drawn on a photo.
 pub mod fonts {
+    #[cfg(all(feature = "ocr", feature = "translate"))]
+    pub use super::system::fonts::for_language;
     pub use super::system::fonts::{face, families, ready, sans, usual_family};
 }
 

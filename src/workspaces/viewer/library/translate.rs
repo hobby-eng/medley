@@ -45,6 +45,21 @@ pub(super) struct State {
     asked: u64,
     /// A translation is under way (not a download).
     translating: bool,
+    /// The language the translation asked last is into.
+    #[cfg(feature = "ocr")]
+    into: &'static str,
+    /// The photo whose lines the source holds, one a paragraph, and where each lies on it.
+    #[cfg(feature = "ocr")]
+    photo: Option<PhotoText>,
+}
+
+/// A photo's lines as Translate holds them: the photo, each line's area and the source text
+/// they make, which the result must still answer.
+#[cfg(feature = "ocr")]
+struct PhotoText {
+    path: std::path::PathBuf,
+    areas: Vec<[u32; 4]>,
+    source: String,
 }
 
 impl State {
@@ -58,6 +73,10 @@ impl State {
             fetching: Arc::default(),
             asked: 0,
             translating: false,
+            #[cfg(feature = "ocr")]
+            into: "en",
+            #[cfg(feature = "ocr")]
+            photo: None,
         }
     }
 
@@ -282,10 +301,104 @@ impl Library {
     pub(super) fn translate_text(&mut self, ui: &Main, text: &str) {
         self.forget_translation(ui);
         let translation = ui.global::<Translation>();
+        #[cfg(feature = "ocr")]
+        {
+            self.translation.photo = None;
+            translation.set_photo(false);
+        }
         translation.set_source(text.into());
         translation.set_result("".into());
         show_models(ui);
         ui.invoke_show_translation();
+    }
+
+    /// Hands a photo's lines to Translate, one a paragraph, so that Lay on the photo can write
+    /// each line's translation where the line stands.
+    #[cfg(feature = "ocr")]
+    pub(super) fn translate_photo(
+        &mut self,
+        ui: &Main,
+        path: std::path::PathBuf,
+        lines: Vec<([u32; 4], String)>,
+    ) {
+        let source = lines
+            .iter()
+            .map(|(_, text)| text.replace('\n', " "))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        self.translate_text(ui, &source);
+        self.translation.photo = Some(PhotoText {
+            path,
+            areas: lines.into_iter().map(|(area, _)| area).collect(),
+            source,
+        });
+        ui.global::<Translation>().set_photo(true);
+    }
+
+    /// Lay on the photo: a copy of the photo with each line's translation written over it.
+    #[cfg(feature = "ocr")]
+    fn lay_on_photo(&mut self, ui: &Main) {
+        let translation = ui.global::<Translation>();
+        let Some(photo) = &self.translation.photo else {
+            return;
+        };
+        if translation.get_source().as_str() != photo.source {
+            translation.set_status(
+                "The text changed: read the photo again to lay its translation on it.".into(),
+            );
+            return;
+        }
+        let result = translation.get_result().to_string();
+        let parts: Vec<&str> = result.split("\n\n").collect();
+        if result.trim().is_empty() || parts.len() != photo.areas.len() {
+            translation.set_status(
+                "The translation does not keep the photo's lines apart; translate it again.".into(),
+            );
+            return;
+        }
+        let lines = photo
+            .areas
+            .iter()
+            .copied()
+            .zip(parts.into_iter().map(str::to_owned))
+            .collect();
+        let path = photo.path.clone();
+        // The language as fontconfig names it: Chinese written in its simplified letters.
+        let language = match self.translation.into {
+            "zh-Hans" => "zh-cn",
+            code => code,
+        }
+        .to_owned();
+        translation.set_laying(true);
+        translation.set_status("Writing the translation on a copy of the photo…".into());
+        self.send(
+            ui,
+            super::io::Request::LayText(self.scan_id(), path, lines, language),
+        );
+    }
+
+    /// The copy Lay on the photo wrote: said in Translate and the status bar, and listed when
+    /// the list shows its folder still.
+    #[cfg(feature = "ocr")]
+    pub(super) fn laid(
+        &mut self,
+        ui: &Main,
+        g: u64,
+        laid: Result<(String, std::path::PathBuf), String>,
+    ) {
+        let translation = ui.global::<Translation>();
+        translation.set_laying(false);
+        let said = match laid {
+            Ok((said, copy)) => {
+                if g == self.scan_id() && self.open_folder.as_deref() == copy.parent() {
+                    self.add_listed(ui, vec![copy]);
+                }
+                said
+            }
+            Err(error) => error,
+        };
+        translation.set_status(said.as_str().into());
+        ui.set_browser_status(said.into());
     }
 
     /// Drops a translation under way: new text or languages make its result stale.
@@ -340,6 +453,15 @@ impl Library {
 
 /// Connects Translate's window.
 pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
+    #[cfg(feature = "ocr")]
+    {
+        let (weak, library) = (ui.as_weak(), state.clone());
+        ui.global::<Translation>().on_lay_on_photo(move || {
+            if let Some(ui) = weak.upgrade() {
+                library.borrow_mut().lay_on_photo(&ui);
+            }
+        });
+    }
     let translation = ui.global::<Translation>();
     let names: Vec<SharedString> = LANGUAGES.iter().map(|(_, name)| (*name).into()).collect();
     translation.set_languages(ModelRc::new(VecModel::from(names)));
@@ -388,6 +510,10 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         library.translation.stop = Arc::default();
         library.translation.asked += 1;
         library.translation.translating = true;
+        #[cfg(feature = "ocr")]
+        {
+            library.translation.into = to;
+        }
         translation.set_busy(true);
         translation.set_result("".into());
         translation.set_status("Translating…".into());

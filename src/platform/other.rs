@@ -184,6 +184,12 @@ pub mod fonts {
         Err(MISSING.into())
     }
 
+    /// No font is chosen by language here.
+    #[cfg_attr(not(all(feature = "ocr", feature = "translate")), allow(dead_code))]
+    pub fn for_language(_language: &str) -> Option<(std::sync::Arc<Vec<u8>>, u32)> {
+        None
+    }
+
     /// There is no list to read here.
     pub fn ready() -> bool {
         true
