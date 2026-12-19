@@ -140,10 +140,7 @@ mod tests {
 
     #[test]
     fn the_open_folder_shows_with_its_siblings_and_folders_expand() -> Result<(), String> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
-        let base =
-            std::env::temp_dir().join(format!("medley-tree-{:x}", u64::from_le_bytes(nonce)));
+        let base = crate::files::scratch_folder("tree");
         let result = (|| -> Result<(), String> {
             for folder in ["a/inner", "b", ".hidden", "c/deep/deeper"] {
                 std::fs::create_dir_all(base.join(folder)).map_err(|e| e.to_string())?;

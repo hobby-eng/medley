@@ -15,10 +15,7 @@ fn recognize_text_reads_the_selected_photo() -> Outcome {
     if !font.is_file() {
         return Ok(());
     }
-    let mut nonce = [0_u8; 8];
-    getrandom::fill(&mut nonce)?;
-    let base = std::env::temp_dir().join(format!("medley-ocr-{:x}", u64::from_le_bytes(nonce)));
-    std::fs::create_dir(&base)?;
+    let base = crate::files::scratch_folder("ocr");
     let result = (|| -> Outcome {
         let photo = base.join("note.png");
         page(font, &photo)?;

@@ -38,10 +38,7 @@ fn files_go_onto_their_shelves_which_count_them() -> Outcome {
         Ok(()) | Err(slint::platform::SetPlatformError::AlreadySet) => {}
         Err(error) => return Err(error.into()),
     }
-    let mut nonce = [0_u8; 8];
-    getrandom::fill(&mut nonce)?;
-    let base = std::env::temp_dir().join(format!("medley-shelves-{:x}", u64::from_le_bytes(nonce)));
-    std::fs::create_dir(&base)?;
+    let base = crate::files::scratch_folder("shelves");
     let result = (|| -> Outcome {
         std::fs::write(base.join("song.wav"), wav())?;
         std::fs::write(base.join("story.pdf"), b"%PDF-1.4 not drawn here")?;

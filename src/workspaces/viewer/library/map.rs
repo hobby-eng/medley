@@ -872,10 +872,7 @@ mod tests {
     #[cfg(unix)]
     fn the_sweep_deletes_only_old_tiles_and_never_through_a_link()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let base =
-            std::env::temp_dir().join(format!("medley-sweep-{:x}", u64::from_le_bytes(nonce)));
+        let base = crate::files::scratch_folder("sweep");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let cache = base.join("cache");
             let column = cache.join("3/4");
@@ -919,10 +916,7 @@ mod tests {
     #[ignore = "fetches one tile from OpenStreetMap; start it by hand"]
     fn a_tile_arrives_from_openstreetmap_and_stays_in_the_cache()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let folder =
-            std::env::temp_dir().join(format!("medley-tiles-{:x}", u64::from_le_bytes(nonce)));
+        let folder = crate::files::scratch_folder("tiles");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let online = AtomicBool::new(true);
             let tile = load(Some(&folder), (1, 0, 0), &online).map_err(|e| format!("{e:?}"))?;

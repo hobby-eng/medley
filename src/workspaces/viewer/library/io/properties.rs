@@ -149,8 +149,7 @@ mod tests {
 
     #[test]
     fn facts_fall_into_sections_in_order_and_empty_sections_go() -> Result<(), String> {
-        let folder = std::env::temp_dir().join(format!("medley-properties-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let folder = crate::files::scratch_folder("properties");
         // A PNG file with a JPEG name: the bytes decide the format.
         let path = folder.join("photo.jpg");
         let mut bytes = std::io::Cursor::new(Vec::new());

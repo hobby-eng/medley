@@ -876,11 +876,7 @@ mod tests {
     #[test]
     fn the_second_gallery_lists_photos_but_not_hidden_files_or_folders()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let folder =
-            std::env::temp_dir().join(format!("medley-side-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&folder)?;
+        let folder = crate::files::scratch_folder("side");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             for name in ["a.jpg", ".b.jpg", "c.txt", "d.PNG"] {
                 std::fs::write(folder.join(name), b"x")?;

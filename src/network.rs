@@ -260,7 +260,7 @@ mod tests {
     #[ignore = "goes online; start it by hand"]
     fn the_face_finder_arrives_and_checks() -> Result<(), String> {
         let model = &crate::media::faces::MODELS[0];
-        let folder = std::env::temp_dir().join(format!("medley-fetch-{}", std::process::id()));
+        let folder = crate::files::scratch_folder("fetch");
         let into = folder.join(model.file);
         let wanted = Wanted {
             address: model.address,

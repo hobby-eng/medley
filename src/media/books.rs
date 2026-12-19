@@ -1408,11 +1408,7 @@ mod tests {
 
     #[test]
     fn comic_archives_and_epubs_open_page_by_page() -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let folder =
-            std::env::temp_dir().join(format!("medley-books-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&folder)?;
+        let folder = crate::files::scratch_folder("books");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let picture = png()?;
             let comic = folder.join("comic.cbz");
@@ -1469,10 +1465,8 @@ mod tests {
         if !Path::new("/usr/bin/pdftoppm").is_file() {
             return Ok(());
         }
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let path =
-            std::env::temp_dir().join(format!("medley-book-{:x}.pdf", u64::from_le_bytes(nonce)));
+        let folder = crate::files::scratch_folder("book");
+        let path = folder.join("book.pdf");
         let photo = image::DynamicImage::ImageRgb8(image::RgbImage::new(200, 300));
         let jpeg = crate::media::pdf::jpeg_of(&photo)?;
         let pdf = crate::media::pdf::photo_page(&jpeg, 200, 300, crate::media::pdf::Page::A4)
@@ -1487,7 +1481,7 @@ mod tests {
             assert_eq!(drawn.width(), 300);
             Ok(())
         })();
-        std::fs::remove_file(&path)?;
+        std::fs::remove_dir_all(&folder)?;
         result
     }
 

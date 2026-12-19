@@ -183,11 +183,7 @@ mod tests {
 
     #[test]
     fn patterns_number_date_and_never_replace() -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let base =
-            std::env::temp_dir().join(format!("medley-batch-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&base)?;
+        let base = crate::files::scratch_folder("batch");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let a = base.join("a.jpg");
             let b = base.join("b.png");

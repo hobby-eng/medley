@@ -114,8 +114,7 @@ mod tests {
 
     #[test]
     fn a_file_gives_its_name_folder_size_and_dates() -> Result<(), String> {
-        let folder = std::env::temp_dir().join(format!("medley-details-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let folder = crate::files::scratch_folder("details");
         let path = folder.join("photo.jpg");
         std::fs::write(&path, vec![0_u8; 2048]).map_err(|e| e.to_string())?;
         let facts = about(&path);

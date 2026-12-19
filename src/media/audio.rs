@@ -643,11 +643,7 @@ mod tests {
 
     #[test]
     fn a_track_opens_decodes_and_seeks() -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let folder =
-            std::env::temp_dir().join(format!("medley-music-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&folder)?;
+        let folder = crate::files::scratch_folder("music");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let path = folder.join("tone.wav");
             std::fs::write(&path, wav(3))?;
@@ -669,11 +665,7 @@ mod tests {
 
     #[test]
     fn edited_tags_go_into_a_copy() -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let folder =
-            std::env::temp_dir().join(format!("medley-tags-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&folder)?;
+        let folder = crate::files::scratch_folder("tags");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let path = folder.join("tone.wav");
             let original = wav(1);

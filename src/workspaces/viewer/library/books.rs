@@ -1217,11 +1217,7 @@ mod tests {
 
     #[test]
     fn a_folder_lists_its_books_by_name() -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let folder =
-            std::env::temp_dir().join(format!("medley-shelf-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&folder)?;
+        let folder = crate::files::scratch_folder("shelf");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             for name in ["b.pdf", "A.epub", "c.cbz", "notes.txt", ".hidden.pdf"] {
                 std::fs::write(folder.join(name), b"x")?;

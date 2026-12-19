@@ -417,8 +417,7 @@ mod tests {
 
     #[test]
     fn wanted_thumbnails_arrive_reduced_and_numbered() {
-        let directory = std::env::temp_dir().join(format!("medley-pool-{}", std::process::id()));
-        std::fs::create_dir_all(&directory).unwrap();
+        let directory = crate::files::scratch_folder("pool");
         let big = photo(&directory, "big.png", 600);
         let small = photo(&directory, "small.png", 40);
         let (pool, receive, _) = pool();
@@ -487,8 +486,7 @@ mod tests {
 
     #[test]
     fn a_paused_pool_starts_nothing_until_it_resumes() {
-        let directory = std::env::temp_dir().join(format!("medley-pause-{}", std::process::id()));
-        std::fs::create_dir_all(&directory).unwrap();
+        let directory = crate::files::scratch_folder("pause");
         let path = photo(&directory, "paused.png", 300);
         let (pool, receive, _) = pool();
         pool.pause(true);

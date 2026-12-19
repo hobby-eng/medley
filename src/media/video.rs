@@ -781,10 +781,7 @@ mod tests {
     use std::io::Write;
 
     fn file_of(bytes: &[u8]) -> Result<(std::path::PathBuf, File), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let path =
-            std::env::temp_dir().join(format!("medley-video-{:x}", u64::from_le_bytes(nonce)));
+        let path = crate::files::scratch_folder("video").join("clip");
         let mut file = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -871,7 +868,7 @@ mod tests {
             assert_eq!(cover(&path).as_deref(), Some(b"\x89PNG".as_slice()));
             Ok(())
         })();
-        std::fs::remove_file(&path)?;
+        std::fs::remove_dir_all(path.parent().ok_or("no folder")?)?;
         result
     }
 
@@ -941,7 +938,7 @@ mod tests {
             assert_eq!((found.sample_rate, found.channels), (Some(48_000), Some(2)));
             Ok(())
         })();
-        std::fs::remove_file(&path)?;
+        std::fs::remove_dir_all(path.parent().ok_or("no folder")?)?;
         result
     }
 
@@ -982,7 +979,7 @@ mod tests {
             assert_eq!(found.video_codec.as_deref(), Some("MPEG-4 Part 2"));
             Ok(())
         })();
-        std::fs::remove_file(&path)?;
+        std::fs::remove_dir_all(path.parent().ok_or("no folder")?)?;
         result
     }
 
@@ -1023,7 +1020,7 @@ mod tests {
             let (path, _) = file_of(&bytes)?;
             let found = facts(&path);
             let _ = cover(&path);
-            std::fs::remove_file(&path)?;
+            std::fs::remove_dir_all(path.parent().ok_or("no folder")?)?;
             assert!(
                 found
                     .as_ref()

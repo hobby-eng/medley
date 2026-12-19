@@ -72,11 +72,7 @@ mod tests {
 
     #[test]
     fn only_identical_bytes_count_as_duplicates() -> Result<(), String> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
-        let base =
-            std::env::temp_dir().join(format!("medley-dupes-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&base).map_err(|e| e.to_string())?;
+        let base = crate::files::scratch_folder("dupes");
         let result = (|| {
             let write = |name: &str, bytes: &[u8]| -> Result<PathBuf, String> {
                 let path = base.join(name);

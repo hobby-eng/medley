@@ -277,11 +277,7 @@ mod tests {
         if options.modes.is_empty() {
             return;
         }
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce).unwrap();
-        let folder =
-            std::env::temp_dir().join(format!("medley-scan-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&folder).unwrap();
+        let folder = crate::files::scratch_folder("scan");
         let settings = Settings {
             resolution: 50,
             mode: Mode::Grey,

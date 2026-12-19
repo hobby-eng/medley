@@ -85,7 +85,7 @@ mod tests {
 
     #[test]
     fn copies_take_a_free_name_and_never_replace() -> Result<(), String> {
-        let base = std::env::temp_dir().join(format!("medley-copies-{}", std::process::id()));
+        let base = crate::files::scratch_folder("copies");
         let (source, target) = (base.join("source"), base.join("target"));
         std::fs::create_dir_all(&source).map_err(|e| e.to_string())?;
         std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;

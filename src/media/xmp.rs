@@ -1142,11 +1142,7 @@ mod tests {
 
     #[test]
     fn changes_are_made_against_what_the_sidecar_holds() -> Result<(), String> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
-        let folder =
-            std::env::temp_dir().join(format!("medley-xmp-change-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&folder).map_err(|e| e.to_string())?;
+        let folder = crate::files::scratch_folder("xmp-change");
         let photo = folder.join("a.jpg");
         std::fs::write(&photo, b"x").map_err(|e| e.to_string())?;
         let fail = |refused: Box<Refused>| refused.why;
@@ -1190,11 +1186,7 @@ mod tests {
 
     #[test]
     fn the_sidecar_is_new_ours_replaced_and_others_left() -> Result<(), String> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
-        let folder =
-            std::env::temp_dir().join(format!("medley-xmp-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&folder).map_err(|e| e.to_string())?;
+        let folder = crate::files::scratch_folder("xmp");
         let photo = folder.join("photo.jpg");
         std::fs::write(&photo, b"not really a photo").map_err(|e| e.to_string())?;
         assert_eq!(sidecar(&photo), folder.join("photo.jpg.xmp"));

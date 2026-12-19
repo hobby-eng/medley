@@ -66,10 +66,7 @@ fn the_map_marks_where_photos_were_taken_and_opens_a_place() -> Outcome {
         Ok(()) | Err(slint::platform::SetPlatformError::AlreadySet) => {}
         Err(error) => return Err(error.into()),
     }
-    let mut nonce = [0_u8; 8];
-    getrandom::fill(&mut nonce)?;
-    let base = std::env::temp_dir().join(format!("medley-map-{:x}", u64::from_le_bytes(nonce)));
-    std::fs::create_dir(&base)?;
+    let base = crate::files::scratch_folder("map");
     let result = (|| -> Outcome {
         std::fs::write(base.join("eiffel.jpg"), photo_at(Some((48.8584, 2.2945)))?)?;
         std::fs::write(base.join("louvre.jpg"), photo_at(Some((48.8606, 2.3376)))?)?;

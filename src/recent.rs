@@ -250,10 +250,7 @@ mod tests {
     #[test]
     fn the_file_is_private_read_back_and_gone_when_the_list_is() {
         use std::os::unix::fs::PermissionsExt;
-        let mut random = [0_u8; 8];
-        getrandom::fill(&mut random).unwrap();
-        let hex: String = random.iter().map(|b| format!("{b:02x}")).collect();
-        let base = std::env::temp_dir().join(format!("medley-recent-{hex}"));
+        let base = crate::files::scratch_folder("recent");
         let path = base.join("medley").join("recent.txt");
         let mut list = Recent::default();
         list.add(Kind::Photo, Path::new("/photos/a.jpg"));

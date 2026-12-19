@@ -185,10 +185,7 @@ mod tests {
     #[test]
     fn photos_go_into_folders_of_their_own_made_as_needed() -> Result<(), Box<dyn std::error::Error>>
     {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let base =
-            std::env::temp_dir().join(format!("medley-arrange-{:x}", u64::from_le_bytes(nonce)));
+        let base = crate::files::scratch_folder("arrange");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let from = base.join("from");
             std::fs::create_dir_all(&from)?;
@@ -232,10 +229,7 @@ mod tests {
 
     #[test]
     fn a_move_previews_each_photo_and_never_replaces() -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let base =
-            std::env::temp_dir().join(format!("medley-move-{:x}", u64::from_le_bytes(nonce)));
+        let base = crate::files::scratch_folder("move");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let (from, other, to) = (base.join("from"), base.join("other"), base.join("to"));
             for folder in [&from, &other, &to] {

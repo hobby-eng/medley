@@ -1008,11 +1008,7 @@ mod tests {
 
     #[test]
     fn a_playlist_names_absolute_paths_and_reads_back() -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let folder =
-            std::env::temp_dir().join(format!("medley-m3u-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&folder)?;
+        let folder = crate::files::scratch_folder("m3u");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             for name in ["b.wav", "a.wav", "notes.txt", "line\nbreak.wav"] {
                 std::fs::write(folder.join(name), b"x")?;

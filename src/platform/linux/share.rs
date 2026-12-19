@@ -669,7 +669,7 @@ mod tests {
 
     #[test]
     fn a_folder_target_takes_copies_and_too_many_photos_are_refused() -> Result<(), String> {
-        let base = std::env::temp_dir().join(format!("medley-send-{}", std::process::id()));
+        let base = crate::files::scratch_folder("send");
         std::fs::create_dir_all(base.join("drive")).map_err(|e| e.to_string())?;
         let photo = base.join("beach.jpg");
         std::fs::write(&photo, b"bytes").map_err(|e| e.to_string())?;

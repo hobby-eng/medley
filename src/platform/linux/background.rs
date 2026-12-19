@@ -148,8 +148,7 @@ mod tests {
 
     #[test]
     fn identical_files_are_recognised() -> Result<(), String> {
-        let folder = std::env::temp_dir().join(format!("medley-background-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let folder = crate::files::scratch_folder("background");
         let (a, b, c) = (folder.join("a"), folder.join("b"), folder.join("c"));
         std::fs::write(&a, b"same").map_err(|e| e.to_string())?;
         std::fs::write(&b, b"same").map_err(|e| e.to_string())?;

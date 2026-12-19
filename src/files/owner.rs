@@ -109,11 +109,7 @@ mod tests {
     #[test]
     fn files_are_for_the_owner_and_links_are_replaced_not_followed()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let base =
-            std::env::temp_dir().join(format!("medley-owner-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&base)?;
+        let base = crate::files::scratch_folder("owner");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let inner = base.join("a").join("b");
             folder(&inner)?;

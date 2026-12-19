@@ -760,8 +760,7 @@ mod tests {
 
     #[test]
     fn saving_over_the_original_trashes_it_first_and_takes_its_name() {
-        let base = std::env::temp_dir().join(format!("medley-replace-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = crate::files::scratch_folder("replace");
         std::fs::create_dir_all(base.join("trash")).unwrap();
         let photo = base.join("sea.jpg");
         std::fs::write(&photo, b"old").unwrap();
@@ -786,11 +785,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_small_text_is_read_and_a_pipe_is_refused_without_waiting() {
-        let mut random = [0_u8; 8];
-        getrandom::fill(&mut random).unwrap();
-        let hex: String = random.iter().map(|b| format!("{b:02x}")).collect();
-        let base = std::env::temp_dir().join(format!("medley-small-{hex}"));
-        std::fs::create_dir(&base).unwrap();
+        let base = crate::files::scratch_folder("small");
         let text = base.join("text");
         std::fs::write(&text, "x".repeat(100)).unwrap();
         assert_eq!(read_small_text(&text, 10).map(|t| t.len()), Some(10));

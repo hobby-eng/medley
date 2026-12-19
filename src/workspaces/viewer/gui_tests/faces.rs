@@ -15,8 +15,7 @@ fn people_find_face_and_auto_rotate_work_on_portraits() -> Outcome {
     }
     let list = std::env::var("MEDLEY_FACE_PHOTOS")?;
     let photos: Vec<&str> = list.split(':').collect();
-    let base = std::env::temp_dir().join(format!("medley-faces-{}", std::process::id()));
-    std::fs::create_dir_all(&base)?;
+    let base = crate::files::scratch_folder("faces");
     for (i, photo) in photos.iter().enumerate() {
         std::fs::copy(photo, base.join(format!("{i}.jpg")))?;
     }

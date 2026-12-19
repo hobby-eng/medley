@@ -100,10 +100,7 @@ mod tests {
 
     #[test]
     fn moved_photos_are_found_by_name_and_size() -> Result<(), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let base =
-            std::env::temp_dir().join(format!("medley-find-{:x}", u64::from_le_bytes(nonce)));
+        let base = crate::files::scratch_folder("find");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             for folder in ["new/deep", "other", ".hidden"] {
                 std::fs::create_dir_all(base.join(folder))?;

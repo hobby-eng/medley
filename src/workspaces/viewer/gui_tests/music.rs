@@ -44,11 +44,7 @@ fn music_lists_tags_a_copy_and_plays_through() -> Outcome {
         Ok(()) | Err(slint::platform::SetPlatformError::AlreadySet) => {}
         Err(error) => return Err(error.into()),
     }
-    let mut nonce = [0_u8; 8];
-    getrandom::fill(&mut nonce)?;
-    let base =
-        std::env::temp_dir().join(format!("medley-music-gui-{:x}", u64::from_le_bytes(nonce)));
-    std::fs::create_dir(&base)?;
+    let base = crate::files::scratch_folder("music-gui");
     let result = (|| -> Outcome {
         std::fs::write(base.join("b-second.wav"), wav(3))?;
         std::fs::write(base.join("a-first.wav"), wav(3))?;

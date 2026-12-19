@@ -497,11 +497,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     fn store() -> Result<(Store, PathBuf), Box<dyn std::error::Error>> {
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce)?;
-        let base =
-            std::env::temp_dir().join(format!("medley-albums-{:x}", u64::from_le_bytes(nonce)));
-        std::fs::create_dir(&base)?;
+        let base = crate::files::scratch_folder("albums");
         let store = Store::at(base.join("medley"));
         assert!(store.ensure_favorites()?, "a new store gets Favorites");
         Ok((store, base))

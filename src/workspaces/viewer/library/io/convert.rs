@@ -486,10 +486,7 @@ mod tests {
 
     #[test]
     fn a_cleaned_copy_never_replaces_a_file_and_other_formats_are_refused() {
-        let mut random = [0_u8; 8];
-        getrandom::fill(&mut random).unwrap();
-        let hex: String = random.iter().map(|b| format!("{b:02x}")).collect();
-        let base = std::env::temp_dir().join(format!("medley-clean-batch-{hex}"));
+        let base = crate::files::scratch_folder("clean-batch");
         let (source, target) = (base.join("in"), base.join("out"));
         std::fs::create_dir_all(&source).unwrap();
         std::fs::create_dir_all(&target).unwrap();
