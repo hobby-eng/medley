@@ -171,6 +171,17 @@ component ReaderEdge inherits TouchArea {
     }
 }
 
+// Pages: paper over the parts of lines at a screen's edge; a click is the reader's, not a line's
+// hidden under it.
+component ReaderMask inherits Rectangle {
+    callback clicked();
+    callback right-pressed(length, length);
+    ReaderEdge {
+        clicked => { root.clicked(); }
+        right-pressed(x, y) => { root.right-pressed(x, y); }
+    }
+}
+
 // Continuous: a chapter beside the one read, laid out as its text.
 component ReaderNeighbour inherits Text {
     height: self.preferred-height;
@@ -798,24 +809,19 @@ export component BooksPane inherits VerticalLayout {
                     // turn the screens; the line height is measured on text set as the page's.
                     one-line := Text { visible: false; x: 0; y: 0; width: 1px; height: 1px; text: "Ag"; font-size: Books.font-size * 1px; }
                     many-lines := Text { visible: false; x: 0; y: 0; width: 1px; height: 1px; text: Books.line-probe; font-size: Books.font-size * 1px; }
-                    // The masks take a click for the reader, not for a line hidden under them.
-                    if reader.paged: Rectangle {
+                    if reader.paged: ReaderMask {
                         y: 0;
                         height: 24px;
                         background: reader.paper;
-                        ReaderEdge {
-                            clicked => { reader.focus(); }
-                            right-pressed(x, y) => { reader.menu-at(x, y); }
-                        }
+                        clicked => { reader.focus(); }
+                        right-pressed(x, y) => { reader.menu-at(x, y); }
                     }
-                    if reader.paged: Rectangle {
+                    if reader.paged: ReaderMask {
                         y: 24px + reader.page-step;
                         height: Math.max(0px, parent.height - self.y);
                         background: reader.paper;
-                        ReaderEdge {
-                            clicked => { reader.focus(); }
-                            right-pressed(x, y) => { reader.menu-at(x, y); }
-                        }
+                        clicked => { reader.focus(); }
+                        right-pressed(x, y) => { reader.menu-at(x, y); }
                     }
                     if reader.paged: ReaderEdge {
                         x: 0;

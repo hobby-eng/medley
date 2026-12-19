@@ -76,9 +76,23 @@ mod tests {
             PathBuf::from("/plain\\9"),
             "not an escape"
         );
-        assert!(
-            points().contains(&PathBuf::from("/")),
-            "the root is mounted"
+    }
+
+    #[test]
+    fn the_table_gives_each_mount_and_whether_it_may_be_written() {
+        let text = "22 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw\n\
+                    90 22 8:17 / /media/me/My\\040Disk ro,nosuid shared:2 - vfat /dev/sdb1 ro\n\
+                    short line\n";
+        let mounts: Vec<(PathBuf, bool)> = table(text)
+            .into_iter()
+            .map(|mount| (mount.point, mount.writable))
+            .collect();
+        assert_eq!(
+            mounts,
+            [
+                (PathBuf::from("/"), true),
+                (PathBuf::from("/media/me/My Disk"), false)
+            ]
         );
     }
 }
