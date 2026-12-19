@@ -222,6 +222,12 @@ pub mod audio {
     pub use super::system::audio::open;
 }
 
+/// Keys of the person's own in the system keyring, such as a translation service's.
+#[cfg(all(feature = "network", feature = "translate"))]
+pub mod secrets {
+    pub use super::system::secrets::{clear, lookup, store};
+}
+
 /// Read aloud, for the book reader.
 #[cfg(feature = "books")]
 pub mod speech {

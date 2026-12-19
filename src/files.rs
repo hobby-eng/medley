@@ -342,6 +342,19 @@ pub fn label(path: &Path) -> String {
     displayable_os(path.file_name().unwrap_or(path.as_os_str())).into_owned()
 }
 
+/// A count with `mark` between its thousands: `1,234,567` or `1 234 567`.
+pub fn grouped(n: u64, mark: char) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            out.push(mark);
+        }
+        out.push(digit);
+    }
+    out
+}
+
 /// A size as people read it.
 pub fn size_text(bytes: u64) -> String {
     if bytes >= 1 << 20 {

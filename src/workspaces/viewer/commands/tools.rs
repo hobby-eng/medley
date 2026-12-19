@@ -23,13 +23,16 @@ const CLEAN_HELP: &str = if cfg!(feature = "stegocode") {
 
 /// The manual's text of Settings; the key sequence is there only where StegoCode is built.
 const SETTINGS_HELP: &str = if cfg!(feature = "stegocode") {
-    "Tools, Settings… sets the theme, the slideshow (seconds, order, end and file name), the \
-     shared thumbnail cache, whether File → Recent keeps its list, whether Move to trash and \
-     Save ask first and the key sequence that opens StegoCode."
+    "Tools, Settings… sets the theme, the slideshow (seconds, order, end and file name), whether \
+     a folder lists its subfolders' files, the shared thumbnail cache, whether File → Recent \
+     keeps its list, whether Move to trash and Save ask first, where Medley may go online the \
+     map's background and, where it translates, Translate online's service and key, and the key \
+     sequence that opens StegoCode."
 } else {
-    "Tools, Settings… sets the theme, the slideshow (seconds, order, end and file name), the \
-     shared thumbnail cache, whether File → Recent keeps its list and whether Move to trash \
-     and Save ask first."
+    "Tools, Settings… sets the theme, the slideshow (seconds, order, end and file name), whether \
+     a folder lists its subfolders' files, the shared thumbnail cache, whether File → Recent \
+     keeps its list, whether Move to trash and Save ask first and, where Medley may go online, \
+     the map's background and, where it translates, Translate online's service and key."
 };
 
 pub(super) const ENTRIES: &[Entry] = &[
@@ -138,7 +141,12 @@ pub(super) const ENTRIES: &[Entry] = &[
              fetches a direction's model, 37 to 70 MB, from Mozilla's servers (two for a pair \
              through English) and checks it before keeping it in \
              ~/.local/share/medley/models/translate; those servers serve Firefox and may move. \
-             The text never leaves the computer. Recognize text's Translate… hands its text over.",
+             Translate keeps the text on the computer. Where Medley may go online, Translate \
+             online sends it instead, on a click, to the service chosen in Tools → Settings…, \
+             whose terms show there first: DeepL, Google Cloud Translation or Microsoft \
+             Translator with your own key, kept in the system keyring through secret-tool, or a \
+             LibreTranslate server at the address you give. Recognize text's Translate… hands \
+             its text over.",
         ),
         ..Entry::new(Command::Translate, "Translate…")
     },

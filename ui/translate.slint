@@ -1,6 +1,7 @@
 // Tools → Translate…: text translated on this computer with Firefox's models, between English,
-// German, French, Italian, Spanish, Russian and Chinese. Rust (library/translate.rs) fetches a
-// direction's model on a click and translates on a thread.
+// German, French, Italian, Spanish, Russian and Chinese, or online on a click by the service
+// chosen in Settings. Rust (library/translate.rs) fetches a direction's model on a click and
+// translates on a thread.
 import { TextEdit } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
 import { Picker } from "common/widgets.slint";
@@ -30,6 +31,23 @@ export global Translation {
     // A copy is being written.
     in property <bool> laying;
     callback lay-on-photo();
+    // Translate online, as Settings chose it: the service by its place in Settings' list, 0 for
+    // none, what it needs besides a key, its name and terms, whether it needs a key and the
+    // keyring keeps one, and what was said of the key last.
+    in-out property <int> service;
+    in-out property <string> address;
+    in-out property <string> region;
+    in property <string> service-name;
+    in property <string> terms;
+    in property <bool> key-needed;
+    in property <bool> key-kept;
+    in property <bool> key-busy;
+    in property <string> key-status;
+    // `true` saves the settings; a field still being typed in only shows the choice.
+    callback choice-changed(bool);
+    callback keep-key(string);
+    callback forget-key();
+    callback translate-online();
 }
 
 export component TranslateDialog inherits Rectangle {
@@ -66,7 +84,7 @@ export component TranslateDialog inherits Rectangle {
         }
         if !Translation.ready: Text {
             text: Translation.online
-                ? "Medley translates on this computer; the text never leaves it. These languages need Firefox's translation models (" + Translation.missing + ", MPL-2.0), which Download fetches from the servers Mozilla runs for Firefox (their addresses may change) and checks before keeping them in ~/.local/share/medley/models."
+                ? "Translate works on this computer, and the text stays on it. These languages need Firefox's translation models (" + Translation.missing + ", MPL-2.0), which Download fetches from the servers Mozilla runs for Firefox (their addresses may change) and checks before keeping them in ~/.local/share/medley/models."
                 : "Medley translates on this computer with Firefox's models. This Medley does not go online: put each direction's files in ~/.local/share/medley/models/translate/<from>-<to>, such as en-de, by hand.";
             color: Theme.text;
             wrap: word-wrap;
@@ -84,6 +102,24 @@ export component TranslateDialog inherits Rectangle {
             text <=> Translation.result;
             wrap: word-wrap;
             read-only: true;
+        }
+        if Translation.service-name != "": HorizontalLayout {
+            spacing: 8px;
+            Caption {
+                text: Translation.key-kept || !Translation.key-needed
+                    ? "Translate online sends the text to " + Translation.service-name + "."
+                    : "Translate online needs a key for " + Translation.service-name + ": Tools → Settings… keeps it.";
+                wrap: word-wrap;
+                font-size: 12px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if !Translation.busy: Action {
+                text: "Translate online";
+                width: 140px;
+                available: Translation.source != "" && Translation.from != Translation.to && (Translation.key-kept || !Translation.key-needed);
+                clicked => { Translation.translate-online(); }
+            }
         }
         if Translation.status != "": Caption { text: Translation.status; wrap: word-wrap; font-size: 12px; }
         HorizontalLayout {

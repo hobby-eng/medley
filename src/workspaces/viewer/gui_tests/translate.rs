@@ -1,6 +1,6 @@
 //! Tools → Translate… in the real window: English text turns into German where that direction's
 //! model is in its folder; without it the window offers to fetch it, and French to German goes
-//! through English.
+//! through English. Translate online follows the service Settings chose.
 use super::super::{Command, Translation};
 use super::{Headless, Outcome, wait};
 use slint::ComponentHandle;
@@ -41,5 +41,46 @@ fn translate_turns_english_into_german() -> Outcome {
         "{result} · {}",
         translation.get_status()
     );
+    Ok(())
+}
+
+/// Translate online follows the service Settings chose: a key is asked for where the service
+/// needs one, and an address that would carry the text over plain HTTP to another computer is
+/// refused before anything goes out.
+#[cfg(feature = "network")]
+#[test]
+fn translate_online_follows_the_service_chosen() -> Outcome {
+    match slint::platform::set_platform(Box::new(Headless)) {
+        Ok(()) | Err(slint::platform::SetPlatformError::AlreadySet) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let (ui, _viewer) = super::wired(None, None)?;
+    let translation = ui.global::<Translation>();
+    assert!(translation.get_online());
+    assert_eq!(translation.get_service_name(), "", "off until chosen");
+    translation.set_service(1);
+    translation.invoke_choice_changed(true);
+    assert_eq!(translation.get_service_name(), "DeepL");
+    assert!(translation.get_key_needed() && !translation.get_key_kept());
+    assert!(translation.get_terms().contains(":fx"), "the terms show");
+    translation.set_service(4);
+    translation.set_address(" http://lt.example.org ".into());
+    translation.invoke_choice_changed(true);
+    assert_eq!(translation.get_address(), "http://lt.example.org");
+    assert!(
+        !translation.get_key_needed(),
+        "LibreTranslate may need no key"
+    );
+    translation.set_source("Good morning.".into());
+    translation.invoke_translate_online();
+    wait(&ui, "the refusal", |ui| {
+        !ui.global::<Translation>().get_busy()
+    })?;
+    let said = translation.get_status().to_string();
+    assert!(said.contains("https://"), "{said}");
+    assert_eq!(translation.get_result(), "");
+    translation.set_service(0);
+    translation.invoke_choice_changed(true);
+    assert_eq!(translation.get_service_name(), "", "off again");
     Ok(())
 }

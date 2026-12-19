@@ -7,6 +7,7 @@ import { Choices } from "common/menus.slint";
 import { CleanRow } from "editor.slint";
 import { PhotoGrid } from "common/grid.slint";
 import { ColourField, Colours } from "common/colour.slint";
+import { Translation } from "translate.slint";
 
 // The frame every dialog shares.
 export component DialogFrame inherits Rectangle {
@@ -508,6 +509,8 @@ export component SettingsDialog inherits DialogFrame {
     callback map-switched();
     // StegoCode is built in: the key sequence that opens it shows.
     in property <bool> stegocode: true;
+    // The key typed for Translate online's service; another service starts with none.
+    property <string> key-typed;
     in-out property <string> keys;
     in property <string> default-keys;
     in-out property <string> problem;
@@ -595,6 +598,63 @@ export component SettingsDialog inherits DialogFrame {
             changed => { root.map-tiles = self.current == 0; root.map-switched(); }
         }
         if root.map-online-built: Text { text: "Browse → Map's streets and coast lines come from OpenStreetMap's servers on the internet, which learn which part of the world is shown. A plain grid needs no network."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        // Shown where this Medley translates and may go online.
+        if Translation.online: Caption { text: "Translate online"; height: 16px; font-size: 11px; }
+        if Translation.online: Seg {
+            items: ["Off", "DeepL", "Google", "Microsoft", "LibreTranslate"];
+            current: Translation.service;
+            changed => { Translation.service = self.current; root.key-typed = ""; Translation.choice-changed(true); }
+            accessible-role: list;
+            accessible-label: "Translate online";
+        }
+        if Translation.online: Text {
+            text: Translation.service == 0
+                ? "Translate translates on this computer and sends nothing. A service chosen here adds Translate online, which sends the text Translate holds to it on a click, with your own key, kept in the system keyring."
+                : Translation.terms;
+            color: Theme.soft;
+            wrap: word-wrap;
+            font-size: 12px;
+        }
+        // Taken as typed, and saved on Enter or once the field is left.
+        if Translation.online && Translation.service == 4: LineEdit {
+            text <=> Translation.address;
+            placeholder-text: "Address, such as https://libretranslate.example.org";
+            edited => { Translation.choice-changed(false); }
+            accepted => { Translation.choice-changed(true); }
+            changed has-focus => { if !self.has-focus { Translation.choice-changed(true); } }
+        }
+        if Translation.online && Translation.service == 3: LineEdit {
+            text <=> Translation.region;
+            placeholder-text: "Region, such as westeurope; empty for a global resource";
+            edited => { Translation.choice-changed(false); }
+            accepted => { Translation.choice-changed(true); }
+            changed has-focus => { if !self.has-focus { Translation.choice-changed(true); } }
+        }
+        if Translation.online && Translation.service > 0: HorizontalLayout {
+            spacing: 8px;
+            height: 32px;
+            key := LineEdit {
+                text <=> root.key-typed;
+                input-type: password;
+                horizontal-stretch: 1;
+                enabled: !Translation.key-busy;
+                placeholder-text: Translation.key-kept ? "A key is kept; a new one replaces it" : Translation.key-needed ? "Key" : "Key, if the server asks for one";
+                accepted => { if self.text != "" { Translation.keep-key(self.text); self.text = ""; } }
+            }
+            Action {
+                text: "Keep key";
+                width: 96px;
+                available: key.text != "" && !Translation.key-busy;
+                clicked => { Translation.keep-key(key.text); key.text = ""; }
+            }
+            Action {
+                text: "Forget key";
+                width: 104px;
+                available: Translation.key-kept && !Translation.key-busy;
+                clicked => { Translation.forget-key(); }
+            }
+        }
+        if Translation.online && Translation.service > 0 && Translation.key-status != "": Text { text: Translation.key-status; color: Theme.text; wrap: word-wrap; font-size: 12px; }
         // The rows below show only with StegoCode; the recorder stays an element, since the
         // dialog's function focuses it, and takes no height without it.
         if root.stegocode: Rule {}

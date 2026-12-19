@@ -537,7 +537,7 @@ impl Translator {
 }
 
 /// The paragraphs of a text: blank lines part them, and each paragraph's lines join with spaces.
-fn paragraphs(text: &str) -> Vec<String> {
+pub(crate) fn paragraphs(text: &str) -> Vec<String> {
     let mut paragraphs = Vec::new();
     let mut paragraph = String::new();
     for line in text.lines().map(str::trim) {

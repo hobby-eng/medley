@@ -970,8 +970,10 @@ already done in Settings.
      and Translate in the browser open the browser in network builds, only on a click. Every
      row of the menu is checked by real clicks; that found rows inside the chosen-text block,
      the note field and the contents passing an empty choice or page 1 once their popup had
-     closed, now fixed. Still to come: an offline dictionary and the online services with the
-     person's key (Settings). As asked: a right click in the reader opens a context menu. On chosen
+     closed, now fixed. Still to come: an offline dictionary. Done (2026-12-19): Translate
+     online with the person's own key, the service chosen in Settings (DeepL, Google Cloud
+     Translation, Microsoft Translator, LibreTranslate at an address given), its terms shown
+     there, the key in the system keyring through secret-tool. As asked: a right click in the reader opens a context menu. On chosen
      text: Copy; Copy as quote (with the book, author and page); Look up; Translate; Search in
      the book; Search the web; Highlight in one of four colours; Add note; Read aloud from here
      (the system's speech, where installed). Anywhere on the page: Bookmark this page (or remove

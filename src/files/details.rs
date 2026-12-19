@@ -39,14 +39,7 @@ pub fn about(path: &Path) -> Vec<(String, String)> {
 
 /// A size in MiB or KiB with the exact count of bytes: `2.31 MiB (2 421 337 bytes)`.
 fn exact_size(bytes: u64) -> String {
-    let digits = bytes.to_string();
-    let mut grouped = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            grouped.push(' ');
-        }
-        grouped.push(digit);
-    }
+    let grouped = super::grouped(bytes, ' ');
     let unit = if bytes == 1 { "byte" } else { "bytes" };
     format!("{} ({grouped} {unit})", super::size_text(bytes))
 }

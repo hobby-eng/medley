@@ -55,6 +55,65 @@ pub struct Settings {
     /// for its own default, and the speed, -100 to 100.
     pub reader_voice: String,
     pub reader_rate: i32,
+    /// Translate online: the service chosen and what it needs besides its key.
+    pub online: Online,
+}
+
+/// Translate online as Settings chose it. The keys themselves stay in the system keyring; this
+/// only marks the services it keeps one for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Online {
+    /// The service's name (`deepl`, `google`, `microsoft`, `libretranslate`); empty for none.
+    pub service: String,
+    /// LibreTranslate's address.
+    pub address: String,
+    /// The region of a Microsoft Translator resource that is not global.
+    pub region: String,
+    /// The services the keyring keeps a key for, between spaces.
+    pub keys: String,
+}
+
+impl Online {
+    /// Takes one line of the settings file, if it is one of these; values that could split a
+    /// line or name nothing are passed over.
+    fn take(&mut self, key: &str, value: &str) -> bool {
+        let names = |value: &str| value.chars().all(|c| c.is_ascii_lowercase() || c == ' ');
+        match key {
+            "translate-online" if value.len() <= 20 && names(value) => {
+                value.clone_into(&mut self.service);
+            }
+            "translate-keys" if value.len() <= 200 && names(value) => {
+                value.clone_into(&mut self.keys);
+            }
+            "translate-address"
+                if value.len() <= 300 && value.chars().all(|c| c.is_ascii_graphic()) =>
+            {
+                value.clone_into(&mut self.address);
+            }
+            "translate-region"
+                if value.len() <= 40
+                    && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') =>
+            {
+                value.clone_into(&mut self.region);
+            }
+            _ => return key.starts_with("translate-"),
+        }
+        true
+    }
+
+    /// The lines of the file, one for each value set.
+    fn text(&self) -> String {
+        [
+            ("translate-online", &self.service),
+            ("translate-address", &self.address),
+            ("translate-region", &self.region),
+            ("translate-keys", &self.keys),
+        ]
+        .into_iter()
+        .filter(|(_, value)| !value.is_empty())
+        .map(|(key, value)| format!("{key} = {value}\n"))
+        .collect()
+    }
 }
 
 /// The bars of the viewer that View shows or hides; all show on a first run.
@@ -117,6 +176,7 @@ impl Settings {
             reader_theme: 0,
             reader_voice: String::new(),
             reader_rate: 0,
+            online: Online::default(),
         }
     }
 
@@ -207,6 +267,7 @@ impl Settings {
                         settings.grid_size = size;
                     }
                 }
+                key if settings.online.take(key, value) => {}
                 key if BAR_KEYS.contains(&key) => {
                     let shown = value != "hidden";
                     let bars = &mut settings.bars;
@@ -249,7 +310,7 @@ impl Settings {
             format!("toolbar-buttons = {}\n", self.toolbar_buttons)
         };
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\nask-before-trash = {}\nask-before-replace = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\nfolders = {}\nreader-font-size = {}\nreader-theme = {}\nreader-voice = {}\nreader-rate = {}\n",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\nask-before-trash = {}\nask-before-replace = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\nfolders = {}\nreader-font-size = {}\nreader-theme = {}\nreader-voice = {}\nreader-rate = {}\n{}",
             self.theme,
             shown(self.more_details),
             self.sidebar_width,
@@ -296,7 +357,8 @@ impl Settings {
                 _ => "medley",
             },
             self.reader_voice,
-            self.reader_rate
+            self.reader_rate,
+            self.online.text()
         )
     }
 
@@ -357,7 +419,27 @@ mod tests {
         settings.reader_theme = 2;
         settings.reader_voice = "rhvoice/Elena".into();
         settings.reader_rate = -20;
+        settings.online = Online {
+            service: "libretranslate".into(),
+            address: "https://lt.example.org".into(),
+            region: "westeurope".into(),
+            keys: "deepl google".into(),
+        };
         let text = settings.text();
+        assert!(text.contains("translate-online = libretranslate\n"));
+        assert!(
+            !Settings::new("").text().contains("translate-"),
+            "no service, no lines"
+        );
+        let planted = Settings::parse(
+            "translate-address = https://a b\ntranslate-region = west/europe\n",
+            Settings::new(""),
+        );
+        assert_eq!(
+            planted.online,
+            Online::default(),
+            "only values that keep to one line"
+        );
         assert!(text.contains("toolbar-buttons = list grid space slideshow\n"));
         assert!(text.contains("map-tiles = openstreetmap\n"));
         assert!(

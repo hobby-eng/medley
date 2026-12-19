@@ -80,6 +80,25 @@ fn answer(ui: &Main, served: &Served) {
     ui.set_browser_lines_height(layout.height());
 }
 
+/// Translate online as Settings shows it with DeepL chosen and no key kept yet.
+fn translate_online(ui: &Main) {
+    let translation = ui.global::<Translation>();
+    translation.set_languages(ModelRc::from(
+        ["English", "German"].map(SharedString::from).as_slice(),
+    ));
+    translation.set_online(true);
+    translation.set_service(1);
+    translation.set_service_name("DeepL".into());
+    translation.set_key_needed(true);
+    translation.set_terms(
+        "Translate online sends the text to DeepL in Germany. With a free key (one ending in :fx) \
+         DeepL's terms let it keep the text and use it to improve its service; with a Pro key it \
+         keeps the text only while it translates. A key comes from your DeepL account."
+            .into(),
+    );
+    translation.set_key_status("The key for DeepL is kept in the system keyring.".into());
+}
+
 /// Every component gets a window of its own, so popups never carry over between screens.
 struct SnapshotPlatform;
 impl Platform for SnapshotPlatform {
@@ -1196,6 +1215,25 @@ const SCREENS: &[Screen] = &[
     Screen {
         name: "dialog-settings",
         setup: |ui| ui.invoke_run(Command::Settings),
+    },
+    Screen {
+        name: "dialog-settings-online",
+        setup: |ui| {
+            translate_online(ui);
+            ui.invoke_run(Command::Settings);
+        },
+    },
+    Screen {
+        name: "dialog-translate-online",
+        setup: |ui| {
+            translate_online(ui);
+            let translation = ui.global::<Translation>();
+            translation.set_ready(true);
+            translation.set_source("The weather is nice today.".into());
+            translation.set_result("Das Wetter ist heute schön.".into());
+            translation.set_status("Translated by DeepL.".into());
+            ui.invoke_show_translation();
+        },
     },
     Screen {
         name: "edit-clean",

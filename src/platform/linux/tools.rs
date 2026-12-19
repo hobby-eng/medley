@@ -61,15 +61,51 @@ pub(super) fn run(
     run_fed(program, arguments, None, missing)
 }
 
-/// Runs a program with `input`, if any, on its standard input, written from a thread of its own
-/// so a full pipe never blocks the wait, and returns what it wrote, or why it failed: what it
-/// said on its error output where it said anything.
+/// Runs a program with `input`, if any, on its standard input, and returns what it wrote, or why
+/// it failed: what it said on its error output where it said anything.
 pub(super) fn run_fed(
     program: &str,
     arguments: &[&std::ffi::OsStr],
     input: Option<Vec<u8>>,
     missing: &str,
 ) -> Result<Vec<u8>, Failure> {
+    let answer = ask(program, arguments, input, missing)?;
+    if answer.status.success() {
+        return Ok(answer.bytes);
+    }
+    Err(Failure::Final(match answer.said {
+        // Programs often begin their message with their own name.
+        Some(line) => {
+            let name = Path::new(program)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(program);
+            if line.starts_with(&format!("{name}:")) {
+                line
+            } else {
+                format!("{name}: {line}")
+            }
+        }
+        None => format!("{program} could not read the file ({}).", answer.status),
+    }))
+}
+
+/// How a program ended: its status, what it wrote and, when it failed, the first line it said
+/// on its error output, if any.
+pub(super) struct Answer {
+    pub status: std::process::ExitStatus,
+    pub bytes: Vec<u8>,
+    pub said: Option<String>,
+}
+
+/// Runs a program with `input`, if any, on its standard input, written from a thread of its own
+/// so a full pipe never blocks the wait, and returns how it ended, however it ended.
+pub(super) fn ask(
+    program: &str,
+    arguments: &[&std::ffi::OsStr],
+    input: Option<Vec<u8>>,
+    missing: &str,
+) -> Result<Answer, Failure> {
     let last = |message: String| Failure::Final(message);
     if held() {
         return Err(Failure::Later(HELD_MESSAGE.into()));
@@ -150,30 +186,22 @@ pub(super) fn run_fed(
     if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > LIMIT {
         return Err(last(format!("{program} answered more than Medley reads.")));
     }
-    if !status.success() {
+    // What a program that ended well said is never waited for: a child it left may hold the pipe.
+    let said = if status.success() {
+        None
+    } else {
         let said = said.join().ok().and_then(Result::ok).unwrap_or_default();
-        let first = String::from_utf8_lossy(&said)
+        String::from_utf8_lossy(&said)
             .lines()
             .map(str::trim)
             .find(|line| !line.is_empty())
-            .map(|line| line.chars().take(200).collect::<String>());
-        return Err(last(match first {
-            // Programs often begin their message with their own name.
-            Some(line) => {
-                let name = Path::new(program)
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or(program);
-                if line.starts_with(&format!("{name}:")) {
-                    line
-                } else {
-                    format!("{name}: {line}")
-                }
-            }
-            None => format!("{program} could not read the file ({status})."),
-        }));
-    }
-    Ok(bytes)
+            .map(|line| line.chars().take(200).collect::<String>())
+    };
+    Ok(Answer {
+        status,
+        bytes,
+        said,
+    })
 }
 
 pub(super) fn absolute(path: &Path) -> Result<&std::ffi::OsStr, String> {

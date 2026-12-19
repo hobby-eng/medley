@@ -85,6 +85,23 @@ pub mod desktop {
     }
 }
 
+#[cfg(all(feature = "network", feature = "translate"))]
+pub mod secrets {
+    const MISSING: &str = "Medley reaches the system keyring on Linux only, so far.";
+
+    pub fn store(_service: &str, _label: &str, _key: &str) -> Result<(), String> {
+        Err(MISSING.into())
+    }
+
+    pub fn lookup(_service: &str) -> Result<Option<String>, String> {
+        Err(MISSING.into())
+    }
+
+    pub fn clear(_service: &str) -> Result<(), String> {
+        Err(MISSING.into())
+    }
+}
+
 #[cfg(feature = "books")]
 pub mod speech {
     use super::MISSING;

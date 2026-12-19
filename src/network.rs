@@ -1,5 +1,6 @@
 //! The one place Medley goes online: fetching a file the person asked for with a click, such as
-//! the face models, and the map's tiles once the person allowed them. Each file comes over HTTPS
+//! the face models, the map's tiles once the person allowed them, and text translated by a
+//! service the person chose, on a click (`translate`). Each file comes over HTTPS
 //! from an address written in Medley; a file must have the size and SHA-256 written beside it and
 //! is written only once it checks, and a part never stays. A tile is a small picture read into
 //! memory, at most a set size, which its caller decodes before it keeps it; at most two tiles
@@ -10,6 +11,13 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+
+#[cfg(feature = "translate")]
+#[path = "network/translate.rs"]
+pub mod translate;
+// The services' JSON is read only by Translate online.
+#[cfg(not(feature = "translate"))]
+use serde_json as _;
 
 /// Set while StegoCode is open.
 static HELD: AtomicBool = AtomicBool::new(false);

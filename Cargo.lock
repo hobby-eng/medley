@@ -2734,6 +2734,7 @@ dependencies = [
  "rten",
  "rten-tensor",
  "secret-protection-core",
+ "serde_json",
  "sha2",
  "slint",
  "stego-core",

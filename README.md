@@ -187,6 +187,13 @@ slides, whether thumbnails go to the shared cache and the StegoCode key sequence
 cache's files name the photos they show and stay after the photos are gone, also for photos on
 removable or encrypted drives; with the cache off, thumbnails are made anew each time.
 
+Where Medley may go online, Settings also chooses the service for **Translate online**: DeepL,
+Google Cloud Translation or Microsoft Translator with your own key, or a LibreTranslate server at
+an address you give. The service's terms show before it is used. The key stays in the system
+keyring (through `secret-tool`, from the libsecret-tools package), never in Medley's files, and
+**Tools → Translate…** sends the text it holds only on a click on Translate online; its own
+Translate keeps the text on the computer.
+
 ## StegoCode
 
 Press **Ctrl+F5** or choose **Tools → StegoCode…** to open StegoCode. Press it again or choose

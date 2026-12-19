@@ -584,7 +584,7 @@ Tools, Recognize text… reads the text of the selected photo on this computer, 
 
 Tools menu
 
-Tools, Translate… translates text on this computer between English, German, French, Italian, Spanish, Russian and Chinese with Firefox's translation models (MPL-2.0); two languages other than English go through English. The first time, Download fetches a direction's model, 37 to 70 MB, from Mozilla's servers (two for a pair through English) and checks it before keeping it in ~/.local/share/medley/models/translate; those servers serve Firefox and may move. The text never leaves the computer. Recognize text's Translate… hands its text over.
+Tools, Translate… translates text on this computer between English, German, French, Italian, Spanish, Russian and Chinese with Firefox's translation models (MPL-2.0); two languages other than English go through English. The first time, Download fetches a direction's model, 37 to 70 MB, from Mozilla's servers (two for a pair through English) and checks it before keeping it in ~/.local/share/medley/models/translate; those servers serve Firefox and may move. Translate keeps the text on the computer. Where Medley may go online, Translate online sends it instead, on a click, to the service chosen in Tools → Settings…, whose terms show there first: DeepL, Google Cloud Translation or Microsoft Translator with your own key, kept in the system keyring through secret-tool, or a LibreTranslate server at the address you give. Recognize text's Translate… hands its text over.
 
 ### Clean metadata… (Tools menu)
 
@@ -632,7 +632,7 @@ Tools, File associations… shows which program opens JPEG, PNG, WebP, TIFF, GIF
 
 Tools menu · keys `Ctrl+,`
 
-Tools, Settings… sets the theme, the slideshow (seconds, order, end and file name), the shared thumbnail cache, whether File → Recent keeps its list, whether Move to trash and Save ask first and the key sequence that opens StegoCode.
+Tools, Settings… sets the theme, the slideshow (seconds, order, end and file name), whether a folder lists its subfolders' files, the shared thumbnail cache, whether File → Recent keeps its list, whether Move to trash and Save ask first, where Medley may go online the map's background and, where it translates, Translate online's service and key, and the key sequence that opens StegoCode.
 
 ## Help
 

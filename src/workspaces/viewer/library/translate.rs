@@ -3,7 +3,8 @@
 //! Engines load once and stay; nothing is fetched or translated while StegoCode is open, and
 //! Stop ends a translation between paragraphs. Recognize text hands its text over, or its lines
 //! for Lay on the photo, which writes their translation over them on a copy; the book reader
-//! hands over the text chosen or the page.
+//! hands over the text chosen or the page. Translate online (`online`) sends the text on a click
+//! to the service chosen in Settings instead.
 use super::{Library, Main, Translation, io::thumbnails};
 #[cfg(feature = "network")]
 use crate::files;
@@ -11,6 +12,9 @@ use crate::files;
 use crate::media::models::model_folder;
 use crate::media::translate::{self, Failure, LANGUAGES, Translator};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+#[cfg(feature = "network")]
+mod online;
+
 use std::{
     cell::RefCell,
     rc::Rc,
@@ -21,16 +25,31 @@ use std::{
     },
 };
 
+/// A translation asked for: request `g`'s text, from one language into another, by this
+/// computer or, with a choice, online; `stop` ends it.
+struct Asked {
+    g: u64,
+    text: String,
+    from: &'static str,
+    to: &'static str,
+    #[cfg(feature = "network")]
+    online: Option<(crate::network::translate::Choice, bool)>,
+    stop: Arc<AtomicBool>,
+}
+
 enum Job {
     Fetch(&'static str, &'static str, Arc<AtomicBool>),
-    Translate(u64, String, &'static str, &'static str, Arc<AtomicBool>),
+    Translate(Asked),
 }
 
 enum News {
     /// A line about the fetch; with `true`, it ended.
     Fetching(String, bool),
-    /// The translation of request `g`, or why it failed.
-    Translated(u64, Result<String, Failure>),
+    /// The translation of request `g`, or why it failed, and what to say of it.
+    Translated(u64, Result<String, Failure>, String),
+    /// A key kept (`true`) or taken out of the keyring for a service, or why not.
+    #[cfg(feature = "network")]
+    Key(crate::network::translate::Service, bool, Result<(), String>),
 }
 
 /// Translate of one window.
@@ -53,6 +72,9 @@ pub(super) struct State {
     /// The photo whose lines the source holds, one a paragraph, and where each lies on it.
     #[cfg(feature = "ocr")]
     photo: Option<PhotoText>,
+    /// The change of Translate online's choice this window shows.
+    #[cfg(feature = "network")]
+    online_shown: u64,
 }
 
 /// A photo's lines as Translate holds them: the photo, each line's area and the source text
@@ -79,6 +101,8 @@ impl State {
             into: "en",
             #[cfg(feature = "ocr")]
             photo: None,
+            #[cfg(feature = "network")]
+            online_shown: 0,
         }
     }
 
@@ -110,7 +134,7 @@ fn work(jobs: &mpsc::Receiver<Job>, news: &mpsc::Sender<News>) {
     while let Ok(job) = jobs.recv() {
         thumbnails::wait_while_held();
         let asked = match &job {
-            Job::Translate(g, ..) => Some(*g),
+            Job::Translate(asked) => Some(asked.g),
             Job::Fetch(..) => None,
         };
         let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match job {
@@ -128,9 +152,30 @@ fn work(jobs: &mpsc::Receiver<Job>, news: &mpsc::Sender<News>) {
                     true,
                 )
             }
-            Job::Translate(g, text, from, to, stop) => {
+            Job::Translate(asked) => {
+                let stop = asked.stop.clone();
                 let stopped = || stop.load(Ordering::Relaxed) || thumbnails::held();
-                News::Translated(g, translator.translate(&text, from, to, &stopped))
+                #[cfg(feature = "network")]
+                if let Some((choice, keyed)) = &asked.online {
+                    let translated = online::translate(
+                        choice,
+                        *keyed,
+                        &asked.text,
+                        asked.from,
+                        asked.to,
+                        &stopped,
+                    );
+                    return News::Translated(
+                        asked.g,
+                        translated.map_err(Failure::Other),
+                        format!("Translated by {}.", choice.service.name()),
+                    );
+                }
+                News::Translated(
+                    asked.g,
+                    translator.translate(&asked.text, asked.from, asked.to, &stopped),
+                    "Translated on this computer.".into(),
+                )
             }
         }))
         .unwrap_or_else(|_| {
@@ -139,6 +184,7 @@ fn work(jobs: &mpsc::Receiver<Job>, news: &mpsc::Sender<News>) {
                 Some(g) => News::Translated(
                     g,
                     Err(Failure::Other("The text broke the translator.".into())),
+                    String::new(),
                 ),
                 None => News::Fetching("The download broke off.".into(), true),
             }
@@ -431,12 +477,12 @@ impl Library {
                         show_models(ui);
                     }
                 }
-                News::Translated(g, result) if g == self.translation.asked => {
+                News::Translated(g, result, said) if g == self.translation.asked => {
                     self.translation.translating = false;
                     translation.set_busy(false);
                     match result {
                         Ok(text) => {
-                            translation.set_status("Translated on this computer.".into());
+                            translation.set_status(said.into());
                             translation.set_result(text.into());
                         }
                         // Missing or damaged files are offered for download again.
@@ -448,7 +494,80 @@ impl Library {
                     }
                 }
                 News::Translated(..) => {}
+                #[cfg(feature = "network")]
+                News::Key(service, keeps, done) => {
+                    online::key_changed(ui, service, keeps, done);
+                    self.translation.online_shown = super::super::preferences::online_changes();
+                }
             }
+        }
+        // Another window changed Translate online's choice: what this one said of the key may
+        // no longer hold.
+        #[cfg(feature = "network")]
+        {
+            let changes = super::super::preferences::online_changes();
+            if changes != self.translation.online_shown {
+                self.translation.online_shown = changes;
+                translation.set_key_status("".into());
+                online::show(ui);
+            }
+        }
+    }
+
+    /// Starts translating the text Translate holds, on this computer or, `online`, by the
+    /// service chosen in Settings.
+    fn start_translation(&mut self, ui: &Main, online: bool) {
+        let (from, to) = chosen(ui);
+        let translation = ui.global::<Translation>();
+        let text = translation.get_source().to_string();
+        if text.trim().is_empty() || from == to {
+            return;
+        }
+        #[cfg(feature = "network")]
+        let online = match online.then(online::chosen) {
+            Some(None) => return,
+            chosen => chosen.flatten(),
+        };
+        #[cfg(not(feature = "network"))]
+        if online {
+            return;
+        }
+        self.translation.stop.store(true, Ordering::Relaxed);
+        self.translation.stop = Arc::default();
+        self.translation.asked += 1;
+        self.translation.translating = true;
+        #[cfg(feature = "ocr")]
+        {
+            self.translation.into = to;
+        }
+        translation.set_busy(true);
+        translation.set_result("".into());
+        translation.set_status(
+            {
+                #[cfg(feature = "network")]
+                let said = match &online {
+                    Some((choice, _)) => format!("Sending the text to {}…", choice.service.name()),
+                    None => "Translating…".to_owned(),
+                };
+                #[cfg(not(feature = "network"))]
+                let said = "Translating…".to_owned();
+                said
+            }
+            .into(),
+        );
+        let job = Job::Translate(Asked {
+            g: self.translation.asked,
+            text,
+            from,
+            to,
+            #[cfg(feature = "network")]
+            online,
+            stop: self.translation.stop.clone(),
+        });
+        if let Err(error) = self.translation.submit(job) {
+            self.translation.translating = false;
+            translation.set_busy(false);
+            translation.set_status(error.into());
         }
     }
 }
@@ -498,38 +617,46 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             library.translation.fetching.store(true, Ordering::Relaxed);
         }
     });
+    for online in [false, true] {
+        let (weak, library) = (ui.as_weak(), state.clone());
+        let start = move || {
+            if let Some(ui) = weak.upgrade() {
+                library.borrow_mut().start_translation(&ui, online);
+            }
+        };
+        if online {
+            translation.on_translate_online(start);
+        } else {
+            translation.on_translate(start);
+        }
+    }
+    #[cfg(feature = "network")]
+    wire_online(ui, state);
+}
+
+/// Connects Translate online's choice and key in Settings.
+#[cfg(feature = "network")]
+fn wire_online(ui: &Main, state: &Rc<RefCell<Library>>) {
+    online::show(ui);
+    let translation = ui.global::<Translation>();
     let (weak, library) = (ui.as_weak(), state.clone());
-    translation.on_translate(move || {
-        let Some(ui) = weak.upgrade() else { return };
-        let library = &mut *library.borrow_mut();
-        let (from, to) = chosen(&ui);
-        let translation = ui.global::<Translation>();
-        let text = translation.get_source().to_string();
-        if text.trim().is_empty() || from == to {
-            return;
+    translation.on_choice_changed(move |save| {
+        if let Some(ui) = weak.upgrade() {
+            online::choice_changed(&ui, save);
+            library.borrow_mut().translation.online_shown =
+                super::super::preferences::online_changes();
         }
-        library.translation.stop.store(true, Ordering::Relaxed);
-        library.translation.stop = Arc::default();
-        library.translation.asked += 1;
-        library.translation.translating = true;
-        #[cfg(feature = "ocr")]
-        {
-            library.translation.into = to;
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    translation.on_keep_key(move |key| {
+        if let Some(ui) = weak.upgrade() {
+            online::change_key(&ui, Some(&key), &library.borrow().translation.news);
         }
-        translation.set_busy(true);
-        translation.set_result("".into());
-        translation.set_status("Translating…".into());
-        let job = Job::Translate(
-            library.translation.asked,
-            text,
-            from,
-            to,
-            library.translation.stop.clone(),
-        );
-        if let Err(error) = library.translation.submit(job) {
-            library.translation.translating = false;
-            translation.set_busy(false);
-            translation.set_status(error.into());
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    translation.on_forget_key(move || {
+        if let Some(ui) = weak.upgrade() {
+            online::change_key(&ui, None, &library.borrow().translation.news);
         }
     });
 }

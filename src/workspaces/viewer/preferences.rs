@@ -3,7 +3,7 @@
 //! they change.
 //! A build without StegoCode keeps the saved sequence as it found it and offers no keys for it.
 use super::{Books, Main, MapView, Panels, PhotoGrid, Theme};
-use crate::settings::{Bars, Settings};
+use crate::settings::{Bars, Online, Settings};
 #[cfg(feature = "stegocode")]
 use crate::workspaces::stegocode::shortcut;
 use slint::ComponentHandle;
@@ -55,6 +55,36 @@ fn shared_keys() -> String {
     KEYS.with(|keys| keys.borrow().clone())
 }
 
+thread_local! {
+    /// Translate online as Settings chose it, shared by every window, with how many times it
+    /// changed, so that each window shows the newest. A build that does not go online keeps the
+    /// saved choice as it found it.
+    static ONLINE: RefCell<(u64, Online)> = RefCell::new((0, Online::default()));
+}
+
+/// Translate online as chosen.
+pub(super) fn online() -> Online {
+    ONLINE.with(|online| online.borrow().1.clone())
+}
+
+/// How many times Translate online's choice changed.
+#[cfg_attr(
+    not(all(feature = "network", feature = "translate")),
+    allow(dead_code, reason = "only Translate online changes it")
+)]
+pub(super) fn online_changes() -> u64 {
+    ONLINE.with(|online| online.borrow().0)
+}
+
+/// Makes `chosen` the choice of every window.
+pub(super) fn set_online(chosen: Online) {
+    ONLINE.with(|online| {
+        let mut online = online.borrow_mut();
+        online.0 += 1;
+        online.1 = chosen;
+    });
+}
+
 /// Applies the saved preferences to the main window.
 pub(super) fn load(ui: &Main) {
     let settings = Settings::load(Settings::new(built_in()));
@@ -101,6 +131,7 @@ pub(super) fn load(ui: &Main) {
         ui,
         &super::toolbar::Layout::parse(&settings.toolbar_buttons),
     );
+    set_online(settings.online);
     load_keys(ui, &settings.stegocode_keys);
 }
 
@@ -167,6 +198,7 @@ fn current(ui: &Main) -> Settings {
         reader_theme: ui.global::<Books>().get_theme().clamp(0, 3),
         reader_voice: ui.global::<Books>().get_voice_key().to_string(),
         reader_rate: ui.global::<Books>().get_rate().clamp(-100, 100),
+        online: online(),
         bars: Bars {
             search: ui.global::<Panels>().get_search(),
             toolbar: ui.global::<Panels>().get_toolbar(),

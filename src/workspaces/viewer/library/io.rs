@@ -1111,15 +1111,7 @@ impl Reach {
 
 /// A count with commas between its thousands.
 fn thousands(n: usize) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (at, digit) in digits.chars().enumerate() {
-        if at > 0 && (digits.len() - at).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
+    files::grouped(u64::try_from(n).unwrap_or(u64::MAX), ',')
 }
 
 const DEEP: Reach = Reach {
