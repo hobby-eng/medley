@@ -89,6 +89,15 @@ pub fn user_language() -> String {
         .unwrap_or_else(|| "en".to_owned())
 }
 
+/// The language part of a code such as `en-GB`, `pt_BR` or `zh-Hans`, lowercase.
+#[cfg_attr(not(any(feature = "books", feature = "translate")), allow(dead_code))]
+pub fn primary_language(code: &str) -> String {
+    code.split(['-', '_'])
+        .next()
+        .unwrap_or(code)
+        .to_ascii_lowercase()
+}
+
 /// The language a locale such as `ru_RU.UTF-8` names, if it names one.
 #[cfg_attr(
     not(all(feature = "books", any(feature = "network", feature = "translate"))),

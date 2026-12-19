@@ -50,12 +50,9 @@ impl Library {
             ui.set_browser_status(format!("Tags are limited to {limit} bytes.").into());
             return;
         }
-        let typed: Vec<String> = text
-            .split(',')
-            .map(str::trim)
-            .filter(|t| !t.is_empty())
+        let typed: Vec<String> = crate::media::xmp::split_tags(text)
+            .into_iter()
             .take(Self::MAX_TAGS)
-            .map(str::to_owned)
             .collect();
         let mut changes = Vec::new();
         if self.has_selection() {

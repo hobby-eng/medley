@@ -48,7 +48,7 @@ fn music_lists_tags_a_copy_and_plays_through() -> Outcome {
     let result = (|| -> Outcome {
         std::fs::write(base.join("b-second.wav"), wav(3))?;
         std::fs::write(base.join("a-first.wav"), wav(3))?;
-        let (ui, _viewer) = super::wired(&base.join(".medley-albums"), None)?;
+        let (ui, _viewer) = super::wired(Some(&base.join(".medley-albums")), None)?;
         let music = ui.global::<Music>();
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
         let folder = base.to_string_lossy().into_owned();

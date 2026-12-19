@@ -19,7 +19,7 @@ fn recognize_text_reads_the_selected_photo() -> Outcome {
     let result = (|| -> Outcome {
         let photo = base.join("note.png");
         page(font, &photo)?;
-        let (ui, _viewer) = super::wired(&base.join("data"), None)?;
+        let (ui, _viewer) = super::wired(Some(&base.join("data")), None)?;
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
         wait(&ui, "the photo", |ui| {
             slint::Model::row_count(&ui.get_browser_rows()) == 1

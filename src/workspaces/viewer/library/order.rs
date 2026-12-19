@@ -349,14 +349,7 @@ fn group(item: &Item, query: &Query<'_>, sets: &HashMap<&Path, usize>) -> Option
         groupings::FORMAT if item.row.format.is_empty() => UNKNOWN.into(),
         groupings::FORMAT => item.row.format.to_uppercase(),
         groupings::LETTER => letter(&item.key),
-        // Photos, then books, music and video.
-        groupings::KIND => match item.kind {
-            files::FileKind::Photo => "0",
-            files::FileKind::Book => "1",
-            files::FileKind::Music => "2",
-            files::FileKind::Video => "3",
-        }
-        .into(),
+        groupings::KIND => kind_group(item.kind).0.into(),
         grouping => band(item, grouping).map_or_else(|| UNKNOWN.into(), |band| band.to_string()),
     })
 }
@@ -418,6 +411,16 @@ fn band_titles(grouping: i32) -> &'static [&'static str] {
     }
 }
 
+/// A kind's key among the kinds, photos then books, music and video, and its group's title.
+fn kind_group(kind: files::FileKind) -> (&'static str, &'static str) {
+    match kind {
+        files::FileKind::Photo => ("0", "Photos"),
+        files::FileKind::Book => ("1", "Books"),
+        files::FileKind::Music => ("2", "Music"),
+        files::FileKind::Video => ("3", "Video"),
+    }
+}
+
 /// The group of a name by its first character: digits first (`0`), then each letter (`1` and
 /// the letter), then the rest (`2`).
 fn letter(name: &str) -> String {
@@ -454,13 +457,7 @@ fn title(first: &Item, key: &str, query: &Query<'_>) -> String {
             "2" => "Other".into(),
             letter => letter.get(1..).unwrap_or_default().to_owned(),
         },
-        groupings::KIND => match first.kind {
-            files::FileKind::Photo => "Photos",
-            files::FileKind::Book => "Books",
-            files::FileKind::Music => "Music",
-            files::FileKind::Video => "Video",
-        }
-        .into(),
+        groupings::KIND => kind_group(first.kind).1.into(),
         groupings::FILE_SIZE if key == UNKNOWN => "Size not read yet".into(),
         grouping if key == UNKNOWN && pixel_grouping(grouping) => "Pixel size not known".into(),
         grouping => key

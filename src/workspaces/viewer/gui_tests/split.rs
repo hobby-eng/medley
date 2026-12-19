@@ -17,10 +17,10 @@ fn split_view_shows_a_second_folder_and_moves_photos_between_the_sides() -> Outc
         Err(error) => return Err(error.into()),
     }
     let base = folder()?;
+    // The shared test folder's Album holds lake.jpg.
     let other = base.join("Album");
-    std::fs::copy(base.join("forest.jpg"), other.join("lake.jpg"))?;
     let result = (|| -> Outcome {
-        let (ui, _viewer) = super::wired(&base.join(".medley-albums"), None)?;
+        let (ui, _viewer) = super::wired(Some(&base.join(".medley-albums")), None)?;
         let split = ui.global::<Split>();
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
         wait(&ui, "the listing", |ui| {

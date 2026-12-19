@@ -4,11 +4,11 @@
 //! photos, the photos they were named on and the photos taken out of them. Lines are `P` (the
 //! names, comment and tags), `F` (a face's description, its numbers between spaces), `I` (a
 //! photo in) or `O` (a photo out), then the person's number and the fields, separated by tabs.
-use crate::fields::{escape, unescape};
-use crate::files::owner;
+use crate::fields::{Kept, escape, unescape};
 use crate::media::faces::{SAME_PERSON, likeness};
+use crate::media::xmp::split_tags;
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// The most bytes the file may hold.
 const LIMIT: u64 = 32 * 1024 * 1024;
@@ -80,36 +80,21 @@ pub struct People {
     pub people: Vec<Person>,
 }
 
+impl Kept for People {
+    const LIMIT: u64 = LIMIT;
+    const HOLDS: &'static str = "names";
+    const TOO_LARGE: &'static str = "The names have grown too large to keep; forget some.";
+
+    fn parse(text: &str) -> Self {
+        Self::read_lines(text)
+    }
+
+    fn text(&self) -> String {
+        self.lines()
+    }
+}
+
 impl People {
-    /// Reads the people: a missing file is no one; a file that cannot be read, a link or one
-    /// too large is an error, so it is never written over. Broken lines are skipped.
-    pub fn load(path: &Path) -> Result<Self, String> {
-        match owner::read(path, LIMIT) {
-            Ok(bytes) => Ok(Self::parse(&String::from_utf8_lossy(&bytes))),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(error) => Err(format!(
-                "{} could not be read ({error}), so names are not kept.",
-                path.display()
-            )),
-        }
-    }
-
-    /// Reads the file again, makes one change and writes it back, so another window's changes
-    /// made meanwhile stay; returns the people as written.
-    pub fn update(path: &Path, change: impl FnOnce(&mut Self)) -> Result<Self, String> {
-        let mut people = Self::load(path)?;
-        change(&mut people);
-        let text = people.text();
-        if u64::try_from(text.len()).unwrap_or(u64::MAX) > LIMIT {
-            return Err("The names have grown too large to keep; forget some.".into());
-        }
-        if let Some(folder) = path.parent() {
-            owner::folder(folder)?;
-        }
-        owner::replace(path, text.as_bytes(), owner::Flush::Cached)?;
-        Ok(people)
-    }
-
     /// The person of this name, if anyone has it; names compare without regard to case.
     pub fn named(&self, name: &str) -> Option<usize> {
         let name = name.trim().to_lowercase();
@@ -149,7 +134,7 @@ impl People {
             .map(|(at, _)| at)
     }
 
-    fn parse(text: &str) -> Self {
+    fn read_lines(text: &str) -> Self {
         let mut people: Vec<Person> = Vec::new();
         // Each person's place by the number the file gives them, so that a broken line loses
         // that person alone.
@@ -214,7 +199,7 @@ impl People {
     }
 
     /// The file's text.
-    pub fn text(&self) -> String {
+    fn lines(&self) -> String {
         let mut text = String::from("# The people named in Medley.\n");
         for (at, person) in self.people.iter().enumerate() {
             text.push_str(&format!(
@@ -240,18 +225,10 @@ impl People {
     }
 }
 
-/// Tags typed with commas between them, trimmed, the empty left out.
-pub fn split_tags(text: &str) -> Vec<String> {
-    text.split(',')
-        .map(str::trim)
-        .filter(|tag| !tag.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     fn face(x: f32) -> Vec<f32> {
         let length = (x * x + 1.0).sqrt();

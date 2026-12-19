@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-/// Most folder entries one search reads.
+/// Most files one search looks at, and most folders it reads.
 pub const MAX_ENTRIES: usize = 200_000;
 /// Deepest folder level below the chosen one that a search enters.
 pub const MAX_DEPTH: usize = 16;
@@ -19,13 +19,13 @@ pub struct Found {
     pub ambiguous: usize,
     /// Folders that could not be read; photos in them may not have been found.
     pub unreadable: usize,
-    /// The search ended at [`MAX_ENTRIES`] or because it was told to stop.
+    /// The search left folders unread: it reached its limits or was told to stop.
     pub stopped: bool,
 }
 
-/// Looks for the missing photos in `folder` and below, without following links or entering
-/// hidden folders. `keep_going` is asked before each folder; a search told to stop returns what
-/// it found so far, marked as stopped.
+/// Looks for the missing photos in `folder` and below, drives mounted there included, as
+/// `files::walk` walks them: no links, hidden folders or the system's own. `keep_going` is
+/// asked as it goes; a search told to stop returns what it found so far, marked as stopped.
 pub fn find_again(
     missing: &[Link],
     folder: &Path,
@@ -40,50 +40,29 @@ pub fn find_again(
     let mut candidates: Vec<Vec<PathBuf>> = vec![Vec::new(); missing.len()];
     let mut found = Found::default();
     let mut entries = 0_usize;
-    let mut stack = vec![(folder.to_path_buf(), 0_usize)];
-    while let Some((dir, depth)) = stack.pop() {
-        if !keep_going() {
-            found.stopped = true;
-            break;
+    let reach = crate::files::walk::Reach {
+        deepest: MAX_DEPTH,
+        folders: MAX_ENTRIES,
+        // A moved photo may well be on a drive mounted below the chosen folder.
+        mounted: true,
+    };
+    let walked = crate::files::walk::walk(folder, &reach, keep_going, &mut |entry| {
+        entries += 1;
+        if entries > MAX_ENTRIES {
+            return false;
         }
-        let listing = match std::fs::read_dir(&dir) {
-            Ok(listing) => listing,
-            Err(e) if depth == 0 => {
-                return Err(Error::Unreadable(format!(
-                    "{}: {e}",
-                    crate::files::label(&dir)
-                )));
-            }
-            Err(_) => {
-                found.unreadable += 1;
-                continue;
-            }
-        };
-        for entry in listing.filter_map(Result::ok) {
-            entries += 1;
-            if entries > MAX_ENTRIES {
-                found.stopped = true;
-                break;
-            }
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            let name = entry.file_name();
-            if kind.is_dir() && depth < MAX_DEPTH && !name.to_string_lossy().starts_with('.') {
-                stack.push((entry.path(), depth + 1));
-            } else if kind.is_file()
-                && let Some(indexes) = wanted.get(&name)
-                && let Ok(info) = entry.metadata()
-            {
-                for &i in indexes.iter().filter(|&&i| missing[i].size() == info.len()) {
-                    candidates[i].push(entry.path());
-                }
+        if let Some(indexes) = wanted.get(&entry.file_name())
+            && let Ok(info) = entry.metadata()
+        {
+            for &i in indexes.iter().filter(|&&i| missing[i].size() == info.len()) {
+                candidates[i].push(entry.path());
             }
         }
-        if found.stopped {
-            break;
-        }
-    }
+        true
+    })
+    .map_err(|e| Error::Unreadable(format!("{}: {e}", crate::files::label(folder))))?;
+    found.unreadable = walked.unreadable;
+    found.stopped = walked.stopped || walked.ended || walked.cut;
     for (link, places) in missing.iter().zip(candidates) {
         match places.as_slice() {
             [one] => found.moves.push((link.path().to_owned(), one.clone())),

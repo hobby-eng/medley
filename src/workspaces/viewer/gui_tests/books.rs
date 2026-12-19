@@ -74,7 +74,7 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
         let poppler = std::path::Path::new("/usr/bin/pdftoppm").exists();
         let pdf = crate::media::pdf::blank_page(300.0, 400.0);
         std::fs::write(base.join("zz-paper.pdf"), &pdf)?;
-        let (ui, _viewer) = super::wired(&base.join("data"), None)?;
+        let (ui, _viewer) = super::wired(Some(&base.join("data")), None)?;
         let books = ui.global::<Books>();
         let folder = base.to_string_lossy().into_owned();
         ui.invoke_browser_drop(folder.as_str().into());
@@ -376,7 +376,7 @@ fn the_reader_menu_answers_clicks() -> Outcome {
     let result = (|| -> Outcome {
         std::fs::write(base.join("story.epub"), story()?)?;
         let (ui, _viewer) = super::wired(
-            &base.join("data"),
+            Some(&base.join("data")),
             Some(slint::PhysicalSize::new(1400, 1500)),
         )?;
         let books = ui.global::<Books>();

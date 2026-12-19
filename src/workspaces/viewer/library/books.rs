@@ -8,6 +8,7 @@ mod reading;
 
 use super::{BookRow, Books, Library, Main, MarkRow, Organizer, io::thumbnails};
 use crate::books::{CONTINUOUS, MODES, Mark, Shelf};
+use crate::fields::Kept;
 use crate::files;
 use crate::media::books::{self as book, Book, Page};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};

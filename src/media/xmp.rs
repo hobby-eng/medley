@@ -872,6 +872,15 @@ fn text(body: &str) -> String {
     unescape(body)
 }
 
+/// Tags typed with commas between them, trimmed, the empty left out.
+pub fn split_tags(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|tag| !tag.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 /// Text with XML's five entities and character references turned back into characters.
 pub(crate) fn unescape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());

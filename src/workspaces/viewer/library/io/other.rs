@@ -296,11 +296,7 @@ fn language(code: &str) -> String {
         ("uk", "Ukrainian"),
         ("zh", "Chinese"),
     ];
-    let primary = code
-        .split(['-', '_'])
-        .next()
-        .unwrap_or(code)
-        .to_ascii_lowercase();
+    let primary = crate::platform::primary_language(code);
     NAMES
         .iter()
         .find(|(short, _)| *short == primary)

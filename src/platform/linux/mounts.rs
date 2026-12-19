@@ -4,16 +4,38 @@ use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-/// Where drives and shares are mounted; empty when the table cannot be read.
-pub fn points() -> HashSet<PathBuf> {
-    std::fs::read_to_string("/proc/self/mountinfo")
-        .map(|text| {
-            text.lines()
-                .filter_map(|line| line.split(' ').nth(4))
-                .map(unescape)
-                .collect()
+/// A drive or share mounted: where, and whether it may be written.
+pub(super) struct Mount {
+    pub point: PathBuf,
+    pub writable: bool,
+}
+
+/// The system's table as it stands; empty when it cannot be read.
+pub(super) fn read() -> String {
+    std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default()
+}
+
+/// The mounts a table's text lists; a line too short is passed over.
+pub(super) fn table(text: &str) -> Vec<Mount> {
+    text.lines()
+        .filter_map(|line| {
+            let mut fields = line.split(' ').skip(4);
+            let point = unescape(fields.next()?);
+            let options = fields.next()?;
+            Some(Mount {
+                point,
+                writable: !options.split(',').any(|option| option == "ro"),
+            })
         })
-        .unwrap_or_default()
+        .collect()
+}
+
+/// Where drives and shares are mounted.
+pub fn points() -> HashSet<PathBuf> {
+    table(&read())
+        .into_iter()
+        .map(|mount| mount.point)
+        .collect()
 }
 
 /// A `mountinfo` path with its octal escapes (`\040` for a space) decoded, byte for byte.

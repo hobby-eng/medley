@@ -145,7 +145,7 @@ fn every_menu_row_answers_a_click() -> Outcome {
     let base = folder()?;
     let result = (|| -> Outcome {
         let (ui, _viewer) = super::wired(
-            &base.join(".medley-albums"),
+            Some(&base.join(".medley-albums")),
             Some(PhysicalSize::new(1400, 1500)),
         )?;
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
@@ -248,7 +248,7 @@ fn ready_window(
     base: &std::path::Path,
 ) -> Result<(super::super::Main, slint::Timer), Box<dyn Error>> {
     let (ui, viewer) = super::wired(
-        &base.join(".medley-albums"),
+        Some(&base.join(".medley-albums")),
         Some(PhysicalSize::new(1400, 1500)),
     )?;
     ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());

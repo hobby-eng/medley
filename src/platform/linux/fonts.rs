@@ -38,14 +38,20 @@ pub fn sans() -> Result<Arc<Vec<u8>>, String> {
 
 /// The file fontconfig chooses for a bold sans-serif, when `fc-match` is there.
 fn fontconfig() -> Option<std::path::PathBuf> {
+    let path = std::path::PathBuf::from(fc_match("%{file}", "sans-serif:bold")?);
+    path.is_absolute().then_some(path)
+}
+
+/// What `fc-match` says of the font it chooses for `pattern`, in `format`, trimmed.
+fn fc_match(format: &str, pattern: &str) -> Option<String> {
     let output = std::process::Command::new("/usr/bin/fc-match")
-        .args(["--format=%{file}", "sans-serif:bold"])
+        .arg(format!("--format={format}"))
+        .arg(pattern)
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .output()
         .ok()?;
-    let path = std::path::PathBuf::from(String::from_utf8(output.stdout).ok()?.trim());
-    path.is_absolute().then_some(path)
+    Some(String::from_utf8(output.stdout).ok()?.trim().to_owned())
 }
 
 /// The regular sans-serif font fontconfig chooses for a language, such as `zh-cn` or `ru`, with
@@ -59,15 +65,8 @@ pub fn for_language(language: &str) -> Option<(Arc<Vec<u8>>, u32)> {
     {
         return None;
     }
-    let output = std::process::Command::new("/usr/bin/fc-match")
-        .arg("--format=%{file}\t%{index}")
-        .arg(format!("sans-serif:lang={language}"))
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    let answer = String::from_utf8(output.stdout).ok()?;
-    let (file, index) = answer.trim().split_once('\t')?;
+    let answer = fc_match("%{file}\t%{index}", &format!("sans-serif:lang={language}"))?;
+    let (file, index) = answer.split_once('\t')?;
     // A variable font's instance stands in the high bits; the face is the low ones.
     let face = index.trim().parse::<u32>().ok()? & 0xFFFF;
     let path = PathBuf::from(file);
@@ -196,13 +195,7 @@ fn listed(text: &str) -> Vec<(String, Vec<Face>)> {
 pub fn usual_family() -> Option<&'static str> {
     USUAL_FAMILY
         .get_or_init(|| {
-            let output = std::process::Command::new("/usr/bin/fc-match")
-                .args(["--format=%{family[0]}", "sans-serif"])
-                .stdin(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .output()
-                .ok()?;
-            let name = String::from_utf8(output.stdout).ok()?.trim().to_owned();
+            let name = fc_match("%{family[0]}", "sans-serif")?;
             families()
                 .iter()
                 .any(|(family, _)| *family == name)

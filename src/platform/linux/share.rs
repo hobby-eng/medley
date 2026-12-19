@@ -517,10 +517,10 @@ fn drives() -> Vec<Target> {
     let user = std::env::var("USER")
         .or_else(|_| std::env::var("LOGNAME"))
         .unwrap_or_default();
-    match std::fs::read_to_string("/proc/self/mountinfo") {
-        Ok(text) if !user.is_empty() => removable(&text, &user),
-        _ => Vec::new(),
+    if user.is_empty() {
+        return Vec::new();
     }
+    removable(&super::mounts::read(), &user)
 }
 
 /// The drives listed in `mountinfo` text under the user's media folders; read-only mounts are
@@ -528,14 +528,11 @@ fn drives() -> Vec<Target> {
 fn removable(mountinfo: &str, user: &str) -> Vec<Target> {
     use std::os::unix::ffi::OsStrExt;
     let roots = [format!("/run/media/{user}/"), format!("/media/{user}/")];
-    let mut drives: Vec<(String, PathBuf)> = mountinfo
-        .lines()
-        .filter_map(|line| {
-            let fields: Vec<&str> = line.split(' ').collect();
-            let folder = super::mounts::unescape(fields.get(4)?);
-            if fields.get(5)?.split(',').any(|option| option == "ro") {
-                return None;
-            }
+    let mut drives: Vec<(String, PathBuf)> = super::mounts::table(mountinfo)
+        .into_iter()
+        .filter(|mount| mount.writable)
+        .filter_map(|mount| {
+            let folder = mount.point;
             let bytes = folder.as_os_str().as_bytes();
             let name = roots
                 .iter()

@@ -26,6 +26,8 @@ pub mod moves;
 pub mod owner;
 #[path = "files/thumbnails.rs"]
 pub mod thumbnails;
+#[path = "files/walk.rs"]
+pub mod walk;
 
 /// The account's base folders of the XDG base directory specification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,10 +1,9 @@
 //! Tools → Translate… in the real window: English text turns into German where that direction's
 //! model is in its folder; without it the window offers to fetch it, and French to German goes
 //! through English.
-use super::super::{Command, Main, Translation, library};
+use super::super::{Command, Translation};
 use super::{Headless, Outcome, wait};
 use slint::ComponentHandle;
-use std::rc::Rc;
 
 #[test]
 fn translate_turns_english_into_german() -> Outcome {
@@ -12,11 +11,7 @@ fn translate_turns_english_into_german() -> Outcome {
         Ok(()) | Err(slint::platform::SetPlatformError::AlreadySet) => {}
         Err(error) => return Err(error.into()),
     }
-    let ui = Main::new()?;
-    ui.set_thumbnail_cache(false);
-    ui.show()?;
-    super::super::commands::wire(&ui);
-    let _viewer = library::wire(&ui, Vec::new(), Rc::new(|_| {}), None)?;
+    let (ui, _viewer) = super::wired(None, None)?;
     ui.invoke_run(Command::Translate);
     let translation = ui.global::<Translation>();
     assert_eq!(slint::Model::row_count(&translation.get_languages()), 7);

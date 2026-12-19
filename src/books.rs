@@ -6,8 +6,8 @@
 //! for a bookmark or a note, its text; for text kept, its start and end on the page, its colour,
 //! the text and its note; separated by tabs. A tab, a line break and a backslash in a field are
 //! escaped.
-use crate::fields::{escape, unescape};
-use crate::files::{self, owner};
+use crate::fields::{Kept, escape, unescape};
+use crate::files;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -68,30 +68,22 @@ pub struct Shelf {
     pub books: BTreeMap<PathBuf, Reading>,
 }
 
-impl Shelf {
-    /// Reads the shelf: a missing file is an empty shelf; a file that cannot be read, a link
-    /// or one too large is an error, so it is never written over. Broken lines are skipped.
-    pub fn load(path: &Path) -> Result<Self, String> {
-        match owner::read(path, LIMIT) {
-            Ok(bytes) => Ok(Self::parse(&String::from_utf8_lossy(&bytes))),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(error) => Err(format!(
-                "{} could not be read ({error}), so places, bookmarks and notes are not kept.",
-                path.display()
-            )),
-        }
-    }
-
-    /// Reads the file again, makes one change to what it holds and writes it back, so another
-    /// window's changes made meanwhile stay; returns the shelf as written.
-    pub fn update(path: &Path, change: impl FnOnce(&mut Self)) -> Result<Self, String> {
-        let mut shelf = Self::load(path)?;
-        change(&mut shelf);
-        shelf.save(path)?;
-        Ok(shelf)
-    }
+impl Kept for Shelf {
+    const LIMIT: u64 = LIMIT;
+    const HOLDS: &'static str = "places, bookmarks and notes";
+    const TOO_LARGE: &'static str = "The notes on books have grown too large to keep; remove some.";
 
     fn parse(text: &str) -> Self {
+        Self::read_lines(text)
+    }
+
+    fn text(&self) -> String {
+        self.lines()
+    }
+}
+
+impl Shelf {
+    fn read_lines(text: &str) -> Self {
         let mut shelf = Self::default();
         for line in text.lines() {
             let fields: Vec<&str> = line.split('\t').collect();
@@ -154,7 +146,7 @@ impl Shelf {
         shelf
     }
 
-    pub fn text(&self) -> String {
+    fn lines(&self) -> String {
         let mut text = String::from("# Medley's places, bookmarks and notes in books.\n");
         for (path, reading) in &self.books {
             let Some(path) = path.to_str().map(escape) else {
@@ -196,19 +188,6 @@ impl Shelf {
             }
         }
         text
-    }
-
-    /// Writes the shelf in place of the file, only readable by this account; a shelf too large
-    /// to read back is refused.
-    fn save(&self, path: &Path) -> Result<(), String> {
-        let text = self.text();
-        if u64::try_from(text.len()).unwrap_or(u64::MAX) > LIMIT {
-            return Err("The notes on books have grown too large to keep; remove some.".into());
-        }
-        if let Some(folder) = path.parent() {
-            owner::folder(folder)?;
-        }
-        owner::replace(path, text.as_bytes(), owner::Flush::Cached)
     }
 
     /// The notes of a book as text to export: each with its page.

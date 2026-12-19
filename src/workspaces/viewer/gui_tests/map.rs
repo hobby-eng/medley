@@ -75,7 +75,7 @@ fn the_map_marks_where_photos_were_taken_and_opens_a_place() -> Outcome {
             photo_at(Some((40.6892, -74.0445)))?,
         )?;
         std::fs::write(base.join("home.jpg"), photo_at(None)?)?;
-        let (ui, _viewer) = super::wired(&base.join(".medley-albums"), None)?;
+        let (ui, _viewer) = super::wired(Some(&base.join(".medley-albums")), None)?;
         let map = ui.global::<MapView>();
         assert!(!map.get_online(), "offline until allowed");
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());

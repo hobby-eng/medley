@@ -1128,74 +1128,44 @@ const DEEP: Reach = Reach {
     files: 100_000,
 };
 
-/// Folders a listing with subfolders passes over though they are not hidden by name: the
-/// Windows recycle bin and the system's own.
-const PASSED_OVER: [&str; 2] = ["$recycle.bin", "system volume information"];
-
 /// The files Medley lists in a folder and its subfolders, sorted by path, and whether `reach`
-/// stopped the reading. The folders are read level by level, so a limit keeps the nearest.
-/// Hidden folders, links and other mounted drives are left out, so a link that leads back up
-/// never loops and a network share below never holds the reading up: a mount point is known
-/// from the system's list and never touched. A subfolder that cannot be read is passed over.
-/// `None` once `still` says they are no longer wanted.
+/// stopped the reading, read by `files::walk` once StegoCode is closed. A subfolder that cannot
+/// be read is passed over. `None` once `still` says they are no longer wanted.
 fn listed_under(
     path: &std::path::Path,
     reach: &Reach,
     still: impl Fn() -> bool,
 ) -> Result<Option<(Vec<PathBuf>, bool)>, String> {
-    // The mount points below the folder, named as the folder was opened, through a link or not.
-    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let mounts: std::collections::HashSet<PathBuf> = crate::platform::mounts::points()
-        .into_iter()
-        .filter_map(|mount| mount.strip_prefix(&real).ok().map(|below| path.join(below)))
-        .collect();
-    let mut files = Vec::new();
-    let mut folders = std::collections::VecDeque::from([(path.to_path_buf(), 0)]);
-    let mut seen = 1;
-    let mut cut = false;
-    'folders: while let Some((folder, depth)) = folders.pop_front() {
+    let mut listed = Vec::new();
+    let walked = files::walk::walk(
+        path,
+        &files::walk::Reach {
+            deepest: reach.deepest,
+            folders: reach.folders,
+            mounted: false,
+        },
         // Not a folder is read while StegoCode is open.
-        thumbnails::wait_while_held();
-        let entries = match std::fs::read_dir(&folder) {
-            Ok(entries) => entries,
-            Err(error) if folder == path => return Err(error.to_string()),
-            Err(_) => continue,
-        };
-        for entry in entries {
-            if !still() {
-                return Ok(None);
+        &|| {
+            thumbnails::wait_while_held();
+            still()
+        },
+        &mut |entry| {
+            if !files::is_listed(&entry.path()) {
+                return true;
             }
-            let Ok(entry) = entry else { continue };
-            // A mount point before anything that could look at it.
-            if mounts.contains(&entry.path()) {
-                continue;
+            if listed.len() == reach.files {
+                return false;
             }
-            // The entry's own type: a link is neither a file nor a folder here.
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            if kind.is_file() && files::is_listed(&entry.path()) {
-                if files.len() == reach.files {
-                    cut = true;
-                    break 'folders;
-                }
-                files.push(entry.path());
-            } else if kind.is_dir() {
-                let name = entry.file_name().to_string_lossy().to_lowercase();
-                if name.starts_with('.') || PASSED_OVER.contains(&name.as_str()) {
-                    continue;
-                }
-                if depth == reach.deepest || seen == reach.folders {
-                    cut = true;
-                    continue;
-                }
-                seen += 1;
-                folders.push_back((entry.path(), depth + 1));
-            }
-        }
+            listed.push(entry.path());
+            true
+        },
+    )
+    .map_err(|error| error.to_string())?;
+    if walked.stopped {
+        return Ok(None);
     }
-    files.sort();
-    Ok(Some((files, cut)))
+    listed.sort();
+    Ok(Some((listed, walked.cut || walked.ended)))
 }
 
 /// A folder's own files that Medley lists, without hidden subfolders' or any subfolder's, sorted

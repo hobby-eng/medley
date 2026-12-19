@@ -499,14 +499,25 @@ impl Library {
         self.reorder(ui, false, after);
     }
 
-    /// Lists a newly opened folder. Its subfolders come from the tree, which reads them itself.
-    fn show_folder(&mut self, ui: &Main, path: &std::path::Path) {
+    /// An empty list, at its top, before another folder or album fills it: what was shown,
+    /// chosen, folded or found in its faces goes.
+    fn clear_list(&mut self) {
         self.items.clear();
         self.holding.clear();
+        self.visible.clear();
+        self.position.clear();
         self.duplicates = None;
+        self.narrow = None;
         self.folded.clear();
-        self.leave_references(ui);
+        #[cfg(feature = "faces")]
+        self.forget_found();
         self.layout.scroll_to(0.0);
+    }
+
+    /// Lists a newly opened folder. Its subfolders come from the tree, which reads them itself.
+    fn show_folder(&mut self, ui: &Main, path: &std::path::Path) {
+        self.clear_list();
+        self.leave_references(ui);
         self.refresh(ui);
         self.open_folder = Some(path.to_path_buf());
         self.tree.reveal(path);

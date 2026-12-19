@@ -45,8 +45,11 @@ impl Platform for Headless {
 type Outcome = Result<(), Box<dyn Error>>;
 
 /// The window shown, at `size` when given, with its commands and viewer wired and its albums
-/// kept in `store`; the viewer's timer lives as long as it is held.
-fn wired(store: &Path, size: Option<PhysicalSize>) -> Result<(Main, slint::Timer), Box<dyn Error>> {
+/// kept in `store`, if any; the viewer's timer lives as long as it is held.
+fn wired(
+    store: Option<&Path>,
+    size: Option<PhysicalSize>,
+) -> Result<(Main, slint::Timer), Box<dyn Error>> {
     let ui = Main::new()?;
     ui.set_thumbnail_cache(false);
     if let Some(size) = size {
@@ -58,7 +61,7 @@ fn wired(store: &Path, size: Option<PhysicalSize>) -> Result<(Main, slint::Timer
         &ui,
         Vec::new(),
         Rc::new(|_| {}),
-        Some(crate::albums::Store::at(store.to_path_buf())),
+        store.map(|store| crate::albums::Store::at(store.to_path_buf())),
     )?;
     Ok((ui, viewer))
 }
@@ -1359,12 +1362,7 @@ fn a_folder_of_thousands_of_photos_keeps_elements_and_thumbnails_bounded() -> Ou
     }
     let base = many_photos()?;
     let result = (|| -> Outcome {
-        let ui = Main::new()?;
-        ui.set_thumbnail_cache(false);
-        ui.window().set_size(PhysicalSize::new(1280, 900));
-        ui.show()?;
-        super::commands::wire(&ui);
-        let _viewer = library::wire(&ui, Vec::new(), Rc::new(|_| {}), None)?;
+        let (ui, _viewer) = wired(None, Some(PhysicalSize::new(1280, 900)))?;
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
         wait(&ui, "the listing", |ui| {
             ui.get_browser_rows().row_count() == MANY

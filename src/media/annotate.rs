@@ -408,13 +408,7 @@ pub fn for_sidecar(fields: &Fields, before: &Fields) -> Result<(xmp::Labels, xmp
         date(&fields.taken)?
     };
     let labels = xmp::Labels {
-        tags: fields
-            .keywords
-            .split(',')
-            .map(str::trim)
-            .filter(|t| !t.is_empty())
-            .map(str::to_owned)
-            .collect(),
+        tags: xmp::split_tags(&fields.keywords),
         caption: fields.description.clone(),
         author: fields.author.clone(),
         rights: fields.copyright.clone(),

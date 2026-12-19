@@ -42,7 +42,7 @@ fn files_go_onto_their_shelves_which_count_them() -> Outcome {
     let result = (|| -> Outcome {
         std::fs::write(base.join("song.wav"), wav())?;
         std::fs::write(base.join("story.pdf"), b"%PDF-1.4 not drawn here")?;
-        let (ui, _viewer) = super::wired(&base.join("data"), None)?;
+        let (ui, _viewer) = super::wired(Some(&base.join("data")), None)?;
         let organizer = ui.global::<Organizer>();
         wait(&ui, "the shelves", |ui| counts(ui).len() == 4)?;
         assert_eq!(

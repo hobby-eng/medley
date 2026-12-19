@@ -254,11 +254,7 @@ const LONG_CODES: [(&str, &str); 10] = [
 
 /// The place of a language in `LANGUAGES`, from a code such as `ru`, `en-GB`, `zh` or `rus`.
 fn language_index(code: &str) -> Option<i32> {
-    let base = code
-        .split(['-', '_'])
-        .next()
-        .unwrap_or(code)
-        .to_ascii_lowercase();
+    let base = crate::platform::primary_language(code);
     let base = LONG_CODES
         .iter()
         .find(|(long, _)| *long == base)

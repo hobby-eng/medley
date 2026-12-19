@@ -24,7 +24,7 @@ fn people_find_face_and_auto_rotate_work_on_portraits() -> Outcome {
         .rotate270()
         .save(base.join("3-side.jpg"))?;
     let result = (|| -> Outcome {
-        let (ui, _viewer) = super::wired(&base.join(".medley-albums"), None)?;
+        let (ui, _viewer) = super::wired(Some(&base.join(".medley-albums")), None)?;
         ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
         wait(&ui, "the listing", |ui| {
             ui.get_browser_rows().row_count() == 4

@@ -303,16 +303,7 @@ impl Library {
     /// Replaces the list with these photos; returns how many are where the links say and how many
     /// are missing.
     fn list_links(&mut self, links: &[(PathBuf, bool)]) -> (usize, usize) {
-        self.items.clear();
-        self.holding.clear();
-        self.visible.clear();
-        self.position.clear();
-        self.duplicates = None;
-        self.narrow = None;
-        self.folded.clear();
-        #[cfg(feature = "faces")]
-        self.forget_found();
-        self.layout.scroll_to(0.0);
+        self.clear_list();
         let mut present = Vec::new();
         let mut missing = 0;
         for (path, there) in links {
@@ -342,8 +333,6 @@ impl Library {
         self.organizing.shown = None;
         self.organizing.pending = None;
         self.narrow = None;
-        #[cfg(feature = "faces")]
-        self.forget_found();
         let global = ui.global::<Organizer>();
         global.set_in_album(false);
         global.set_missing(0);
