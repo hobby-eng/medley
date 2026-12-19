@@ -53,8 +53,15 @@ pub(in super::super) fn wait_while_held() {
     }
 }
 
-/// A photo's bytes for work that goes through many files, read once StegoCode is closed.
+/// A photo's bytes for work that goes through many files, as Medley decodes them (a camera raw
+/// file's preview), read once StegoCode is closed.
 pub(in super::super) fn read_when_free(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    wait_while_held();
+    crate::media::picture::read(path)
+}
+
+/// A file's own bytes, as they are on disk, read once StegoCode is closed.
+pub(in super::super) fn read_file_when_free(path: &std::path::Path) -> Result<Vec<u8>, String> {
     wait_while_held();
     crate::files::read_preview(path)
 }
@@ -373,7 +380,7 @@ fn make(path: &Path, size: Size, shared: &Shared) -> Result<Made, String> {
             unkept: None,
         });
     }
-    let image = decode_bytes(&files::read_preview(path)?)?;
+    let image = decode_bytes(&crate::media::picture::read(path)?)?;
     let dims = (image.width(), image.height());
     let side = size.pixels();
     let reduced = dims.0 > side || dims.1 > side;

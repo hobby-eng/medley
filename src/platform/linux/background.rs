@@ -60,6 +60,21 @@ fn same_bytes(a: &Path, b: &Path) -> bool {
 fn background_copy(photo: &Path) -> Result<PathBuf, String> {
     let folder = backgrounds()?;
     crate::files::owner::folder(&folder)?;
+    // A camera raw file, which the desktop cannot show, gives its preview as a JPEG.
+    if crate::media::raw::is_raw(photo) {
+        let preview = crate::media::raw::preview(photo)?;
+        let stem = photo.file_stem().map_or_else(
+            || "background".into(),
+            |stem| stem.to_string_lossy().into_owned(),
+        );
+        let named = folder.join(format!("{stem}.jpg"));
+        if std::fs::read(&named).is_ok_and(|bytes| bytes == preview) {
+            return Ok(named);
+        }
+        let target = crate::files::free_name_in(&folder, &stem, "jpg");
+        crate::files::publish_copy(&target, &preview, photo)?;
+        return Ok(target);
+    }
     if let Some(name) = photo.file_name() {
         let existing = folder.join(name);
         if same_bytes(photo, &existing) {

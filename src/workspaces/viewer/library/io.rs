@@ -317,9 +317,9 @@ pub(super) enum Event {
     PrintHere(Box<share::PrintJob>, Result<Vec<String>, String>, String),
     /// A photo to show in a window of its own.
     Open(PathBuf),
-    /// Each photo type: its type, name, the program that opens it and whether that is Medley;
-    /// whether Medley kept earlier programs; and what to say.
-    Associations(Vec<(String, String, String, bool)>, bool, Option<String>),
+    /// Each photo format File associations lists; whether Medley kept earlier programs; and what
+    /// to say.
+    Associations(Vec<TypeRow>, bool, Option<String>),
     /// The scanners found, or why none could be looked for.
     Scanners(Result<Vec<crate::platform::scanner::Scanner>, String>),
     /// What a scan left.
@@ -474,7 +474,7 @@ pub(super) fn stamp_of(path: &std::path::Path) -> Option<Stamp> {
 
 /// A photo's bytes and pixels, read and decoded now.
 fn read_decoded(path: &std::path::Path) -> Result<(Arc<Vec<u8>>, image::DynamicImage), String> {
-    let bytes = Arc::new(files::read_preview(path)?);
+    let bytes = Arc::new(crate::media::picture::read(path)?);
     let image = decode_bytes(&bytes)?;
     Ok((bytes, image))
 }
@@ -1042,6 +1042,7 @@ impl Worker {
         self.deferred.details = Some(details::Job {
             generation: g,
             bytes,
+            raw: crate::media::raw::is_raw(&path).then(|| path.clone()),
         });
         Ok(())
     }
@@ -1222,7 +1223,7 @@ fn gather(paths: Vec<PathBuf>) -> (Vec<crate::albums::Link>, usize) {
 /// to `side` at most.
 #[cfg(any(feature = "faces", feature = "ocr"))]
 pub(super) fn read_upright(path: &std::path::Path, side: u32) -> Result<image::RgbImage, String> {
-    let bytes = files::read_preview(path)?;
+    let bytes = crate::media::picture::read(path)?;
     let photo = decode_bytes(&bytes)?;
     let photo = if photo.width().max(photo.height()) > side {
         photo.resize(side, side, image::imageops::FilterType::Triangle)
@@ -1245,6 +1246,16 @@ fn decode_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
     }
     Ok(image)
 }
+/// One format of File associations: its types, its name, the program that opens it, whether
+/// that is Medley, and whether it is ticked at first.
+pub(super) struct TypeRow {
+    pub types: Vec<String>,
+    pub name: String,
+    pub program: String,
+    pub medley: bool,
+    pub ticked: bool,
+}
+
 /// Sets the programs when asked, then reads which program opens each photo type, on a thread,
 /// as `gio` takes a moment per type.
 fn associations(
@@ -1287,12 +1298,26 @@ fn associations(
                 };
                 result.unwrap_or_else(|error| error)
             });
-            let rows = files_of::types()
-                .map(|(mime, name)| {
-                    let id = files_of::default_for(mime);
-                    let medley = id.as_deref() == Some(files_of::ENTRY);
-                    let program = id.as_deref().map(files_of::name_of).unwrap_or_default();
-                    (mime.to_owned(), name.to_owned(), program, medley)
+            let rows = files_of::rows()
+                .into_iter()
+                .map(|(name, types, ticked)| {
+                    // The program of its first type; Medley's when Medley opens every one.
+                    let ids: Vec<Option<String>> = types
+                        .iter()
+                        .map(|mime| files_of::default_for(mime))
+                        .collect();
+                    let medley = ids.iter().all(|id| id.as_deref() == Some(files_of::ENTRY));
+                    let program = ids
+                        .first()
+                        .and_then(|id| id.as_deref().map(files_of::name_of))
+                        .unwrap_or_default();
+                    TypeRow {
+                        types: types.into_iter().map(str::to_owned).collect(),
+                        name: name.to_owned(),
+                        program,
+                        medley,
+                        ticked: ticked && !medley,
+                    }
                 })
                 .collect();
             let earlier = !files_of::earlier().is_empty();

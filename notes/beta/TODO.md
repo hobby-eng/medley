@@ -449,6 +449,11 @@ already done in Settings.
      window/level; it is not for diagnosis; DICOM tags hold patient data (anonymise on copy).
      115 decided (owner): add DICOM and NIfTI (.nii, .nii.gz). Analyze, MINC and pathology slides
      (SVS, NDPI, MRXS) not wanted. NRRD and MetaImage (.nrrd, .mha, .mhd + .raw) added too: own small reader, no new crate.
+     115 done (2026-12-19): ICO and TGA (image crate's own decoders); camera raw files (CR2, CR3,
+     NEF, NRW, ARW, SR2, SRF, DNG, ORF, RW2, RWL, RAF, PEF, SRW, 3FR, IIQ, ERF, KDC, DCR, MOS,
+     MRW, X3F) shown by the largest JPEG preview the camera keeps in the file's first 32 MiB,
+     upright as the raw says, with the camera's facts from the raw; no new crate (rawler not
+     needed for previews; developing raw data stays undone).
 116. asked (owner). Medical images as a card index, not for diagnosis: sort and group by the
      DICOM and NIfTI data (patient, study date, modality, body part, series), albums per patient
      or case, dates tree. Compare mode built on split view (75): two or more images side by side

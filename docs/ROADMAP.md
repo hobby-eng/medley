@@ -274,7 +274,9 @@ MIT OR Apache-2.0 and keeps risky C parsers out of the main process.
       (BSD-3) such as `jxl-sys` for lossy saving. Not `jpegxl-rs` or `jpegxl-sys`, which are
       GPL-3.0, nor the AGPL `jxl-encoder`.
 - [ ] RAW (CR3, NEF, ARW, RAF, ORF, RW2, PEF, CR2), DNG and CinemaDNG with `rawler` (LGPL) in an
-      isolated helper process; raw data saved as DNG 1.7 with JPEG XL compression.
+      isolated helper process; raw data saved as DNG 1.7 with JPEG XL compression. Done: raw
+      files shown by the preview the camera keeps in them, with the camera's facts
+      (`media::raw`); developing the sensor's data is still to come.
 - [ ] HEIC and HEIF with libheif (`libheif-rs`, LGPL) only in an isolated helper; AVIF offered
       for saving; HEIC saving only through libheif with kvazaar (BSD), never x265 (GPL).
 - [ ] Metadata: `kamadak-exif` to read, `little_exif` to write; resizing with

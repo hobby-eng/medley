@@ -36,7 +36,8 @@ pub(super) fn clean(
 
 /// Writes one cleaned copy into `folder`, under the photo's own name when it is free.
 fn clean_one(path: &Path, folder: &Path, choice: Choice) -> Result<PathBuf, String> {
-    let bytes = read(path)?;
+    // The file's own metadata: a camera raw file is not a JPEG or PNG and is not cleaned.
+    let bytes = super::thumbnails::read_file_when_free(path)?;
     let cleaned = clean::clean(&bytes, choice)?;
     let stem = path
         .file_stem()

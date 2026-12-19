@@ -783,13 +783,16 @@ const SCREENS: &[Screen] = &[
                 ("TIFF", "GIMP", false),
                 ("GIF", "Image Viewer", false),
                 ("BMP", "Image Viewer", false),
+                ("ICO", "Image Viewer", false),
+                ("TGA", "", false),
+                ("Camera raw", "darktable", false),
             ]
             .iter()
             .map(|&(name, program, medley)| AssociationRow {
                 name: name.into(),
                 program: program.into(),
                 medley,
-                ticked: !medley,
+                ticked: !medley && name != "Camera raw",
             })
             .collect();
             ui.invoke_show_associations();

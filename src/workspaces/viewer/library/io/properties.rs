@@ -80,8 +80,18 @@ pub(super) fn lines(
             resolution::print_size((width, height), (300.0, 300.0))
         ),
     ));
-    // The format the bytes have, whatever the name says; a name of another format is noted.
-    if let Some(format) = crate::media::picture::reader(std::io::Cursor::new(bytes))
+    // The format the bytes have, whatever the name says; a name of another format is noted. A
+    // camera raw file shows the preview the camera keeps in it.
+    if crate::media::raw::is_raw(path) {
+        let extension = files::extension_of(path)
+            .unwrap_or_default()
+            .to_ascii_uppercase();
+        facts.push((
+            "Image",
+            "Format".into(),
+            format!("Camera raw ({extension}), shown by the preview the camera keeps in it"),
+        ));
+    } else if let Some(format) = crate::media::picture::reader(std::io::Cursor::new(bytes))
         .ok()
         .and_then(|reader| reader.format())
     {

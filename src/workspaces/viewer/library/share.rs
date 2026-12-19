@@ -10,23 +10,24 @@ use std::{
 };
 
 impl Library {
-    /// Lists each photo type with its program, the ones Medley does not open ticked.
+    /// Lists each photo format with its program, ticked as the format asks where Medley does not
+    /// open it yet.
     pub(super) fn show_associations(
         &mut self,
         ui: &Main,
-        rows: Vec<(String, String, String, bool)>,
+        rows: Vec<super::io::TypeRow>,
         earlier: bool,
         said: Option<String>,
     ) {
         ui.set_association_busy(false);
-        self.association_types = rows.iter().map(|row| row.0.clone()).collect();
+        self.association_types = rows.iter().map(|row| row.types.clone()).collect();
         let rows: Vec<AssociationRow> = rows
             .into_iter()
-            .map(|(_, name, program, medley)| AssociationRow {
-                name: name.into(),
-                program: program.into(),
-                medley,
-                ticked: !medley,
+            .map(|row| AssociationRow {
+                name: row.name.into(),
+                program: row.program.into(),
+                medley: row.medley,
+                ticked: row.ticked,
             })
             .collect();
         ui.set_association_rows(ModelRc::new(VecModel::from(rows)));
@@ -148,7 +149,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                 rows.row_data(*i)
                     .is_some_and(|row| row.ticked && !row.medley)
             })
-            .map(|(_, mime)| mime.clone())
+            .flat_map(|(_, types)| types.iter().cloned())
             .collect();
         // With nothing ticked, Medley's entry is written again for this copy.
         if ui.get_association_busy() {

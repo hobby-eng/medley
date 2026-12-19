@@ -27,6 +27,15 @@ pub fn reader<R: std::io::BufRead + std::io::Seek>(source: R) -> std::io::Result
     Ok(reader)
 }
 
+/// The bytes Medley decodes for the photo at `path`: a camera raw file's own preview, else the
+/// file itself.
+pub fn read(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    if super::raw::is_raw(path) {
+        return super::raw::preview(path);
+    }
+    crate::files::read_preview(path)
+}
+
 /// The bytes decoded as whatever picture they hold, at most `side` pixels each way and
 /// `memory` bytes while decoding.
 pub fn decode(bytes: &[u8], side: u32, memory: u64) -> Result<DynamicImage, String> {

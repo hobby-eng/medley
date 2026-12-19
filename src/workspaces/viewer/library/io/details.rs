@@ -5,6 +5,8 @@ use std::sync::{Condvar, Mutex};
 pub(super) struct Job {
     pub generation: u64,
     pub bytes: Arc<Vec<u8>>,
+    /// A camera raw file, whose own bytes the hash is of: `bytes` are its preview.
+    pub raw: Option<std::path::PathBuf>,
 }
 #[derive(Default)]
 struct Pending {
@@ -51,10 +53,22 @@ impl Worker {
                     }
                     // The file's SHA-256 for Properties, on this thread, after everything the
                     // selection waits for.
-                    if selection.load(Ordering::Relaxed) == job.generation
-                        && events
-                            .send(Event::Hash(job.generation, sha256(&job.bytes)))
-                            .is_err()
+                    // A camera raw file's own bytes, read while the photo stays selected and
+                    // StegoCode closed; an unfinished read says nothing.
+                    let still = || {
+                        selection.load(Ordering::Relaxed) == job.generation
+                            && !super::thumbnails::held()
+                    };
+                    let hash = match &job.raw {
+                        Some(path) => crate::files::digest(path, &still)
+                            .ok()
+                            .flatten()
+                            .map(|digest| hex(&digest)),
+                        None => Some(sha256(&job.bytes)),
+                    };
+                    if let Some(hash) = hash
+                        && still()
+                        && events.send(Event::Hash(job.generation, hash)).is_err()
                     {
                         return;
                     }
@@ -72,10 +86,12 @@ impl Worker {
 /// The SHA-256 of the bytes in lower-case hexadecimal.
 pub(super) fn sha256(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    hex(&Sha256::digest(bytes).into())
+}
+
+/// A digest in lower-case hexadecimal.
+fn hex(digest: &[u8; 32]) -> String {
+    digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 impl Drop for Worker {

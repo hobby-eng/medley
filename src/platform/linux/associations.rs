@@ -21,6 +21,23 @@ pub fn types() -> impl Iterator<Item = (&'static str, &'static str)> {
         .flat_map(|format| format.types.iter().map(move |mime| (*mime, format.name)))
 }
 
+/// Each photo format File associations lists: its name, its types once each, and whether it
+/// is ticked at first.
+pub fn rows() -> Vec<(&'static str, Vec<&'static str>, bool)> {
+    crate::files::PHOTO_FORMATS
+        .iter()
+        .map(|format| {
+            let mut types: Vec<&'static str> = Vec::new();
+            for mime in format.types {
+                if !types.contains(mime) {
+                    types.push(mime);
+                }
+            }
+            (format.name, types, format.ticked_first)
+        })
+        .collect()
+}
+
 /// Whether Medley opens photos of this type.
 fn known(mime: &str) -> bool {
     types().any(|(known, _)| known == mime)

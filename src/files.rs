@@ -94,6 +94,39 @@ pub fn read_small_text(path: &Path, limit: u64) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// The SHA-256 of a regular file of any size, read a piece at a time; `go_on` is asked before
+/// each piece, and `None` comes back once it says no.
+pub fn digest(path: &Path, go_on: &dyn Fn() -> bool) -> Result<Option<[u8; 32]>, String> {
+    use sha2::{Digest, Sha256};
+    let label = displayable_os(path.as_os_str());
+    let (mut file, _) = regular(path, u64::MAX).map_err(|error| format!("{label}: {error}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0_u8; 1024 * 1024];
+    loop {
+        if !go_on() {
+            return Ok(None);
+        }
+        match file.read(&mut buffer) {
+            Ok(0) => return Ok(Some(hasher.finalize().into())),
+            Ok(n) => hasher.update(&buffer[..n]),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(format!("{label}: {error}")),
+        }
+    }
+}
+
+/// The first `most` bytes of a regular file, or all of it when it is smaller: a camera raw file
+/// keeps its preview near its start.
+pub fn read_head(path: &Path, most: u64) -> Result<Vec<u8>, String> {
+    let label = displayable_os(path.as_os_str());
+    let (file, length) = regular(path, u64::MAX).map_err(|error| format!("{label}: {error}"))?;
+    let mut bytes = Vec::new();
+    file.take(most.min(length))
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("{label}: {error}"))?;
+    Ok(bytes)
+}
+
 /// Read a public preview using the same bounds as job input.
 pub fn read_preview(path: &Path) -> Result<Vec<u8>, String> {
     read_photo(path, &mut 0, 64 * 1024 * 1024)
@@ -198,12 +231,15 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
 }
 
 /// A kind of photo Medley reads: its usual name, its file name extensions in lowercase, and the
-/// MIME types File associations offers Medley for.
+/// MIME types File associations offers Medley for: one for every extension, in their order, or
+/// the format's own.
 #[derive(Debug, PartialEq, Eq)]
 pub struct PhotoFormat {
     pub name: &'static str,
     pub extensions: &'static [&'static str],
     pub types: &'static [&'static str],
+    /// File associations ticks it at first, so Make Medley the default takes it.
+    pub ticked_first: bool,
 }
 
 /// The photos Medley reads, in the order the format filter offers them.
@@ -212,43 +248,72 @@ pub const PHOTO_FORMATS: &[PhotoFormat] = &[
         name: "JPEG",
         extensions: &["jpg", "jpeg"],
         types: &["image/jpeg"],
+        ticked_first: true,
     },
     PhotoFormat {
         name: "PNG",
         extensions: &["png"],
         types: &["image/png"],
+        ticked_first: true,
     },
     PhotoFormat {
         name: "WebP",
         extensions: &["webp"],
         types: &["image/webp"],
+        ticked_first: true,
     },
     PhotoFormat {
         name: "TIFF",
         extensions: &["tif", "tiff"],
         types: &["image/tiff"],
+        ticked_first: true,
     },
     PhotoFormat {
         name: "GIF",
         extensions: &["gif"],
         types: &["image/gif"],
+        ticked_first: true,
     },
     PhotoFormat {
         name: "BMP",
         extensions: &["bmp"],
         types: &["image/bmp"],
+        ticked_first: true,
     },
     PhotoFormat {
         name: "ICO",
         extensions: &["ico"],
         types: &["image/vnd.microsoft.icon"],
+        ticked_first: true,
     },
     PhotoFormat {
         name: "TGA",
         extensions: &["tga"],
         types: &["image/x-tga"],
+        ticked_first: true,
+    },
+    PhotoFormat {
+        name: "Camera raw",
+        extensions: crate::media::raw::EXTENSIONS,
+        types: crate::media::raw::TYPES,
+        // Raw files stay with the program that develops them unless ticked.
+        ticked_first: false,
     },
 ];
+
+impl PhotoFormat {
+    /// The MIME type of a file of this format with `extension`: its own where each extension has
+    /// one, else the format's.
+    pub fn type_of(&self, extension: &str) -> Option<&'static str> {
+        let extension = extension.to_ascii_lowercase();
+        if self.types.len() == self.extensions.len()
+            && let Some(at) = self.extensions.iter().position(|known| *known == extension)
+        {
+            return self.types.get(at).copied();
+        }
+        self.types.first().copied()
+    }
+}
 
 /// The format of a photo with this file name extension, in any case.
 pub fn photo_format(extension: &str) -> Option<&'static PhotoFormat> {

@@ -116,7 +116,7 @@ fn language_of(locale: &str) -> Option<String> {
 pub fn mime(path: &Path) -> Option<&'static str> {
     let extension = crate::files::extension_of(path)?;
     if let Some(format) = crate::files::photo_format(&extension) {
-        return format.types.first().copied();
+        return format.type_of(&extension);
     }
     Some(match extension.as_str() {
         crate::files::ZIPPED_FB2 => "application/x-zip-compressed-fb2",
@@ -178,7 +178,7 @@ pub mod fonts {
 pub mod associations {
     pub use super::system::associations::{
         ENTRY, default_for, describe, earlier, entry_current, entry_program, make_default, name_of,
-        put_back, types,
+        put_back, rows,
     };
 }
 

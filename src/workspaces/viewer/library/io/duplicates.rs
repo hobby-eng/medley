@@ -1,7 +1,6 @@
 //! Exact duplicates: listed photos whose bytes are identical. Files of different sizes are never
 //! read; files of the same size are compared by SHA-256.
 use super::{AtomicU64, Ordering};
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -61,9 +60,13 @@ pub(super) fn find(
     Ok((sets, skipped))
 }
 
-/// The SHA-256 of a file read within the photo size limit.
+/// The SHA-256 of a file of any size, each piece read once StegoCode is closed.
 pub(super) fn digest(path: &Path) -> Result<[u8; 32], String> {
-    Ok(Sha256::digest(super::thumbnails::read_when_free(path)?).into())
+    let wait = || {
+        super::thumbnails::wait_while_held();
+        true
+    };
+    crate::files::digest(path, &wait)?.ok_or_else(|| "The file was not read.".to_owned())
 }
 
 #[cfg(test)]

@@ -38,9 +38,17 @@ pub(super) fn facts(path: PathBuf) -> Facts {
     };
     let bytes = file.metadata().ok().map(|info| info.len());
     let mut reader = BufReader::new(file);
-    let found = header::read(&mut reader);
-    let camera = found.exif.as_deref().and_then(exif::parse);
-    let size = found.size.or_else(|| other_size(reader));
+    // A camera raw file's facts come from its own directories; its size, from its preview.
+    let (camera, size) = if crate::media::raw::is_raw(&path) {
+        let facts = crate::media::raw::facts(&path);
+        (facts.exif, facts.size)
+    } else {
+        let found = header::read(&mut reader);
+        (
+            found.exif.as_deref().and_then(exif::parse),
+            found.size.or_else(|| other_size(reader)),
+        )
+    };
     let turned = camera
         .as_ref()
         .and_then(|e| e.orientation)
@@ -94,7 +102,14 @@ const FIRST: [&str; 10] = [
 /// Camera facts, the file's last change, the metadata the clean dialog lists and every fact of
 /// Properties, for the photo at `path` with its bytes and its decoded pixel size.
 pub(super) fn inspect(path: &Path, bytes: &[u8], pixels: (u32, u32)) -> Inspection {
-    let exif = container::exif_block(bytes).and_then(exif::parse);
+    // A camera raw file shows its preview; the camera's facts come from the raw file, and its
+    // metadata is not cleaned.
+    let raw = crate::media::raw::is_raw(path);
+    let exif = if raw {
+        crate::media::raw::exif(path)
+    } else {
+        container::exif_block(bytes).and_then(exif::parse)
+    };
     let comment = container::jpeg_comment(bytes);
     let mut facts = exif
         .as_ref()
@@ -117,8 +132,8 @@ pub(super) fn inspect(path: &Path, bytes: &[u8], pixels: (u32, u32)) -> Inspecti
         facts,
         more,
         survey,
-        cleanable: container::is_jpeg(bytes) || container::is_png(bytes),
-        jpeg: container::is_jpeg(bytes),
+        cleanable: !raw && (container::is_jpeg(bytes) || container::is_png(bytes)),
+        jpeg: !raw && container::is_jpeg(bytes),
         properties,
     }
 }

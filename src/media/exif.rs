@@ -64,8 +64,41 @@ pub struct Exif {
 /// Reads an EXIF block that starts with its TIFF header.
 pub fn parse(block: &[u8]) -> Option<Exif> {
     let tiff = Tiff::new(block)?;
-    let first = tiff.u32(4)?;
     let mut exif = Exif::default();
+    let (sub, gps) = camera(&tiff, tiff.u32(4)?, &mut exif)?;
+    if let Some(offset) = sub {
+        picture(&tiff, offset, &mut exif);
+    }
+    if let Some(offset) = gps {
+        exif.gps = true;
+        exif.position = position(&tiff, offset);
+    }
+    Some(exif)
+}
+
+/// Reads the three directories a file keeps apart, as Canon's CR3 does, each a TIFF block of its
+/// own: the camera's, the picture's and the place's.
+pub fn parse_parts(main: &[u8], sub: Option<&[u8]>, gps: Option<&[u8]>) -> Option<Exif> {
+    let tiff = Tiff::new(main)?;
+    let mut exif = Exif::default();
+    camera(&tiff, tiff.u32(4)?, &mut exif)?;
+    if let Some(sub) = sub.and_then(Tiff::new)
+        && let Some(offset) = sub.u32(4)
+    {
+        picture(&sub, offset, &mut exif);
+    }
+    if let Some(gps) = gps.and_then(Tiff::new)
+        && let Some(offset) = gps.u32(4)
+    {
+        exif.gps = true;
+        exif.position = position(&gps, offset);
+    }
+    Some(exif)
+}
+
+/// The first directory's facts: the camera, the orientation and the resolution; and where the
+/// picture's and the place's directories are.
+fn camera(tiff: &Tiff<'_>, first: u32, exif: &mut Exif) -> Option<(Option<u32>, Option<u32>)> {
     let mut sub = None;
     let mut gps = None;
     let (mut x, mut y, mut unit) = (None, None, 2);
@@ -88,30 +121,6 @@ pub fn parse(block: &[u8]) -> Option<Exif> {
             _ => {}
         }
     }
-    if let Some(offset) = sub {
-        for entry in tiff.entries(offset).unwrap_or_default() {
-            match entry.tag {
-                0x829A => exif.exposure = tiff.rational(&entry, 0),
-                0x829D => exif.aperture = tiff.rational(&entry, 0),
-                0x8827 => exif.iso = tiff.short(&entry).map(u32::from),
-                // The original capture time wins over the file's last-change time.
-                0x9003 => {
-                    exif.original = tiff.text(&entry);
-                    exif.taken = exif.original.clone().or(exif.taken.take());
-                }
-                0x9204 => exif.exposure_bias = tiff.signed_rational(&entry),
-                0x9209 => exif.flash = tiff.short(&entry),
-                0x920A => exif.focal = tiff.rational(&entry, 0),
-                0x9286 => exif.user_comment = tiff.comment(&entry),
-                0xA434 => exif.lens = tiff.text(&entry),
-                _ => {}
-            }
-        }
-    }
-    if let Some(offset) = gps {
-        exif.gps = true;
-        exif.position = position(&tiff, offset);
-    }
     let per_inch = match unit {
         2 => Some(1.0),
         3 => Some(2.54),
@@ -122,7 +131,29 @@ pub fn parse(block: &[u8]) -> Option<Exif> {
         exif.resolution = Some((dpi(xt, xb), dpi(yt, yb)))
             .filter(|(a, b)| super::resolution::plausible(*a) && super::resolution::plausible(*b));
     }
-    Some(exif)
+    Some((sub, gps))
+}
+
+/// The picture's directory: the exposure, the lens and when the picture was taken.
+fn picture(tiff: &Tiff<'_>, offset: u32, exif: &mut Exif) {
+    for entry in tiff.entries(offset).unwrap_or_default() {
+        match entry.tag {
+            0x829A => exif.exposure = tiff.rational(&entry, 0),
+            0x829D => exif.aperture = tiff.rational(&entry, 0),
+            0x8827 => exif.iso = tiff.short(&entry).map(u32::from),
+            // The original capture time wins over the file's last-change time.
+            0x9003 => {
+                exif.original = tiff.text(&entry);
+                exif.taken = exif.original.clone().or(exif.taken.take());
+            }
+            0x9204 => exif.exposure_bias = tiff.signed_rational(&entry),
+            0x9209 => exif.flash = tiff.short(&entry),
+            0x920A => exif.focal = tiff.rational(&entry, 0),
+            0x9286 => exif.user_comment = tiff.comment(&entry),
+            0xA434 => exif.lens = tiff.text(&entry),
+            _ => {}
+        }
+    }
 }
 
 /// Latitude and longitude from a GPS directory.

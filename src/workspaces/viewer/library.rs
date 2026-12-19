@@ -107,7 +107,7 @@ struct Library {
     /// Every value All tags listed, as read, against which a save finds the changes.
     meta_all: Vec<crate::media::tags::Item>,
     /// The photo types File associations lists, in its order.
-    association_types: Vec<String>,
+    association_types: Vec<Vec<String>>,
     /// The scanners Import from scanner found, the folder its pages go into, and how many it
     /// scanned since it opened.
     scanners: Vec<crate::platform::scanner::Scanner>,
