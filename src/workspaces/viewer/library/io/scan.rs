@@ -8,20 +8,30 @@ use std::{
     sync::{Arc, atomic::AtomicBool, mpsc},
 };
 
-/// How to scan, as the dialog chose it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How to scan, as the dialog chose it, and how to name the pages: `{date}` and `{n}` in
+/// `pattern` become the date and the page's number.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::workspaces::viewer::library) struct Settings {
     pub resolution: u32,
     pub mode: Mode,
     pub jpeg: bool,
     pub feeder: bool,
     pub both_sides: bool,
+    pub pattern: String,
 }
 
-/// What a scan left: the folder the pages went into, how many and what to say.
+/// The name pages get when none is typed.
+pub(in crate::workspaces::viewer::library) const PATTERN: &str = "scan-{date}-{n}";
+
+/// The side of a page's picture in the dialog's strip.
+const THUMB: u32 = 160;
+
+/// What a scan left: the folder the pages went into, the pages written with a small picture of
+/// each, and what to say.
 pub(in crate::workspaces::viewer::library) struct Scanned {
     pub folder: Option<PathBuf>,
-    pub pages: usize,
+    pub written: Vec<PathBuf>,
+    pub thumbs: Vec<slint::SharedPixelBuffer<slint::Rgba8Pixel>>,
     pub message: String,
 }
 
@@ -89,24 +99,66 @@ impl Drop for Staging {
     }
 }
 
-/// The number after the highest `scan-<date>-<n>` in the folder, whatever its extension.
-fn next_number(folder: &Path, date: &str) -> usize {
-    let prefix = format!("scan-{date}-");
+/// The name typed, made a file name, split where the page's number goes: what comes before it
+/// and after it, `{date}` filled in. A name without `{n}` gets it at the end; one with nothing
+/// left gets the usual name.
+fn name_parts(pattern: &str, date: &str) -> (String, String) {
+    let cleaned: String = pattern
+        .chars()
+        .filter(|c| {
+            !c.is_control() && !matches!(c, '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*')
+        })
+        .collect();
+    let cleaned = cleaned.trim().trim_start_matches('.');
+    let cleaned = if cleaned
+        .replace("{n}", "")
+        .replace("{date}", "")
+        .trim()
+        .is_empty()
+    {
+        PATTERN.to_owned()
+    } else if cleaned.contains("{n}") {
+        cleaned.to_owned()
+    } else {
+        format!("{cleaned}-{{n}}")
+    };
+    let filled = cleaned.replace("{date}", date);
+    let (before, after) = filled.split_once("{n}").unwrap_or((&filled, ""));
+    // Short enough that the number, a "-2" for a name taken meanwhile and the extension still
+    // fit in 255 bytes.
+    let cut = |text: &str, most: usize| {
+        let mut end = text.len().min(most);
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text[..end].to_owned()
+    };
+    (cut(before, 160), cut(&after.replace("{n}", ""), 60))
+}
+
+/// The number after the highest `<before><n><after>` in the folder, whatever its extension.
+fn next_number(folder: &Path, (before, after): (&str, &str)) -> usize {
     std::fs::read_dir(folder)
         .map(|entries| {
             entries
                 .flatten()
                 .filter_map(|entry| {
                     let name = entry.file_name().to_string_lossy().into_owned();
-                    let rest = name.strip_prefix(&prefix)?;
-                    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-                    digits.parse::<usize>().ok()
+                    let rest = name.strip_prefix(before)?;
+                    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+                    // The number is the longest run of digits the rest of the name follows, as
+                    // the name may go on with digits itself.
+                    (1..=digits).rev().find_map(|length| {
+                        let tail = rest[length..].strip_prefix(after)?;
+                        (tail.is_empty() || tail.starts_with('.')).then_some(())?;
+                        rest[..length].parse::<usize>().ok()
+                    })
                 })
                 .max()
                 .unwrap_or(0)
         })
         .unwrap_or(0)
-        + 1
+        .saturating_add(1)
 }
 
 fn pages(
@@ -118,7 +170,8 @@ fn pages(
 ) -> Scanned {
     let failed = |folder: Option<PathBuf>, message: String| Scanned {
         folder,
-        pages: 0,
+        written: Vec::new(),
+        thumbs: Vec::new(),
         message,
     };
     let folder = match folder {
@@ -149,12 +202,19 @@ fn pages(
     let date = files::utc_text(std::time::SystemTime::now())
         .and_then(|text| text.split(' ').next().map(str::to_owned))
         .unwrap_or_else(|| "scan".into());
-    let mut number = next_number(&folder, &date);
-    let mut written = 0;
+    let (before, after) = name_parts(&settings.pattern, &date);
+    let mut number = next_number(&folder, (&before, &after));
+    let (mut written, mut thumbs) = (Vec::new(), Vec::new());
     let mut write = |png: &[u8]| -> Result<(), String> {
-        write_page(&folder, &format!("scan-{date}-{number:03}"), png, settings)?;
+        let (path, thumb) = write_page(
+            &folder,
+            &format!("{before}{number:03}{after}"),
+            png,
+            &settings,
+        )?;
         number += 1;
-        written += 1;
+        written.push(path);
+        thumbs.extend(thumb);
         Ok(())
     };
     said("Scanning…".into());
@@ -191,18 +251,27 @@ fn pages(
     if let Some(problem) = problem {
         notes.push(problem);
     }
-    finish(folder, written, &notes)
+    finish(folder, written, thumbs, &notes)
 }
 
 /// Writes one page as a new file: a JPEG at quality 92 that keeps the resolution, grey when the
 /// page is, or the PNG as scanned, also when the JPEG cannot be made. A name taken meanwhile is
-/// tried once more.
-fn write_page(folder: &Path, stem: &str, png: &[u8], settings: Settings) -> Result<(), String> {
-    let jpeg = if settings.jpeg {
-        to_jpeg(png, settings.resolution).ok()
-    } else {
-        None
+/// tried once more. Gives the file and a small picture of the page for the dialog's strip.
+fn write_page(
+    folder: &Path,
+    stem: &str,
+    png: &[u8],
+    settings: &Settings,
+) -> Result<(PathBuf, Option<slint::SharedPixelBuffer<slint::Rgba8Pixel>>), String> {
+    let page = decode_bytes(png).ok();
+    let jpeg = match &page {
+        Some(page) if settings.jpeg => to_jpeg(page, settings.resolution).ok(),
+        _ => None,
     };
+    let thumb = page.map(|page| {
+        let small = page.thumbnail(THUMB, THUMB).to_rgba8();
+        slint::SharedPixelBuffer::clone_from_slice(small.as_raw(), small.width(), small.height())
+    });
     let (bytes, extension) = match &jpeg {
         Some(bytes) => (bytes.as_slice(), "jpg"),
         None => (png, "png"),
@@ -212,16 +281,21 @@ fn write_page(folder: &Path, stem: &str, png: &[u8], settings: Settings) -> Resu
         let target = files::free_name_in(folder, stem, extension);
         // The folder stands in for a source: who may read the pages follows it.
         match files::publish_copy(&target, bytes, folder) {
-            Ok(()) => return Ok(()),
+            Ok(()) => return Ok((target, thumb)),
             Err(error) => last = error,
         }
     }
     Err(format!("A page could not be written: {last}"))
 }
 
-fn finish(folder: PathBuf, pages: usize, notes: &[String]) -> Scanned {
+fn finish(
+    folder: PathBuf,
+    written: Vec<PathBuf>,
+    thumbs: Vec<slint::SharedPixelBuffer<slint::Rgba8Pixel>>,
+    notes: &[String],
+) -> Scanned {
     let place = files::label(&folder);
-    let done = match pages {
+    let done = match written.len() {
         0 => String::new(),
         1 => format!("Scanned 1 page into {place}."),
         n => format!("Scanned {n} pages into {place}."),
@@ -238,15 +312,14 @@ fn finish(folder: PathBuf, pages: usize, notes: &[String]) -> Scanned {
     }
     Scanned {
         folder: Some(folder),
-        pages,
+        written,
+        thumbs,
         message,
     }
 }
 
 /// A scanned page as a JPEG at quality 92 that records `dpi`, grey when the page is.
-fn to_jpeg(png: &[u8], dpi: u32) -> Result<Vec<u8>, String> {
-    let image = decode_bytes(png)
-        .map_err(|e| format!("The scanner sent a page Medley cannot read: {e}"))?;
+fn to_jpeg(image: &image::DynamicImage, dpi: u32) -> Result<Vec<u8>, String> {
     let mut bytes = std::io::Cursor::new(Vec::new());
     let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 92);
     encoder.set_pixel_density(image::codecs::jpeg::PixelDensity::dpi(
@@ -284,6 +357,7 @@ mod tests {
             jpeg: true,
             feeder: false,
             both_sides: false,
+            pattern: PATTERN.into(),
         };
         // A scanner that hangs is stopped after a minute, so the test never waits for ever.
         let stop = std::sync::Arc::new(AtomicBool::new(false));
@@ -292,16 +366,28 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_secs(60));
             watchdog.store(true, Ordering::Relaxed);
         });
-        let once = pages("test", settings, Some(folder.clone()), &stop, &|_| {});
+        let once = pages(
+            "test",
+            settings.clone(),
+            Some(folder.clone()),
+            &stop,
+            &|_| {},
+        );
         let hung = stop.load(Ordering::Relaxed);
-        let again = pages("test", settings, Some(folder.clone()), &stop, &|_| {});
+        let again = pages(
+            "test",
+            settings.clone(),
+            Some(folder.clone()),
+            &stop,
+            &|_| {},
+        );
         let fed = Settings {
             feeder: true,
             jpeg: false,
             ..settings
         };
         // The test scanner's feeder holds ten pages.
-        let stack = pages("test", fed, Some(folder.clone()), &stop, &|_| {});
+        let stack = pages("test", fed.clone(), Some(folder.clone()), &stop, &|_| {});
         let hung = hung || stop.load(Ordering::Relaxed);
         stop.store(true, Ordering::Relaxed);
         let stopped = pages("test", fed, Some(folder.clone()), &stop, &|_| {});
@@ -317,9 +403,15 @@ mod tests {
         if hung {
             return;
         }
-        assert_eq!((once.pages, again.pages), (1, 1), "{}", again.message);
-        assert_eq!(stack.pages, 10, "{}", stack.message);
-        assert_eq!(stopped.pages, 0, "a stopped scan writes nothing");
+        assert_eq!(
+            (once.written.len(), again.written.len()),
+            (1, 1),
+            "{}",
+            again.message
+        );
+        assert_eq!(once.thumbs.len(), 1, "a picture of the page for the strip");
+        assert_eq!(stack.written.len(), 10, "{}", stack.message);
+        assert_eq!(stopped.written.len(), 0, "a stopped scan writes nothing");
         assert_eq!(names.len(), 12, "a page never replaces another: {names:?}");
         assert_eq!(names.iter().filter(|n| n.ends_with(".jpg")).count(), 2);
         assert!(
@@ -327,5 +419,47 @@ mod tests {
             "numbers carry on after the pages there: {names:?}"
         );
         assert!(names.iter().all(|n| n.starts_with("scan-")));
+    }
+
+    #[test]
+    fn pages_are_named_by_the_pattern_after_those_there() {
+        let parts = |pattern: &str| name_parts(pattern, "2026-12-20");
+        assert_eq!(parts(PATTERN), ("scan-2026-12-20-".into(), String::new()));
+        assert_eq!(
+            parts("Letter {n} of {date}"),
+            ("Letter ".into(), " of 2026-12-20".into())
+        );
+        assert_eq!(parts("receipts"), ("receipts-".into(), String::new()));
+        assert_eq!(
+            parts("../{n}"),
+            ("scan-2026-12-20-".into(), String::new()),
+            "nothing left"
+        );
+        assert_eq!(
+            parts("a/b{n}"),
+            ("ab".into(), String::new()),
+            "no folder in the name"
+        );
+        assert_eq!(parts(" .hidden{n}"), ("hidden".into(), String::new()));
+        assert_eq!(parts("{n}-{n}"), (String::new(), "-".into()));
+        let folder = crate::files::scratch_folder("scan-names");
+        for name in [
+            "Letter 002 of 2026-12-20.jpg",
+            "Letter 007 of 2026-12-20-2.png",
+            "Letter 9.jpg",
+        ] {
+            std::fs::write(folder.join(name), b"").unwrap();
+        }
+        assert_eq!(next_number(&folder, ("Letter ", " of 2026-12-20")), 3);
+        assert_eq!(next_number(&folder, ("Other ", "")), 1);
+        std::fs::write(folder.join("p0045.png"), b"").unwrap();
+        assert_eq!(
+            next_number(&folder, ("p", "5")),
+            5,
+            "a digit after the number"
+        );
+        assert_eq!(parts("a<b>|?*\"{n}"), ("ab".into(), String::new()));
+        assert!(parts(&"x".repeat(400)).0.len() <= 160);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

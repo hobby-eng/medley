@@ -771,6 +771,24 @@ const SCREENS: &[Screen] = &[
                 "Canon LiDE 300",
             )])));
             ui.invoke_show_scan();
+            // After three pages, into an album, with their strip.
+            ui.set_scan_album_names(ModelRc::new(VecModel::from(vec![
+                SharedString::from("No album"),
+                SharedString::from("Letters"),
+            ])));
+            ui.set_scan_album(1);
+            ui.set_scan_pages(3);
+            let page = slint::Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(
+                &[235u8; 4 * 113 * 160],
+                113,
+                160,
+            ));
+            ui.set_scan_thumbs(ModelRc::new(VecModel::from(vec![page; 3])));
+            ui.set_scan_status(
+                "Scanned 1 page into Scans. Scan the next page, or Done to see them. Added 1 \
+                 page to Letters; only links are kept, the files stay where they are."
+                    .into(),
+            );
         },
     },
     Screen {

@@ -563,6 +563,11 @@ already done in Settings.
      where the feeder can; 150/300/600 dpi, colour, grey or black and white, JPEG or PNG; files
      `scan-<date>-<n>` into a chosen folder, never replacing one; Done opens the folder. Windows,
      macOS, the preview strip, the name pattern and albums remain.
+     More done (2026-12-20): the name pattern (File names, `{date}` and `{n}`, numbers after
+     those already there), a strip of the pages scanned, newest first, and Add to album, which
+     puts the pages into a photo album as they come. Windows (WIA) and macOS
+     (ImageCaptureCore) remain: both need the system's own interfaces, which Medley reaches only
+     through a helper written for them.
 125. next (round 2, asked). View > Show grid over the photo (preview, full screen, editor), and
      View > Grid size ▸ 8, 16, 32, 64, 128 px of the image or Custom…; a key toggles it and the
      size changes by keys and by the mouse wheel with a modifier while the grid is shown; lines

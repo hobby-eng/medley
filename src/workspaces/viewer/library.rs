@@ -115,6 +115,10 @@ struct Library {
     scanners: Vec<crate::platform::scanner::Scanner>,
     scan_folder: Option<PathBuf>,
     scan_pages: usize,
+    /// The photo albums the dialog offers for the pages, in its order after "No album", and the
+    /// one chosen when it last closed.
+    scan_albums: Vec<crate::albums::Id>,
+    scan_chosen: Option<crate::albums::Id>,
     /// A scan is under way, and what stops it.
     scanning: bool,
     scan_stop: Arc<std::sync::atomic::AtomicBool>,
@@ -960,6 +964,8 @@ pub(super) fn wire(
         scanners: Vec::new(),
         scan_folder: None,
         scan_pages: 0,
+        scan_albums: Vec::new(),
+        scan_chosen: None,
         scanning: false,
         scan_stop: Arc::default(),
         chosen: false,

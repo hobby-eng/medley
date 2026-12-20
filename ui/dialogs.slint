@@ -868,11 +868,22 @@ export component ScanDialog inherits DialogFrame {
     // Pages scanned since the dialog opened.
     in property <int> pages;
     in-out property <ScanSettings> settings;
+    // How the pages are named, the albums they may go into ("No album" first) and the one
+    // chosen, and a picture of each page scanned, newest first.
+    in-out property <string> name;
+    in property <[string]> albums;
+    in-out property <int> album;
+    in property <[image]> thumbs;
     callback find();
     callback scan();
     callback stop();
     callback done();
-    VerticalLayout { padding: 20px; spacing: 12px;
+    // The most height the dialog takes: its choices scroll, what it says and its buttons stay.
+    in property <length> room: 10000px;
+    property <length> fitted: Math.max(120px, Math.min(form.preferred-height, root.room - foot.preferred-height));
+    VerticalLayout {
+      ScrollView { min-height: root.fitted; preferred-height: root.fitted; max-height: root.fitted;
+      form := VerticalLayout { padding: 20px; padding-bottom: 0px; spacing: 12px;
         Heading { text: "Import from scanner"; height: 28px; }
         HorizontalLayout { spacing: 8px;
             if root.scanners.length > 0: Picker { horizontal-stretch: 1; label: "Scanner"; options: root.scanners; current <=> root.scanner; }
@@ -890,6 +901,21 @@ export component ScanDialog inherits DialogFrame {
             CheckBox { text: "Both sides"; enabled: root.settings.feeder; checked <=> root.settings.both; }
             Rectangle { horizontal-stretch: 1; }
         }
+        Caption { text: "File names: {date} and {n} become the date and the page's number"; height: 16px; font-size: 11px; }
+        LineField { label: "File names"; text <=> root.name; }
+        if root.albums.length > 1: Picker { label: "Add to album"; options: root.albums; current <=> root.album; }
+        if root.thumbs.length > 0: Flickable {
+            height: 104px;
+            content-width: Math.max(self.width, root.thumbs.length * 86px);
+            for thumb[i] in root.thumbs: Rectangle {
+                x: i * 86px; y: 2px; width: 80px; height: 100px;
+                border-width: 1px; border-color: Theme.line;
+                Image { x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px; source: thumb; image-fit: contain; }
+            }
+        }
+      }
+      }
+      foot := VerticalLayout { padding: 20px; padding-top: 12px; spacing: 12px;
         Text {
             text: root.status != "" ? root.status
                 : root.scanners.length == 0 ? "Look for scanners asks SANE, whose network parts may also look for scanners on the local network."
@@ -904,6 +930,7 @@ export component ScanDialog inherits DialogFrame {
             cancel => { if root.scanning { root.stop(); } else if !root.busy { root.done(); } }
             confirm => { root.scan(); }
         }
+      }
     }
 }
 

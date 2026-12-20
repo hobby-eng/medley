@@ -486,17 +486,37 @@ impl Library {
 
     /// Adds the chosen photos to an album; the files stay where they are.
     fn add_to_album(&mut self, ui: &Main, album: &Id) {
-        let (links, unreadable) = self.links();
-        let holder = Holder::Album(album.clone());
-        let result = self.add_to(&holder, &links);
-        let message = Self::added(
-            &self.holder_name(&holder),
-            result,
-            unreadable,
-            ("photo", "photos"),
-        );
-        self.reload_albums(ui);
+        let chosen = self.targets();
+        let message = self.add_files_to_album(ui, album.clone(), chosen, ("photo", "photos"));
         ui.set_browser_status(message.into());
+    }
+
+    /// Adds these files to an album as links, the files staying where they are; says how it
+    /// went, naming them as `nouns`.
+    pub(super) fn add_files_to_album(
+        &mut self,
+        ui: &Main,
+        album: Id,
+        paths: Vec<PathBuf>,
+        nouns: (&str, &str),
+    ) -> String {
+        let (links, unreadable) = self.links_of(paths);
+        let holder = Holder::Album(album);
+        let result = self.add_to(&holder, &links);
+        let message = Self::added(&self.holder_name(&holder), result, unreadable, nouns);
+        self.reload_albums(ui);
+        message
+    }
+
+    /// The albums of photos, by id and name, in the shelf's order.
+    pub(super) fn photo_albums(&self) -> Vec<(Id, String)> {
+        let shelf = &self.organizing.shelf;
+        shelf
+            .albums()
+            .iter()
+            .filter(|album| shelf.media_of(album.id()) == albums::Media::Photos)
+            .map(|album| (album.id().clone(), album.name().to_owned()))
+            .collect()
     }
 
     /// The list dropped files go into: the album of music or books open in its pane, the

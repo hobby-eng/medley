@@ -49,6 +49,8 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         scanners: Vec::new(),
         scan_folder: None,
         scan_pages: 0,
+        scan_albums: Vec::new(),
+        scan_chosen: None,
         scanning: false,
         scan_stop: std::sync::Arc::default(),
         chosen: false,

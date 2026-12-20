@@ -19,8 +19,11 @@ pub(super) const ENTRIES: &[Entry] = &[
              set up. Look for scanners asks SANE, whose network parts may also look on the \
              local network; then choose the scanner, 150, 300 or 600 dots per inch, colour, \
              grey or black and white, and JPEG or PNG, and Scan. The first scan asks for the \
-             folder; each page becomes a new file there named scan- with the date in UTC and a \
-             number after those already there, and Scan next adds the next page. Every page \
+             folder; each page becomes a new file there, named as File names says, where {date} \
+             becomes the date in UTC and {n} a number after those already there \
+             (scan-{date}-{n} unless you type another), and Scan next adds the next page; a \
+             strip shows each page scanned, the newest first, and Add to album puts the pages \
+             into a photo album as they come. Every page \
              in the feeder scans the whole stack at once, both sides of each page when Both \
              sides is ticked and the feeder can. Stop ends a scan under way; Done opens the \
              folder with the pages. The row shows only where SANE's scanimage is installed.",

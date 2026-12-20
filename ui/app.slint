@@ -776,6 +776,11 @@ export component Main inherits Window {
     in property <bool> scan-running;
     in property <string> scan-status;
     in property <int> scan-pages;
+    in-out property <string> scan-name: "scan-{date}-{n}";
+    in property <[string]> scan-album-names;
+    in-out property <int> scan-album;
+    in property <[image]> scan-thumbs;
+    callback scan-opened();
     callback scan-find();
     callback scan-page();
     callback scan-stop();
@@ -805,7 +810,7 @@ export component Main inherits Window {
     callback print-cancel();
     public function show-print() { print-popup.show(); }
     // Looking for scanners waits for a click: SANE's network parts may look on the network.
-    public function show-scan() { scan-popup.show(); }
+    public function show-scan() { root.scan-opened(); scan-popup.show(); }
     // Join images takes the marked photos when two or more are, else every listed one.
     property <int> join-photos: root.browser-marked >= 2 ? root.browser-marked : root.browser-rows.length;
     public function show-join() { if root.join-photos >= 2 { join-popup.show(); } }
@@ -1255,10 +1260,13 @@ export component Main inherits Window {
         }
     }
     // Closes only through Done, as a scan may take a while.
-    scan-popup := PopupWindow { close-policy: no-auto-close; x: (root.width - 460px) / 2; y: Math.max(16px, (root.height - 520px) / 2); width: 460px;
+    scan-popup := PopupWindow { close-policy: no-auto-close; x: (root.width - 460px) / 2; y: Math.max(16px, (root.height - 720px) / 2); width: 460px;
         ScanDialog {
             scanners: root.scan-names; scanner <=> root.scan-device; busy: root.scan-busy; scanning: root.scan-running;
+            // Room down to as far from the bottom as the popup stands from the top.
+            room: root.height - 2 * Math.max(16px, (root.height - 720px) / 2);
             status: root.scan-status; pages: root.scan-pages; settings <=> root.scan-settings;
+            name <=> root.scan-name; albums: root.scan-album-names; album <=> root.scan-album; thumbs: root.scan-thumbs;
             find => { root.scan-find(); }
             scan => { root.scan-page(); }
             stop => { root.scan-stop(); }

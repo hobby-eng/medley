@@ -62,7 +62,8 @@ impl Library {
         }
     }
 
-    /// Takes what a scan left: the folder for the next pages, the count and what to say. The
+    /// Takes what a scan left: the folder for the next pages, the count, a picture of each page
+    /// for the strip, newest first, and what to say; the pages go into the album chosen. The
     /// folder shows the pages at Done.
     pub(super) fn scanned(&mut self, ui: &Main, scanned: super::io::scan::Scanned) {
         self.scanning = false;
@@ -71,9 +72,52 @@ impl Library {
         if scanned.folder.is_some() {
             self.scan_folder = scanned.folder;
         }
-        self.scan_pages += scanned.pages;
+        self.scan_pages += scanned.written.len();
         ui.set_scan_pages(i32::try_from(self.scan_pages).unwrap_or(i32::MAX));
-        ui.set_scan_status(scanned.message.into());
+        let mut strip: Vec<slint::Image> = scanned
+            .thumbs
+            .into_iter()
+            .rev()
+            .map(slint::Image::from_rgba8)
+            .collect();
+        strip.extend(ui.get_scan_thumbs().iter());
+        ui.set_scan_thumbs(ModelRc::new(VecModel::from(strip)));
+        let mut message = scanned.message;
+        if let Some(album) = self.scan_album_of(ui)
+            && !scanned.written.is_empty()
+        {
+            let added = self.add_files_to_album(ui, album, scanned.written, ("page", "pages"));
+            message = format!("{message} {added}");
+        }
+        ui.set_scan_status(message.into());
+    }
+
+    /// The photo albums the scanner dialog offers for the pages, after "No album".
+    /// The album chosen before stays chosen, found by its id, as albums may have come or gone.
+    pub(super) fn offer_scan_albums(&mut self, ui: &Main) {
+        let before = self.scan_chosen.clone();
+        let mut albums = self.photo_albums();
+        albums.sort_by_key(|(_, name)| name.to_lowercase());
+        let (ids, mut names): (Vec<_>, Vec<SharedString>) = albums
+            .into_iter()
+            .map(|(id, name)| (id, name.into()))
+            .unzip();
+        names.insert(0, "No album".into());
+        let chosen = before
+            .and_then(|before| ids.iter().position(|id| *id == before))
+            .map_or(0, |at| at + 1);
+        self.scan_albums = ids;
+        ui.set_scan_album_names(ModelRc::new(VecModel::from(names)));
+        ui.set_scan_album(i32::try_from(chosen).unwrap_or(0));
+    }
+
+    /// The album the scanner dialog puts the pages into, if one is chosen.
+    fn scan_album_of(&self, ui: &Main) -> Option<crate::albums::Id> {
+        usize::try_from(ui.get_scan_album())
+            .ok()
+            .and_then(|chosen| chosen.checked_sub(1))
+            .and_then(|at| self.scan_albums.get(at))
+            .cloned()
     }
 
     /// Keeps the targets Send to found and lists their names.
@@ -168,6 +212,12 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         library.borrow().send(&ui, Request::SetAssociations(None));
     });
     let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_scan_opened(move || {
+        if let Some(ui) = weak.upgrade() {
+            library.borrow_mut().offer_scan_albums(&ui);
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_scan_find(move || {
         let Some(ui) = weak.upgrade() else { return };
         ui.set_scan_busy(true);
@@ -211,6 +261,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             jpeg: chosen.format == 0,
             feeder: chosen.feeder,
             both_sides: chosen.feeder && chosen.both,
+            pattern: ui.get_scan_name().to_string(),
         };
         let request = Request::Scan(
             scanner.id.clone(),
@@ -234,7 +285,9 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         let mut library = library.borrow_mut();
         let folder = library.scan_folder.take();
         let pages = std::mem::take(&mut library.scan_pages);
+        library.scan_chosen = library.scan_album_of(&ui);
         ui.set_scan_pages(0);
+        ui.set_scan_thumbs(ModelRc::default());
         ui.set_scan_status("".into());
         if pages > 0
             && let Some(folder) = folder
