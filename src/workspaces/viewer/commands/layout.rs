@@ -155,7 +155,7 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::ArrangeCollections),
             ],
             &[row(C::JoinImages), row(C::Panorama)],
-            &[row(C::RecognizeText), row(C::Translate)],
+            &[row(C::RecognizeText), row(C::Translate), row(C::Assistant)],
             &[
                 row(C::Clean),
                 row(C::FileStructure),

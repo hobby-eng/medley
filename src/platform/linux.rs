@@ -24,7 +24,7 @@ pub mod mounts;
 pub mod print;
 #[path = "linux/scanner.rs"]
 pub mod scanner;
-#[cfg(all(feature = "network", feature = "translate"))]
+#[cfg(all(feature = "network", any(feature = "translate", feature = "ai-chat")))]
 #[path = "linux/secrets.rs"]
 pub mod secrets;
 #[path = "linux/share.rs"]

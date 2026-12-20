@@ -61,8 +61,9 @@ pub struct Settings {
     pub online: Online,
 }
 
-/// Translate online as Settings chose it. The keys themselves stay in the system keyring; this
-/// only marks the services it keeps one for.
+/// The services online as Settings chose them: Translate online's, and the assistant's model.
+/// The keys themselves stay in the system keyring; this only marks the services it keeps one
+/// for (`anthropic` for the assistant's).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Online {
     /// The service's name (`deepl`, `google`, `microsoft`, `libretranslate`); empty for none.
@@ -73,6 +74,8 @@ pub struct Online {
     pub region: String,
     /// The services the keyring keeps a key for, between spaces.
     pub keys: String,
+    /// The assistant's model; empty for the one Medley names.
+    pub model: String,
 }
 
 impl Online {
@@ -98,7 +101,15 @@ impl Online {
             {
                 value.clone_into(&mut self.region);
             }
-            _ => return key.starts_with("translate-"),
+            "assistant-model"
+                if value.len() <= 100
+                    && value.chars().all(|c| {
+                        c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | ':' | '@')
+                    }) =>
+            {
+                value.clone_into(&mut self.model);
+            }
+            _ => return key.starts_with("translate-") || key.starts_with("assistant-"),
         }
         true
     }
@@ -110,6 +121,7 @@ impl Online {
             ("translate-address", &self.address),
             ("translate-region", &self.region),
             ("translate-keys", &self.keys),
+            ("assistant-model", &self.model),
         ]
         .into_iter()
         .filter(|(_, value)| !value.is_empty())
@@ -440,16 +452,24 @@ mod tests {
             service: "libretranslate".into(),
             address: "https://lt.example.org".into(),
             region: "westeurope".into(),
-            keys: "deepl google".into(),
+            keys: "deepl google anthropic".into(),
+            model: "claude-sonnet-5-5".into(),
         };
         let text = settings.text();
         assert!(text.contains("translate-online = libretranslate\n"));
+        assert!(text.contains("assistant-model = claude-sonnet-5-5\n"));
+        assert_eq!(
+            Settings::parse(&text, Settings::new("")).online,
+            settings.online,
+            "read back as written"
+        );
         assert!(
             !Settings::new("").text().contains("translate-"),
             "no service, no lines"
         );
         let planted = Settings::parse(
-            "translate-address = https://a b\ntranslate-region = west/europe\n",
+            "translate-address = https://a b\ntranslate-region = west/europe\n\
+             assistant-model = a b\n",
             Settings::new(""),
         );
         assert_eq!(

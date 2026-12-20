@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback } from "../ui/app.slint";
-    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback }
+    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine } from "../ui/app.slint";
+    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -823,6 +823,44 @@ const SCREENS: &[Screen] = &[
                  page to Letters; only links are kept, the files stay where they are."
                     .into(),
             );
+        },
+    },
+    Screen {
+        name: "dialog-assistant",
+        setup: |ui| {
+            let assistant = ui.global::<Assistant>();
+            assistant.set_available(true);
+            assistant.set_keyed(true);
+            let lines = [
+                (0, "Which photos from the beach in July have a place?"),
+                (2, "Claude used list files."),
+                (
+                    1,
+                    "Twelve photos of July were taken at the beach; nine of them have a place.",
+                ),
+                (0, "Put them into the album Summer."),
+            ]
+            .map(|(who, text)| ChatLine {
+                who,
+                text: text.into(),
+            });
+            assistant.set_lines(ModelRc::new(VecModel::from(lines.to_vec())));
+            assistant.set_asking(
+                "Add 9 files to the album Summer (as links; the files stay where they are)".into(),
+            );
+            assistant.set_busy(true);
+            assistant.set_status("Claude is answering…".into());
+            ui.invoke_show_assistant();
+        },
+    },
+    Screen {
+        name: "dialog-settings-assistant",
+        setup: |ui| {
+            let assistant = ui.global::<Assistant>();
+            assistant.set_available(true);
+            assistant.set_default_model("claude-opus-5-5".into());
+            assistant.set_terms("The assistant sends your messages and what its tools read to Anthropic, with your own key.".into());
+            ui.invoke_show_settings();
         },
     },
     Screen {

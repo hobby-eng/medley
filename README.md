@@ -205,6 +205,16 @@ keyring (through `secret-tool`, from the libsecret-tools package), never in Medl
 **Tools → Translate…** sends the text it holds only on a click on Translate online; its own
 Translate keeps the text on the computer.
 
+**Tools → Assistant…** is a conversation with Claude, by Anthropic, with your own key from the
+Anthropic Console, which Settings keeps in the system keyring the same way; Medley holds no key
+of its own, and Settings names the model asked (`claude-opus-5-5` unless you name another). A
+message goes online only on Send, with the conversation so far and the paths of the folder shown
+and the file chosen. Claude may read through the same tools as the MCP server below the files of a
+folder, a file's facts and the albums, and what they read (names, dates, sizes, places, tags)
+goes to Anthropic too; photos themselves are never sent. A change it proposes, such as adding
+files to an album, waits for your Allow. Stop ends a message under way, as StegoCode opening
+does. A build without the `ai-chat` option holds no assistant code.
+
 ## Medley for your assistant (MCP)
 
 `medley --mcp` runs Medley as an MCP server for an assistant of your own: it speaks the Model

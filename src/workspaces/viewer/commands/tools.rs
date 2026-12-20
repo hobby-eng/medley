@@ -150,6 +150,23 @@ pub(super) const ENTRIES: &[Entry] = &[
         ),
         ..Entry::new(Command::Translate, "Translate…")
     },
+    #[cfg(feature = "ai-chat")]
+    Entry {
+        run: |ui, _| ui.invoke_show_assistant(),
+        help: Help::Text(
+            "Tools, Assistant… is a conversation with Claude, by Anthropic, with your own key \
+             from the Anthropic Console, which Tools → Settings… keeps in the system keyring \
+             (Medley holds no key of its own) beside the model asked, claude-opus-5-5 unless \
+             you name another. A message goes online only on Send, with the conversation so far \
+             and the paths of the folder shown and the file chosen; Claude may read through \
+             Medley's tools the files of a folder (names, dates, sizes, places, tags), a file's \
+             facts and the albums, and what they read goes to Anthropic too; photos themselves \
+             are never sent. It may propose adding files to an album, which waits for your \
+             Allow. Stop ends a message under way, as StegoCode opening does; New conversation \
+             starts afresh.",
+        ),
+        ..Entry::new(Command::Assistant, "Assistant…")
+    },
     Entry {
         needs: Needs {
             hex: true,

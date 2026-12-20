@@ -88,7 +88,7 @@ pub mod desktop {
     }
 }
 
-#[cfg(all(feature = "network", feature = "translate"))]
+#[cfg(all(feature = "network", any(feature = "translate", feature = "ai-chat")))]
 pub mod secrets {
     const MISSING: &str = "Medley reaches the system keyring on Linux only, so far.";
 

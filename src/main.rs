@@ -3,6 +3,8 @@
 //! takes any key; the viewer's process is an ordinary program.
 
 mod albums;
+#[cfg(any(feature = "mcp", feature = "ai-chat"))]
+mod assistant;
 #[cfg(feature = "books")]
 mod books;
 #[cfg(any(feature = "books", feature = "faces"))]

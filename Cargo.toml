@@ -104,6 +104,7 @@ default = [
   "translate",
   "medical",
   "mcp",
+  "ai-chat",
 ]
 # The StegoCode workspace (Tools → StegoCode…, its key sequence, the plain JPEG for it) with
 # stego-core and Secret Protection Core. Without it Medley is a viewer and editor that holds none
@@ -135,6 +136,11 @@ medical = ["dep:flate2"]
 # which lists folders, reads files' facts and the albums, and adds files to an album. It never
 # goes online. Without it Medley holds no MCP code.
 mcp = ["dep:serde_json"]
+# Tools → Assistant…: a conversation with Claude, with the person's own Anthropic key kept in the
+# system keyring, which may use the same tools as the MCP server; each change it proposes waits
+# for the person's Allow. It goes online only when the person sends a message. Without it Medley
+# holds no assistant code.
+ai-chat = ["network"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

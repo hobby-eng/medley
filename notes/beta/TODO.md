@@ -424,7 +424,12 @@ already done in Settings.
      In part (2026-12-20): `mcp` (on by default): `medley --mcp` is an MCP server on standard
      input and output with five tools (list_files with name and date filters, file_details,
      list_albums, album_files, add_to_album), never online and never changing a file; the facts
-     it reads are the list's own (`media::listing`). `ai-chat` remains.
+     it reads are the list's own (`media::listing`).
+     `ai-chat` done (2026-12-20, owner approved going online for it: each person's own key,
+     never a built-in one): Tools → Assistant…, Claude through Anthropic's Messages API with the
+     key kept in the system keyring and the model named in Settings (claude-opus-5-5 by
+     default); the same tools as the MCP server (`crate::assistant`), each change waiting for
+     Allow; a message goes only on Send. Other providers and describing a photo itself remain.
 114. done for the small ones (checked 2026-12-19): Image → Set DPI…, Swap colours, Extract
      channel and Remove alpha channel… are built; Draw, Add text and the watermark too (160).
      As asked: Small ones, to round 2: Image > Set DPI (writes

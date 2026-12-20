@@ -11,6 +11,7 @@ import { System } from "common/system.slint";
 import { PhotoGrid } from "common/grid.slint";
 import { PixelInfo, PickedColour } from "common/pixels.slint";
 import { Playback } from "common/playback.slint";
+import { Assistant, AssistantDialog, ChatLine } from "assistant.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, ShelfCount } from "common/organize.slint";
 import { Split, SideTile } from "common/split.slint";
 import { MapView, MapTile, MapMark } from "map.slint";
@@ -26,7 +27,7 @@ import { Typing } from "common/typing.slint";
 import { Compare, ComparePhoto, CompareView } from "compare.slint";
 import { JoinCanvas, CanvasLayer, CanvasShape } from "canvas.slint";
 import { SaveDialog, RenameDialog, TagsDialog, PersonDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, MetaTag, FaceModelsDialog, PrintDialog, SignatureDialog } from "dialogs.slint";
-export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback }
+export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -883,6 +884,7 @@ export component Main inherits Window {
     public function show-text-recognition() { text-popup.show(); }
     // Tools → Translate…: text translated on this computer.
     public function show-translation() { translate-popup.show(); }
+    public function show-assistant() { assistant-popup.show(); }
     public function show-settings() { root.settings-keys = root.stegocode-keys; root.settings-problem = ""; settings-popup.show(); }
     // Moving through the photos, leaving full screen or the slideshow, and opening a menu by its
     // letter. The commands' own keys come from Rust's registry (`command-key`); StegoCode keeps
@@ -1421,6 +1423,9 @@ export component Main inherits Window {
     }
     translate-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 640px) / 2; y: Math.max(48px, (root.height - 600px) / 2); width: 640px; height: Math.min(600px, root.height - 64px);
         TranslateDialog { close => { translate-popup.close(); root.refocus(); } }
+    }
+    assistant-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 640px) / 2; y: Math.max(48px, (root.height - 600px) / 2); width: 640px; height: Math.min(600px, root.height - 64px);
+        AssistantDialog { close => { assistant-popup.close(); root.refocus(); } }
     }
     text-popup := PopupWindow { close-policy: close-on-click-outside; x: Math.max(8px, (root.width - 780px) / 2); y: Math.max(48px, (root.height - 520px) / 2); width: Math.min(780px, root.width - 16px); height: Math.min(520px, root.height - 64px);
         TextDialog { close => { text-popup.close(); root.refocus(); } }

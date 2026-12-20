@@ -12,11 +12,17 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+#[cfg(feature = "ai-chat")]
+#[path = "network/claude.rs"]
+pub mod claude;
+#[cfg(any(feature = "translate", feature = "ai-chat"))]
+#[path = "network/json.rs"]
+mod json;
 #[cfg(feature = "translate")]
 #[path = "network/translate.rs"]
 pub mod translate;
-// The services' JSON is read only by Translate online.
-#[cfg(not(feature = "translate"))]
+// The services' JSON is read only by Translate online and the assistant.
+#[cfg(not(any(feature = "translate", feature = "ai-chat")))]
 use serde_json as _;
 
 /// Set while StegoCode is open.

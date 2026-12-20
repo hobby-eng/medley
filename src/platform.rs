@@ -312,7 +312,7 @@ pub mod audio {
 }
 
 /// Keys of the person's own in the system keyring, such as a translation service's.
-#[cfg(all(feature = "network", feature = "translate"))]
+#[cfg(all(feature = "network", any(feature = "translate", feature = "ai-chat")))]
 pub mod secrets {
     pub use super::system::secrets::{clear, lookup, store};
 }

@@ -11,6 +11,8 @@ mod commands;
 pub(super) use commands::offer_fonts;
 #[cfg(test)]
 pub(super) use commands::{adjust_of, levels_of};
+#[cfg(feature = "ai-chat")]
+mod assistant;
 mod export;
 #[cfg(feature = "faces")]
 mod faces;
@@ -18,6 +20,10 @@ mod filters;
 mod gallery;
 mod info;
 mod io;
+#[cfg(all(feature = "network", any(feature = "translate", feature = "ai-chat")))]
+mod keyring;
+#[cfg(feature = "ai-chat")]
+use super::{Assistant, ChatLine};
 mod lines;
 mod map;
 #[cfg(feature = "music")]
@@ -454,6 +460,14 @@ impl Library {
         }
         super::recent::opened(crate::recent::Kind::Photo, &path);
         (self.opener)(path);
+    }
+
+    /// The file chosen in the list, if any.
+    fn chosen_path(&self, ui: &Main) -> Option<PathBuf> {
+        usize::try_from(ui.get_browser_selected())
+            .ok()
+            .and_then(|i| self.visible.get(i))
+            .map(|&item| self.items[item].path().to_path_buf())
     }
 
     /// Opens a book, a track or a video in its own mode: a book in Browse, Books, a track in
@@ -1029,6 +1043,8 @@ pub(super) fn wire(
     ocr::wire(ui, &state);
     #[cfg(feature = "translate")]
     translate::wire(ui, &state);
+    #[cfg(feature = "ai-chat")]
+    assistant::wire(ui, &state);
     state.borrow_mut().start_albums(ui);
     // One book or track given at start, as the desktop gives the file it opens with Medley,
     // opens in its own mode.
@@ -1162,14 +1178,8 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
     // A video in Preview plays here.
     let library = state.clone();
     playback::wire(ui, move |ui| {
-        let s = library.try_borrow().ok()?;
-        let row = ui.get_browser_selected();
-        let item = usize::try_from(row)
-            .ok()
-            .and_then(|i| s.visible.get(i))
-            .copied()?;
-        let path = s.items[item].path();
-        (files::kind_of(path) == Some(files::FileKind::Video)).then(|| path.to_path_buf())
+        let path = library.try_borrow().ok()?.chosen_path(ui)?;
+        (files::kind_of(&path) == Some(files::FileKind::Video)).then_some(path)
     });
     ui.global::<Playback>().set_available(playback::available());
     let (weak, library) = (ui.as_weak(), state.clone());

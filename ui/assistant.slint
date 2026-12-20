@@ -1,0 +1,161 @@
+// Tools → Assistant…: a conversation with Claude, with the person's own Anthropic key kept in the
+// system keyring. Rust (library/assistant.rs) sends a message on Send, runs the tools Claude
+// asks for, and holds each change until the person allows it here.
+import { ScrollView, LineEdit } from "std-widgets.slint";
+import { Theme } from "common/theme.slint";
+import { Action, Caption, Heading } from "common/browser.slint";
+
+// One line of the conversation: `who` 0 the person, 1 Claude, 2 a note of what Claude did, 3 a
+// problem.
+export struct ChatLine { who: int, text: string }
+
+export global Assistant {
+    // This Medley has the assistant.
+    in property <bool> available;
+    in property <[ChatLine]> lines;
+    // A message is under way, and what it says while it waits.
+    in property <bool> busy;
+    in property <string> status;
+    // A change Claude proposes, waiting for Allow or Don't allow; empty when none waits.
+    in property <string> asking;
+    // The keyring keeps a key, what was said of the key last, and while it is being kept.
+    in property <bool> keyed;
+    in property <bool> key-busy;
+    in property <string> key-status;
+    // The model asked, as Settings keeps it, and what becomes of what is sent.
+    in-out property <string> model;
+    in property <string> default-model;
+    in property <string> terms;
+    callback send(string);
+    callback stop();
+    callback answer(bool);
+    callback clear();
+    callback keep-key(string);
+    callback forget-key();
+    callback model-changed();
+    callback open-settings();
+}
+
+export component AssistantDialog inherits Rectangle {
+    callback close();
+    background: Theme.panel;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Theme.edge;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 8px;
+            Heading { text: "Assistant"; height: 28px; horizontal-stretch: 1; }
+            Action { text: "New conversation"; available: !Assistant.busy && Assistant.lines.length > 0; clicked => { Assistant.clear(); } }
+        }
+        if !Assistant.keyed: Text {
+            text: "The assistant is Claude, by Anthropic, with your own key. Keep it in Tools → Settings… first. " + Assistant.terms;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        if !Assistant.keyed: HorizontalLayout {
+            alignment: start;
+            Action { text: "Open Settings"; clicked => { Assistant.open-settings(); } }
+        }
+        if Assistant.keyed: conversation := ScrollView {
+            vertical-stretch: 1;
+            min-height: 200px;
+            // A new line brings the end into view; reading back stays where it is till then.
+            property <int> count: Assistant.lines.length;
+            changed count => { conversation.content-y = Math.min(0px, conversation.visible-height - talk.preferred-height); }
+            talk := VerticalLayout {
+                alignment: start;
+                spacing: 10px;
+                padding-right: 12px;
+                if Assistant.lines.length == 0: Text {
+                    text: "Ask about the photos of the folder open, or say what to gather into an album. " + Assistant.terms;
+                    color: Theme.soft;
+                    wrap: word-wrap;
+                    font-size: 12px;
+                }
+                for line in Assistant.lines: Rectangle {
+                    background: line.who == 0 ? Theme.sel : transparent;
+                    border-radius: 8px;
+                    HorizontalLayout {
+                        padding: line.who == 0 ? 10px : 2px;
+                        Text {
+                            text: (line.who == 1 ? "Claude: " : "") + line.text;
+                            color: line.who == 3 ? #e06c6c : line.who == 2 ? Theme.muted : Theme.text;
+                            font-size: line.who == 2 ? 12px : 14px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+        // A change waits for the person.
+        if Assistant.asking != "": Rectangle {
+            vertical-stretch: 0;
+            background: Theme.raise;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.accent;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text { text: "Claude asks to: " + Assistant.asking; color: Theme.text; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Action { text: "Don't allow"; clicked => { Assistant.answer(false); } }
+                    Action { text: "Allow"; primary: true; clicked => { Assistant.answer(true); } }
+                }
+            }
+        }
+        if Assistant.keyed || Assistant.busy: HorizontalLayout {
+            spacing: 8px;
+            message := LineEdit {
+                horizontal-stretch: 1;
+                enabled: !Assistant.busy;
+                placeholder-text: "Message Claude";
+                accessible-label: "Message to Claude";
+                accepted => { if self.text != "" { Assistant.send(self.text); self.text = ""; } }
+            }
+            if !Assistant.busy: Action {
+                text: "Send";
+                primary: true;
+                available: message.text != "";
+                clicked => { Assistant.send(message.text); message.text = ""; }
+            }
+            if Assistant.busy: Action { text: "Stop"; clicked => { Assistant.stop(); } }
+        }
+        if Assistant.status != "": Caption { text: Assistant.status; wrap: word-wrap; font-size: 12px; }
+    }
+}
+
+// Settings' part for the assistant: what is sent, the key, and the model.
+export component AssistantSettings inherits VerticalLayout {
+    spacing: 8px;
+    property <string> typed;
+    Caption { text: "Assistant (Claude)"; height: 16px; font-size: 11px; }
+    Text { text: Assistant.terms; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+    HorizontalLayout {
+        spacing: 8px;
+        key := LineEdit {
+            horizontal-stretch: 1;
+            input-type: password;
+            text <=> root.typed;
+            enabled: !Assistant.key-busy;
+            placeholder-text: Assistant.keyed ? "A key is kept; a new one replaces it" : "Anthropic API key";
+            accessible-label: "Anthropic API key";
+            accepted => { if self.text != "" { Assistant.keep-key(self.text); self.text = ""; } }
+        }
+        Action { text: "Keep"; available: key.text != "" && !Assistant.key-busy; clicked => { Assistant.keep-key(key.text); key.text = ""; } }
+        Action { text: "Forget"; available: Assistant.keyed && !Assistant.key-busy; clicked => { Assistant.forget-key(); } }
+    }
+    if Assistant.key-status != "": Caption { text: Assistant.key-status; wrap: word-wrap; font-size: 12px; }
+    LineEdit {
+        text <=> Assistant.model;
+        placeholder-text: "Model, " + Assistant.default-model + " unless another is named";
+        accessible-label: "Claude model";
+        accepted => { Assistant.model-changed(); }
+        changed has-focus => { if !self.has-focus { Assistant.model-changed(); } }
+    }
+}

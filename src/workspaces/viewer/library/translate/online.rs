@@ -3,9 +3,9 @@
 //! the keyring's own window may ask to unlock it; and the translation, sent on a click from
 //! Translate's thread, the key read from the keyring just before.
 use super::super::super::preferences;
+use super::super::keyring;
 use super::{Main, News, Translation};
 use crate::network::translate::{Choice, SERVICES, Service};
-use crate::settings::Online;
 use slint::ComponentHandle;
 
 /// The service at a place of Settings' list, where 0 is none.
@@ -24,28 +24,11 @@ fn place_of(service: Option<Service>) -> i32 {
         .unwrap_or(0)
 }
 
-/// The keyring keeps a key for `service`, as far as Medley marked it.
-fn kept(online: &Online, service: Service) -> bool {
-    online.keys.split(' ').any(|id| id == service.id())
-}
-
-/// The services marked as keeping a key, with `service` marked or not.
-fn marked(keys: &str, service: Service, kept: bool) -> String {
-    let mut ids: Vec<&str> = keys
-        .split(' ')
-        .filter(|id| !id.is_empty() && *id != service.id())
-        .collect();
-    if kept {
-        ids.push(service.id());
-    }
-    ids.join(" ")
-}
-
 /// What Translate online sends with, as chosen; `None` when no service is.
 pub(super) fn chosen() -> Option<(Choice, bool)> {
     let online = preferences::online();
     let service = Service::from_id(&online.service)?;
-    let keyed = kept(&online, service);
+    let keyed = keyring::kept(&online.keys, service.id());
     Some((
         Choice {
             service,
@@ -67,7 +50,8 @@ pub(super) fn show(ui: &Main) {
     translation.set_service_name(service.map_or("", Service::name).into());
     translation.set_terms(service.map_or("", Service::terms).into());
     translation.set_key_needed(service.is_some_and(Service::needs_key));
-    translation.set_key_kept(service.is_some_and(|service| kept(&online, service)));
+    translation
+        .set_key_kept(service.is_some_and(|service| keyring::kept(&online.keys, service.id())));
 }
 
 /// Takes the choice Settings shows as every window's, and with `save` saves the settings.
@@ -103,15 +87,6 @@ pub(super) fn choice_changed(ui: &Main, save: bool) {
     show(ui);
 }
 
-/// What a key typed in Settings must be: letters, digits and marks, as services give them.
-fn typed_key(key: &str) -> Result<String, &'static str> {
-    let key = key.trim();
-    if key.is_empty() || key.len() > 512 || !key.chars().all(|c| c.is_ascii_graphic()) {
-        return Err("A key holds letters, digits and marks only, with no spaces.");
-    }
-    Ok(key.to_owned())
-}
-
 /// Keeps a key for the service Settings shows in the keyring, or with `key` as `None` takes it
 /// out, on a thread of its own; `news` hears how it went.
 pub(super) fn change_key(ui: &Main, key: Option<&str>, news: &std::sync::mpsc::Sender<News>) {
@@ -119,7 +94,7 @@ pub(super) fn change_key(ui: &Main, key: Option<&str>, news: &std::sync::mpsc::S
     let Some(service) = service_at(translation.get_service()) else {
         return;
     };
-    let key = match key.map(typed_key).transpose() {
+    let key = match key.map(keyring::typed).transpose() {
         Ok(key) => key,
         Err(problem) => {
             translation.set_key_status(problem.into());
@@ -137,22 +112,13 @@ pub(super) fn change_key(ui: &Main, key: Option<&str>, news: &std::sync::mpsc::S
     );
     let news = news.clone();
     let keeps = key.is_some();
-    let started = std::thread::Builder::new()
-        .name("viewer-keyring".into())
-        .spawn(move || {
-            let done = match key {
-                Some(key) => crate::platform::secrets::store(
-                    service.id(),
-                    &format!("Medley: {} key", service.name()),
-                    &key,
-                ),
-                None => crate::platform::secrets::clear(service.id()),
-            };
-            let _ = news.send(News::Key(service, keeps, done));
-        });
+    let label = format!("Medley: {} key", service.name());
+    let started = super::super::keyring::change(service.id(), label, key, move |done| {
+        let _ = news.send(News::Key(service, keeps, done));
+    });
     if let Err(error) = started {
         translation.set_key_busy(false);
-        translation.set_key_status(format!("The keyring could not be asked: {error}").into());
+        translation.set_key_status(error.into());
     }
 }
 
@@ -163,7 +129,7 @@ pub(super) fn key_changed(ui: &Main, service: Service, keeps: bool, done: Result
     let said = match done {
         Ok(()) => {
             let mut online = preferences::online();
-            online.keys = marked(&online.keys, service, keeps);
+            online.keys = keyring::marked(&online.keys, service.id(), keeps);
             preferences::set_online(online);
             ui.invoke_preferences_changed();
             show(ui);
@@ -221,18 +187,5 @@ mod tests {
             assert_eq!(place_of(Some(service)), place);
         }
         assert_eq!(service_at(9), None);
-        let keys = marked("", Service::DeepL, true);
-        assert_eq!(keys, "deepl");
-        let keys = marked(&keys, Service::Google, true);
-        assert_eq!(keys, "deepl google");
-        assert_eq!(marked(&keys, Service::DeepL, true), "google deepl", "once");
-        assert_eq!(marked(&keys, Service::DeepL, false), "google");
-        let online = Online {
-            keys,
-            ..Online::default()
-        };
-        assert!(kept(&online, Service::Google) && !kept(&online, Service::Microsoft));
-        assert!(typed_key("abc:fx").is_ok());
-        assert!(typed_key("a b").is_err() && typed_key("").is_err());
     }
 }

@@ -594,6 +594,12 @@ Tools menu
 
 Tools, Translate… translates text on this computer between English, German, French, Italian, Spanish, Russian and Chinese with Firefox's translation models (MPL-2.0); two languages other than English go through English. The first time, Download fetches a direction's model, 37 to 70 MB, from Mozilla's servers (two for a pair through English) and checks it before keeping it in ~/.local/share/medley/models/translate; those servers serve Firefox and may move. Translate keeps the text on the computer. Where Medley may go online, Translate online sends it instead, on a click, to the service chosen in Tools → Settings…, whose terms show there first: DeepL, Google Cloud Translation or Microsoft Translator with your own key, kept in the system keyring through secret-tool, or a LibreTranslate server at the address you give. Recognize text's Translate… hands its text over.
 
+### Assistant…
+
+Tools menu
+
+Tools, Assistant… is a conversation with Claude, by Anthropic, with your own key from the Anthropic Console, which Tools → Settings… keeps in the system keyring (Medley holds no key of its own) beside the model asked, claude-opus-5-5 unless you name another. A message goes online only on Send, with the conversation so far and the paths of the folder shown and the file chosen; Claude may read through Medley's tools the files of a folder (names, dates, sizes, places, tags), a file's facts and the albums, and what they read goes to Anthropic too; photos themselves are never sent. It may propose adding files to an album, which waits for your Allow. Stop ends a message under way, as StegoCode opening does; New conversation starts afresh.
+
 ### Clean metadata… (Tools menu)
 
 Tools menu, a photo's menu · Linux, with the file chooser

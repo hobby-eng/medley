@@ -8,6 +8,7 @@ import { CleanRow } from "editor.slint";
 import { PhotoGrid } from "common/grid.slint";
 import { ColourField, Colours } from "common/colour.slint";
 import { Translation } from "translate.slint";
+import { Assistant, AssistantSettings } from "assistant.slint";
 
 // The frame every dialog shares.
 export component DialogFrame inherits Rectangle {
@@ -655,6 +656,7 @@ export component SettingsDialog inherits DialogFrame {
             }
         }
         if Translation.online && Translation.service > 0 && Translation.key-status != "": Text { text: Translation.key-status; color: Theme.text; wrap: word-wrap; font-size: 12px; }
+        if Assistant.available: AssistantSettings {}
         // The rows below show only with StegoCode; the recorder stays an element, since the
         // dialog's function focuses it, and takes no height without it.
         if root.stegocode: Rule {}

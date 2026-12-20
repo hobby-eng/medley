@@ -4,8 +4,8 @@
 //! requests as the service takes; the key goes in a header, never in an address. Nothing is sent
 //! while StegoCode is open: a request under way when it opens ends, and the translation stops
 //! before the next; Stop, too, ends a translation between requests.
+use super::json::{Request, Wait, header_value, post};
 use serde_json::{Value, json};
-use std::time::Duration;
 
 /// A translation service online.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,8 +26,6 @@ pub const SERVICES: [Service; 4] = [
 
 /// The most characters one translation sends, about forty pages.
 pub const MOST_CHARACTERS: usize = 100_000;
-/// The most bytes an answer may hold.
-const ANSWER_LIMIT: u64 = 8 * 1024 * 1024;
 
 impl Service {
     /// The name Settings keeps.
@@ -123,14 +121,6 @@ pub struct Choice {
     pub region: String,
 }
 
-/// One request to a service: where it goes, its headers and its JSON.
-/// No `Debug`: its headers hold the key.
-struct Request {
-    address: String,
-    headers: Vec<(&'static str, String)>,
-    body: Value,
-}
-
 /// LibreTranslate's address for a translation: HTTPS, or HTTP to this computer only.
 fn libre_address(given: &str) -> Result<String, String> {
     let given = given.trim().trim_end_matches('/');
@@ -171,17 +161,6 @@ fn libre_address(given: &str) -> Result<String, String> {
         return Err(refused());
     }
     Ok(format!("{given}/translate"))
-}
-
-/// A key or region as a header carries it: letters, digits and the marks keys hold.
-fn header_value(value: &str, what: &str) -> Result<String, String> {
-    let value = value.trim();
-    if value.is_empty() || value.len() > 512 || !value.chars().all(|c| c.is_ascii_graphic()) {
-        return Err(format!(
-            "The {what} kept is not one a service takes; enter it again in Settings."
-        ));
-    }
-    Ok(value.to_owned())
 }
 
 /// The request that translates `texts` from one of Translate's languages to another.
@@ -351,22 +330,6 @@ fn batches(
 /// text and key never go anywhere but the address written here or given in Settings.
 /// A server on this computer is reached without the system's proxy, so that plain HTTP never
 /// leaves it.
-fn agent(local: bool) -> &'static ureq::Agent {
-    static AGENTS: [std::sync::OnceLock<ureq::Agent>; 2] =
-        [std::sync::OnceLock::new(), std::sync::OnceLock::new()];
-    AGENTS[usize::from(local)].get_or_init(|| {
-        let config = ureq::Agent::config_builder()
-            // The address is checked above: HTTPS, or HTTP to this computer.
-            .https_only(false)
-            .max_redirects(0)
-            .timeout_connect(Some(Duration::from_secs(10)))
-            .timeout_global(Some(Duration::from_secs(60)))
-            .user_agent(super::USER_AGENT);
-        let config = if local { config.proxy(None) } else { config };
-        config.build().into()
-    })
-}
-
 /// What a service's refusal means to the person.
 fn refusal(service: Service, status: u16) -> String {
     let name = service.name();
@@ -391,48 +354,14 @@ fn refusal(service: Service, status: u16) -> String {
 
 /// Sends one request and reads its answer; StegoCode opening or `stop` ends the wait.
 fn send(service: Service, request: &Request, stop: &dyn Fn() -> bool) -> Result<Value, String> {
-    let local = request.address.starts_with("http://");
-    let mut call = agent(local).post(&request.address);
-    for (name, value) in &request.headers {
-        call = call.header(*name, value);
-    }
-    let body = serde_json::to_vec(&request.body).map_err(|e| e.to_string())?;
-    // Sent on a thread of its own, so that StegoCode opening ends the wait for its answer.
-    let (said, heard) = std::sync::mpsc::channel();
-    let name = service.name();
-    std::thread::Builder::new()
-        .name("viewer-translate-online".into())
-        .spawn(move || {
-            let _ = said.send(call.send(&body[..]));
-        })
-        .map_err(|e| format!("Could not reach {name}: {e}"))?;
-    let sent = loop {
-        match heard.recv_timeout(Duration::from_millis(100)) {
-            Ok(sent) => break sent,
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) if super::held() => {
-                return Err("The translation stopped because StegoCode opened.".into());
-            }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) if stop() => {
-                return Err("The translation was stopped.".into());
-            }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(format!("Could not reach {name}."));
-            }
-        }
-    };
-    let response = sent.map_err(|error| match error {
-        ureq::Error::StatusCode(status) => refusal(service, status),
-        error => format!("Could not reach {}: {error}", service.name()),
-    })?;
-    let bytes = response
-        .into_body()
-        .with_config()
-        .limit(ANSWER_LIMIT)
-        .read_to_vec()
-        .map_err(|e| format!("{}'s answer could not be read: {e}", service.name()))?;
-    serde_json::from_slice(&bytes)
-        .map_err(|_| format!("{}'s answer could not be read.", service.name()))
+    post(
+        request,
+        service.name(),
+        "translation",
+        &|status, _| refusal(service, status),
+        stop,
+        Wait::Short,
+    )
 }
 
 /// Translates `text` paragraph by paragraph, as Translate on this computer does: blank lines
