@@ -66,6 +66,7 @@ pub fn play(
     from: f64,
     (width, height): (u32, u32),
     sound: bool,
+    speed: f64,
 ) -> Result<Playing, String> {
     if !can_play() {
         return Err(NO_FFMPEG.into());
@@ -82,18 +83,30 @@ pub fn play(
     } else {
         &[]
     };
+    // Read at the pace it plays, or faster or slower by `speed`: the frames come as they are
+    // read, and the sound is stretched to match, its pitch kept.
+    let speed = speed.clamp(0.5, 2.0);
+    let rate = format!("{speed:.2}");
+    let pace: &[&OsStr] = if (speed - 1.0).abs() < 1e-6 {
+        &["-re".as_ref()]
+    } else if version_at_least(5, 0) {
+        &["-readrate".as_ref(), rate.as_ref()]
+    } else {
+        return Err("Speeds other than 1× need FFmpeg 5 or later.".into());
+    };
+    let tempo = format!("atempo={speed:.2}");
     let start = |tail: &[&OsStr]| {
-        let head: [&OsStr; 6] = [
+        let head: [&OsStr; 5] = [
             "-v".as_ref(),
             "error".as_ref(),
             "-nostdin".as_ref(),
             "-protocol_whitelist".as_ref(),
             "file".as_ref(),
-            "-re".as_ref(),
         ];
         let input: [&OsStr; 4] = ["-ss".as_ref(), from.as_ref(), "-i".as_ref(), path];
         super::desktop::detached(FFMPEG)
             .args(head)
+            .args(pace)
             .args(burst)
             .args(input)
             .args(tail)
@@ -127,6 +140,8 @@ pub fn play(
             "-vn".as_ref(),
             "-sn".as_ref(),
             "-dn".as_ref(),
+            "-af".as_ref(),
+            tempo.as_ref(),
             "-ac".as_ref(),
             "2".as_ref(),
             "-ar".as_ref(),
@@ -139,20 +154,64 @@ pub fn play(
     Ok(playing)
 }
 
+/// The video's frame at `at` seconds, whole and upright as it plays, as PNG: for a snapshot or
+/// a face looked for in it.
+pub fn snapshot(path: &Path, at: f64) -> Result<Vec<u8>, String> {
+    let path = absolute(path)?;
+    let at = format!("{:.3}", at.max(0.0));
+    let arguments: [&OsStr; 18] = [
+        "-v".as_ref(),
+        "error".as_ref(),
+        "-nostdin".as_ref(),
+        "-protocol_whitelist".as_ref(),
+        "file".as_ref(),
+        "-threads".as_ref(),
+        "1".as_ref(),
+        "-ss".as_ref(),
+        at.as_ref(),
+        "-i".as_ref(),
+        path,
+        "-frames:v".as_ref(),
+        "1".as_ref(),
+        "-f".as_ref(),
+        "image2pipe".as_ref(),
+        "-vcodec".as_ref(),
+        "png".as_ref(),
+        "-".as_ref(),
+    ];
+    match run(FFMPEG, &arguments, NO_FFMPEG) {
+        Ok(png) if !png.is_empty() => Ok(png),
+        Ok(_) => Err("The video gives no frame there.".into()),
+        Err(Failure::Final(why) | Failure::Later(why)) => Err(why),
+    }
+}
+
 /// Whether this FFmpeg takes `-readrate_initial_burst`: 6.1 and later, and builds from its
 /// sources, which name no release.
 fn sends_no_burst() -> bool {
-    static KNOWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *KNOWN.get_or_init(|| {
+    version_at_least(6, 1)
+}
+
+/// Whether this FFmpeg is at least `major`.`minor`, or a build from its sources; asked once.
+fn version_at_least(major: u32, minor: u32) -> bool {
+    static SAID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let said = SAID.get_or_init(|| {
         let arguments: [&OsStr; 2] = ["-hide_banner".as_ref(), "-version".as_ref()];
         run(FFMPEG, &arguments, NO_FFMPEG)
-            .ok()
-            .is_some_and(|said| takes_burst(&String::from_utf8_lossy(&said)))
-    })
+            .map(|said| String::from_utf8_lossy(&said).into_owned())
+            .unwrap_or_default()
+    });
+    is_at_least(said, major, minor)
 }
 
 /// Whether the version FFmpeg names is 6.1 or later, or a build from its sources.
+#[cfg(test)]
 fn takes_burst(said: &str) -> bool {
+    is_at_least(said, 6, 1)
+}
+
+/// Whether the version FFmpeg names is at least `wanted`.`least`, or a build from its sources.
+fn is_at_least(said: &str, wanted: u32, least: u32) -> bool {
     let Some(version) = said
         .lines()
         .next()
@@ -169,7 +228,7 @@ fn takes_burst(said: &str) -> bool {
         .split(|c: char| !c.is_ascii_digit())
         .map(|part| part.parse::<u32>().unwrap_or(0));
     let (major, minor) = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
-    (major, minor) >= (6, 1)
+    (major, minor) >= (wanted, least)
 }
 
 /// The size a video shows at: its first video stream's pixels, widened or narrowed as its
@@ -477,7 +536,7 @@ mod tests {
             if !made.success() {
                 return Ok(());
             }
-            let mut playing = play(&path, 0.0, (32, 32), true)?;
+            let mut playing = play(&path, 0.0, (32, 32), true, 1.0)?;
             let mut frame = vec![0u8; 32 * 32 * 4];
             playing
                 .frames
@@ -495,7 +554,18 @@ mod tests {
                 frame.chunks(4).any(|pixel| pixel[..3] != [0, 0, 0]),
                 "the picture"
             );
-            assert!(play(Path::new("relative.mkv"), 0.0, (32, 32), false).is_err());
+            assert!(play(Path::new("relative.mkv"), 0.0, (32, 32), false, 1.0).is_err());
+            let shot = snapshot(&path, 0.5)?;
+            let read = image::load_from_memory(&shot).map_err(|e| e.to_string())?;
+            assert_eq!((read.width(), read.height()), (64, 48), "the frame whole");
+            // Twice as fast, the frames still come.
+            let mut fast = play(&path, 0.0, (32, 32), false, 2.0)?;
+            fast.frames
+                .stdout
+                .take()
+                .ok_or("no frames")?
+                .read_exact(&mut frame)
+                .map_err(|e| e.to_string())?;
             Ok(())
         })();
         std::fs::remove_dir_all(&base).map_err(|e| e.to_string())?;

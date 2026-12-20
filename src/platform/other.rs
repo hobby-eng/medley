@@ -586,8 +586,13 @@ pub mod video {
         _from: f64,
         _size: (u32, u32),
         _sound: bool,
+        _speed: f64,
     ) -> Result<crate::platform::video::Playing, String> {
         Err("Medley plays videos through FFmpeg on Linux only, so far.".into())
+    }
+
+    pub fn snapshot(_path: &Path, _at: f64) -> Result<Vec<u8>, String> {
+        Err("Medley takes a video's frames through FFmpeg on Linux only, so far.".into())
     }
 
     pub fn still(

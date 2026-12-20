@@ -459,7 +459,10 @@ export component RenameAllDialog inherits DialogFrame {
         Text { text: (root.photos == 1 ? "1 photo" : root.photos + " photos") + (root.selection ? " selected" : " of the list") + ", in the order shown. Each keeps its folder and its extension."; color: Theme.soft; wrap: word-wrap; }
         Caption { text: "Name pattern"; height: 16px; font-size: 11px; }
         field := LineField { text <=> root.template; edited => { root.preview(); } accepted => { if root.problem == "" { root.rename(); } } }
-        Text { text: "{name} old name · {n} number · {date} 2026-04-10 · {year} {month} {day} · {time} 10-30 · {folder} folder name"; color: Theme.muted; wrap: word-wrap; font-size: 11px; }
+        Text {
+            text: "Type the new name; each word in braces is filled in for every photo: {name} its old name · {n} its number in the order shown · {date} the day it was taken, 2026-04-10 · {year} {month} {day} · {time} 10-30 · {folder} its folder's name. For example Trip-{date}-{n} gives Trip-2026-04-10-001.jpg. Not a regular expression: the rest stays as typed.";
+            color: Theme.soft; wrap: word-wrap; font-size: 12px;
+        }
         HorizontalLayout { spacing: 12px; height: 32px;
             Caption { text: "First number"; }
             SpinBox { width: 112px; minimum: 0; maximum: 999999; value <=> root.first-number; edited => { root.preview(); } }

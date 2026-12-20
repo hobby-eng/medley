@@ -530,7 +530,15 @@ impl Library {
 
     /// Looks for faces in every listed photo, for `intent`.
     fn search_faces(&mut self, ui: &Main, intent: Intent) {
-        let paths = self.photo_paths();
+        let listed = self.photo_paths();
+        let mut paths = listed.clone();
+        // A video's frame, kept apart, is looked through with the photos, though the list does
+        // not hold it.
+        if let Intent::Face(photo) = &intent
+            && !paths.contains(photo)
+        {
+            paths.push(photo.clone());
+        }
         if paths.is_empty() {
             ui.global::<Organizer>()
                 .set_people_note("Open a folder or an album to find the people in it.".into());
@@ -545,7 +553,7 @@ impl Library {
             .set_people_note(note.clone().into());
         ui.set_browser_status(note.into());
         self.faces.intent = Some(intent);
-        self.faces.listing.clone_from(&paths);
+        self.faces.listing = listed;
         match self.faces.thread() {
             Ok(thread) => {
                 let g = thread.search.fetch_add(1, Ordering::Relaxed) + 1;
@@ -553,6 +561,12 @@ impl Library {
             }
             Err(error) => ui.set_browser_status(error.into()),
         }
+    }
+
+    /// Find photos with this face for a video's frame, kept apart: the listed photos with the
+    /// frame's largest face.
+    pub(super) fn find_face_in(&mut self, ui: &Main, frame: PathBuf) {
+        self.search_faces(ui, Intent::Face(frame));
     }
 
     /// Carries out a face command of the menus.
@@ -563,9 +577,23 @@ impl Library {
                     ui.set_browser_status("Choose a photo with a face first.".into());
                     return;
                 };
-                if self.face_models_ready(ui) {
-                    self.search_faces(ui, Intent::Face(photo));
+                if !self.face_models_ready(ui) {
+                    return;
                 }
+                // A video's face is looked for in the frame shown: where it stands when it plays
+                // or is paused, else a second in.
+                if crate::files::kind_of(&photo) == Some(crate::files::FileKind::Video) {
+                    let playback = ui.global::<crate::workspaces::viewer::Playback>();
+                    let at = if playback.get_playing() {
+                        f64::from(playback.get_position())
+                    } else {
+                        1.0
+                    };
+                    ui.set_browser_status("Taking the frame to look for its face…".into());
+                    self.send(ui, super::io::Request::FaceFrame(photo, at));
+                    return;
+                }
+                self.search_faces(ui, Intent::Face(photo));
             }
             Command::RotateAuto => {
                 let Some(photo) = self.selected.clone() else {
@@ -684,8 +712,23 @@ impl Library {
     /// Shows the people found, or the photos with the chosen face.
     fn show_found(&mut self, ui: &Main, intent: Option<Intent>, indexed: Indexed) {
         let found = &indexed.found;
-        // Either search groups the faces of the photos listed: Take out and People use them.
-        self.faces.groups = indexed.people.clone();
+        // Either search groups the faces of the photos listed: Take out and People use them. A
+        // video's frame kept apart is no photo of the list, and no group holds it.
+        let listed = self.photo_paths();
+        self.faces.groups = indexed
+            .people
+            .iter()
+            .map(|group| super::io::faces::Group {
+                photos: group
+                    .photos
+                    .iter()
+                    .filter(|p| listed.contains(p))
+                    .cloned()
+                    .collect(),
+                face: group.face.clone(),
+            })
+            .filter(|group| !group.photos.is_empty())
+            .collect();
         match intent {
             Some(Intent::People) => {
                 self.read_names();
@@ -712,8 +755,11 @@ impl Library {
                     ui.set_browser_status("No face was found in this photo.".into());
                     return;
                 };
+                let listed = self.photo_paths();
                 let photos: BTreeSet<PathBuf> = found
                     .iter()
+                    // A video's frame kept apart is no photo of the list.
+                    .filter(|(path, _)| *path != photo || listed.contains(path))
                     .filter(|(_, faces)| {
                         faces
                             .iter()

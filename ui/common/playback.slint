@@ -13,7 +13,16 @@ export global Playback {
     in property <float> position;
     in property <float> duration;
     in property <string> time;
+    // How fast it plays, 1 its own pace, and how loud, 0 to 1.
+    in property <float> speed: 1;
+    in-out property <float> volume: 1;
     callback toggle();
+    // Goes back or on by this many seconds.
+    callback skip(float);
+    callback next-speed();
+    callback volume-changed(float);
+    // Keeps the frame shown as a new picture beside the video.
+    callback snapshot();
     // A place to go to, as a share of the length from 0 to 1.
     callback seek(float);
     callback stop();
@@ -53,7 +62,15 @@ export component VideoLayer inherits Rectangle {
         HorizontalLayout {
             padding-left: 8px;
             padding-right: 8px;
-            spacing: 10px;
+            spacing: 8px;
+            Rectangle {
+                width: 30px;
+                accessible-role: button;
+                accessible-label: "Back ten seconds";
+                accessible-action-default => { Playback.skip(-10); }
+                Text { text: "↺10"; color: Theme.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { mouse-cursor: pointer; clicked => { Playback.skip(-10); } }
+            }
             Rectangle {
                 width: 28px;
                 accessible-role: button;
@@ -61,6 +78,14 @@ export component VideoLayer inherits Rectangle {
                 accessible-action-default => { Playback.toggle(); }
                 Text { text: Playback.paused ? "▶" : "❚❚"; color: Theme.text; font-size: 15px; horizontal-alignment: center; vertical-alignment: center; }
                 TouchArea { mouse-cursor: pointer; clicked => { Playback.toggle(); } }
+            }
+            Rectangle {
+                width: 30px;
+                accessible-role: button;
+                accessible-label: "On ten seconds";
+                accessible-action-default => { Playback.skip(10); }
+                Text { text: "10↻"; color: Theme.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { mouse-cursor: pointer; clicked => { Playback.skip(10); } }
             }
             bar := Rectangle {
                 horizontal-stretch: 1;
@@ -87,6 +112,53 @@ export component VideoLayer inherits Rectangle {
                 }
             }
             Text { text: Playback.time; color: Theme.soft; font-size: 12px; vertical-alignment: center; }
+            Rectangle {
+                width: 40px;
+                accessible-role: button;
+                accessible-label: "Speed " + Playback.speed;
+                accessible-action-default => { Playback.next-speed(); }
+                Text { text: Playback.speed + "×"; color: Theme.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { mouse-cursor: pointer; clicked => { Playback.next-speed(); } }
+            }
+            // Sound: a click on the speaker mutes or gives it back; the bar sets how loud.
+            Rectangle {
+                width: 22px;
+                property <float> before: 1;
+                accessible-role: button;
+                accessible-label: Playback.volume > 0 ? "Mute" : "Sound on";
+                Text { text: Playback.volume > 0 ? "🔊" : "🔇"; color: Theme.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        if Playback.volume > 0 { parent.before = Playback.volume; Playback.volume-changed(0); } else { Playback.volume-changed(Math.max(0.1, parent.before)); }
+                    }
+                }
+            }
+            loud := Rectangle {
+                width: 70px;
+                accessible-role: slider;
+                accessible-label: "Volume";
+                accessible-value: Math.round(Playback.volume * 100) + "%";
+                Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; background: Theme.line; }
+                Rectangle { x: 0px; y: (parent.height - 4px) / 2; height: 4px; width: parent.width * Playback.volume; border-radius: 2px; background: Theme.accent; }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    pointer-event(event) => {
+                        if event.kind == PointerEventKind.down || (event.kind == PointerEventKind.move && self.pressed) {
+                            Playback.volume-changed(Math.max(0, Math.min(1, self.mouse-x / loud.width)));
+                        }
+                    }
+                    moved => { if self.pressed { Playback.volume-changed(Math.max(0, Math.min(1, self.mouse-x / loud.width))); } }
+                }
+            }
+            Rectangle {
+                width: 26px;
+                accessible-role: button;
+                accessible-label: "Keep this frame";
+                accessible-action-default => { Playback.snapshot(); }
+                Text { text: "📷"; color: Theme.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { mouse-cursor: pointer; clicked => { Playback.snapshot(); } }
+            }
             Rectangle {
                 width: 28px;
                 accessible-role: button;

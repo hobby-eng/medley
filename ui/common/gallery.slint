@@ -299,6 +299,8 @@ export component Gallery inherits FocusScope {
         // The large photo has no lines: up and down step through the photos.
         if e.text == Key.DownArrow { if root.view == 3 { root.go(root.selected + 1); } else { root.go-lines(1, 0); } return accept; }
         if e.text == Key.UpArrow { if root.view == 3 { root.go(root.selected - 1); } else { root.go-lines(-1, 0); } return accept; }
+        // A video under way goes back or on ten seconds with the arrows.
+        if Playback.playing && root.view == 3 && (e.text == Key.LeftArrow || e.text == Key.RightArrow) { Playback.skip(e.text == Key.LeftArrow ? -10 : 10); return accept; }
         // Space plays or pauses a video in Preview.
         if e.text == " " && root.view == 3 && root.selected >= 0 && root.selected < root.rows.length && root.rows[root.selected].kind == 3 && Playback.available { Playback.toggle(); return accept; }
         // The large photo of many frames leaves Page Up and Page Down to step through them.

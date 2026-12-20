@@ -60,6 +60,33 @@ struct Started {
     running: Running,
 }
 
+/// How loud the sound plays, 0 to 1, shared with the thread that carries it, so a change is
+/// heard at once.
+#[derive(Clone)]
+struct Loudness(Arc<std::sync::atomic::AtomicU32>);
+
+impl Default for Loudness {
+    fn default() -> Self {
+        Self(Arc::new(std::sync::atomic::AtomicU32::new(
+            1.0_f32.to_bits(),
+        )))
+    }
+}
+
+impl Loudness {
+    fn get(&self) -> f32 {
+        f32::from_bits(self.0.load(Ordering::Relaxed))
+    }
+
+    fn set(&self, volume: f32) {
+        self.0
+            .store(volume.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+    }
+}
+
+/// The speeds offered, in the order a click steps through them.
+const SPEEDS: [f64; 4] = [1.0, 1.5, 2.0, 0.5];
+
 /// What a start on its thread leaves for the window.
 type Slot = Arc<Mutex<Option<Result<Started, String>>>>;
 
@@ -72,7 +99,6 @@ struct Coming {
 
 /// The player of one window: the video and where it stands. The video is known by its file, as
 /// its row moves when the list is sorted again.
-#[derive(Default)]
 struct Player {
     path: Option<PathBuf>,
     /// The frames' size and the length, known once asked.
@@ -81,13 +107,33 @@ struct Player {
     at: f64,
     running: Option<Running>,
     coming: Option<Coming>,
+    /// How fast it plays, 1 the video's own pace, and how loud.
+    speed: f64,
+    loudness: Loudness,
+}
+
+impl Default for Player {
+    fn default() -> Self {
+        Self {
+            path: None,
+            shape: None,
+            at: 0.0,
+            running: None,
+            coming: None,
+            speed: 1.0,
+            loudness: Loudness::default(),
+        }
+    }
 }
 
 impl Player {
-    /// A player for the video at `path`, standing at its start.
-    fn new(path: PathBuf) -> Self {
+    /// A player for the video at `path`, standing at its start, as fast and as loud as the one
+    /// before.
+    fn new(path: PathBuf, before: &Self) -> Self {
         Self {
             path: Some(path),
+            speed: before.speed,
+            loudness: before.loudness.clone(),
             ..Self::default()
         }
     }
@@ -106,7 +152,7 @@ impl Player {
     fn position(&self) -> f64 {
         let duration = self.duration();
         match &self.running {
-            Some(running) => running.from + running.started.elapsed().as_secs_f64(),
+            Some(running) => running.from + running.started.elapsed().as_secs_f64() * self.speed,
             None => self.at,
         }
         .min(if duration > 0.0 { duration } else { f64::MAX })
@@ -121,6 +167,7 @@ impl Player {
         self.running = None;
         self.at = from;
         let known = self.shape;
+        let (speed, loudness) = (self.speed, self.loudness.clone());
         let slot: Slot = Arc::default();
         let given = slot.clone();
         let spawned = std::thread::Builder::new()
@@ -131,7 +178,7 @@ impl Player {
                 if Arc::strong_count(&given) == 1 {
                     return;
                 }
-                let started = begin(&path, from, shape.0).map(|running| Started {
+                let started = begin(&path, from, shape.0, speed, loudness).map(|running| Started {
                     shape: known.is_none().then_some(shape),
                     running,
                 });
@@ -197,9 +244,13 @@ impl Player {
         self.coming = None;
     }
 
-    /// Stops the video and lets it go.
+    /// Stops the video and lets it go, keeping how fast and how loud it played.
     fn stop(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            speed: self.speed,
+            loudness: self.loudness.clone(),
+            ..Self::default()
+        };
     }
 }
 
@@ -223,9 +274,15 @@ fn measure(path: &std::path::Path) -> ((u32, u32), f64) {
 
 /// Starts FFmpeg from `from` seconds with the sound player before it, and the threads that
 /// carry the frames and the sound.
-fn begin(path: &std::path::Path, from: f64, size: (u32, u32)) -> Result<Running, String> {
+fn begin(
+    path: &std::path::Path,
+    from: f64,
+    size: (u32, u32),
+    speed: f64,
+    loudness: Loudness,
+) -> Result<Running, String> {
     let mut speaker = open_speaker();
-    let playing = crate::platform::video::play(path, from, size, speaker.is_some());
+    let playing = crate::platform::video::play(path, from, size, speaker.is_some(), speed);
     let mut playing = match playing {
         Ok(playing) => playing,
         Err(error) => {
@@ -257,11 +314,76 @@ fn begin(path: &std::path::Path, from: f64, size: (u32, u32)) -> Result<Running,
         // Ends when FFmpeg or the sound player is stopped, whichever comes first.
         let _ = std::thread::Builder::new()
             .name("viewer-video-sound".into())
-            .spawn(move || {
-                let _ = std::io::copy(&mut sound, &mut input);
-            });
+            .spawn(move || carry_sound(&mut sound, &mut input, &loudness));
     }
     Ok(running)
+}
+
+/// Carries 16-bit samples from FFmpeg to the sound player, each as loud as `loudness` says when
+/// it passes; ends when either side is stopped.
+fn carry_sound(sound: &mut impl Read, speaker: &mut impl std::io::Write, loudness: &Loudness) {
+    let mut buffer = vec![0u8; 8192];
+    // A sample split between two reads waits for its second byte.
+    let mut held: Option<u8> = None;
+    loop {
+        let start = usize::from(held.is_some());
+        if let Some(byte) = held.take() {
+            buffer[0] = byte;
+        }
+        let read = match sound.read(&mut buffer[start..]) {
+            Ok(0) | Err(_) => return,
+            Ok(read) => read + start,
+        };
+        let whole = read / 2 * 2;
+        if whole < read {
+            held = Some(buffer[whole]);
+        }
+        let volume = loudness.get();
+        if volume < 0.999 {
+            for pair in buffer[..whole].as_chunks_mut::<2>().0 {
+                let sample = f32::from(i16::from_le_bytes(*pair)) * volume;
+                #[expect(clippy::cast_possible_truncation, reason = "within i16 by the volume")]
+                let quieter = sample.round() as i16;
+                *pair = quieter.to_le_bytes();
+            }
+        }
+        if speaker.write_all(&buffer[..whole]).is_err() {
+            return;
+        }
+    }
+}
+
+/// The next speed of `SPEEDS` after `now`.
+fn next_speed(now: f64) -> f64 {
+    let at = SPEEDS
+        .iter()
+        .position(|speed| (speed - now).abs() < 1e-6)
+        .unwrap_or(0);
+    SPEEDS[(at + 1) % SPEEDS.len()]
+}
+
+/// Takes the frame at `at` seconds whole and writes it beside the video as a new PNG named for
+/// the video and the time; says where.
+fn snapshot(video: &std::path::Path, at: f64) -> Result<String, String> {
+    let png = crate::platform::video::snapshot(video, at)?;
+    let folder = video.parent().ok_or("The video has no folder.")?;
+    let stem = video.file_stem().map_or_else(
+        || "video".to_owned(),
+        |stem| stem.to_string_lossy().into_owned(),
+    );
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "whole seconds"
+    )]
+    let seconds = at.max(0.0).round() as u64;
+    let name = format!("{stem}-frame-{}m{:02}s", seconds / 60, seconds % 60);
+    let target = crate::files::free_name_in(folder, &name, "png");
+    crate::files::publish_copy(&target, &png, video)?;
+    Ok(format!(
+        "The frame is kept as {}.",
+        crate::files::label(&target)
+    ))
 }
 
 /// The system's sound player, where Medley plays sound; none otherwise, and the video is silent.
@@ -319,6 +441,9 @@ fn show(ui: &Main, player: &Player) {
     playback.set_position(player.position() as f32);
     #[expect(clippy::cast_possible_truncation, reason = "seconds shown")]
     playback.set_duration(player.duration() as f32);
+    #[expect(clippy::cast_possible_truncation, reason = "a speed shown")]
+    playback.set_speed(player.speed as f32);
+    playback.set_volume(player.loudness.get());
     playback.set_time(
         format!(
             "{} / {}",
@@ -424,7 +549,8 @@ pub(super) fn wire(ui: &Main, chosen: impl Fn(&Main) -> Option<PathBuf> + 'stati
                 // Another video chosen since this one stopped starts that one.
                 if !fresh.as_ref().is_some_and(|fresh| player.holds(fresh)) {
                     let Some(path) = fresh else { return };
-                    *player = Player::new(path);
+                    let next = Player::new(path, &player);
+                    *player = next;
                 }
                 let at = player.at;
                 player.start(at);
@@ -448,6 +574,70 @@ pub(super) fn wire(ui: &Main, chosen: impl Fn(&Main) -> Option<PathBuf> + 'stati
                 player.at = at;
             }
             after(&ui, &player);
+        });
+    }
+    {
+        let (weak, player, after) = (ui.as_weak(), player.clone(), after.clone());
+        playback.on_skip(move |seconds| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut player = player.borrow_mut();
+            if player.path.is_none() {
+                return;
+            }
+            let duration = player.duration();
+            let mut at = (player.position() + f64::from(seconds)).max(0.0);
+            if duration > 0.0 {
+                at = at.min(duration);
+            }
+            if player.going() {
+                player.start(at);
+            } else {
+                player.at = at;
+            }
+            after(&ui, &player);
+        });
+    }
+    {
+        let (weak, player, after) = (ui.as_weak(), player.clone(), after.clone());
+        playback.on_next_speed(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut player = player.borrow_mut();
+            let at = player.position();
+            player.speed = next_speed(player.speed);
+            // Under way, it goes on from where it stands at the new pace.
+            if player.going() {
+                player.start(at);
+            }
+            after(&ui, &player);
+        });
+    }
+    {
+        let (weak, player) = (ui.as_weak(), player.clone());
+        playback.on_volume_changed(move |volume| {
+            let Some(ui) = weak.upgrade() else { return };
+            let player = player.borrow();
+            player.loudness.set(volume);
+            ui.global::<Playback>().set_volume(player.loudness.get());
+        });
+    }
+    {
+        let (weak, player) = (ui.as_weak(), player.clone());
+        playback.on_snapshot(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let player = player.borrow();
+            let Some(video) = player.path.clone() else {
+                return;
+            };
+            let at = player.position();
+            ui.set_browser_status("Taking the frame…".into());
+            let weak = ui.as_weak();
+            let _ = std::thread::Builder::new()
+                .name("viewer-video-frame".into())
+                .spawn(move || {
+                    let said = snapshot(&video, at).unwrap_or_else(|error| error);
+                    let _ =
+                        weak.upgrade_in_event_loop(move |ui| ui.set_browser_status(said.into()));
+                });
         });
     }
     {
@@ -503,7 +693,7 @@ mod tests {
             .status()
             .is_ok_and(|status| status.success());
         if made {
-            let mut player = Player::new(path.clone());
+            let mut player = Player::new(path.clone(), &Player::default());
             player.start(0.0);
             let waited = Instant::now();
             while player.running.is_none() && waited.elapsed() < Duration::from_secs(20) {
@@ -528,6 +718,34 @@ mod tests {
             assert!(!player.going() && player.at >= 0.0);
         }
         std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn the_sound_follows_the_volume_and_the_speeds_go_round() {
+        let samples: Vec<u8> = [1000i16, -2000, 3000]
+            .iter()
+            .flat_map(|s| s.to_le_bytes())
+            .collect();
+        let loudness = Loudness::default();
+        loudness.set(0.5);
+        let mut out = Vec::new();
+        carry_sound(&mut &samples[..], &mut out, &loudness);
+        let heard: Vec<i16> = out
+            .chunks(2)
+            .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        assert_eq!(heard, [500, -1000, 1500]);
+        loudness.set(3.0);
+        assert!(
+            (loudness.get() - 1.0).abs() < f32::EPSILON,
+            "never louder than the video"
+        );
+        assert!((next_speed(1.0) - 1.5).abs() < 1e-9);
+        assert!((next_speed(0.5) - 1.0).abs() < 1e-9, "round again");
+        assert!(
+            (next_speed(0.7) - 1.5).abs() < 1e-9,
+            "an unknown speed starts over"
+        );
     }
 
     #[test]

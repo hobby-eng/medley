@@ -661,6 +661,11 @@ impl Library {
             ),
             Event::TextBox(g, shown) if g == selection => commands::show_text_box(ui, shown),
             Event::Borders(g, area) if g == selection => commands::show_borders(ui, area),
+            #[cfg(feature = "faces")]
+            Event::FaceFrame(frame) => match frame {
+                Ok(frame) => self.find_face_in(ui, frame),
+                Err(error) => ui.set_browser_status(error.into()),
+            },
             Event::Meta(g, photo, found) if g == selection => {
                 // Its sidecar is written only when Medley wrote it, or there is none yet.
                 let beside = self

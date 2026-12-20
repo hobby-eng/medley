@@ -169,6 +169,9 @@ pub(super) enum Request {
     SplitScans(u64),
     /// Read the description, author, copyright, date and keywords of photo `g` at this path.
     ReadMeta(u64, PathBuf),
+    /// Find photos with this face on a video: its frame at these seconds, kept for the search.
+    #[cfg(feature = "faces")]
+    FaceFrame(PathBuf, f64),
     /// Edit metadata's values: these, by their place in the list, into a new copy; then each
     /// form's fields the person changed, as it was opened and as it is now, into its standard.
     WriteTags(
@@ -181,6 +184,34 @@ pub(super) enum Request {
         )>,
     ),
 }
+/// A video's frame at `at` seconds, kept as a PNG in Medley's own cache folder (only this account
+/// can read it) for Find photos with this face; the frames kept before go.
+#[cfg(feature = "faces")]
+fn face_frame(video: &std::path::Path, at: f64) -> Result<PathBuf, String> {
+    if thumbnails::held() {
+        return Err("Close StegoCode first: Medley reads and writes nothing meanwhile.".into());
+    }
+    let png = crate::platform::video::snapshot(video, at)?;
+    let folder = files::base_folder(files::BaseFolder::Cache)
+        .ok_or("No cache folder to keep the frame in.")?
+        .join("medley")
+        .join("face-frames");
+    files::owner::folder(&folder)?;
+    if let Ok(entries) = std::fs::read_dir(&folder) {
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with("frame-") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.as_nanos());
+    let path = folder.join(format!("frame-{stamp}.png"));
+    files::owner::replace(&path, &png, files::owner::Flush::Synced)?;
+    Ok(path)
+}
+
 /// Writes `copy_of` the photo into a new file and says where; `Ok` with the reason when
 /// nothing was written, `Err` only when the chooser itself failed.
 fn write_meta(
@@ -297,6 +328,9 @@ pub(super) struct Inspection {
     pub properties: Vec<properties::Line>,
 }
 pub(super) enum Event {
+    /// A video's frame kept for Find photos with this face, or why not.
+    #[cfg(feature = "faces")]
+    FaceFrame(Result<PathBuf, String>),
     /// Join images' canvas, opened, or why not.
     Canvas(Result<Box<convert::CanvasOpened>, String>),
     /// Canvas number `u64` written, or why not, as the status says it.
@@ -746,6 +780,10 @@ impl Worker {
                 convert::split_scan(&events, session.path(), &session.render()?)?;
             }
             Request::OpenHex(photo) => share::open_hex(&self.events, photo)?,
+            #[cfg(feature = "faces")]
+            Request::FaceFrame(video, at) => {
+                send(&self.events, Event::FaceFrame(face_frame(&video, at)))?;
+            }
             Request::OpenCanvas(paths, sheet, jpeg) => {
                 let events = self.events.clone();
                 std::thread::Builder::new()

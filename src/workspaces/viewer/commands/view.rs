@@ -288,9 +288,12 @@ pub(super) const ENTRIES: &[Entry] = &[
             "View, Photos as shows the photos as a grid of thumbnails, a list, a table, a large \
              preview with a filmstrip, or large tiles (Ctrl+1 to Ctrl+5). In Preview a video \
              plays in Medley, with its sound, through FFmpeg where it is installed: Play (or \
-             Space) starts it, Pause holds it, a click on the bar goes to that place and Stop \
-             ends it; it stops when another photo is chosen, the view changes or StegoCode \
-             opens.",
+             Space) starts it, Pause holds it, ↺10 and 10↻ (or the arrows) go back or on ten \
+             seconds, a click on the bar goes to that place, the speed button steps through 1×, \
+             1.5×, 2× and 0.5×, the speaker mutes and the bar beside it sets how loud, the \
+             camera keeps the frame shown, whole, as a new PNG beside the video, and Stop ends \
+             it; it stops when another photo is chosen, the view changes or StegoCode opens. Find \
+             photos with this face on a video looks for the face in the frame where it stands.",
         ),
         ..Entry::submenu(Command::PhotosAs, "Photos as")
     },

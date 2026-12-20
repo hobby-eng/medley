@@ -288,7 +288,11 @@ fn index(
             // this search and is tried again in the next.
             _ => match read(path).and_then(|photo| describe(models, &photo)) {
                 Ok(faces) => {
-                    if let Some(stamp) = stamp {
+                    // A video's frame, kept only for one search, is not remembered.
+                    let passing = path
+                        .parent()
+                        .is_some_and(|folder| folder.ends_with("face-frames"));
+                    if let Some(stamp) = stamp.filter(|_| !passing) {
                         cache.insert(path.clone(), (stamp, faces.clone()));
                         changed = true;
                     }
