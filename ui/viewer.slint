@@ -5,7 +5,7 @@ import { Theme } from "common/theme.slint";
 import { Picker, Cell } from "common/widgets.slint";
 import { Action, Caption, Heading, Rule, Fact } from "common/browser.slint";
 import { Gallery, Filmstrip, PhotoRow, PhotoLine, LineMetrics, FolderRow } from "common/gallery.slint";
-import { MenuPanel, MenuList, MenuRows, MenuState, Choices, Command } from "common/menus.slint";
+import { MenuPanel, MenuList, MenuRows, MenuState, Choices, Command, ScrollingMenu } from "common/menus.slint";
 import { Filters, FilterBar } from "filters.slint";
 import { Panels } from "common/panels.slint";
 import { Organizer } from "common/organize.slint";
@@ -604,7 +604,7 @@ export component Viewer inherits Rectangle {
         // A menu taller than the window scrolls.
         height: Math.min(MenuRows.top-height, root.height);
         close-policy: close-on-click-outside;
-        MenuPanel { Flickable { content-height: MenuRows.top-height; MenuList { width: parent.width; rows: MenuRows.top; pick(r) => { album-menu.close(); MenuRows.chosen(r); } } } }
+        ScrollingMenu { content-height: MenuRows.top-height; rows: MenuRows.top; pick(r) => { album-menu.close(); MenuRows.chosen(r); } }
     }
     collection-menu := PopupWindow {
         x: root.menu-x;
@@ -613,7 +613,7 @@ export component Viewer inherits Rectangle {
         // A menu taller than the window scrolls.
         height: Math.min(MenuRows.top-height, root.height);
         close-policy: close-on-click-outside;
-        MenuPanel { Flickable { content-height: MenuRows.top-height; MenuList { width: parent.width; rows: MenuRows.top; pick(r) => { collection-menu.close(); MenuRows.chosen(r); } } } }
+        ScrollingMenu { content-height: MenuRows.top-height; rows: MenuRows.top; pick(r) => { collection-menu.close(); MenuRows.chosen(r); } }
     }
     // The photo's menu at a window position, from a tile, the shown photo or the filmstrip. A right
     // click inside the selection keeps it; elsewhere it chooses that one photo.
@@ -632,7 +632,7 @@ export component Viewer inherits Rectangle {
         // A menu taller than the window scrolls.
         height: Math.min(MenuRows.top-height, root.height);
         close-policy: close-on-click-outside;
-        MenuPanel { Flickable { content-height: MenuRows.top-height; MenuList { width: parent.width; rows: MenuRows.top; pick(r) => { context-menu.close(); MenuRows.chosen(r); } } } }
+        ScrollingMenu { content-height: MenuRows.top-height; rows: MenuRows.top; pick(r) => { context-menu.close(); MenuRows.chosen(r); } }
     }
     // While photos are dragged, the whole view follows the pointer, so that a drag whose photo
     // lost hold of it, its cell drawn anew or another button let go, still ends where the

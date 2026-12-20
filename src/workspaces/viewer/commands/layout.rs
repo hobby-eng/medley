@@ -10,6 +10,8 @@ pub(super) struct Row {
     pub(super) command: C,
     pub(super) title: Option<&'static str>,
     pub(super) keys: Option<&'static str>,
+    /// Shown only while it can run, as a row that belongs to a moment, such as split view's.
+    pub(super) of_the_moment: bool,
 }
 
 const fn row(command: C) -> Row {
@@ -17,6 +19,7 @@ const fn row(command: C) -> Row {
         command,
         title: None,
         keys: None,
+        of_the_moment: false,
     }
 }
 
@@ -30,6 +33,12 @@ impl Row {
     const fn keyed(self, keys: &'static str) -> Self {
         Self {
             keys: Some(keys),
+            ..self
+        }
+    }
+    const fn of_the_moment(self) -> Self {
+        Self {
+            of_the_moment: true,
             ..self
         }
     }
@@ -182,7 +191,7 @@ pub(super) const LAYOUT: &[Layout] = &[
             &[
                 row(C::ToggleStar),
                 row(C::AddToAlbum),
-                row(C::RemoveFromAlbum),
+                row(C::RemoveFromAlbum).of_the_moment(),
                 row(C::Tags),
             ],
             &[row(C::SendTo), row(C::Print), row(C::SetBackground)],
@@ -190,8 +199,8 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::Rename),
                 row(C::MoveToTrash),
                 row(C::MoveFiles),
-                row(C::CopyAcross),
-                row(C::MoveAcross),
+                row(C::CopyAcross).of_the_moment(),
+                row(C::MoveAcross).of_the_moment(),
                 row(C::SaveCopy),
                 row(C::ConvertOne),
             ],

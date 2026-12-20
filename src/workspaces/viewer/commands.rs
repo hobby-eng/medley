@@ -408,12 +408,14 @@ fn item(e: &Entry, row: &Row, s: &Situation, rule: bool) -> MenuItem {
     }
 }
 
-/// The rows of a list as the window shows them now: hidden rows left out, a rule above the first
-/// row of each group after the first.
+/// The rows of a list as the window shows them now: hidden rows left out, and rows of a moment
+/// while they cannot run; a rule above the first row of each group after the first.
 fn rows(slot: Slot, s: &Situation) -> Vec<MenuItem> {
     let mut items = Vec::new();
     let mut group = None;
-    for (e, row, number) in rows_of(slot).filter(|(e, _, _)| shown(e, s)) {
+    let showing =
+        |(e, row, _): &(&Entry, &Row, usize)| shown(e, s) && (!row.of_the_moment || can(e, s));
+    for (e, row, number) in rows_of(slot).filter(showing) {
         let rule = group.is_some_and(|g| g != number);
         group = Some(number);
         items.push(item(e, row, s, rule));

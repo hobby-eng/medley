@@ -210,3 +210,32 @@ export component MenuList inherits VerticalLayout {
         }
     }
 }
+
+// A menu that may be taller than the room it has: it scrolls with the wheel, and an arrow at an
+// end that hides rows says so and, clicked, shows the next of them.
+export component ScrollingMenu inherits MenuPanel {
+    in property <[MenuItem]> rows;
+    in property <length> content-height;
+    callback pick(MenuItem);
+    property <length> lowest: Math.min(0px, root.height - root.content-height);
+    list := Flickable {
+        content-height: root.content-height;
+        MenuList { width: parent.width; rows: root.rows; pick(r) => { root.pick(r); } }
+    }
+    if list.content-y < 0: Rectangle {
+        y: 1px;
+        height: 22px;
+        border-radius: 8px;
+        background: Theme.raise;
+        Text { text: "▲"; color: Theme.soft; font-size: 10px; }
+        TouchArea { clicked => { list.content-y = Math.min(0px, list.content-y + root.height * 0.75); } }
+    }
+    if list.content-y > root.lowest: Rectangle {
+        y: parent.height - 23px;
+        height: 22px;
+        border-radius: 8px;
+        background: Theme.raise;
+        Text { text: "▼"; color: Theme.soft; font-size: 10px; }
+        TouchArea { clicked => { list.content-y = Math.max(root.lowest, list.content-y - root.height * 0.75); } }
+    }
+}

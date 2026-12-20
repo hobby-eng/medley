@@ -338,7 +338,8 @@ fn every_row_changes_the_window() -> Outcome {
 }
 
 /// Compare and Join images, clicked in their menus with one photo chosen as a click chooses it,
-/// open: Compare with that photo and the next, Join images its dialog for every listed photo.
+/// open: Compare with that photo and the next, Join images its dialog for every listed photo;
+/// and a photo's menu shows only the rows of this moment.
 #[test]
 fn compare_and_join_open_from_their_menus() -> Outcome {
     match slint::platform::set_platform(Box::new(Headless)) {
@@ -378,6 +379,26 @@ fn compare_and_join_open_from_their_menus() -> Outcome {
         click(&ui, 303.0 + 60.0, y, PointerEventButton::Left);
         settle(&ui);
         assert_ne!(shot(&ui)?, before, "Join images shows its dialog");
+        close_all(&ui);
+        settle(&ui);
+        // A photo's menu leaves out rows of another moment: split view's, an album's.
+        click(&ui, 300.0, 260.0, PointerEventButton::Right);
+        settle(&ui);
+        let rows: Vec<String> = global_rows(ui.global::<MenuRows>().get_top())
+            .iter()
+            .map(|row| row.text.to_string())
+            .collect();
+        for absent in [
+            "Copy to other side",
+            "Move to other side",
+            "Remove from album",
+        ] {
+            assert!(
+                !rows.iter().any(|row| row == absent),
+                "{absent} shows: {rows:?}"
+            );
+        }
+        assert!(rows.iter().any(|row| row == "Compare"));
         Ok(())
     })();
     std::fs::remove_dir_all(&base)?;
