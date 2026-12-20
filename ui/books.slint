@@ -1,6 +1,7 @@
 // Browse → Books: the books of the open folder, and a reading mode for one of them with its
 // pages, bookmarks and notes. Rust (library/books.rs) lists the books, draws the pages on a
 // thread and keeps the last page, the bookmarks and the notes in Medley's own data.
+import { InkRun, InkDrawing } from "common/ink.slint";
 import { ListView, LineEdit, ScrollView, Slider } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
 import { Typing } from "common/typing.slint";
@@ -58,12 +59,13 @@ export global Books {
     callback remove-from-album(int);
     // The page area's width, which pages are drawn for.
     callback resized(length);
-    // Sign page: the open book is a PDF, which the kept signature can be laid on. While it is
-    // placed: its lines in a box 1000 wide and as tall as its shape asks, its width over its
-    // height, its ink, and its left, top and width as shares of the page shown.
+    // Sign page: the open book is a PDF, which a kept signature can be laid on. While it is
+    // placed: its lines as a pen leaves them in a box 1000 wide and as tall as its shape asks,
+    // its width over its height, its ink, and its left, top and width as shares of the page
+    // shown. A corner resizes it, a drag moves it, Delete or Remove takes it away.
     in property <bool> can-sign;
     in-out property <bool> signing;
-    in property <string> sign-path;
+    in property <[InkRun]> sign-runs;
     in property <float> sign-aspect: 1;
     in property <color> sign-ink;
     in-out property <float> sign-x;
@@ -467,10 +469,14 @@ export component BooksPane inherits VerticalLayout {
                 self.to-end = 0;
             }
         }
-        // The signature starts in the page's lower right, which comes into view.
+        // The signature starts in the page's lower right, which comes into view, and the reader
+        // takes the keys, so that Delete takes the signature away.
         property <bool> signing: Books.signing;
         changed signing => {
-            if self.signing { pictures.content-y = Math.min(0, pictures.visible-height - pictures.content-height); }
+            if self.signing {
+                pictures.content-y = Math.min(0, pictures.visible-height - pictures.content-height);
+                reader.focus();
+            }
         }
         init => {
             self.focus();
@@ -557,6 +563,8 @@ export component BooksPane inherits VerticalLayout {
             if Typing.keeps(e) { return accept; }
             if self.turn(e) { return accept; }
             if e.text == Key.Escape && Books.finding { Books.finding = false; self.focus(); return accept; }
+            // The signature placed goes with Delete, as with Remove.
+            if Books.signing && (e.text == Key.Delete || e.text == Key.Backspace) { Books.signing = false; return accept; }
             return reject;
         }
         VerticalLayout {
@@ -577,11 +585,13 @@ export component BooksPane inherits VerticalLayout {
             }
             Caption { text: "of " + Books.pages; width: 56px; }
             Action { text: "▶"; compact: true; focus-on-click: false; width: 36px; accessible-role: button; accessible-label: "Next page"; available: Books.page < Books.pages; clicked => { Books.go(Books.page + 1); } }
-            Action { text: "Bookmark"; compact: true; focus-on-click: false; clicked => { Books.bookmark(); } }
-            Action { text: "Export notes…"; compact: true; focus-on-click: false; clicked => { Books.export-notes(); } }
+            // While a signature is placed its own buttons take their room.
+            if !Books.signing: Action { text: "Bookmark"; compact: true; focus-on-click: false; clicked => { Books.bookmark(); } }
+            if !Books.signing: Action { text: "Export notes…"; compact: true; focus-on-click: false; clicked => { Books.export-notes(); } }
             if Books.can-sign && !Books.signing: Action { text: "Sign page…"; compact: true; focus-on-click: false; clicked => { Books.sign-page(); } }
+            if Books.signing: Action { text: "Other…"; compact: true; focus-on-click: false; clicked => { Books.sign-page(); } }
+            if Books.signing: Action { text: "Remove"; compact: true; focus-on-click: false; clicked => { Books.signing = false; } }
             if Books.signing: Action { text: "Save signed copy"; primary: true; compact: true; focus-on-click: false; available: !Books.saving; clicked => { Books.save-signed(); } }
-            if Books.signing: Action { text: "Cancel"; compact: true; focus-on-click: false; clicked => { Books.signing = false; } }
         }
         Rule {}
         // Find: the text looked for through the book's pages, forward or back.
@@ -654,25 +664,19 @@ export component BooksPane inherits VerticalLayout {
                                 border-width: 1px;
                                 border-color: Theme.accent;
                                 background: #ffffff18;
-                                Path {
+                                InkDrawing {
                                     width: 100%;
                                     height: 100%;
-                                    viewbox-x: 0;
-                                    viewbox-y: 0;
-                                    viewbox-width: 1000;
-                                    viewbox-height: 1000 / parent.aspect;
-                                    commands: Books.sign-path;
-                                    stroke: Books.sign-ink;
-                                    stroke-width: Math.max(1px, parent.height / 25);
-                                    stroke-line-cap: round;
-                                    stroke-line-join: round;
-                                    fill: transparent;
+                                    runs: Books.sign-runs;
+                                    ink: Books.sign-ink;
+                                    aspect: parent.aspect;
                                 }
                                 // At least a finger's height to take hold of, for a flat one.
                                 TouchArea {
                                     y: (parent.height - self.height) / 2;
                                     height: Math.max(parent.height, 16px);
                                     mouse-cursor: move;
+                                    pointer-event(e) => { if e.kind == PointerEventKind.down { reader.focus(); } }
                                     moved => {
                                         if self.pressed {
                                             Books.sign-x = Math.clamp(Books.sign-x + (self.mouse-x - self.pressed-x) / parent.page-w, 0, 1 - Books.sign-w);
@@ -680,18 +684,33 @@ export component BooksPane inherits VerticalLayout {
                                         }
                                     }
                                 }
-                                Rectangle {
-                                    x: parent.width - 7px;
-                                    y: parent.height - 7px;
+                                // A handle at each corner: dragged, the signature grows or shrinks from the
+                                // corner across, its shape kept, within the page.
+                                for corner in 4: Rectangle {
+                                    property <bool> right: Math.mod(corner, 2) == 1;
+                                    property <bool> bottom: corner >= 2;
+                                    x: (self.right ? parent.width : 0px) - 7px;
+                                    y: (self.bottom ? parent.height : 0px) - 7px;
                                     width: 14px;
                                     height: 14px;
                                     border-radius: 3px;
                                     background: Theme.accent;
                                     TouchArea {
-                                        mouse-cursor: nwse-resize;
+                                        mouse-cursor: (parent.right == parent.bottom) ? nwse-resize : nesw-resize;
                                         moved => {
                                             if self.pressed {
-                                                Books.sign-w = Math.clamp(Books.sign-w + (self.mouse-x - self.pressed-x) / sign-box.page-w, Math.min(0.04, sign-box.widest), sign-box.widest);
+                                                let old-w = Books.sign-w;
+                                                let old-h = old-w * sign-box.page-w / sign-box.aspect / sign-box.page-h;
+                                                let along = (self.mouse-x - self.pressed-x) / sign-box.page-w;
+                                                // The room from the corner across to the page's edge.
+                                                let room-x = parent.right ? 1 - Books.sign-x : Books.sign-x + old-w;
+                                                let room-y = parent.bottom ? 1 - Books.sign-y : Books.sign-y + old-h;
+                                                let widest = Math.min(room-x, room-y * sign-box.page-h / sign-box.page-w * sign-box.aspect);
+                                                let w = Math.clamp(old-w + (parent.right ? along : -along), Math.min(0.04, old-w, widest), widest);
+                                                let h = w * sign-box.page-w / sign-box.aspect / sign-box.page-h;
+                                                if !parent.right { Books.sign-x = Books.sign-x + old-w - w; }
+                                                if !parent.bottom { Books.sign-y = Books.sign-y + old-h - h; }
+                                                Books.sign-w = w;
                                             }
                                         }
                                     }

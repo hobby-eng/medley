@@ -1,6 +1,7 @@
 //! A signature laid on a page of a PDF, as signing a document. The page's own drawing is closed in
 //! a saved graphics state, so that nothing it leaves set changes the signature, and the
-//! signature's lines are drawn after it with a round pen in its ink. The change is an update
+//! signature's lines are drawn after it in its ink as a pen leaves them (`media::ink`): rounded,
+//! thinner where the hand was fast, tapering at both ends, one width at a time. The change is an update
 //! added to the end of the document: every byte of the original stays as it was, an earlier
 //! digital signature included, and the result goes into a new file.
 use super::signature::{Signature, THICKNESS};
@@ -230,7 +231,8 @@ fn on_page(
 }
 
 /// The content that ends the page's saved states, `close`, and draws the signature's lines in
-/// its ink on the part of the page shown.
+/// its ink on the part of the page shown, as a pen leaves them: each width's runs stroked with a
+/// round pen of that width.
 fn drawing(
     signature: &Signature,
     at: &Placement,
@@ -246,16 +248,39 @@ fn drawing(
     };
     let thick = (at.height * shown_height / THICKNESS).max(0.5);
     let [r, g, b] = signature.ink.colour().map(|c| f64::from(c) / 255.0);
-    let mut text = format!("{close}q\n{r:.3} {g:.3} {b:.3} RG\n{thick:.3} w\n1 J\n1 j\n");
-    for line in &lines {
-        for (n, &(x, y)) in line.iter().enumerate() {
-            let shown_at = (at.left + x * at.width, at.top + y * at.height);
-            let (px, py) = on_page(shown_at, shown, turn);
-            let word = if n == 0 { "m" } else { "l" };
-            text.push_str(&format!("{px:.3} {py:.3} {word}\n"));
+    let mut text = format!("{close}q\n{r:.3} {g:.3} {b:.3} RG\n1 J\n1 j\n");
+    let on_the_page: Vec<Vec<(f64, f64)>> = lines
+        .iter()
+        .map(|line| {
+            line.iter()
+                .map(|&(x, y)| {
+                    on_page(
+                        (at.left + x * at.width, at.top + y * at.height),
+                        shown,
+                        turn,
+                    )
+                })
+                .collect()
+        })
+        .collect();
+    for (step, runs) in crate::media::ink::runs(&on_the_page)
+        .into_iter()
+        .enumerate()
+    {
+        if runs.is_empty() {
+            continue;
         }
+        let width = (thick * crate::media::ink::step_width(step)).max(0.3);
+        text.push_str(&format!("{width:.3} w\n"));
+        for run in runs {
+            for (n, &(px, py)) in run.iter().enumerate() {
+                let word = if n == 0 { "m" } else { "l" };
+                text.push_str(&format!("{px:.3} {py:.3} {word}\n"));
+            }
+        }
+        text.push_str("S\n");
     }
-    text.push_str("S\nQ\n");
+    text.push_str("Q\n");
     Some(text.into_bytes())
 }
 
@@ -306,8 +331,15 @@ mod tests {
             text.starts_with("\nQ\nq\n") && text.ends_with("S\nQ\n"),
             "{text}"
         );
-        assert_eq!(text.matches(" m\n").count(), 2, "two lines, the pen lifted");
-        assert!(text.contains("0.086 0.180 0.502 RG"), "in blue ink: {text}");
+        assert!(
+            text.matches(" m\n").count() >= 2,
+            "two lines at least, the pen lifted"
+        );
+        assert!(
+            text.matches(" w\n").count() >= 1,
+            "drawn with a pen's width: {text}"
+        );
+        assert!(text.contains("0.094 0.282 0.745 RG"), "in blue ink: {text}");
         // The first point, the box's top left as shown, at x 100 and y 100 - 60.
         assert!(text.contains("100.000 40.000 m"), "{text}");
         // Signed twice, the second goes after the first.

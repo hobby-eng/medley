@@ -49,9 +49,9 @@ use super::TextRecognition;
 #[cfg(feature = "translate")]
 use super::Translation;
 use super::{
-    AssociationRow, Cell, Command, ComparePhoto, CompareView, Filters, FolderRow, Info,
+    AssociationRow, Cell, Command, ComparePhoto, CompareView, Filters, FolderRow, Info, InkRun,
     LineMetrics, Main, MapMark, MapTile, MapView, Organizer, PhotoGroup, PhotoLine, PhotoRow,
-    Playback, PropertyRow, SideTile, Split, System,
+    Playback, PropertyRow, SideTile, SignatureTile, Split, System,
 };
 #[cfg(feature = "books")]
 use super::{BookRow, Books, ContentsRow, MarkRow};

@@ -326,13 +326,21 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
                 books.get_can_sign() && !books.get_busy() && books.get_picture().size().width > 0
             })?;
             books.invoke_sign_page();
-            assert!(!books.get_signing(), "none kept yet: the pad opens");
+            assert!(!books.get_signing(), "the list opens first");
+            assert_eq!(ui.get_signature_mode(), 2, "to sign the page");
             ui.set_signature_path("M 10 10 L 100 60 M 20 60 L 110 10".into());
-            ui.invoke_keep_signature();
-            assert_eq!(ui.get_signature_error(), "");
-            books.invoke_sign_page();
+            assert_eq!(ui.invoke_signature_use(ui.get_signature_path(), 3), "");
             assert!(books.get_signing(), "placed over the page");
+            assert!(books.get_sign_runs().row_count() > 0, "as a pen leaves it");
             assert!(books.get_sign_x() + books.get_sign_w() <= 1.0);
+            // Another signature takes the place of the one placed, where it stands.
+            let (x, w) = (books.get_sign_x(), books.get_sign_w());
+            books.invoke_sign_page();
+            ui.invoke_signature_choose(-1);
+            ui.set_signature_path("M 5 50 L 60 20 L 120 55".into());
+            assert_eq!(ui.invoke_signature_use(ui.get_signature_path(), 0), "");
+            assert!(books.get_signing() && (books.get_sign_w() - w).abs() < 0.2);
+            assert!((books.get_sign_x() - x).abs() < 0.2, "where it stood");
             books.invoke_save_signed();
             assert!(books.get_saving(), "one copy at a time");
             let signed = base.join("zz-paper-signed.pdf");
@@ -345,7 +353,12 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
                 pdf,
                 "the book stays"
             );
-            ui.invoke_signature_forget();
+            // The signatures kept for the test go.
+            ui.invoke_show_signature(0);
+            while ui.get_signature_list().row_count() > 0 {
+                ui.invoke_signature_delete(0);
+            }
+            ui.invoke_close_signature();
         }
         Ok(())
     })();

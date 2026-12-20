@@ -932,35 +932,65 @@ impl Library {
         }
     }
 
-    /// Sign page…: shows the kept signature over the page to be placed, a third of the page
-    /// wide and no taller than a fifth, in its lower right; with none kept, the pad opens.
-    fn begin_signing(&mut self, ui: &Main) {
-        let books = ui.global::<Books>();
-        if !books.get_can_sign() {
+    /// Sign page… and Other signature…: once the page is drawn, the signatures kept open to
+    /// choose one, or the pad to draw one.
+    fn ask_signature(&self, ui: &Main) {
+        if !ui.global::<Books>().get_can_sign() {
             return;
         }
-        let Some(page) = self.shown_page(ui) else {
+        if self.shown_page(ui).is_none() {
             ui.set_browser_status("Wait for the page to be drawn.".into());
             return;
-        };
-        let Some(kept) = super::signing::kept_or_pad(ui) else {
+        }
+        super::signing::choose_for_page(ui);
+    }
+
+    /// Shows the signature chosen over the page to be placed, as a pen leaves it: a third of the
+    /// page wide and no taller than a fifth, in its lower right; one placed already is replaced
+    /// where it stands, as wide as it was.
+    pub(super) fn begin_signing(&mut self, ui: &Main, kept: crate::media::signature::Signature) {
+        let books = ui.global::<Books>();
+        let Some(page) = self.shown_page(ui) else {
+            ui.set_browser_status("Wait for the page to be drawn.".into());
             return;
         };
         let Some(aspect) = shape(&kept) else {
             return;
         };
-        let mut wide = 0.3;
+        let share = |v: f64| v.clamp(0.0, 1.0) as f32;
+        let placed = books.get_signing();
+        let mut wide = if placed {
+            f64::from(books.get_sign_w())
+        } else {
+            0.3
+        };
         if sign_height(wide, page, aspect) > 0.2 {
             wide = 0.2 * page.1 / page.0 * aspect;
         }
-        let share = |v: f64| v.clamp(0.0, 1.0) as f32;
-        books.set_sign_path(kept.path_in(1000.0).into());
+        let runs: Vec<crate::workspaces::viewer::InkRun> = kept
+            .runs_in(1000.0)
+            .into_iter()
+            .map(|run| crate::workspaces::viewer::InkRun {
+                path: run.path.into(),
+                width: run.width as f32,
+            })
+            .collect();
+        books.set_sign_runs(slint::ModelRc::new(slint::VecModel::from(runs)));
         books.set_sign_aspect(aspect as f32);
         let [r, g, b] = kept.ink.colour();
         books.set_sign_ink(slint::Color::from_rgb_u8(r, g, b));
         books.set_sign_w(share(wide));
-        books.set_sign_x(share(1.0 - wide - 0.06));
-        books.set_sign_y(share(1.0 - sign_height(wide, page, aspect) - 0.06));
+        let (x, y) = if placed {
+            (f64::from(books.get_sign_x()), f64::from(books.get_sign_y()))
+        } else {
+            (
+                1.0 - wide - 0.06,
+                1.0 - sign_height(wide, page, aspect) - 0.06,
+            )
+        };
+        // Kept on the page whole.
+        books.set_sign_x(share(x.min(1.0 - wide)));
+        books.set_sign_y(share(y.min(1.0 - sign_height(wide, page, aspect))));
         books.set_signing(true);
         self.books.placing += 1;
         self.books.signature = Some(kept);
@@ -1137,7 +1167,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     on!(on_export_notes, |library, ui| library.export_notes(&ui));
-    on!(on_sign_page, |library, ui| library.begin_signing(&ui));
+    on!(on_sign_page, |library, ui| library.ask_signature(&ui));
     on!(on_text_action, |library, ui, action, from, to| library
         .text_action(&ui, action, from, to));
     on!(on_find, |library, ui, forward, from, to| library

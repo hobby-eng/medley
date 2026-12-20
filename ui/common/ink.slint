@@ -1,0 +1,27 @@
+// A signature drawn as a pen leaves it (media::ink in Rust): its runs, one width each, stroked
+// round in its ink; used by the signature dialog and by the reader's Sign page.
+// A signature drawn as a pen leaves it: one width's runs, as a path, and that width in the
+// path's own units.
+export struct InkRun { path: string, width: float }
+// The signature drawn as a pen leaves it, in a box whose path units run `units` across.
+export component InkDrawing inherits Rectangle {
+    in property <[InkRun]> runs;
+    in property <color> ink;
+    in property <float> units: 1000;
+    in property <float> aspect: 1;
+    for run in root.runs: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: root.units;
+        viewbox-height: root.units / Math.max(0.01, root.aspect);
+        commands: run.path;
+        stroke: root.ink;
+        stroke-width: Math.max(0.6px, run.width * root.width / root.units);
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+    }
+}
+

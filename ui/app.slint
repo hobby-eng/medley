@@ -26,8 +26,9 @@ import { Colours } from "common/colour.slint";
 import { Typing } from "common/typing.slint";
 import { Compare, ComparePhoto, CompareView } from "compare.slint";
 import { JoinCanvas, CanvasLayer, CanvasShape } from "canvas.slint";
-import { SaveDialog, RenameDialog, TagsDialog, PersonDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, MetaTag, FaceModelsDialog, PrintDialog, SignatureDialog } from "dialogs.slint";
-export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine }
+import { SaveDialog, RenameDialog, TagsDialog, PersonDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, MetaTag, FaceModelsDialog, PrintDialog, SignatureDialog, SignatureTile } from "dialogs.slint";
+import { InkRun } from "common/ink.slint";
+export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -839,29 +840,36 @@ export component Main inherits Window {
     callback meta-save();
     callback meta-save-beside();
     public function show-metadata() { root.meta-problem = ""; meta-popup.show(); }
-    // Image → Signature…: the pad's lines and ink, whether a signature is kept, whether keeping
-    // it lays it on the photo next, and why it could not be kept.
+    // Image → Signature…, Add signature and Sign page…: the signatures kept, the one on the pad
+    // (-1 for a new one), what the dialog is for (0 keep, 1 add to the photo, 2 sign a page), the
+    // pad's lines as drawn and as a pen leaves them, the ink and the inks offered, and why
+    // something could not be done.
+    in property <[SignatureTile]> signature-list;
+    in-out property <int> signature-chosen: -1;
+    in property <int> signature-mode;
     in-out property <string> signature-path;
+    in property <[InkRun]> signature-inked;
     in-out property <int> signature-ink;
-    in property <bool> signature-kept;
-    in property <bool> signature-then-add;
+    in property <[color]> signature-inks;
+    in property <[string]> signature-ink-names;
     in-out property <string> signature-error;
     // The points and lines the pad holds.
     in-out property <int> signature-points;
     in-out property <int> signature-lines;
-    // Keeps the pad's lines in an ink; why not, or nothing when kept.
+    // Keeps the pad's lines in an ink, as the signature chosen or a new one; why not, or nothing
+    // when kept.
     callback signature-keep(string, int) -> string;
-    callback signature-forget();
-    // Opens the pad, keeping then laying the signature on the photo when true.
-    callback show-signature(bool);
+    callback signature-choose(int);
+    callback signature-delete(int);
+    // Uses the signature on the pad, kept first: added to the photo or laid on the page.
+    callback signature-use(string, int) -> string;
+    // The pad's pen lifted: its lines are drawn again as a pen leaves them.
+    callback signature-lifted(string, int);
+    // Opens the dialog: 0 to keep signatures, 1 to add one to the photo, 2 to sign a page.
+    callback show-signature(int);
     callback add-signature();
     public function open-signature() { signature-popup.show(); }
     public function close-signature() { signature-popup.close(); root.refocus(); }
-    // Keeps what the pad shows, closing it when kept.
-    public function keep-signature() {
-        root.signature-error = root.signature-keep(root.signature-path, root.signature-ink);
-        if root.signature-error == "" { root.close-signature(); }
-    }
     public function show-batch-clean() { if root.browser-rows.length > 0 { batch-clean-popup.show(); } }
     property <int> dpi-choice: 300;
     public function show-grid-size() { root.grid-choice = PhotoGrid.size; grid-popup.show(); }
@@ -928,6 +936,8 @@ export component Main inherits Window {
             // A text field keeps its editing keys, even those it did not use.
             if Typing.keeps(e) { return accept; }
             if root.workspace == 1 && e.text == "\\" && e.modifiers.control == e.modifiers.alt && root.has-photo { root.edit-peek = true; return accept; }
+            // In Draw, the stroke chosen, a signature laid included, goes with Delete.
+            if root.workspace == 1 && root.edit-tool == 11 && root.draw-settings.mode == 1 && root.edit-chosen.place >= 0 && e.text == Key.Delete { root.edit-remove-stroke(root.edit-chosen.place); return accept; }
             let step = root.shortcut-step(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift);
             if step == 3 { root.run(Command.stegocode); return accept; }
             if step == 2 { return accept; }
@@ -1226,14 +1236,22 @@ export component Main inherits Window {
             save-beside => { meta-popup.close(); root.refocus(); root.meta-save-beside(); }
         }
     }
-    signature-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 560px) / 2; y: Math.max(16px, (root.height - 470px) / 2); width: 560px;
+    signature-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 620px) / 2; y: Math.max(16px, (root.height - 560px) / 2); width: 620px;
         SignatureDialog {
-            path <=> root.signature-path; ink <=> root.signature-ink;
+            kept: root.signature-list; chosen <=> root.signature-chosen; mode: root.signature-mode;
+            path <=> root.signature-path; inked: root.signature-inked; ink <=> root.signature-ink;
+            inks: root.signature-inks; ink-names: root.signature-ink-names;
             points <=> root.signature-points; lines <=> root.signature-lines;
-            kept: root.signature-kept; then-add: root.signature-then-add; error: root.signature-error;
+            error: root.signature-error;
             cancel => { root.close-signature(); }
-            keep => { root.keep-signature(); }
-            forget => { root.signature-forget(); }
+            keep => { root.signature-error = root.signature-keep(root.signature-path, root.signature-ink); }
+            choose(i) => { root.signature-choose(i); }
+            delete(i) => { root.signature-delete(i); }
+            use => {
+                root.signature-error = root.signature-use(root.signature-path, root.signature-ink);
+                if root.signature-error == "" { root.close-signature(); }
+            }
+            lifted => { root.signature-lifted(root.signature-path, root.signature-ink); }
         }
     }
     toolbar-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 400px) / 2; y: Math.max(16px, (root.height - 640px) / 2); width: 400px;

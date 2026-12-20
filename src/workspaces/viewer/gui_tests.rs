@@ -536,19 +536,47 @@ fn check_editing(ui: &Main) -> Outcome {
 }
 
 fn check_signature(ui: &Main) -> Outcome {
-    // A signature drawn on the pad is kept, then laid on the photo as a chosen stroke.
+    // Two signatures drawn on the pad are kept, each in its ink, as a list.
     ui.invoke_run(Command::Signature);
+    assert_eq!(ui.get_signature_mode(), 0, "opened to keep signatures");
+    assert_eq!(ui.get_signature_chosen(), -1, "none kept: a new one");
     ui.set_signature_path("M 10 10 L 100 60 M 20 60 L 110 10".into());
     ui.set_signature_ink(1);
-    ui.invoke_keep_signature();
-    assert_eq!(ui.get_signature_error(), "");
-    assert!(ui.get_signature_kept(), "kept");
+    ui.invoke_signature_lifted(ui.get_signature_path(), 1);
+    assert!(
+        ui.get_signature_inked().row_count() > 0,
+        "drawn as a pen leaves it"
+    );
+    let kept = ui.invoke_signature_keep(ui.get_signature_path(), 1);
+    assert_eq!(kept, "");
+    assert_eq!(ui.get_signature_list().row_count(), 1);
+    ui.invoke_signature_choose(-1);
+    assert!(ui.get_signature_path().is_empty(), "a new one starts empty");
+    ui.set_signature_path("M 5 50 L 60 20 L 120 55".into());
+    assert_eq!(ui.invoke_signature_keep(ui.get_signature_path(), 3), "");
+    assert_eq!(ui.get_signature_list().row_count(), 2, "two kept");
+    assert_eq!(ui.get_signature_chosen(), 1, "the new one chosen");
+    // Chosen again, a signature comes back on the pad in its ink, and can be changed.
+    ui.invoke_signature_choose(0);
+    assert!(ui.get_signature_path().starts_with("M "));
+    assert_eq!(ui.get_signature_ink(), 1);
+    assert!(ui.get_signature_points() >= 4, "its points counted");
+    assert_eq!(ui.invoke_signature_keep(ui.get_signature_path(), 4), "");
+    assert_eq!(ui.get_signature_list().row_count(), 2, "changed, not added");
+    ui.invoke_close_signature();
     let steps = ui.get_edit_steps();
     // From another tool with a live turn, which goes as the controls show.
     ui.invoke_open_editor(1);
     ui.set_edit_angle(5.0);
     ui.invoke_edit_live();
+    // Add signature opens the list; the one chosen is laid on the photo.
     ui.invoke_run(Command::AddSignature);
+    assert_eq!(ui.get_signature_mode(), 1, "opened to add one");
+    ui.invoke_signature_choose(1);
+    assert_eq!(
+        ui.invoke_signature_use(ui.get_signature_path(), ui.get_signature_ink()),
+        ""
+    );
     assert_eq!(ui.get_edit_tool(), 11, "in the Draw tool");
     assert_eq!(ui.get_draw_settings().mode, 1, "ready to move it");
     assert_eq!(ui.get_edit_angle(), 0.0, "the live turn let go");
@@ -559,28 +587,20 @@ fn check_signature(ui: &Main) -> Outcome {
     wait(ui, "the signature taken back", |ui| {
         ui.get_edit_steps() == steps
     })?;
-    // Opened again, the pad shows the kept signature in its ink; forgotten, it is gone.
+    // Deleted, a signature leaves the list; the last one gone leaves the pad empty.
     ui.invoke_run(Command::Signature);
-    assert!(ui.get_signature_path().starts_with("M "));
-    assert_eq!(ui.get_signature_ink(), 1);
-    assert!(ui.get_signature_points() >= 4, "its points counted");
-    ui.invoke_signature_forget();
-    assert!(!ui.get_signature_kept() && ui.get_signature_path().is_empty());
-    assert_eq!(ui.get_signature_points(), 0);
+    ui.invoke_signature_delete(0);
+    assert_eq!(ui.get_signature_list().row_count(), 1);
+    assert_eq!(ui.get_signature_ink(), 3, "the one left, in red");
+    ui.invoke_signature_delete(0);
+    assert_eq!(ui.get_signature_list().row_count(), 0);
+    assert!(ui.get_signature_path().is_empty() && ui.get_signature_chosen() == -1);
+    // Nothing drawn, nothing to use.
+    assert_eq!(
+        ui.invoke_signature_use("".into(), 0),
+        "Sign on the pad first."
+    );
     ui.invoke_close_signature();
-    // With none kept, Add signature opens the pad first and lays it once kept.
-    ui.invoke_run(Command::AddSignature);
-    assert!(ui.get_signature_then_add(), "the pad lays it next");
-    ui.invoke_keep_signature();
-    assert_eq!(ui.get_signature_error(), "Sign on the pad first.");
-    ui.set_signature_path("M 10 10 L 10 10".into());
-    ui.invoke_keep_signature();
-    wait(ui, "a dot laid as the signature", |ui| {
-        ui.get_edit_steps() == steps + 1 && ui.get_edit_chosen().place == steps
-    })?;
-    ui.invoke_run(Command::Undo);
-    wait(ui, "the dot taken back", |ui| ui.get_edit_steps() == steps)?;
-    ui.invoke_signature_forget();
     Ok(())
 }
 

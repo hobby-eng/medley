@@ -178,22 +178,25 @@ pub(super) const ENTRIES: &[Entry] = &[
         enabled: with_photo,
         run: |ui, _| ui.invoke_add_signature(),
         help: Help::Text(
-            "Image, Add signature lays your signature on the photo as one stroke of the Draw \
-             tool, at most a quarter of the photo wide and a sixth of it tall, in the bottom \
-             right corner, chosen at once: drag \
-             it where it belongs and drag a corner to resize it, as any stroke. It is a step \
-             that Undo takes back. With no signature kept yet, the signature pad opens first.",
+            "Image, Add signature opens your signatures to choose one, or the pad to draw one, \
+             and Add to photo lays it on the photo as one stroke of the Draw tool, written as a \
+             pen leaves it, at most a quarter of the photo wide and a sixth of it tall, in the \
+             bottom right corner, chosen at once: drag it where it belongs, drag a corner to \
+             make it larger or smaller, and Delete or Remove stroke takes it away, as any \
+             stroke. It is a step that Undo takes back.",
         ),
         ..Entry::new(Command::AddSignature, "Add signature")
     },
     Entry {
-        run: |ui, _| ui.invoke_show_signature(false),
+        run: |ui, _| ui.invoke_show_signature(0),
         help: Help::Text(
-            "Image, Signature… opens the signature pad: sign once with the mouse or a pen, in \
-             black or blue ink, and keep it. Medley keeps it in your account's own settings \
-             folder, a file only you can read, and never sends it anywhere. Clear starts again; \
-             Forget kept signature removes the file. Browse, Books lays it on a page of a PDF \
-             with Sign page….",
+            "Image, Signature… shows your signatures, up to five, each drawn as a pen leaves it: \
+             rounded, thinner where the hand moved fast, tapering at both ends. Choose one to \
+             change it, draw on the pad, choose its ink (black, blue, dark blue, red, green or \
+             violet) and Keep changes, or Delete it; New draws another. Medley keeps them in \
+             your account's own settings folder, a file only you can read, and never sends them \
+             anywhere. Clear starts the pad again. Add signature lays one on a photo, and \
+             Browse, Books on a page of a PDF with Sign page….",
         ),
         ..Entry::new(Command::Signature, "Signature…")
     },

@@ -1,6 +1,7 @@
-//! A signature drawn once on the signature pad and kept for this account alone: the lines of a
-//! pen, lifted between them, in the pad's pixels, and the ink. It is laid on a photo as one
-//! stroke of the Draw tool, which stays an object that can be moved and resized like any other.
+//! Signatures drawn on the signature pad and kept for this account alone, as many as wanted:
+//! each the lines of a pen, lifted between them, in the pad's pixels, and its ink. A signature
+//! is drawn as a pen leaves it (`media::ink`): on the pad, on a page and on a photo, where it is
+//! one stroke of the Draw tool that can be moved and resized like any other.
 use super::draw::{Fill, Look, MOST_POINTS, Shape, Stroke, Tip};
 use crate::files;
 use std::path::{Path, PathBuf};
@@ -23,22 +24,49 @@ pub enum Ink {
     #[default]
     Black,
     Blue,
+    Navy,
+    Red,
+    Green,
+    Violet,
 }
 
 impl Ink {
-    /// The ink of the pad's choice, 0 black, 1 blue.
+    /// Every ink, in the order the pad offers them.
+    pub const ALL: [Self; 6] = [
+        Self::Black,
+        Self::Blue,
+        Self::Navy,
+        Self::Red,
+        Self::Green,
+        Self::Violet,
+    ];
+
+    /// The ink at a place of the pad's choice, black for any other.
     pub fn from_index(index: i32) -> Self {
-        if index == 1 { Self::Blue } else { Self::Black }
+        usize::try_from(index)
+            .ok()
+            .and_then(|at| Self::ALL.get(at))
+            .copied()
+            .unwrap_or_default()
     }
 
     pub fn index(self) -> i32 {
-        i32::from(self == Self::Blue)
+        Self::ALL
+            .iter()
+            .position(|ink| *ink == self)
+            .and_then(|at| i32::try_from(at).ok())
+            .unwrap_or(0)
     }
 
+    /// The ink's colour, as a pen's would be.
     pub fn colour(self) -> [u8; 3] {
         match self {
             Self::Black => [16, 16, 20],
-            Self::Blue => [22, 46, 128],
+            Self::Blue => [24, 72, 190],
+            Self::Navy => [22, 46, 128],
+            Self::Red => [190, 30, 36],
+            Self::Green => [24, 110, 56],
+            Self::Violet => [96, 44, 150],
         }
     }
 
@@ -46,8 +74,27 @@ impl Ink {
         match self {
             Self::Black => "black",
             Self::Blue => "blue",
+            Self::Navy => "navy",
+            Self::Red => "red",
+            Self::Green => "green",
+            Self::Violet => "violet",
         }
     }
+
+    fn from_word(word: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|ink| ink.word() == word)
+            .unwrap_or_default()
+    }
+}
+
+/// One width of a signature drawn as a pen leaves it: its lines' runs in that width, as the
+/// window's path draws them, and the width in the same units.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Run {
+    pub path: String,
+    pub width: f64,
 }
 
 /// Lines of points, the pen lifted between them.
@@ -109,11 +156,75 @@ impl Signature {
         })
     }
 
-    /// The window's path for the signature filling a box `width` wide and as tall as its shape
+    /// The lines placed in the box `place` gives for the signature's shape: left, top, width and
+    /// height; with that box's height.
+    fn placed(&self, place: impl FnOnce(f64) -> (f64, f64, f64, f64)) -> Option<(Lines, f64)> {
+        let (aspect, lines) = self.normalized()?;
+        let (left, top, width, height) = place(aspect);
+        let lines = lines
+            .iter()
+            .map(|line| {
+                line.iter()
+                    .map(|&(x, y)| (left + x * width, top + y * height))
+                    .collect()
+            })
+            .collect();
+        Some((lines, height))
+    }
+
+    /// The signature as a pen leaves it, in the box `place` gives for its shape: one run of
+    /// paths for each width, the width a `THICKNESS`th of the box's height times its share.
+    fn runs_placed(&self, place: impl FnOnce(f64) -> (f64, f64, f64, f64)) -> Vec<Run> {
+        let Some((lines, height)) = self.placed(place) else {
+            return Vec::new();
+        };
+        super::ink::runs(&lines)
+            .into_iter()
+            .enumerate()
+            .filter(|(_, runs)| !runs.is_empty())
+            .map(|(step, runs)| Run {
+                path: polylines(&runs),
+                width: height / THICKNESS * super::ink::step_width(step),
+            })
+            .collect()
+    }
+
+    /// The signature as a pen leaves it on the pad, fitted as `path` fits it.
+    pub fn runs(&self, pad: (f64, f64)) -> Vec<Run> {
+        let (width, height) = pad;
+        let margin = 12.0;
+        let room = (
+            (width - 2.0 * margin).max(1.0),
+            (height - 2.0 * margin).max(1.0),
+        );
+        self.runs_placed(|aspect| {
+            let box_w = room.0.min(room.1 * aspect);
+            let box_h = box_w / aspect;
+            ((width - box_w) / 2.0, (height - box_h) / 2.0, box_w, box_h)
+        })
+    }
+
+    /// The signature as a pen leaves it, filling a box `width` wide and as tall as its shape
     /// asks, from the top left.
-    #[cfg(feature = "books")]
-    pub fn path_in(&self, width: f64) -> String {
-        self.path_fitted(|aspect| (0.0, 0.0, width, width / aspect))
+    pub fn runs_in(&self, width: f64) -> Vec<Run> {
+        self.runs_placed(|aspect| (0.0, 0.0, width, width / aspect))
+    }
+
+    /// The lines as they are, in the pad's pixels, as a pen leaves them: for a pad's lines while
+    /// they are drawn, never refitted; the pen as thick as the signature's height asks.
+    pub fn runs_as_drawn(&self) -> Vec<Run> {
+        let thickness = self
+            .extent()
+            .map_or(1.0, |(_, _, _, height)| (height / THICKNESS).max(1.0));
+        super::ink::runs(&self.lines)
+            .into_iter()
+            .enumerate()
+            .filter(|(_, runs)| !runs.is_empty())
+            .map(|(step, runs)| Run {
+                path: polylines(&runs),
+                width: thickness * super::ink::step_width(step),
+            })
+            .collect()
     }
 
     /// The window's path, `M x y L x y …`, for the signature in the box `place` gives for its
@@ -210,7 +321,8 @@ impl Signature {
                 width: thick,
                 colour: self.ink.colour(),
                 opacity: 100,
-                tip: Tip::Pen,
+                // As a pen leaves it: rounded, thinner where fast, tapering.
+                tip: Tip::Ink,
                 fill: Fill::Outline,
             },
         })
@@ -219,10 +331,7 @@ impl Signature {
     /// The signature as its file keeps it: the ink, then one line of x and y pairs for each
     /// line of the pen.
     fn text(&self) -> String {
-        let mut text = format!(
-            "# A signature drawn in Medley: the ink, then each line of the pen as x y pairs.\nink {}\n",
-            self.ink.word()
-        );
+        let mut text = format!("ink {}\n", self.ink.word());
         for line in &self.lines {
             text.push_str("line");
             for &(x, y) in line {
@@ -240,13 +349,7 @@ impl Signature {
         for row in text.lines() {
             let mut words = row.split_ascii_whitespace();
             match words.next() {
-                Some("ink") => {
-                    ink = if words.next() == Some("blue") {
-                        Ink::Blue
-                    } else {
-                        Ink::Black
-                    };
-                }
+                Some("ink") => ink = Ink::from_word(words.next().unwrap_or_default()),
                 Some("line") => {
                     let numbers: Vec<&str> = words.collect();
                     if numbers.len() < 2 || !numbers.len().is_multiple_of(2) {
@@ -264,20 +367,72 @@ impl Signature {
     }
 }
 
-/// Where the signature is kept: beside Settings, in this account's own folder.
-#[cfg(not(test))]
-fn file() -> Option<PathBuf> {
-    Some(
-        files::base_folder(files::BaseFolder::Config)?
-            .join("medley")
-            .join("signature.txt"),
-    )
+/// The window's path for runs of lines: each a polyline, `M x y L x y …`.
+fn polylines(runs: &[Vec<(f64, f64)>]) -> String {
+    let mut text = String::new();
+    for run in runs {
+        for (n, &(x, y)) in run.iter().enumerate() {
+            let word = if n == 0 { "M" } else { "L" };
+            text.push_str(&format!("{word} {x:.1} {y:.1} "));
+        }
+    }
+    text.trim_end().to_owned()
 }
 
-/// Tests keep their signature in a folder of their own, never in the person's settings; it goes
+/// The most signatures kept.
+pub const MOST: usize = 5;
+
+/// What begins each signature in the file.
+const BEGINS: &str = "signature";
+
+/// The signatures as their file keeps them, each beginning with a line of its own.
+fn text_of(signatures: &[Signature]) -> String {
+    let mut text = String::from(
+        "# Signatures drawn in Medley: each begins with \"signature\", then its ink, then each \
+         line of the pen as x y pairs.\n",
+    );
+    for signature in signatures {
+        text.push_str(BEGINS);
+        text.push('\n');
+        text.push_str(&signature.text());
+    }
+    text
+}
+
+/// The signatures a file's text holds; one that the pad could not draw is passed over. A file of
+/// one signature with no line beginning it, as Medley kept one before, is that signature.
+fn parse_all(text: &str) -> Vec<Signature> {
+    let mut parts: Vec<String> = Vec::new();
+    for row in text.lines() {
+        if row.trim() == BEGINS {
+            parts.push(String::new());
+        } else if let Some(part) = parts.last_mut() {
+            part.push_str(row);
+            part.push('\n');
+        }
+    }
+    if parts.is_empty() {
+        return Signature::parse(text).into_iter().collect();
+    }
+    parts
+        .iter()
+        .filter_map(|part| Signature::parse(part))
+        .take(MOST)
+        .collect()
+}
+
+/// Where the signatures are kept, beside Settings in this account's own folder, and where the
+/// one signature Medley kept before is.
+#[cfg(not(test))]
+fn files() -> Option<(PathBuf, PathBuf)> {
+    let folder = files::base_folder(files::BaseFolder::Config)?.join("medley");
+    Some((folder.join("signatures.txt"), folder.join("signature.txt")))
+}
+
+/// Tests keep their signatures in a folder of their own, never in the person's settings; it goes
 /// when the test's thread ends.
 #[cfg(test)]
-fn file() -> Option<PathBuf> {
+fn files() -> Option<(PathBuf, PathBuf)> {
     struct Scratch(PathBuf);
     impl Drop for Scratch {
         fn drop(&mut self) {
@@ -287,52 +442,81 @@ fn file() -> Option<PathBuf> {
     thread_local! {
         static FOLDER: Scratch = Scratch(files::scratch_folder("signature-kept"));
     }
-    Some(FOLDER.with(|folder| folder.0.join("medley").join("signature.txt")))
+    let folder = FOLDER.with(|folder| folder.0.join("medley"));
+    Some((folder.join("signatures.txt"), folder.join("signature.txt")))
 }
 
-/// The kept signature, read only from a regular file of this account's private folder, not
-/// through a link; `None` when there is none.
-pub fn load() -> Option<Signature> {
-    load_from(&file()?)
+/// The signatures kept, read only from regular files of this account's private folder, not
+/// through a link; the one Medley kept before stands first when there is no list yet.
+pub fn load_all() -> Vec<Signature> {
+    let Some((list, before)) = files() else {
+        return Vec::new();
+    };
+    if list.exists() {
+        load_from(&list)
+    } else {
+        load_from(&before)
+    }
 }
 
-fn load_from(path: &Path) -> Option<Signature> {
-    let folder = path.parent()?;
-    files::owner::check_private(folder).ok()?;
-    let bytes = files::owner::read(path, MAX_FILE).ok()?;
-    Signature::parse(&String::from_utf8(bytes).ok()?)
+fn load_from(path: &Path) -> Vec<Signature> {
+    read_list(path).unwrap_or_default()
 }
 
-/// Keeps the signature for this account alone (folder 0700, file 0600), replacing the old one
-/// in one step.
-pub fn save(signature: &Signature) -> Result<(), String> {
-    save_at(
-        &file().ok_or("No home folder to keep the signature in.")?,
-        signature,
-    )
+/// The list a file holds; an error when the file is there but cannot be read whole, so that
+/// nothing is written over it.
+fn read_list(path: &Path) -> Result<Vec<Signature>, String> {
+    let folder = path.parent().ok_or("The signatures have no folder.")?;
+    files::owner::check_private(folder)?;
+    let bytes = match files::owner::read(path, MAX_FILE) {
+        Ok(bytes) => bytes,
+        Err(_) if !path.exists() => return Ok(Vec::new()),
+        Err(error) => return Err(error.to_string()),
+    };
+    let text = String::from_utf8(bytes).map_err(|_| "The signatures file is not text.")?;
+    let list = parse_all(&text);
+    let parts = text.lines().filter(|row| row.trim() == BEGINS).count();
+    if parts > list.len() {
+        return Err("Some kept signatures could not be read.".into());
+    }
+    Ok(list)
 }
 
-fn save_at(path: &Path, signature: &Signature) -> Result<(), String> {
+/// Keeps the signatures for this account alone (folder 0700, file 0600), replacing the list in
+/// one step; the one kept before goes, as the list now holds it.
+pub fn save_all(signatures: &[Signature]) -> Result<(), String> {
+    let (list, before) = files().ok_or("No home folder to keep signatures in.")?;
+    // A list there that cannot be read whole is never written over.
+    if list.exists()
+        && let Err(error) = read_list(&list)
+    {
+        return Err(format!(
+            "{error} The file stays as it is: {}",
+            list.display()
+        ));
+    }
+    save_at(&list, signatures)?;
+    match std::fs::remove_file(before) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            Err(format!("The signature kept before stays: {error}"))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn save_at(path: &Path, signatures: &[Signature]) -> Result<(), String> {
+    if signatures.len() > MOST {
+        return Err(format!("Medley keeps at most {MOST} signatures."));
+    }
+    let text = text_of(signatures);
+    if text.len() as u64 > MAX_FILE {
+        return Err("The signatures are too long to keep: delete one first.".into());
+    }
     if let Some(folder) = path.parent() {
         files::owner::folder(folder)?;
         files::owner::check_private(folder)?;
     }
-    files::owner::replace(
-        path,
-        signature.text().as_bytes(),
-        files::owner::Flush::Synced,
-    )
-}
-
-/// Takes the kept signature away; nothing kept is no error.
-pub fn forget() -> Result<(), String> {
-    let path = file().ok_or("No home folder to keep the signature in.")?;
-    match std::fs::remove_file(path) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("The signature stays: {error}"))
-        }
-        _ => Ok(()),
-    }
+    files::owner::replace(path, text.as_bytes(), files::owner::Flush::Synced)
 }
 
 #[cfg(test)]
@@ -350,6 +534,22 @@ mod tests {
         );
         let kept = Signature::parse(&signature.text()).unwrap();
         assert_eq!(kept, signature, "the file keeps it whole");
+        let red = Signature::from_path("M 1 1 L 9 9", Ink::Red).unwrap();
+        let both = [signature.clone(), red.clone()];
+        assert_eq!(
+            parse_all(&text_of(&both)),
+            both,
+            "the list keeps each whole, in order"
+        );
+        assert_eq!(
+            parse_all(&format!("# before\n{}", red.text())),
+            [red],
+            "the one signature kept before reads as a list of one"
+        );
+        for ink in Ink::ALL {
+            assert_eq!(Ink::from_index(ink.index()), ink);
+            assert_eq!(Ink::from_word(ink.word()), ink);
+        }
         // Fitted into a pad of the same shape the path starts at the margin.
         assert!(signature.path((200.0, 200.0)).starts_with("M "));
         for wrong in ["", "L 1 2", "M 1", "M -1 2", "M 1 2 Z", "M 1 2 L 99999 2"] {
@@ -396,13 +596,54 @@ mod tests {
     fn the_file_is_this_accounts_alone() {
         use std::os::unix::fs::PermissionsExt;
         let folder = crate::files::scratch_folder("signature");
-        let path = folder.join("medley").join("signature.txt");
+        let path = folder.join("medley").join("signatures.txt");
         let signature = Signature::from_path("M 1 2 L 3 4", Ink::Black).unwrap();
-        save_at(&path, &signature).unwrap();
+        save_at(&path, std::slice::from_ref(&signature)).unwrap();
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&path), 0o600);
         assert_eq!(mode(path.parent().unwrap()), 0o700);
-        assert_eq!(load_from(&path), Some(signature));
+        assert_eq!(load_from(&path), [signature]);
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn signatures_are_kept_many_and_the_one_before_moves_into_the_list() {
+        let (list, before) = files().unwrap();
+        std::fs::create_dir_all(before.parent().unwrap()).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(
+                before.parent().unwrap(),
+                std::fs::Permissions::from_mode(0o700),
+            )
+            .unwrap();
+        }
+        let old = Signature::from_path("M 1 2 L 3 4", Ink::Navy).unwrap();
+        std::fs::write(&before, old.text()).unwrap();
+        assert_eq!(
+            load_all(),
+            std::slice::from_ref(&old),
+            "the one kept before"
+        );
+        let new = Signature::from_path("M 5 5 L 9 1", Ink::Green).unwrap();
+        save_all(&[old.clone(), new.clone()]).unwrap();
+        assert!(list.exists() && !before.exists(), "moved into the list");
+        assert_eq!(load_all(), [old, new]);
+        let many = vec![Signature::from_path("M 1 1 L 2 2", Ink::Black).unwrap(); MOST + 1];
+        assert!(save_all(&many).is_err());
+    }
+
+    #[test]
+    fn a_signature_is_drawn_as_a_pen_leaves_it() {
+        let signature = Signature::from_path("M 0 0 L 40 10 L 80 0 L 120 30", Ink::Blue).unwrap();
+        let runs = signature.runs_in(1000.0);
+        assert!(!runs.is_empty() && runs.iter().all(|run| run.path.starts_with("M ")));
+        let widths: Vec<f64> = runs.iter().map(|run| run.width).collect();
+        assert!(
+            widths.windows(2).all(|pair| pair[0] < pair[1]),
+            "thin to full: {widths:?}"
+        );
+        assert!(signature.stroke((800, 600)).unwrap().look.tip == Tip::Ink);
     }
 }

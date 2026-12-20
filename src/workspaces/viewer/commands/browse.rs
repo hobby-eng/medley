@@ -146,8 +146,10 @@ pub(super) const ENTRIES: &[Entry] = &[
              the bookmark, Select the page, Go to page…, Contents… (as the book names its \
              chapters), Find… (Ctrl+F, forward and back through the pages), the text's size and \
              a theme (Medley, light, sepia or dark), and Full screen. Sign page… \
-             lays your kept signature (Image, Signature…) on the page of a PDF shown: drag it \
-             where it belongs and its corner to resize it, then Save signed copy writes \
+             opens your signatures (Image, Signature…) to choose one, or the pad to draw one, \
+             and lays it on the page of a PDF shown as a pen writes it: drag it where it \
+             belongs and any corner to make it larger or smaller; Other… puts another in its \
+             place, Remove or Delete takes it away; then Save signed copy writes \
              book-signed.pdf beside it, the signature added at the end so every byte of the \
              book stays; the book itself never changes. A digital signature made before shows \
              the document as changed since; an encrypted, damaged or certified PDF is refused. On Linux, PDF pages are drawn by Poppler, DjVu by \

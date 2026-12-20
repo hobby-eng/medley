@@ -48,6 +48,9 @@ pub enum Tip {
     Pencil,
     /// See-through, so what is under it shows: at most two fifths of the colour.
     Marker,
+    /// A pen's ink as a signature is written: rounded, thinner where the hand was fast, tapering
+    /// at both ends (`media::ink`). Laid by a signature, not offered by the tool.
+    Ink,
 }
 
 impl Tip {
@@ -251,6 +254,29 @@ impl Stroke {
         }
     }
 
+    /// The segments of a pen's ink in pixels of a photo of this size, each with the half widths
+    /// at its two ends: each line, between the places the pen was lifted, traced as a pen
+    /// leaves it.
+    fn inked(&self, size: (u32, u32)) -> Vec<InkSegment> {
+        let points = self.pixels(size);
+        let half = self.line(size) / 2.0;
+        let mut starts: Vec<usize> = std::iter::once(0)
+            .chain(self.lifts.iter().copied())
+            .collect();
+        starts.push(points.len());
+        let mut segments = Vec::new();
+        for pair in starts.windows(2) {
+            let Some(line) = points.get(pair[0]..pair[1]) else {
+                continue;
+            };
+            let traced = super::ink::trace(line);
+            for (ends, widths) in traced.points.windows(2).zip(traced.widths.windows(2)) {
+                segments.push((ends[0], ends[1], half * widths[0], half * widths[1]));
+            }
+        }
+        segments
+    }
+
     /// How much of a pixel at `distance` from the outline the stroke covers.
     fn cover(&self, distance: f64, half: f64) -> f64 {
         match self.look.tip {
@@ -260,7 +286,7 @@ impl Stroke {
                 let t = (distance / reach.max(f64::EPSILON)).min(1.0);
                 (1.0 - t * t).powi(2)
             }
-            Tip::Pen | Tip::Marker => (half - distance + 0.5).clamp(0.0, 1.0),
+            Tip::Pen | Tip::Marker | Tip::Ink => (half - distance + 0.5).clamp(0.0, 1.0),
         }
     }
 
@@ -268,6 +294,8 @@ impl Stroke {
     fn reach(&self, half: f64) -> f64 {
         match self.look.tip {
             Tip::Brush => half * 1.5 + 1.0,
+            // The curve may swing past its points at a sharp, fast turn: a width's margin more.
+            Tip::Ink => half * super::ink::FULLEST * 2.0 + 2.0,
             _ => half + 1.0,
         }
     }
@@ -478,6 +506,35 @@ pub fn draw(image: &DynamicImage, stroke: &Stroke) -> DynamicImage {
             }
         }
     }
+    // A pen's ink: each segment as wide at each point as the hand's speed made it there.
+    if stroke.look.tip == Tip::Ink && stroke.shape == Shape::Pen {
+        for (p, q, from, to) in stroke.inked(size) {
+            let widest = from.max(to) + 1.0;
+            let (sx0, sy0) = (
+                clamp_x(p.0.min(q.0) - widest),
+                clamp_y(p.1.min(q.1) - widest),
+            );
+            let (sx1, sy1) = (
+                clamp_x(p.0.max(q.0) + widest + 1.0),
+                clamp_y(p.1.max(q.1) + widest + 1.0),
+            );
+            for y in sy0.max(top)..sy1.min(bottom) {
+                for x in sx0.max(left)..sx1.min(right) {
+                    let (distance, t) =
+                        to_segment_at((f64::from(x) + 0.5, f64::from(y) + 0.5), p, q);
+                    let half = from + (to - from) * t;
+                    let amount = stroke.cover(distance, half) as f32;
+                    let at = (y - top) as usize * box_w + (x - left) as usize;
+                    cover[at] = cover[at].max(amount);
+                }
+            }
+        }
+    }
+    let segments = if stroke.look.tip == Tip::Ink && stroke.shape == Shape::Pen {
+        Vec::new()
+    } else {
+        segments
+    };
     for &(p, q) in &segments {
         let (sx0, sy0) = (clamp_x(p.0.min(q.0) - reach), clamp_y(p.1.min(q.1) - reach));
         let (sx1, sy1) = (
@@ -508,6 +565,22 @@ pub fn draw(image: &DynamicImage, stroke: &Stroke) -> DynamicImage {
         }
     }
     out
+}
+
+/// A segment of a pen's ink: its two ends and the half widths there.
+type InkSegment = ((f64, f64), (f64, f64), f64, f64);
+
+/// The distance from a point to a segment, and where along it, 0 to 1, the nearest point is.
+fn to_segment_at(point: (f64, f64), a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let length = dx * dx + dy * dy;
+    let t = if length > 0.0 {
+        (((point.0 - a.0) * dx + (point.1 - a.1) * dy) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let (x, y) = (a.0 + t * dx, a.1 + t * dy);
+    ((point.0 - x).hypot(point.1 - y), t)
 }
 
 /// The distance from a point to a segment.

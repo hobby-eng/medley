@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine } from "../ui/app.slint";
-    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine }
+    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile } from "../ui/app.slint";
+    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -159,6 +159,28 @@ fn video_row(ui: &Main) {
         row.kind = 3;
         rows.set_row_data(0, row);
     }
+}
+
+/// A signature drawn as a pen leaves it, in a box `width` × `height` of path units: a wave in
+/// widths from thin to full.
+fn ink_runs(width: f32, height: f32) -> ModelRc<InkRun> {
+    let runs: Vec<InkRun> = (0..6)
+        .map(|step| {
+            let (x0, x1) = (
+                width * 0.1 + width * 0.13 * step as f32,
+                width * 0.1 + width * 0.13 * (step as f32 + 1.0),
+            );
+            let (y0, y1) = (
+                height * (0.3 + 0.08 * (step % 3) as f32),
+                height * (0.7 - 0.08 * (step % 2) as f32),
+            );
+            InkRun {
+                path: format!("M {x0} {y0} L {x1} {y1}").into(),
+                width: height / 25.0 * (0.5 + 0.15 * step as f32),
+            }
+        })
+        .collect();
+    ModelRc::new(VecModel::from(runs))
 }
 
 /// The same synthetic folder for every screen.
@@ -578,9 +600,7 @@ const SCREENS: &[Screen] = &[
             books.set_page_entry("3".into());
             books.set_picture(picture(600, 840, 9));
             books.set_can_sign(true);
-            books.set_sign_path(
-                "M 0 180 L 120 20 L 200 120 L 300 60 L 420 160 M 500 200 L 1000 200".into(),
-            );
+            books.set_sign_runs(ink_runs(1000.0, 222.0));
             books.set_sign_aspect(4.5);
             books.set_sign_ink(slint::Color::from_rgb_u8(22, 46, 128));
             books.set_sign_x(0.58);
@@ -987,13 +1007,33 @@ const SCREENS: &[Screen] = &[
     Screen {
         name: "dialog-signature",
         setup: |ui| {
-            ui.set_signature_path(
-                "M 40 150 L 60 110 L 80 80 L 95 70 L 100 90 L 90 140 L 110 120 L 140 100 \
-                 L 160 130 L 170 150 L 200 120 L 230 110 L 260 140 L 300 120 M 320 150 L 480 150"
-                    .into(),
-            );
+            let inks = [
+                (16, 16, 20),
+                (24, 72, 190),
+                (22, 46, 128),
+                (190, 30, 36),
+                (24, 110, 56),
+                (96, 44, 150),
+            ]
+            .map(|(r, g, b)| slint::Color::from_rgb_u8(r, g, b));
+            ui.set_signature_inks(ModelRc::new(VecModel::from(inks.to_vec())));
+            let names =
+                ["Black", "Blue", "Dark blue", "Red", "Green", "Violet"].map(SharedString::from);
+            ui.set_signature_ink_names(ModelRc::new(VecModel::from(names.to_vec())));
+            let tiles: Vec<SignatureTile> = [1, 3, 0]
+                .iter()
+                .map(|&ink| SignatureTile {
+                    runs: ink_runs(1000.0, 222.0),
+                    aspect: 4.5,
+                    ink: inks[ink],
+                })
+                .collect();
+            ui.set_signature_list(ModelRc::new(VecModel::from(tiles)));
+            ui.set_signature_chosen(0);
+            ui.set_signature_mode(2);
+            ui.set_signature_path("M 40 150 L 520 60".into());
+            ui.set_signature_inked(ink_runs(580.0, 220.0));
             ui.set_signature_ink(1);
-            ui.set_signature_kept(true);
             ui.invoke_open_signature();
         },
     },
