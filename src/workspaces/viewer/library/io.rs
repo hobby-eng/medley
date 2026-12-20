@@ -73,6 +73,9 @@ pub(super) enum Request {
     /// Writes cleaned copies of these photos into a folder the person chooses.
     CleanAll(u64, Vec<PathBuf>, Choice),
     Select(u64, PathBuf),
+    /// Frame or page `n`, from 0, of the photo selected as selection `g`, asked as frame
+    /// request `f`.
+    Frame(u64, PathBuf, usize, u64),
     BackgroundSelect(u64, PathBuf),
     /// Decode this photo ahead, once nothing else waits: the next one Preview will show.
     Ahead(u64, PathBuf),
@@ -355,6 +358,10 @@ pub(super) enum Event {
     /// Result number, photo and reason when its thumbnail could not be made.
     Unreadable(u64, PathBuf, String),
     Native(u64, bool, (u32, u32)),
+    /// The frame or page of selection `g` shown, from 0, and how many its photo has.
+    Frames(u64, usize, usize),
+    /// The frame asked for in selection `g` could not be shown; the one before stays.
+    FrameFailed(u64),
     Folder(u64, PathBuf),
     Preview(u64, SharedPixelBuffer<Rgba8Pixel>, bool),
     /// The selected photo could not be read: its thumbnail shows instead of the photo before.
@@ -406,6 +413,8 @@ pub(super) struct Counters {
     pub tone: Arc<AtomicU64>,
     /// This window's folders list their subfolders' files too.
     pub subfolders: Arc<AtomicBool>,
+    /// The newest frame asked for; an older one is dropped, even while it is drawn.
+    pub frame: Arc<AtomicU64>,
 }
 pub(super) fn start(
     events: mpsc::Sender<Event>,
@@ -471,6 +480,19 @@ pub(super) fn stamp_of(path: &std::path::Path) -> Option<Stamp> {
     ))
 }
 
+/// A photo's bytes and frame or page `frame` of it, read and decoded now, upright as the first;
+/// `still` stops a long drawing.
+fn read_frame(
+    path: &std::path::Path,
+    frame: usize,
+    still: &dyn Fn() -> bool,
+) -> Result<(Arc<Vec<u8>>, image::DynamicImage), String> {
+    let bytes = Arc::new(crate::media::picture::read(path)?);
+    let image = crate::media::frames::decode(&bytes, frame, SIDE, MEMORY, still)?;
+    let image = upright(image, &bytes);
+    Ok((bytes, image))
+}
+
 /// A photo's bytes and pixels, read and decoded now.
 fn read_decoded(path: &std::path::Path) -> Result<(Arc<Vec<u8>>, image::DynamicImage), String> {
     let bytes = Arc::new(crate::media::picture::read(path)?);
@@ -501,6 +523,7 @@ struct Worker {
     selection: Arc<AtomicU64>,
     tone: Arc<AtomicU64>,
     subfolders: Arc<AtomicBool>,
+    frame: Arc<AtomicU64>,
     editing: Option<Session>,
     deferred: Deferred,
     /// The photo decoded ahead, kept until it is chosen or another takes its place.
@@ -515,6 +538,7 @@ impl Worker {
             selection: counters.selection.clone(),
             tone: counters.tone.clone(),
             subfolders: counters.subfolders.clone(),
+            frame: counters.frame.clone(),
             editing: None,
             deferred: Deferred::default(),
             ahead: None,
@@ -649,7 +673,12 @@ impl Worker {
             }
             Request::Ahead(g, path) => self.deferred.ahead = Some((g, path)),
             Request::DecodeAhead(g, path) => self.decode_ahead(g, path),
-            Request::Select(g, path) => self.select(g, path)?,
+            Request::Select(g, path) => self.select(g, path, 0, None)?,
+            // Only the newest frame asked for is drawn.
+            Request::Frame(g, path, frame, f) if self.frame.load(Ordering::Relaxed) == f => {
+                self.select(g, path, frame, Some(f))?;
+            }
+            Request::Frame(..) => {}
             Request::Edit(g, change) => {
                 let tone = self.tone.clone();
                 let events = self.events.clone();
@@ -926,7 +955,7 @@ impl Worker {
             && let Some((waiting, path)) = self.deferred.preview.take()
         {
             if waiting == g {
-                self.select(g, path)?;
+                self.select(g, path, 0, None)?;
             } else {
                 self.deferred.preview = Some((waiting, path));
             }
@@ -982,7 +1011,13 @@ impl Worker {
         }
     }
 
-    fn select(&mut self, g: u64, path: PathBuf) -> Result<(), String> {
+    fn select(
+        &mut self,
+        g: u64,
+        path: PathBuf,
+        frame: usize,
+        asked: Option<u64>,
+    ) -> Result<(), String> {
         self.deferred.preview = None;
         self.deferred.details = None;
         // A photo decoded ahead serves this selection or none: it is freed either way.
@@ -1007,8 +1042,27 @@ impl Worker {
         }
         // What the file is before it is read, which Save checks before it replaces the file.
         let stamp = stamp_of(&path);
-        let (bytes, image) = match Self::decoded(&path, ahead) {
+        let decoded = if frame == 0 {
+            Self::decoded(&path, ahead)
+        } else {
+            let (selection, newest) = (self.selection.clone(), self.frame.clone());
+            read_frame(&path, frame, &|| {
+                selection.load(Ordering::Relaxed) == g
+                    && asked.is_none_or(|f| newest.load(Ordering::Relaxed) == f)
+            })
+        };
+        let (bytes, image) = match decoded {
             Ok(decoded) => decoded,
+            // A frame that cannot be shown leaves the one shown and says why, unless another
+            // photo or frame was asked for meanwhile.
+            Err(error) if frame > 0 => {
+                let newest = asked.is_none_or(|f| self.frame.load(Ordering::Relaxed) == f);
+                if self.selection.load(Ordering::Relaxed) == g && newest {
+                    send(&self.events, Event::FrameFailed(g))?;
+                    send(&self.events, Event::Message(error))?;
+                }
+                return Ok(());
+            }
             Err(error) => {
                 send(&self.events, Event::NoPreview(g))?;
                 return Err(error);
@@ -1031,6 +1085,10 @@ impl Worker {
             Event::Native(g, native, (image.width(), image.height())),
         )?;
         let pixels = (image.width(), image.height());
+        send(
+            &self.events,
+            Event::Frames(g, frame, crate::media::frames::count(&bytes)),
+        )?;
         let session = Session::new(g, path.clone(), bytes.clone(), image).with_stamp(stamp);
         send(&self.events, Event::Edited(g, session.status()))?;
         send(
@@ -1236,9 +1294,20 @@ pub(super) fn read_upright(path: &std::path::Path, side: u32) -> Result<image::R
     Ok(photo.to_rgb8())
 }
 
+/// The largest side and the memory a photo the viewer shows may have.
+const SIDE: u32 = 32768;
+const MEMORY: u64 = 256 * 1024 * 1024;
+
 /// Decodes within memory limits and turns the photo upright as its EXIF orientation says.
 fn decode_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
-    let mut image = crate::media::picture::decode(bytes, 32768, 256 * 1024 * 1024)?;
+    Ok(upright(
+        crate::media::picture::decode(bytes, SIDE, MEMORY)?,
+        bytes,
+    ))
+}
+
+/// A picture of `bytes` turned upright as their EXIF orientation says.
+fn upright(mut image: DynamicImage, bytes: &[u8]) -> DynamicImage {
     if let Some(orientation) = crate::media::container::exif_block(bytes)
         .and_then(crate::media::exif::parse)
         .and_then(|exif| exif.orientation)
@@ -1247,7 +1316,7 @@ fn decode_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
     {
         image.apply_orientation(orientation);
     }
-    Ok(image)
+    image
 }
 /// One format of File associations: its types, its name, the program that opens it, whether
 /// that is Medley, and whether it is ticked at first.
@@ -1417,6 +1486,7 @@ mod tests {
             selection: Arc::new(AtomicU64::new(1)),
             tone: Arc::new(AtomicU64::new(0)),
             subfolders: Arc::default(),
+            frame: Arc::default(),
         };
         (Worker::new(events, &counters), receive)
     }
@@ -1524,6 +1594,7 @@ mod tests {
         result?;
         assert!(matches!(receive.try_recv(), Ok(Event::Preview(1, _, true))));
         assert!(matches!(receive.try_recv(), Ok(Event::Native(1, true, _))));
+        assert!(matches!(receive.try_recv(), Ok(Event::Frames(1, 0, 1))));
         assert!(matches!(receive.try_recv(), Ok(Event::Edited(1, s)) if s.width == 24));
         assert!(matches!(receive.try_recv(), Ok(Event::Inspected(1, _))));
         assert!(

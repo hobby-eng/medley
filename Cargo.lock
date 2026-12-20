@@ -2740,6 +2740,7 @@ dependencies = [
  "stego-core",
  "stegocode",
  "symphonia",
+ "tiff",
  "unicode-segmentation",
  "ureq",
  "wayland-client",

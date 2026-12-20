@@ -13,6 +13,7 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         selection: Arc::new(AtomicU64::new(0)),
         tone: Arc::new(AtomicU64::new(0)),
         subfolders: Arc::default(),
+        frame: Arc::default(),
     };
     let thumbnails = Thumbnails::start(events, counters.scan.clone()).unwrap();
     let mut items = Catalogue::default();
@@ -25,6 +26,7 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         preview_ready: false,
         preview_pixels: None,
         photo_size: None,
+        frames: (0, 1),
         items,
         visible: vec![0],
         position: vec![Some(0)],

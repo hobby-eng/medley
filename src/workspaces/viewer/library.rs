@@ -78,6 +78,8 @@ struct Library {
     /// reads.
     preview_pixels: Option<slint::SharedPixelBuffer<slint::Rgba8Pixel>>,
     photo_size: Option<(u32, u32)>,
+    /// The frame or page of the selected photo shown, from 0, and how many it has.
+    frames: (usize, usize),
     items: Catalogue,
     /// The shown photos in order, as positions in `items`.
     visible: Vec<usize>,
@@ -272,6 +274,10 @@ impl Library {
             return;
         }
         self.selected = path;
+        // Another file starts at its first frame; its own count comes with its picture.
+        self.frames = (0, 1);
+        ui.set_photo_frame(0);
+        ui.set_photo_frames(1);
         self.chosen = interactive;
         self.preview_ready = false;
         self.preview_pixels = None;
@@ -576,6 +582,14 @@ impl Library {
             Event::Facts(g, facts) if g == self.scan_id() => self.take_facts(ui, facts),
             Event::Thumbnail(thumb) => self.take_thumbnail(ui, *thumb),
             Event::Unreadable(number, path, error) => self.unreadable(ui, number, &path, error),
+            Event::Frames(g, frame, frames) if g == selection => {
+                self.frames = (frame, frames);
+                ui.set_photo_frame(i32::try_from(frame).unwrap_or(0));
+                ui.set_photo_frames(i32::try_from(frames).unwrap_or(1));
+            }
+            Event::FrameFailed(g) if g == selection => {
+                self.frames.0 = usize::try_from(ui.get_photo_frame()).unwrap_or(0);
+            }
             Event::Native(g, native, (width, height)) if g == selection => {
                 ui.set_browser_native_preview(native);
                 ui.set_photo_width(i32::try_from(width).unwrap_or(i32::MAX));
@@ -910,6 +924,7 @@ pub(super) fn wire(
         tone: Arc::new(AtomicU64::new(0)),
         // As the window's Settings, read before it is wired.
         subfolders: Arc::new(AtomicBool::new(ui.get_browser_subfolders())),
+        frame: Arc::new(AtomicU64::new(0)),
     };
     let thumbnails =
         Thumbnails::start(&events, counters.scan.clone()).map_err(|e| e.to_string())?;
@@ -922,6 +937,7 @@ pub(super) fn wire(
         preview_ready: false,
         preview_pixels: None,
         photo_size: None,
+        frames: (0, 1),
         items: Catalogue::default(),
         visible: Vec::new(),
         position: Vec::new(),

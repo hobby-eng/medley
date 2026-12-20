@@ -85,7 +85,8 @@ phones (HEIC) and AVIF through FFmpeg 7.1 or newer where it is installed, DICOM 
 first frame (Medley is a viewer and an organizer, not a medical device), fonts (TTF, OTF and TTC)
 by a sheet of their letters, and camera raw files (CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF, PEF and others) by the preview the camera keeps
 in them, with the camera's facts; Medley does not develop raw data, and a raw file is never
-written. A folder may hold any number of photos: only
+written. A TIFF of many pages, an animated GIF, PNG or WebP and a DICOM file of many frames step
+through them with Page Down and Page Up, the photo saying which shows, of how many. A folder may hold any number of photos: only
 the photos in view are drawn, their thumbnails are made first on several threads, and thumbnails
 a few screens away are dropped from memory. Settings can keep thumbnails in the shared cache,
 `~/.cache/thumbnails`, which other photo programs on Linux use too, so a folder opens quickly the

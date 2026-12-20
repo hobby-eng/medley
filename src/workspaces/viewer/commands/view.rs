@@ -739,6 +739,26 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::IncludeSubfolders, "Include subfolders")
     },
     Entry {
+        keys: &[plain(Key::PageUp)],
+        enabled: |s| viewer_photo(s) && s.large() && s.state.frames > 1 && s.state.frame > 0,
+        run: |ui, _| ui.invoke_frame_step(-1),
+        help: Help::Text(
+            "View, Previous frame (Page Up) and Next frame (Page Down) step through a picture \
+             of many: a TIFF's pages, the frames of an animated GIF, PNG or WebP, and a DICOM \
+             file's frames, each shown whole as the animation draws it by then; the photo shows \
+             which one, of how many, with a step back and on. Save a copy… keeps the frame \
+             shown; Save over refuses such a file, which would keep only one.",
+        ),
+        ..Entry::new(Command::PreviousFrame, "Previous frame")
+    },
+    Entry {
+        keys: &[plain(Key::PageDown)],
+        enabled: |s| viewer_photo(s) && s.large() && s.state.frame + 1 < s.state.frames,
+        run: |ui, _| ui.invoke_frame_step(1),
+        help: Help::With(Command::PreviousFrame),
+        ..Entry::new(Command::NextFrame, "Next frame")
+    },
+    Entry {
         enabled: |s| s.viewer() && s.state.filtered,
         run: |ui, _| ui.invoke_clear_filters(),
         help: Help::Text(

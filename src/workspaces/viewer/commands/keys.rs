@@ -23,6 +23,8 @@ pub(super) enum Key {
     Enter,
     Escape,
     Delete,
+    PageUp,
+    PageDown,
 }
 
 /// A key with its modifiers.
@@ -98,6 +100,10 @@ impl Chord {
             Key::Enter => mods == self.mods && text == "\n",
             Key::Escape => mods == self.mods && slint::SharedString::from(SlintKey::Escape) == text,
             Key::Delete => mods == self.mods && slint::SharedString::from(SlintKey::Delete) == text,
+            Key::PageUp => mods == self.mods && slint::SharedString::from(SlintKey::PageUp) == text,
+            Key::PageDown => {
+                mods == self.mods && slint::SharedString::from(SlintKey::PageDown) == text
+            }
         }
     }
 
@@ -122,6 +128,8 @@ impl Chord {
             Key::Enter => text.push_str("Enter"),
             Key::Escape => text.push_str("Esc"),
             Key::Delete => text.push_str("Del"),
+            Key::PageUp => text.push_str("PgUp"),
+            Key::PageDown => text.push_str("PgDn"),
         }
         text
     }

@@ -109,6 +109,10 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::IncludeSubfolders),
             ],
             &[row(C::FullScreen), row(C::Slideshow), row(C::Compare)],
+            &[
+                row(C::PreviousFrame).of_the_moment(),
+                row(C::NextFrame).of_the_moment(),
+            ],
             &[row(C::GridSize), row(C::SplitView)],
             &[row(C::ToolbarsPanels), row(C::ClearFilters)],
             &[row(C::Theme)],

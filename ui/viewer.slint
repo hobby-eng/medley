@@ -485,6 +485,9 @@ export component Viewer inherits Rectangle {
                         preview: root.preview;
                         preview-pending: root.preview-pending;
                         photo-width: root.photo-width;
+                        frame: root.state.frame;
+                        frames: root.state.frames;
+                        frame-step(step) => { root.command(step < 0 ? Command.previous-frame : Command.next-frame); }
                         sort: root.sort;
                         descending: root.state.descending;
                         view: root.bare ? 3 : root.view;

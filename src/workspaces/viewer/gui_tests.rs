@@ -7,6 +7,7 @@ mod books;
 mod details;
 #[cfg(feature = "faces")]
 mod faces;
+mod frames;
 mod lists;
 mod map;
 mod menus;

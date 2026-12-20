@@ -97,6 +97,8 @@ export struct MenuState {
     descending: bool, then: int, then-descending: bool, filter-bar: bool, filtered: bool,
     // The photo as edited has transparency; Save can write over it.
     alpha: bool, save-over: bool,
+    // The frame or page of the photo shown, from 0, and how many it has.
+    frame: int, frames: int,
 }
 
 // One row of Help → Manual: 2 a part, 3 a command, 1 its places and keys, 0 text.

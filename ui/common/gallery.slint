@@ -246,6 +246,11 @@ export component Gallery inherits FocusScope {
     in property <bool> preview-pending;
     // The photo's own width in pixels, which the grid counts in; 0 before it is known.
     in property <int> photo-width;
+    // A picture of many frames or pages: the one shown, from 0, and how many; a step shows
+    // another.
+    in property <int> frame;
+    in property <int> frames: 1;
+    callback frame-step(int);
     // Keys choose a photo with `select`; clicks with `choose`, which also gets Ctrl and Shift.
     callback select(int);
     callback choose(int, bool, bool);
@@ -293,6 +298,8 @@ export component Gallery inherits FocusScope {
         // The large photo has no lines: up and down step through the photos.
         if e.text == Key.DownArrow { if root.view == 3 { root.go(root.selected + 1); } else { root.go-lines(1, 0); } return accept; }
         if e.text == Key.UpArrow { if root.view == 3 { root.go(root.selected - 1); } else { root.go-lines(-1, 0); } return accept; }
+        // The large photo of many frames leaves Page Up and Page Down to step through them.
+        if root.view == 3 && root.frames > 1 && (e.text == Key.PageDown || e.text == Key.PageUp) { return reject; }
         if e.text == Key.PageDown { if root.view == 3 { root.go(root.selected + 4); } else { root.go-lines(0, 1); } return accept; }
         if e.text == Key.PageUp { if root.view == 3 { root.go(root.selected - 4); } else { root.go-lines(0, -1); } return accept; }
         if e.text == Key.Home { root.go(0); return accept; }
@@ -361,6 +368,42 @@ export component Gallery inherits FocusScope {
                         view-h: zoomed.visible-height;
                     }
                     PixelProbe { width: parent.width; height: parent.height; context(x, y) => { root.context(root.selected, x, y); } }
+                }
+            }
+            // Which frame or page shows, with a step back and on.
+            if root.frames > 1: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: parent.height - self.height - 16px;
+                width: 168px;
+                height: 32px;
+                border-radius: 16px;
+                background: Theme.raise;
+                border-width: 1px;
+                border-color: Theme.edge;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    Rectangle {
+                        width: 32px;
+                        accessible-role: button;
+                        accessible-label: "Previous frame";
+                        Text { text: "‹"; color: root.frame > 0 ? Theme.text : Theme.muted; font-size: 18px; }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.frame-step(-1); } }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: (root.frame + 1) + " / " + root.frames;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: 32px;
+                        accessible-role: button;
+                        accessible-label: "Next frame";
+                        Text { text: "›"; color: root.frame + 1 < root.frames ? Theme.text : Theme.muted; font-size: 18px; }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.frame-step(1); } }
+                    }
                 }
             }
             // The eyedropper's reading and the colours picked; a click on one copies its code.

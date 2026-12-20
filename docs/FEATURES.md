@@ -232,6 +232,14 @@ View menu, a photo's menu
 
 View or a photo's menu, Compare shows two to four selected photos, or the photo chosen and the one after it, side by side, one above the other or, for the first two, under a slider or as their difference. The wheel zooms and dragging moves every photo together, so the same part of each shows, or each photo on its own with Zoom together off; a double click fits them again, or with Zoom together off the photo clicked. Two photos side by side or one above the other share the room at a line that drags, and Gap sets the space between photos, down to none. Save view… writes what shows into a new PNG file on white, at the detail of the photo shown smallest, never below the screen's, within 40 megapixels. Difference shows where the second photo differs from the first, brightened, and how much of it changed; a smaller or recompressed copy is scaled to the first photo's size, and a photo of another shape is stretched to it, which the line below says. Compare works on previews up to 2560 pixels a side. Keys 1 to 4 choose the layout, + and − zoom, 0 fits, ← and → move the slider, Esc goes back.
 
+### Previous frame
+
+View menu · keys `PgUp`
+
+View, Previous frame (Page Up) and Next frame (Page Down) step through a picture of many: a TIFF's pages, the frames of an animated GIF, PNG or WebP, and a DICOM file's frames, each shown whole as the animation draws it by then; the photo shows which one, of how many, with a step back and on. Save a copy… keeps the frame shown; Save over refuses such a file, which would keep only one.
+
+Also shown as: Next frame.
+
 ### Grid
 
 View menu

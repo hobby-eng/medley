@@ -638,6 +638,13 @@ already done in Settings.
      JPEG XL animation, DICOM multi-frame, MPO (stereo cameras; JPEG with MPF). Several images:
      ICO and ICNS (sizes), PSD and OpenRaster (layers). One UI for all: a page or frame strip,
      Page Up/Down, extract or save chosen pages, split and join pages, Batch.
+     134 part done (2026-12-20): View → Previous frame / Next frame (Page Up / Page Down) and a
+     "n / N" bar with steps on the photo step through a TIFF's pages, the frames of an
+     animated GIF, APNG or WebP (each shown whole as the animation draws it) and a DICOM file's
+     frames; frames are counted from the file's structure without decoding; Save a copy keeps
+     the frame shown; Save over refuses a file of many frames. Still to come: a frame strip,
+     extracting or splitting chosen pages, joining pages, playing an animation, ICO sizes, MPO,
+     PSD layers.
 135. decided (owner): support PDF and DjVu (not photos, but needed), comic archives CBZ and CBR,
      and e-books (EPUB, FB2 and other book formats) with series, author and grouping like the
      photo catalogue; OpenRaster next to PSD; frames of GIF, APNG, WebP, HEIF/AVIF, JPEG XL, DICOM,

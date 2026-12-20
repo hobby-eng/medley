@@ -106,6 +106,11 @@ export component Main inherits Window {
     in property <bool> browser-folded;
     // A folder lists the files of its subfolders too; switching it lists the folder again.
     in-out property <bool> browser-subfolders;
+    // The frame or page of the photo shown, from 0, and how many it has; a step asks Rust for
+    // another.
+    in property <int> photo-frame;
+    in property <int> photo-frames: 1;
+    callback frame-step(int);
     callback browser-subfolders-switched();
     // The sort's direction, the second sort order for equal photos (-1 none) and its direction.
     in-out property <bool> browser-descending;
@@ -502,6 +507,7 @@ export component Main inherits Window {
         descending: root.browser-descending, then: root.browser-then, then-descending: root.browser-then-descending,
         filter-bar: Filters.visible, filtered: Filters.any || root.query != "", folded: root.browser-folded, subfolders: root.browser-subfolders,
         alpha: root.edit-alpha, save-over: root.can-save-over,
+        frame: root.photo-frame, frames: root.photo-frames,
     };
     // Rust opens the dialogs that name albums and collections and that confirm a plan.
     public function show-names() { names-popup.show(); }

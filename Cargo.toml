@@ -35,6 +35,8 @@ image = { version = "=0.25.10", default-features = false, features = [
   "ico",
   "tga",
 ] }
+# Already in the lockfile through image; reads a TIFF's pages one by one.
+tiff = "=0.11.3"
 # Already in Slint's lockfile through winit; draws the letters of Add text and Add watermark.
 ab_glyph = { version = "=0.2.32", default-features = false, features = ["std"] }
 # Exact duplicates: files with the same SHA-256 hash.

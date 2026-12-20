@@ -1,5 +1,5 @@
-//! DICOM files, as hospitals keep scans and X-rays, shown as an ordinary picture: the first
-//! frame, its grey levels set by the window the file names (else by its own darkest and lightest
+//! DICOM files, as hospitals keep scans and X-rays, shown as an ordinary picture: a frame of it,
+//! the first unless another is asked for, its grey levels set by the window the file names (else by its own darkest and lightest
 //! values), MONOCHROME1 shown light on dark as it is meant. Pixel data stored as it is, packed
 //! with DICOM's RLE, or as a baseline JPEG is read; other compressions are named and refused.
 //! Medley is not a medical device: this is a viewer and an organizer, never for diagnosis.
@@ -97,9 +97,64 @@ pub fn details(bytes: &[u8]) -> Vec<(String, String)> {
     lines
 }
 
+/// How many frames the file says it holds, as far as the bytes read hold them.
+pub fn frames(bytes: &[u8]) -> usize {
+    let Ok(header) = Header::read(bytes) else {
+        return 1;
+    };
+    let said = header
+        .number(FRAMES)
+        .filter(|frames| *frames >= 1.0)
+        .map_or(1, |frames| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "at least 1, at most a million"
+            )]
+            let frames = frames.min(1e6) as usize;
+            frames
+        });
+    let Some(pixels) = header.pixels.as_ref() else {
+        return 1;
+    };
+    let held = match header.syntax {
+        Syntax::Native { .. } => {
+            let area =
+                usize::from(header.rows.unwrap_or(0)) * usize::from(header.columns.unwrap_or(0));
+            let samples = usize::from(header.number_u16(SAMPLES).unwrap_or(1));
+            let bits = usize::from(header.number_u16(BITS_ALLOCATED).unwrap_or(8));
+            let frame = area * samples * bits / 8;
+            pixels.data.len().checked_div(frame).unwrap_or(1)
+        }
+        Syntax::Rle => fragments(pixels).take(said).count(),
+        // A JPEG frame ends with its end marker.
+        Syntax::Jpeg => fragments(pixels)
+            .filter(|piece| {
+                piece
+                    .strip_suffix(&[0])
+                    .unwrap_or(piece)
+                    .ends_with(&[0xFF, 0xD9])
+            })
+            .take(said)
+            .count(),
+        Syntax::Other(_) => 1,
+    };
+    said.min(held).max(1)
+}
+
 /// The first frame of a DICOM file as a picture, at most `side` pixels each way and `memory`
 /// bytes while decoding.
 pub fn decode(bytes: &[u8], side: u32, memory: u64) -> Result<DynamicImage, String> {
+    decode_frame(bytes, 0, side, memory)
+}
+
+/// Frame `number` of a DICOM file, from 0, as a picture.
+pub fn decode_frame(
+    bytes: &[u8],
+    number: usize,
+    side: u32,
+    memory: u64,
+) -> Result<DynamicImage, String> {
     let header = Header::read(bytes)?;
     let (rows, columns) = header
         .rows
@@ -142,18 +197,26 @@ pub fn decode(bytes: &[u8], side: u32, memory: u64) -> Result<DynamicImage, Stri
         return Err("The picture needs more memory than Medley gives one photo.".into());
     }
     let (mut stored, planar) = match header.syntax {
-        Syntax::Native { .. } => (
-            pixels
-                .data
-                .get(..frame)
-                .ok_or("The DICOM file's picture is short.")?
-                .to_vec(),
-            header.number_u16(PLANAR).unwrap_or(0) == 1,
-        ),
-        Syntax::Rle => (rle(first_fragment(pixels)?, area, samples, bits)?, true),
+        Syntax::Native { .. } => {
+            let start = number.checked_mul(frame).ok_or(SHORT)?;
+            (
+                pixels
+                    .data
+                    .get(start..start.checked_add(frame).ok_or(SHORT)?)
+                    .ok_or("The DICOM file's picture is short.")?
+                    .to_vec(),
+                header.number_u16(PLANAR).unwrap_or(0) == 1,
+            )
+        }
+        Syntax::Rle => {
+            let piece = fragments(pixels)
+                .nth(number)
+                .ok_or("The DICOM file has no such frame.")?;
+            (rle(piece, area, samples, bits)?, true)
+        }
         Syntax::Jpeg => {
             // Read as a JPEG and nothing else, so a piece can never lead back here.
-            let jpeg = first_frame(pixels)?;
+            let jpeg = jpeg_frame(pixels, number)?;
             let mut picture =
                 super::picture::decode_as(&jpeg, image::ImageFormat::Jpeg, side, memory)?;
             if photometric == "MONOCHROME1" {
@@ -374,28 +437,28 @@ fn fragments<'a>(pixels: &Pixels<'a>) -> Fragments<'a> {
     }
 }
 
-fn first_fragment<'a>(pixels: &Pixels<'a>) -> Result<&'a [u8], String> {
-    fragments(pixels)
-        .next()
-        .ok_or_else(|| "The DICOM file's picture is empty.".to_owned())
-}
-
-/// The first JPEG frame: its pieces joined until one ends the picture.
-fn first_frame(pixels: &Pixels<'_>) -> Result<Vec<u8>, String> {
+/// JPEG frame `number`: the pieces of each frame joined until one ends its picture.
+fn jpeg_frame(pixels: &Pixels<'_>, number: usize) -> Result<Vec<u8>, String> {
     let mut jpeg = Vec::new();
+    let mut frame = 0;
     for piece in fragments(pixels) {
-        jpeg.extend_from_slice(piece);
+        if frame == number {
+            jpeg.extend_from_slice(piece);
+        }
         // A piece may end with a padding zero after the end marker.
         if piece
             .strip_suffix(&[0])
             .unwrap_or(piece)
             .ends_with(&[0xFF, 0xD9])
         {
-            break;
+            if frame == number {
+                break;
+            }
+            frame += 1;
         }
     }
     if jpeg.is_empty() {
-        return Err("The DICOM file's picture is empty.".into());
+        return Err("The DICOM file has no such frame.".into());
     }
     Ok(jpeg)
 }
