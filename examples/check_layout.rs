@@ -983,6 +983,13 @@ const SCREENS: &[Screen] = &[
                 name: name.into(),
                 value: value.into(),
                 editable,
+                kind: if name.starts_with("dc:") {
+                    1
+                } else if name == "Comment" {
+                    2
+                } else {
+                    0
+                },
             };
             let rows = vec![
                 row("EXIF · Image", "Make", "Public Camera", true),
@@ -1000,7 +1007,13 @@ const SCREENS: &[Screen] = &[
                 row("JPEG comment", "Comment", "", true),
             ];
             ui.set_meta_tags(ModelRc::new(VecModel::from(rows)));
-            ui.set_meta_tab(3);
+            ui.set_meta_counts(ModelRc::new(VecModel::from(vec![10, 2, 1])));
+            ui.set_meta_exif(MetaFields {
+                taken: "2026-04-10 10:30:00".into(),
+                ..MetaFields::default()
+            });
+            // The camera data tab: its fields, then every camera data value.
+            ui.set_meta_tab(1);
             ui.invoke_show_metadata();
         },
     },

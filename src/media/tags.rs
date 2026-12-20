@@ -33,6 +33,28 @@ pub struct Item {
     pub key: Key,
 }
 
+/// The standard a value belongs to, as Edit metadata's tabs part them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standard {
+    Exif,
+    Xmp,
+    /// Neither: the JPEG comment, PNG text.
+    Other,
+}
+
+impl Item {
+    /// The standard the value belongs to.
+    pub fn standard(&self) -> Standard {
+        match &self.key {
+            Key::Exif(..) => Standard::Exif,
+            Key::Xmp(_) => Standard::Xmp,
+            Key::Note if self.group.starts_with("EXIF") => Standard::Exif,
+            Key::Note if self.group.starts_with("XMP") => Standard::Xmp,
+            Key::Comment | Key::PngText(_) | Key::Note => Standard::Other,
+        }
+    }
+}
+
 /// The longest JPEG comment or PNG text shown, in bytes; a longer one stays as it is.
 const MOST_TEXT: usize = 4096;
 
@@ -404,6 +426,36 @@ mod tests {
             image::load_from_memory(&changed).is_ok(),
             "the image still reads"
         );
+    }
+
+    /// As Edit metadata saves: a value of the list, then only the fields the person changed in
+    /// the form, so a field left alone never undoes the value changed in the list.
+    #[test]
+    fn values_then_only_changed_fields_go_into_one_copy() {
+        let bytes = jpeg();
+        let items = read(&bytes);
+        assert!(
+            items
+                .iter()
+                .all(|item| item.standard() == Standard::Exif || item.key == Key::Comment)
+        );
+        let opened = annotate::read(&bytes).unwrap().exif;
+        let changed = write(&bytes, &changes(&items, &[("ImageDescription", "Sky")])).unwrap();
+        // The form: only the author typed; its description still "Sea", as it was opened.
+        let now = annotate::Fields {
+            author: "Ann".into(),
+            ..opened.clone()
+        };
+        let base = annotate::fields_in(&changed, annotate::Target::Exif).unwrap();
+        let merged = annotate::Fields::with_changes(&base, &now, &opened);
+        let both = annotate::write_to(&changed, &merged, annotate::Target::Exif).unwrap();
+        let read_back = read(&both);
+        assert_eq!(
+            value(&read_back, "ImageDescription"),
+            "Sky",
+            "the list's value kept"
+        );
+        assert_eq!(value(&read_back, "Artist"), "Ann", "and the field changed");
     }
 
     #[test]

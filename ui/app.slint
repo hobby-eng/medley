@@ -832,6 +832,8 @@ export component Main inherits Window {
     in-out property <int> meta-tab;
     // Edit metadata's All tags, and a change typed into one of them.
     in property <[MetaTag]> meta-tags;
+    // How many values the camera data, XMP and Other tabs list.
+    in property <[int]> meta-counts: [0, 0, 0];
     callback meta-tag-edited(int, string);
     // Why All tags' values cannot be written, checked before the dialog closes.
     in-out property <string> meta-problem;
@@ -1220,7 +1222,7 @@ export component Main inherits Window {
     meta-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 620px) / 2; y: Math.max(16px, (root.height - 680px) / 2); width: 620px;
         MetaDialog {
             meta <=> root.meta; meta-exif <=> root.meta-exif; meta-xmp <=> root.meta-xmp; tab <=> root.meta-tab;
-            tags: root.meta-tags;
+            tags: root.meta-tags; counts: root.meta-counts;
             problem: root.meta-problem;
             tag-edited(index, value) => { root.meta-tag-edited(index, value); }
             beside: root.meta-beside;

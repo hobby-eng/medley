@@ -27,6 +27,39 @@ pub struct Fields {
     pub place: String,
 }
 
+impl Fields {
+    /// These fields as `base` holds them, with each the person changed from `opened` to `now`
+    /// taken from `now`: a field left alone keeps what `base` holds, such as a value changed in
+    /// Edit metadata's list.
+    pub fn with_changes(base: &Self, now: &Self, opened: &Self) -> Self {
+        let pick = |base: &String, now: &String, opened: &String| {
+            if now == opened {
+                base.clone()
+            } else {
+                now.clone()
+            }
+        };
+        Self {
+            description: pick(&base.description, &now.description, &opened.description),
+            author: pick(&base.author, &now.author, &opened.author),
+            copyright: pick(&base.copyright, &now.copyright, &opened.copyright),
+            taken: pick(&base.taken, &now.taken, &opened.taken),
+            keywords: pick(&base.keywords, &now.keywords, &opened.keywords),
+            place: pick(&base.place, &now.place, &opened.place),
+        }
+    }
+}
+
+/// The fields of a standard as the file holds them.
+pub fn fields_in(bytes: &[u8], target: Target) -> Result<Fields, String> {
+    let found = read(bytes)?;
+    Ok(match target {
+        Target::Both => found.fields,
+        Target::Exif => found.exif,
+        Target::Xmp => found.xmp.unwrap_or_default(),
+    })
+}
+
 /// Which standards a save writes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Target {
@@ -49,7 +82,7 @@ pub struct Found {
     pub xmp: Option<Fields>,
     /// The photo has an XMP packet, which a save updates.
     pub has_xmp: bool,
-    /// Every value All tags lists.
+    /// Every value Edit metadata lists, in the tab of its standard.
     pub all: Vec<super::tags::Item>,
 }
 

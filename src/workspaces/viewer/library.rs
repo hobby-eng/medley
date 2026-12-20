@@ -112,6 +112,12 @@ struct Library {
     meta_photo: Option<PathBuf>,
     /// The fields Edit metadata showed, which a save beside the photo compares with.
     meta_shown: Option<crate::media::annotate::Fields>,
+    /// The camera data's fields and the XMP's as the dialog opened with them, to tell which the
+    /// person changed.
+    meta_forms: (
+        crate::media::annotate::Fields,
+        crate::media::annotate::Fields,
+    ),
     /// Every value All tags listed, as read, against which a save finds the changes.
     meta_all: Vec<crate::media::tags::Item>,
     /// The photo types File associations lists, in its order.
@@ -662,6 +668,10 @@ impl Library {
                     .find(&photo)
                     .is_some_and(|item| self.items[item].known && !self.items[item].foreign);
                 self.meta_shown = found.as_ref().ok().map(|found| found.fields.clone());
+                self.meta_forms = found.as_ref().map_or_else(
+                    |_| Default::default(),
+                    |found| (found.exif.clone(), found.xmp.clone().unwrap_or_default()),
+                );
                 self.meta_all = found
                     .as_ref()
                     .map(|found| found.all.clone())
@@ -971,6 +981,7 @@ pub(super) fn wire(
         open_folder: None,
         selected: None,
         meta_photo: None,
+        meta_forms: Default::default(),
         meta_shown: None,
         meta_all: Vec::new(),
         comparison: Arc::default(),

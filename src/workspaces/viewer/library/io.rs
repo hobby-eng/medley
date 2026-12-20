@@ -169,14 +169,16 @@ pub(super) enum Request {
     SplitScans(u64),
     /// Read the description, author, copyright, date and keywords of photo `g` at this path.
     ReadMeta(u64, PathBuf),
-    /// Edit metadata's All tags: these values, by their place in the list, into a new copy.
-    WriteTags(PathBuf, Vec<(usize, crate::media::tags::Item, String)>),
-    /// Write these fields into the chosen standards of a new copy of the photo, named where the
-    /// person chooses.
-    WriteMeta(
+    /// Edit metadata's values: these, by their place in the list, into a new copy; then each
+    /// form's fields the person changed, as it was opened and as it is now, into its standard.
+    WriteTags(
         PathBuf,
-        crate::media::annotate::Fields,
-        crate::media::annotate::Target,
+        Vec<(usize, crate::media::tags::Item, String)>,
+        Vec<(
+            crate::media::annotate::Fields,
+            crate::media::annotate::Fields,
+            crate::media::annotate::Target,
+        )>,
     ),
 }
 /// Writes `copy_of` the photo into a new file and says where; `Ok` with the reason when
@@ -716,15 +718,26 @@ impl Worker {
                     .map(Box::new);
                 send(&self.events, Event::Meta(g, path, found))?;
             }
-            Request::WriteMeta(path, fields, target) => {
+            Request::WriteTags(path, changes, forms) => {
+                // The values first, by their places in the file as it was read; then each
+                // form's changed fields over what the file holds by then, so a field left alone
+                // never undoes a value changed in the list.
                 let message = write_meta(&path, |bytes| {
-                    crate::media::annotate::write_to(bytes, &fields, target)
+                    let mut written = if changes.is_empty() {
+                        bytes.to_vec()
+                    } else {
+                        crate::media::tags::write(bytes, &changes)?
+                    };
+                    for (now, opened, target) in &forms {
+                        let base = crate::media::annotate::fields_in(&written, *target)?;
+                        let merged =
+                            crate::media::annotate::Fields::with_changes(&base, now, opened);
+                        if merged != base {
+                            written = crate::media::annotate::write_to(&written, &merged, *target)?;
+                        }
+                    }
+                    Ok(written)
                 })?;
-                send(&self.events, Event::Message(message))?;
-            }
-            Request::WriteTags(path, changes) => {
-                let message =
-                    write_meta(&path, |bytes| crate::media::tags::write(bytes, &changes))?;
                 send(&self.events, Event::Message(message))?;
             }
             Request::SplitScans(g) => {

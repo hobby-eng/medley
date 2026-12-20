@@ -372,32 +372,45 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
                 );
                 return;
             };
-            if ui.get_meta_tab() == 3 {
-                // The values changed, each with the item as the dialog showed it, which the worker
-                // checks against the file as it is then.
-                let rows = ui.get_meta_tags();
-                let changes: Vec<_> = library
-                    .meta_all
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, item)| {
-                        let now = rows.row_data(i)?.value.to_string();
-                        (now != item.value).then(|| (i, item.clone(), now))
-                    })
-                    .collect();
-                if changes.is_empty() {
-                    ui.set_browser_status("No value was changed; nothing was written.".into());
-                    return;
-                }
-                library.send(&ui, Request::WriteTags(photo, changes));
+            // Every change of every tab goes into the one copy: the values changed in the
+            // lists, each with the item as the dialog showed it, which the worker checks against
+            // the file as it is then; then the fields of each form the person changed.
+            let rows = ui.get_meta_tags();
+            let changes: Vec<_> = library
+                .meta_all
+                .iter()
+                .enumerate()
+                .filter_map(|(i, item)| {
+                    let now = rows.row_data(i)?.value.to_string();
+                    (now != item.value).then(|| (i, item.clone(), now))
+                })
+                .collect();
+            let shown = library.meta_shown.clone().unwrap_or_default();
+            let forms: Vec<_> = [
+                (
+                    fields_of(&ui.get_meta()),
+                    shown,
+                    crate::media::annotate::Target::Both,
+                ),
+                (
+                    fields_of(&ui.get_meta_exif()),
+                    library.meta_forms.0.clone(),
+                    crate::media::annotate::Target::Exif,
+                ),
+                (
+                    fields_of(&ui.get_meta_xmp()),
+                    library.meta_forms.1.clone(),
+                    crate::media::annotate::Target::Xmp,
+                ),
+            ]
+            .into_iter()
+            .filter(|(now, opened, _)| now != opened)
+            .collect();
+            if changes.is_empty() && forms.is_empty() {
+                ui.set_browser_status("No value was changed; nothing was written.".into());
                 return;
             }
-            let (meta, target) = match ui.get_meta_tab() {
-                1 => (ui.get_meta_exif(), crate::media::annotate::Target::Exif),
-                2 => (ui.get_meta_xmp(), crate::media::annotate::Target::Xmp),
-                _ => (ui.get_meta(), crate::media::annotate::Target::Both),
-            };
-            library.send(&ui, Request::WriteMeta(photo, fields_of(&meta), target));
+            library.send(&ui, Request::WriteTags(photo, changes, forms));
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
@@ -407,9 +420,7 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
         let (Some(ui), Ok(library)) = (weak.upgrade(), library.try_borrow()) else {
             return slint::SharedString::default();
         };
-        if ui.get_meta_tab() != 3 {
-            return slint::SharedString::default();
-        }
+        // Every tab's values are saved, so every one is checked, whichever tab is shown.
         let rows = ui.get_meta_tags();
         for (i, item) in library.meta_all.iter().enumerate() {
             let Some(row) = rows.row_data(i) else {
@@ -1024,6 +1035,29 @@ fn meta_fields(fields: &crate::media::annotate::Fields, has_xmp: bool) -> MetaFi
 }
 
 /// All tags' rows: each value with the kind it starts when it is the first of its kind.
+/// The tab that lists a value: 0 camera data, 1 XMP, 2 other.
+fn kind_of(item: &crate::media::tags::Item) -> i32 {
+    match item.standard() {
+        crate::media::tags::Standard::Exif => 0,
+        crate::media::tags::Standard::Xmp => 1,
+        crate::media::tags::Standard::Other => 2,
+    }
+}
+
+/// How many values each tab lists: camera data, XMP, other.
+fn meta_counts(items: &[crate::media::tags::Item]) -> [i32; 3] {
+    let mut counts = [0; 3];
+    for item in items {
+        if let Some(count) = usize::try_from(kind_of(item))
+            .ok()
+            .and_then(|at| counts.get_mut(at))
+        {
+            *count += 1;
+        }
+    }
+    counts
+}
+
 fn meta_tags(items: &[crate::media::tags::Item]) -> Vec<crate::workspaces::viewer::MetaTag> {
     let mut previous = None;
     items
@@ -1040,6 +1074,7 @@ fn meta_tags(items: &[crate::media::tags::Item]) -> Vec<crate::workspaces::viewe
                 name: item.name.as_str().into(),
                 value: item.value.as_str().into(),
                 editable: item.editable,
+                kind: kind_of(item),
             }
         })
         .collect()
@@ -1120,6 +1155,9 @@ pub(super) fn show_meta(
             ui.set_meta_tags(slint::ModelRc::new(slint::VecModel::from(meta_tags(
                 &found.all,
             ))));
+            ui.set_meta_counts(slint::ModelRc::new(slint::VecModel::from(
+                meta_counts(&found.all).to_vec(),
+            )));
             ui.invoke_show_metadata();
         }
         Err(error) => ui.set_browser_status(error.into()),
