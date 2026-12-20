@@ -7,6 +7,7 @@ import { Caption } from "browser.slint";
 import { GridLines, PhotoGrid } from "grid.slint";
 import { PixelInfo, PixelProbe } from "pixels.slint";
 import { Organizer } from "organize.slint";
+import { Playback, VideoLayer } from "playback.slint";
 
 // One listed photo. `date` is when it was taken, else when the file last changed. `thumb` is
 // empty while the photo is far from the view. `marked` photos make the selection; a `favorite`
@@ -298,6 +299,8 @@ export component Gallery inherits FocusScope {
         // The large photo has no lines: up and down step through the photos.
         if e.text == Key.DownArrow { if root.view == 3 { root.go(root.selected + 1); } else { root.go-lines(1, 0); } return accept; }
         if e.text == Key.UpArrow { if root.view == 3 { root.go(root.selected - 1); } else { root.go-lines(-1, 0); } return accept; }
+        // Space plays or pauses a video in Preview.
+        if e.text == " " && root.view == 3 && root.selected >= 0 && root.selected < root.rows.length && root.rows[root.selected].kind == 3 && Playback.available { Playback.toggle(); return accept; }
         // The large photo of many frames leaves Page Up and Page Down to step through them.
         if root.view == 3 && root.frames > 1 && (e.text == Key.PageDown || e.text == Key.PageUp) { return reject; }
         if e.text == Key.PageDown { if root.view == 3 { root.go(root.selected + 4); } else { root.go-lines(0, 1); } return accept; }
@@ -405,6 +408,11 @@ export component Gallery inherits FocusScope {
                         TouchArea { mouse-cursor: pointer; clicked => { root.frame-step(1); } }
                     }
                 }
+            }
+            // A video plays over its poster.
+            if root.selected >= 0 && root.selected < root.rows.length && root.rows[root.selected].kind == 3 && Playback.available: VideoLayer {
+                width: parent.width;
+                height: parent.height;
             }
             // The eyedropper's reading and the colours picked; a click on one copies its code.
             if PixelInfo.on: Rectangle {

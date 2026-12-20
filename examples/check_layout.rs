@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings } from "../ui/app.slint";
-    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings }
+    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback } from "../ui/app.slint";
+    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -148,6 +148,17 @@ fn names(items: &[&str]) -> ModelRc<SharedString> {
             .map(|s| SharedString::from(*s))
             .collect::<Vec<_>>(),
     ))
+}
+
+/// The first row a video.
+fn video_row(ui: &Main) {
+    let rows = ui.get_browser_rows();
+    if let Some(mut row) = rows.row_data(0) {
+        row.name = "beach.mp4".into();
+        row.format = "MP4".into();
+        row.kind = 3;
+        rows.set_row_data(0, row);
+    }
 }
 
 /// The same synthetic folder for every screen.
@@ -649,6 +660,29 @@ const SCREENS: &[Screen] = &[
     Screen {
         name: "preview",
         setup: |ui| ui.set_browser_view(3),
+    },
+    Screen {
+        name: "preview-video",
+        setup: |ui| {
+            ui.set_browser_view(3);
+            video_row(ui);
+            ui.global::<Playback>().set_available(true);
+        },
+    },
+    Screen {
+        name: "preview-video-playing",
+        setup: |ui| {
+            ui.set_browser_view(3);
+            video_row(ui);
+            let playback = ui.global::<Playback>();
+            playback.set_available(true);
+            playback.set_playing(true);
+            playback.set_paused(false);
+            playback.set_frame(picture(1280, 720, 5));
+            playback.set_position(62.0);
+            playback.set_duration(225.0);
+            playback.set_time("1:02 / 3:45".into());
+        },
     },
     Screen {
         name: "preview-grid",

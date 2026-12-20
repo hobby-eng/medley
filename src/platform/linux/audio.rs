@@ -14,6 +14,12 @@ const APLAY: &str = "/usr/bin/aplay";
 /// standard input. A `pw-cat` that ends at once, as with no PipeWire running, gives way to
 /// `aplay`.
 pub fn open(rate: u32, channels: u16) -> Result<Child, String> {
+    open_buffered(rate, channels, false)
+}
+
+/// As `open`, with `quick` asking `aplay` for a tenth of a second of buffer, as a video's sound
+/// keeps pace with its picture; `pw-cat` keeps PipeWire's own, short already.
+pub fn open_buffered(rate: u32, channels: u16, quick: bool) -> Result<Child, String> {
     let (rate, channels) = (rate.to_string(), channels.to_string());
     let pipewire = [
         "--playback",
@@ -26,9 +32,15 @@ pub fn open(rate: u32, channels: u16) -> Result<Child, String> {
         &channels,
         "-",
     ];
-    let alsa = [
-        "-q", "-t", "raw", "-f", "S16_LE", "-r", &rate, "-c", &channels, "-",
-    ];
+    let alsa: &[&str] = if quick {
+        &[
+            "-q", "-B", "100000", "-t", "raw", "-f", "S16_LE", "-r", &rate, "-c", &channels, "-",
+        ]
+    } else {
+        &[
+            "-q", "-t", "raw", "-f", "S16_LE", "-r", &rate, "-c", &channels, "-",
+        ]
+    };
     let start = |program: &str, arguments: &[&str]| {
         let mut command = detached(program);
         command.args(arguments).stdin(Stdio::piped());
@@ -49,7 +61,7 @@ pub fn open(rate: u32, channels: u16) -> Result<Child, String> {
         }
     }
     if has_aplay {
-        return start(APLAY, &alsa);
+        return start(APLAY, alsa);
     }
     Err("No sound player was found: install PipeWire (pw-cat) or ALSA's utilities (aplay).".into())
 }

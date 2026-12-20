@@ -286,7 +286,11 @@ pub(super) const ENTRIES: &[Entry] = &[
     Entry {
         help: Help::Text(
             "View, Photos as shows the photos as a grid of thumbnails, a list, a table, a large \
-             preview with a filmstrip, or large tiles (Ctrl+1 to Ctrl+5).",
+             preview with a filmstrip, or large tiles (Ctrl+1 to Ctrl+5). In Preview a video \
+             plays in Medley, with its sound, through FFmpeg where it is installed: Play (or \
+             Space) starts it, Pause holds it, a click on the bar goes to that place and Stop \
+             ends it; it stops when another photo is chosen, the view changes or StegoCode \
+             opens.",
         ),
         ..Entry::submenu(Command::PhotosAs, "Photos as")
     },

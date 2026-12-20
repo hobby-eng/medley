@@ -45,7 +45,7 @@ use super::Translation;
 use super::{
     AssociationRow, Cell, Command, ComparePhoto, CompareView, Filters, FolderRow, Info,
     LineMetrics, Main, MapMark, MapTile, MapView, Organizer, PhotoGroup, PhotoLine, PhotoRow,
-    PropertyRow, SideTile, Split, System,
+    Playback, PropertyRow, SideTile, Split, System,
 };
 #[cfg(feature = "books")]
 use super::{BookRow, Books, ContentsRow, MarkRow};
@@ -1159,6 +1159,19 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
             library.borrow_mut().open_file(&ui, path);
         }
     });
+    // A video in Preview plays here.
+    let library = state.clone();
+    playback::wire(ui, move |ui| {
+        let s = library.try_borrow().ok()?;
+        let row = ui.get_browser_selected();
+        let item = usize::try_from(row)
+            .ok()
+            .and_then(|i| s.visible.get(i))
+            .copied()?;
+        let path = s.items[item].path();
+        (files::kind_of(path) == Some(files::FileKind::Video)).then(|| path.to_path_buf())
+    });
+    ui.global::<Playback>().set_available(playback::available());
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_open_recent(move |index| {
         let Some(ui) = weak.upgrade() else { return };
@@ -1362,6 +1375,7 @@ fn wire_files(ui: &Main, state: &Rc<RefCell<Library>>) {
 }
 #[cfg(test)]
 mod checks;
+mod playback;
 #[cfg(test)]
 pub(super) use checks::check_immediate_preview;
 

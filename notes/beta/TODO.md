@@ -311,7 +311,11 @@ already done in Settings.
     the same system frameworks); a music library is a different program. StegoCode stays JPEG
     unless the StegoCode session decides otherwise.
 94. decided. Video codecs: the systems' own by default (GStreamer from the distribution on Linux,
-    Media Foundation on Windows, AVFoundation on macOS), playing inside Medley. An optional codec
+    Media Foundation on Windows, AVFoundation on macOS), playing inside Medley. In part
+    (2026-12-20): Linux plays a video in Preview through the distribution's FFmpeg (already used
+    for frames and HEIF): frames as RGBA up to 1280 each way, sound to pw-cat or aplay; Play or
+    Space, Pause, a bar to seek, Stop; it stops on another photo, view or StegoCode. Windows,
+    macOS, the codec pack, motion photos and volume remain. An optional codec
     pack with royalty-free codecs only (AV1, VP8/VP9, WebM, MKV, Opus, Vorbis, FLAC), downloaded
     on request from the project's GitHub Releases, signature-checked, run as the sandboxed media
     helper; H.264, HEVC and AAC always come from the system. Packs built by CI for three systems.

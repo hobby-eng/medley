@@ -11,9 +11,10 @@ powered by StegoCode.
 Today the beta covers photos: it browses folders of any size, shows photos in several views,
 reads their metadata, edits them, keeps albums and collections, and saves or converts copies. It
 also includes the [StegoCode](https://github.com/hobby-eng/stegocode) workspace for hiding
-encrypted text or files in JPEG photos, a map of where photos were taken, a music player and a
-reading mode for books. Video, documents, the plugins and cloud sync follow the
-[Roadmap](docs/ROADMAP.md).
+encrypted text or files in JPEG photos, a map of where photos were taken, a music player, a
+reading mode for books and, where FFmpeg is installed, video played in Preview with its sound
+(Play or Space, Pause, a bar to go elsewhere, Stop). Editing video, documents, the plugins and
+cloud sync follow the [Roadmap](docs/ROADMAP.md).
 
 [Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) ·
 [Run on Linux](#run-on-linux)

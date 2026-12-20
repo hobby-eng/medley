@@ -308,7 +308,7 @@ pub mod send {
 /// Sound out: a helper that plays the samples Medley decodes.
 #[cfg(feature = "music")]
 pub mod audio {
-    pub use super::system::audio::open;
+    pub use super::system::audio::{open, open_buffered};
 }
 
 /// Keys of the person's own in the system keyring, such as a translation service's.
@@ -333,7 +333,23 @@ pub mod books {
 
 /// What a video says about itself and a frame of it, through FFmpeg's tools where installed.
 pub mod video {
-    pub use super::system::video::{frame, probe, still};
+    pub use super::system::video::{can_play, frame, play, probe, shape, still};
+
+    /// A video playing through FFmpeg: its frames on one pipe and its sound on another, each
+    /// sent as it falls due. Dropping it stops both.
+    pub struct Playing {
+        pub frames: std::process::Child,
+        pub sound: Option<std::process::Child>,
+    }
+
+    impl Drop for Playing {
+        fn drop(&mut self) {
+            for child in std::iter::once(&mut self.frames).chain(self.sound.as_mut()) {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
 
     /// A video's frame, or why there is none.
     #[cfg_attr(

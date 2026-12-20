@@ -521,6 +521,14 @@ pub mod audio {
     pub fn open(_rate: u32, _channels: u16) -> Result<std::process::Child, String> {
         Err(MISSING.into())
     }
+
+    pub fn open_buffered(
+        _rate: u32,
+        _channels: u16,
+        _quick: bool,
+    ) -> Result<std::process::Child, String> {
+        Err(MISSING.into())
+    }
 }
 
 #[cfg(feature = "books")]
@@ -563,6 +571,23 @@ pub mod video {
 
     pub fn frame(_path: &Path, _width: u32) -> crate::platform::video::Frame {
         crate::platform::video::Frame::None
+    }
+
+    pub fn can_play() -> bool {
+        false
+    }
+
+    pub fn shape(_path: &Path) -> Option<(u32, u32)> {
+        None
+    }
+
+    pub fn play(
+        _path: &Path,
+        _from: f64,
+        _size: (u32, u32),
+        _sound: bool,
+    ) -> Result<crate::platform::video::Playing, String> {
+        Err("Medley plays videos through FFmpeg on Linux only, so far.".into())
     }
 
     pub fn still(

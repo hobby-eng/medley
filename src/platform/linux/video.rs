@@ -5,9 +5,10 @@
 //! one thread each, so tiles drawn side by side do not crowd the computer.
 use super::tools::{Failure, absolute, run};
 use crate::media::heif::Transform;
-use crate::platform::video::Frame;
+use crate::platform::video::{Frame, Playing};
 use std::ffi::OsStr;
 use std::path::Path;
+use std::process::Stdio;
 
 const FFPROBE: &str = "/usr/bin/ffprobe";
 const FFMPEG: &str = "/usr/bin/ffmpeg";
@@ -49,6 +50,180 @@ pub fn frame(path: &Path, width: u32) -> Frame {
         }
     }
     Frame::None
+}
+
+/// Whether FFmpeg is there to play videos with.
+pub fn can_play() -> bool {
+    Path::new(FFMPEG).is_file()
+}
+
+/// Plays the video from `from` seconds: its frames come `width` × `height` pixels, RGBA, the
+/// picture fitted in and the rest black, on the first child's standard output; its sound, when
+/// `sound` is asked, comes as 16-bit stereo at 48 kHz on the second's. FFmpeg reads the file at
+/// the pace it plays (`-re`), takes only files, and gets no terminal.
+pub fn play(
+    path: &Path,
+    from: f64,
+    (width, height): (u32, u32),
+    sound: bool,
+) -> Result<Playing, String> {
+    if !can_play() {
+        return Err(NO_FFMPEG.into());
+    }
+    if super::tools::held() {
+        return Err("Paused while StegoCode is open.".into());
+    }
+    let path = absolute(path)?;
+    let from = format!("{:.3}", from.max(0.0));
+    // FFmpeg 6.1 and later first send half a second at once unless told not to, which would
+    // put the picture ahead of the sound.
+    let burst: &[&OsStr] = if sends_no_burst() {
+        &["-readrate_initial_burst".as_ref(), "0".as_ref()]
+    } else {
+        &[]
+    };
+    let start = |tail: &[&OsStr]| {
+        let head: [&OsStr; 6] = [
+            "-v".as_ref(),
+            "error".as_ref(),
+            "-nostdin".as_ref(),
+            "-protocol_whitelist".as_ref(),
+            "file".as_ref(),
+            "-re".as_ref(),
+        ];
+        let input: [&OsStr; 4] = ["-ss".as_ref(), from.as_ref(), "-i".as_ref(), path];
+        super::desktop::detached(FFMPEG)
+            .args(head)
+            .args(burst)
+            .args(input)
+            .args(tail)
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("FFmpeg could not start: {e}"))
+    };
+    let fit = format!(
+        "scale={width}:{height}:force_original_aspect_ratio=decrease,\
+         pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,format=rgba"
+    );
+    let frames = start(&[
+        "-an".as_ref(),
+        "-sn".as_ref(),
+        "-dn".as_ref(),
+        "-vf".as_ref(),
+        fit.as_ref(),
+        "-f".as_ref(),
+        "rawvideo".as_ref(),
+        "-pix_fmt".as_ref(),
+        "rgba".as_ref(),
+        "-".as_ref(),
+    ])?;
+    // Held from here, so a sound that cannot start stops the frames too.
+    let mut playing = Playing {
+        frames,
+        sound: None,
+    };
+    if sound {
+        playing.sound = Some(start(&[
+            "-vn".as_ref(),
+            "-sn".as_ref(),
+            "-dn".as_ref(),
+            "-ac".as_ref(),
+            "2".as_ref(),
+            "-ar".as_ref(),
+            "48000".as_ref(),
+            "-f".as_ref(),
+            "s16le".as_ref(),
+            "-".as_ref(),
+        ])?);
+    }
+    Ok(playing)
+}
+
+/// Whether this FFmpeg takes `-readrate_initial_burst`: 6.1 and later, and builds from its
+/// sources, which name no release.
+fn sends_no_burst() -> bool {
+    static KNOWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *KNOWN.get_or_init(|| {
+        let arguments: [&OsStr; 2] = ["-hide_banner".as_ref(), "-version".as_ref()];
+        run(FFMPEG, &arguments, NO_FFMPEG)
+            .ok()
+            .is_some_and(|said| takes_burst(&String::from_utf8_lossy(&said)))
+    })
+}
+
+/// Whether the version FFmpeg names is 6.1 or later, or a build from its sources.
+fn takes_burst(said: &str) -> bool {
+    let Some(version) = said
+        .lines()
+        .next()
+        .and_then(|line| line.strip_prefix("ffmpeg version "))
+        .and_then(|rest| rest.split_whitespace().next())
+    else {
+        return false;
+    };
+    let version = version.trim_start_matches('n');
+    if version.starts_with("N-") {
+        return true;
+    }
+    let mut parts = version
+        .split(|c: char| !c.is_ascii_digit())
+        .map(|part| part.parse::<u32>().unwrap_or(0));
+    let (major, minor) = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
+    (major, minor) >= (6, 1)
+}
+
+/// The size a video shows at: its first video stream's pixels, widened or narrowed as its
+/// pixels' shape says and turned as its rotation says; none where `ffprobe` cannot tell.
+pub fn shape(path: &Path) -> Option<(u32, u32)> {
+    let arguments: [&OsStr; 11] = [
+        "-v".as_ref(),
+        "error".as_ref(),
+        "-protocol_whitelist".as_ref(),
+        "file".as_ref(),
+        "-select_streams".as_ref(),
+        "v:0".as_ref(),
+        "-show_entries".as_ref(),
+        "stream=width,height,sample_aspect_ratio:stream_side_data=rotation".as_ref(),
+        "-of".as_ref(),
+        "default=noprint_wrappers=1".as_ref(),
+        absolute(path).ok()?,
+    ];
+    let said = run(FFPROBE, &arguments, NO_FFMPEG).ok()?;
+    shown_size(&String::from_utf8_lossy(&said))
+}
+
+/// The size shown, from what `ffprobe` says of a stream.
+fn shown_size(said: &str) -> Option<(u32, u32)> {
+    let value = |key: &str| {
+        said.lines()
+            .find_map(|line| line.trim().strip_prefix(key)?.strip_prefix('='))
+    };
+    let width: f64 = value("width")?.parse().ok()?;
+    let height: f64 = value("height")?.parse().ok()?;
+    let shape = value("sample_aspect_ratio")
+        .and_then(|ratio| ratio.split_once(':'))
+        .and_then(|(a, b)| Some((a.parse::<f64>().ok()?, b.parse::<f64>().ok()?)))
+        .filter(|(a, b)| *a > 0.0 && *b > 0.0)
+        .map_or(1.0, |(a, b)| (a / b).clamp(0.1, 10.0));
+    let turned = value("rotation")
+        .and_then(|turn| turn.parse::<f64>().ok())
+        .is_some_and(|turn| (turn.abs().round() as i64) % 180 == 90);
+    let (width, height) = (width * shape, height);
+    let (width, height) = if turned {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    let side = |length: f64| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a side clamped to what a u32 holds"
+        )]
+        let side = length.round().clamp(0.0, f64::from(u32::MAX)) as u32;
+        (side > 0).then_some(side)
+    };
+    Some((side(width)?, side(height)?))
 }
 
 /// Every picture comes out at eight bits a channel, as Medley decodes it.
@@ -274,6 +449,80 @@ mod tests {
             parse_grid("stream_groups.stream_group.0.type=\"Other\"\n"),
             None
         );
+    }
+
+    /// A second of FFmpeg's test picture, made here, plays: its first frame comes whole at the
+    /// size asked, and stopping it ends FFmpeg; where FFmpeg is missing there is nothing to play.
+    #[test]
+    fn a_video_plays_frame_by_frame() -> Result<(), String> {
+        use std::io::Read;
+        if !can_play() {
+            return Ok(());
+        }
+        let base = crate::files::scratch_folder("play");
+        let path = base.join("test.mkv");
+        let made = std::process::Command::new(FFMPEG)
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=64x48:rate=10:duration=1",
+            ])
+            .arg(&path)
+            .status()
+            .map_err(|e| e.to_string())?;
+        let result = (|| {
+            if !made.success() {
+                return Ok(());
+            }
+            let mut playing = play(&path, 0.0, (32, 32), true)?;
+            let mut frame = vec![0u8; 32 * 32 * 4];
+            playing
+                .frames
+                .stdout
+                .take()
+                .ok_or("no frames")?
+                .read_exact(&mut frame)
+                .map_err(|e| e.to_string())?;
+            // The picture is fitted in, the bars above and below it black.
+            assert!(
+                frame[..32 * 4].iter().step_by(4).all(|&red| red == 0),
+                "a black bar"
+            );
+            assert!(
+                frame.chunks(4).any(|pixel| pixel[..3] != [0, 0, 0]),
+                "the picture"
+            );
+            assert!(play(Path::new("relative.mkv"), 0.0, (32, 32), false).is_err());
+            Ok(())
+        })();
+        std::fs::remove_dir_all(&base).map_err(|e| e.to_string())?;
+        result
+    }
+
+    #[test]
+    fn a_video_shows_turned_and_shaped() {
+        let said = "width=1920\nheight=1080\nsample_aspect_ratio=1:1\nrotation=-90\n";
+        assert_eq!(shown_size(said), Some((1080, 1920)));
+        assert_eq!(
+            shown_size("width=720\nheight=576\nsample_aspect_ratio=16:15\n"),
+            Some((768, 576))
+        );
+        assert_eq!(
+            shown_size("width=640\nheight=480\nsample_aspect_ratio=N/A\n"),
+            Some((640, 480))
+        );
+        assert_eq!(shown_size("height=480\n"), None);
+        assert!(takes_burst(
+            "ffmpeg version 8.0.1-3ubuntu2 Copyright (c) 2000-2025"
+        ));
+        assert!(takes_burst("ffmpeg version 6.1 Copyright"));
+        assert!(takes_burst("ffmpeg version N-112345-gabcdef Copyright"));
+        assert!(!takes_burst("ffmpeg version 5.1.6-0+deb12u1 Copyright"));
+        assert!(!takes_burst("ffmpeg version 6.0 Copyright"));
+        assert!(!takes_burst("something else"));
     }
 
     /// A HEIF picture of two tiles of 64 pixels, turned a quarter anticlockwise: joined and

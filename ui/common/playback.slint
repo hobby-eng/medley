@@ -1,0 +1,100 @@
+// A video played in Preview: its frames over the poster, a Play button while it stands, and a
+// bar with Play or Pause, where it stands (a click or a drag seeks), the time and Stop.
+import { Theme } from "theme.slint";
+
+export global Playback {
+    // FFmpeg is there to play with.
+    in property <bool> available;
+    // A video is chosen to play, and whether it stands still.
+    in property <bool> playing;
+    in property <bool> paused: true;
+    in property <image> frame;
+    // Seconds: where it stands and how long it is; and both as the bar says them.
+    in property <float> position;
+    in property <float> duration;
+    in property <string> time;
+    callback toggle();
+    // A place to go to, as a share of the length from 0 to 1.
+    callback seek(float);
+    callback stop();
+}
+
+export component VideoLayer inherits Rectangle {
+    // The frames show over the poster once the video starts.
+    if Playback.playing: Rectangle {
+        x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px;
+        background: #000000;
+        Image { width: parent.width; height: parent.height; source: Playback.frame; image-fit: contain; }
+    }
+    if !Playback.playing: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 72px;
+        height: 72px;
+        border-radius: 36px;
+        background: #000000a0;
+        border-width: 1px;
+        border-color: #ffffff60;
+        accessible-role: button;
+        accessible-label: "Play the video";
+        accessible-action-default => { Playback.toggle(); }
+        Text { x: 28px; text: "▶"; color: #ffffff; font-size: 28px; vertical-alignment: center; height: parent.height; }
+        TouchArea { mouse-cursor: pointer; clicked => { Playback.toggle(); } }
+    }
+    if Playback.playing: Rectangle {
+        x: 24px;
+        y: parent.height - self.height - 20px;
+        width: parent.width - 48px;
+        height: 40px;
+        border-radius: 8px;
+        background: Theme.raise;
+        border-width: 1px;
+        border-color: Theme.edge;
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 10px;
+            Rectangle {
+                width: 28px;
+                accessible-role: button;
+                accessible-label: Playback.paused ? "Play" : "Pause";
+                accessible-action-default => { Playback.toggle(); }
+                Text { text: Playback.paused ? "▶" : "❚❚"; color: Theme.text; font-size: 15px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { mouse-cursor: pointer; clicked => { Playback.toggle(); } }
+            }
+            bar := Rectangle {
+                horizontal-stretch: 1;
+                accessible-role: slider;
+                accessible-label: "Position";
+                accessible-value: Playback.time;
+                Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; background: Theme.line; }
+                Rectangle {
+                    x: 0px;
+                    y: (parent.height - 4px) / 2;
+                    height: 4px;
+                    width: Playback.duration > 0 ? parent.width * Math.min(1, Playback.position / Playback.duration) : 0px;
+                    border-radius: 2px;
+                    background: Theme.accent;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    // A click seeks; a drag seeks where it is let go.
+                    pointer-event(event) => {
+                        if event.kind == PointerEventKind.up && bar.width > 0 {
+                            Playback.seek(Math.max(0, Math.min(1, self.mouse-x / bar.width)));
+                        }
+                    }
+                }
+            }
+            Text { text: Playback.time; color: Theme.soft; font-size: 12px; vertical-alignment: center; }
+            Rectangle {
+                width: 28px;
+                accessible-role: button;
+                accessible-label: "Stop";
+                accessible-action-default => { Playback.stop(); }
+                Text { text: "■"; color: Theme.text; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { mouse-cursor: pointer; clicked => { Playback.stop(); } }
+            }
+        }
+    }
+}
