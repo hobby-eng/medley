@@ -20,7 +20,7 @@ Every command of Medley's viewer and editor: where it is, its keys, the systems 
 
 File menu · keys `Ctrl+O` · Linux, with the file chooser
 
-File, Open folder… shows every file of a folder that Medley opens: photos (JPEG, PNG, WebP, TIFF, GIF, BMP, ICO, TGA, Photoshop's PSD by its merged picture, and camera raw files by the preview the camera keeps in them), books (EPUB, FB2, PDF, DjVu, CBZ and CBR), music and video, each with its tile; the folder tree on the left opens any folder too.
+File, Open folder… shows every file of a folder that Medley opens: photos (JPEG, PNG, WebP, TIFF, GIF, BMP, ICO, TGA, Photoshop's PSD by its merged picture, HEIF (HEIC) and AVIF where FFmpeg 7.1 or newer is installed, and camera raw files by the preview the camera keeps in them), books (EPUB, FB2, PDF, DjVu, CBZ and CBR), music and video, each with its tile; the folder tree on the left opens any folder too.
 
 ### Open file…
 
@@ -626,7 +626,7 @@ Tools, Face models… shows the two files the face features use, YuNet (MIT) and
 
 Tools menu
 
-Tools, File associations… shows which program opens each type of photo Medley reads, JPEG, PNG, WebP, TIFF, GIF, BMP, ICO, TGA, PSD and camera raw files, for this account, on Linux; PSD and camera raw files start unticked, so the program that edits or develops them keeps them unless you tick them. Tick the types Medley should open and Make Medley the default: Medley writes its own entry among the account's programs, hidden from the menus and starting this copy of Medley, sets itself through the desktop, and keeps the programs it replaces. With nothing ticked it only writes its entry again, for a copy of Medley that moved. Put back earlier programs restores them for the types Medley still opens; a type that had no program before stays Medley's, and the entry stays for Open with. At start Medley puts its icon among the account's icons and, when it has no entry yet, writes one for this copy, so the dock shows Medley's icon; which program opens a type changes only when you click, and only for this account.
+Tools, File associations… shows which program opens each type of photo Medley reads, JPEG, PNG, WebP, TIFF, GIF, BMP, ICO, TGA, PSD, HEIF, AVIF and camera raw files, for this account, on Linux; PSD and camera raw files start unticked, so the program that edits or develops them keeps them unless you tick them. Tick the types Medley should open and Make Medley the default: Medley writes its own entry among the account's programs, hidden from the menus and starting this copy of Medley, sets itself through the desktop, and keeps the programs it replaces. With nothing ticked it only writes its entry again, for a copy of Medley that moved. Put back earlier programs restores them for the types Medley still opens; a type that had no program before stays Medley's, and the entry stays for Open with. At start Medley puts its icon among the account's icons and, when it has no entry yet, writes one for this copy, so the dock shows Medley's icon; which program opens a type changes only when you click, and only for this account.
 
 ### Settings…
 

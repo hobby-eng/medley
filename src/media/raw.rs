@@ -2,6 +2,7 @@
 //! picture in the file's first part, turned upright as the raw file says. Medley does not develop
 //! the sensor's own data; the preview is the picture the camera made of it, at full size on most
 //! cameras and smaller on some.
+use super::picture::Facts;
 use super::{container, exif};
 use std::path::Path;
 
@@ -48,15 +49,8 @@ const HEAD: u64 = 32 * 1024 * 1024;
 /// How much is read for the camera's facts, which come first.
 const FACTS: u64 = 256 * 1024;
 
-/// What a raw file says of itself without its preview being decoded: the camera's facts, and
-/// the pixel size of the largest preview whose start lies near the file's.
-#[derive(Default)]
-pub struct Facts {
-    pub exif: Option<exif::Exif>,
-    pub size: Option<(u32, u32)>,
-}
-
-/// The facts of the raw file at `path`, read from its start.
+/// The facts of the raw file at `path`, read from its start: the camera's, and the pixel size of
+/// the largest preview whose start lies near the file's.
 pub fn facts(path: &Path) -> Facts {
     let Ok(head) = crate::files::read_head(path, FACTS) else {
         return Facts::default();
@@ -69,11 +63,6 @@ pub fn facts(path: &Path) -> Facts {
         exif: exif_in(&head),
         size,
     }
-}
-
-/// The camera's facts a raw file keeps: when, with what and how it was taken.
-pub fn exif(path: &Path) -> Option<exif::Exif> {
-    exif_in(&crate::files::read_head(path, FACTS).ok()?)
 }
 
 /// The camera's preview of a raw file, as a JPEG that carries the raw file's orientation.
@@ -274,7 +263,7 @@ fn exif_in(head: &[u8]) -> Option<exif::Exif> {
         [b'M', b'M', b'O', b'R'] => renumbered([0, b'*']),
         _ => match boxed(b"CMT1") {
             Some(camera) => exif::parse_parts(camera, boxed(b"CMT2"), boxed(b"CMT4")),
-            None => find(start, b"Exif\0\0").and_then(|at| exif::parse(start.get(at + 6..)?)),
+            None => exif::find_in(start),
         },
     }
 }
@@ -364,8 +353,9 @@ mod tests {
             let path = base.join("shot.NEF");
             std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
             assert!(is_raw(&path) && !is_raw(&base.join("shot.jpg")));
-            assert_eq!(exif(&path).and_then(|exif| exif.orientation), Some(8));
-            assert_eq!(facts(&path).size, Some((64, 48)));
+            let facts = facts(&path);
+            assert_eq!(facts.exif.and_then(|exif| exif.orientation), Some(8));
+            assert_eq!(facts.size, Some((64, 48)));
             let read = crate::media::picture::read(&path)?;
             assert_eq!(read, upright(&large, Some(8)));
             let empty = base.join("empty.dng");

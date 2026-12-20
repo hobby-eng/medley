@@ -81,15 +81,22 @@ pub(super) fn lines(
         ),
     ));
     // The format the bytes have, whatever the name says; a name of another format is noted. A
-    // camera raw file shows the preview the camera keeps in it.
+    // camera raw file shows the preview the camera keeps in it, a HEIF picture what FFmpeg made
+    // of it.
+    let extension = files::extension_of(path)
+        .unwrap_or_default()
+        .to_ascii_uppercase();
     if crate::media::raw::is_raw(path) {
-        let extension = files::extension_of(path)
-            .unwrap_or_default()
-            .to_ascii_uppercase();
         facts.push((
             "Image",
             "Format".into(),
             format!("Camera raw ({extension}), shown by the preview the camera keeps in it"),
+        ));
+    } else if crate::media::heif::is_heif(path) {
+        facts.push((
+            "Image",
+            "Format".into(),
+            format!("{extension}, decoded by FFmpeg"),
         ));
     } else if crate::media::psd::is_psd(bytes) {
         facts.push((

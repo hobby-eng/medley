@@ -80,7 +80,8 @@ it is. **F1** opens the manual and **Ctrl+F1** lists every key; the menus show t
 commands.
 
 Medley reads JPEG, PNG, WebP, TIFF, GIF and BMP, and shows icons (ICO), TGA pictures, Photoshop
-files (PSD and PSB) by the merged picture Photoshop keeps beside the layers, and camera raw files (CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF, PEF and others) by the preview the camera keeps
+files (PSD and PSB) by the merged picture Photoshop keeps beside the layers, HEIF pictures from
+phones (HEIC) and AVIF through FFmpeg 7.1 or newer where it is installed, and camera raw files (CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF, PEF and others) by the preview the camera keeps
 in them, with the camera's facts; Medley does not develop raw data, and a raw file is never
 written. A folder may hold any number of photos: only
 the photos in view are drawn, their thumbnails are made first on several threads, and thumbnails

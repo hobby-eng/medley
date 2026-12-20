@@ -76,6 +76,13 @@ pub fn parse(block: &[u8]) -> Option<Exif> {
     Some(exif)
 }
 
+/// The first EXIF block in some bytes, as a file that is neither a JPEG nor a TIFF keeps one: its
+/// "Exif" mark, then the TIFF block it reads.
+pub fn find_in(bytes: &[u8]) -> Option<Exif> {
+    let at = bytes.windows(6).position(|mark| mark == b"Exif\0\0")?;
+    parse(bytes.get(at + 6..)?)
+}
+
 /// Reads the three directories a file keeps apart, as Canon's CR3 does, each a TIFF block of its
 /// own: the camera's, the picture's and the place's.
 pub fn parse_parts(main: &[u8], sub: Option<&[u8]>, gps: Option<&[u8]>) -> Option<Exif> {

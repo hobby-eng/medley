@@ -242,7 +242,7 @@ pub mod books {
 
 /// What a video says about itself and a frame of it, through FFmpeg's tools where installed.
 pub mod video {
-    pub use super::system::video::{frame, probe};
+    pub use super::system::video::{frame, probe, still};
 
     /// A video's frame, or why there is none.
     #[cfg_attr(

@@ -115,6 +115,20 @@ pub fn digest(path: &Path, go_on: &dyn Fn() -> bool) -> Result<Option<[u8; 32]>,
     }
 }
 
+/// `length` bytes of a regular file from `offset`, or fewer where the file ends first.
+pub fn read_range(path: &Path, offset: u64, length: u64) -> Result<Vec<u8>, String> {
+    use std::io::Seek;
+    let label = displayable_os(path.as_os_str());
+    let (mut file, _) = regular(path, u64::MAX).map_err(|error| format!("{label}: {error}"))?;
+    file.seek(io::SeekFrom::Start(offset))
+        .map_err(|error| format!("{label}: {error}"))?;
+    let mut bytes = Vec::new();
+    file.take(length)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("{label}: {error}"))?;
+    Ok(bytes)
+}
+
 /// The first `most` bytes of a regular file, or all of it when it is smaller: a camera raw file
 /// keeps its preview near its start.
 pub fn read_head(path: &Path, most: u64) -> Result<Vec<u8>, String> {
@@ -298,6 +312,18 @@ pub const PHOTO_FORMATS: &[PhotoFormat] = &[
         types: &["image/vnd.adobe.photoshop"],
         // Layered pictures stay with the program that edits them unless ticked.
         ticked_first: false,
+    },
+    PhotoFormat {
+        name: "HEIF",
+        extensions: crate::media::heif::HEIF_EXTENSIONS,
+        types: &["image/heif"],
+        ticked_first: true,
+    },
+    PhotoFormat {
+        name: "AVIF",
+        extensions: crate::media::heif::AVIF_EXTENSIONS,
+        types: &["image/avif"],
+        ticked_first: true,
     },
     PhotoFormat {
         name: "Camera raw",

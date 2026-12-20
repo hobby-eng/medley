@@ -278,7 +278,9 @@ MIT OR Apache-2.0 and keeps risky C parsers out of the main process.
       files shown by the preview the camera keeps in them, with the camera's facts
       (`media::raw`); developing the sensor's data is still to come.
 - [ ] HEIC and HEIF with libheif (`libheif-rs`, LGPL) only in an isolated helper; AVIF offered
-      for saving; HEIC saving only through libheif with kvazaar (BSD), never x265 (GPL).
+      for saving; HEIC saving only through libheif with kvazaar (BSD), never x265 (GPL). Done:
+      HEIF and AVIF shown through FFmpeg, an outside program, where installed (`media::heif`);
+      saving them is still to come.
 - [ ] Metadata: `kamadak-exif` to read, `little_exif` to write; resizing with
       `fast_image_resize`.
 - [ ] Quality settings for every save format: ready levels, and every encoder parameter under a

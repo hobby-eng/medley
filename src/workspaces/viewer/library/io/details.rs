@@ -5,8 +5,9 @@ use std::sync::{Condvar, Mutex};
 pub(super) struct Job {
     pub generation: u64,
     pub bytes: Arc<Vec<u8>>,
-    /// A camera raw file, whose own bytes the hash is of: `bytes` are its preview.
-    pub raw: Option<std::path::PathBuf>,
+    /// A file whose own bytes the hash is of, where `bytes` are not: a camera raw file's
+    /// preview, a HEIF picture as PNG.
+    pub file: Option<std::path::PathBuf>,
 }
 #[derive(Default)]
 struct Pending {
@@ -53,13 +54,13 @@ impl Worker {
                     }
                     // The file's SHA-256 for Properties, on this thread, after everything the
                     // selection waits for.
-                    // A camera raw file's own bytes, read while the photo stays selected and
-                    // StegoCode closed; an unfinished read says nothing.
+                    // The file's own bytes, read while the photo stays selected and StegoCode
+                    // closed; an unfinished read says nothing.
                     let still = || {
                         selection.load(Ordering::Relaxed) == job.generation
                             && !super::thumbnails::held()
                     };
-                    let hash = match &job.raw {
+                    let hash = match &job.file {
                         Some(path) => crate::files::digest(path, &still)
                             .ok()
                             .flatten()

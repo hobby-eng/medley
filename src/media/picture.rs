@@ -33,13 +33,41 @@ pub fn reader<R: std::io::BufRead + std::io::Seek>(source: R) -> std::io::Result
     Ok(reader)
 }
 
-/// The bytes Medley decodes for the photo at `path`: a camera raw file's own preview, else the
-/// file itself.
+/// What a photo's file says of itself where the bytes Medley decodes are not the file's own: the
+/// camera's facts and the picture's pixel size, as stored.
+#[derive(Default)]
+pub struct Facts {
+    pub exif: Option<super::exif::Exif>,
+    pub size: Option<(u32, u32)>,
+}
+
+/// The bytes Medley decodes for the photo at `path`: a camera raw file's own preview, a HEIF or
+/// AVIF picture as PNG through FFmpeg, else the file itself.
 pub fn read(path: &std::path::Path) -> Result<Vec<u8>, String> {
     if super::raw::is_raw(path) {
         return super::raw::preview(path);
     }
+    if super::heif::is_heif(path) {
+        return crate::platform::video::still(path, &super::heif::transforms(path));
+    }
     crate::files::read_preview(path)
+}
+
+/// Whether the bytes `read` gives are the file's own: not for a camera raw file or a HEIF
+/// picture, whose metadata and hash are the file's, not those bytes'.
+pub fn is_own(path: &std::path::Path) -> bool {
+    !super::raw::is_raw(path) && !super::heif::is_heif(path)
+}
+
+/// The facts of a photo whose decoded bytes are not its file's own, from the file.
+pub fn facts(path: &std::path::Path) -> Option<Facts> {
+    if super::raw::is_raw(path) {
+        Some(super::raw::facts(path))
+    } else if super::heif::is_heif(path) {
+        Some(super::heif::facts(path))
+    } else {
+        None
+    }
 }
 
 /// The bytes decoded as whatever picture they hold, at most `side` pixels each way and

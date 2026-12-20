@@ -221,8 +221,16 @@ fn run(shared: &Shared, events: &mpsc::Sender<Event>) {
         let sent = match work {
             Work::Thumbnail(job) => {
                 // A decoder that panics on a hostile file fails that photo, not the thread.
-                let made = catch_unwind(AssertUnwindSafe(|| make(&job.path, job.size, shared)))
-                    .unwrap_or_else(|_| Err("The decoder stopped on this file.".into()));
+                let attempt = || {
+                    catch_unwind(AssertUnwindSafe(|| make(&job.path, job.size, shared)))
+                        .unwrap_or_else(|_| Err("The decoder stopped on this file.".into()))
+                };
+                let mut made = attempt();
+                // A program stopped as StegoCode opened tries again once it closes.
+                while made.is_err() && held() {
+                    wait_while_held();
+                    made = attempt();
+                }
                 finish(shared, events, job, made)
             }
             Work::Facts(g, paths) => read_facts(shared, events, g, paths),

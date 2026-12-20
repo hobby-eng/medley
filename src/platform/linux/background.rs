@@ -60,19 +60,25 @@ fn same_bytes(a: &Path, b: &Path) -> bool {
 fn background_copy(photo: &Path) -> Result<PathBuf, String> {
     let folder = backgrounds()?;
     crate::files::owner::folder(&folder)?;
-    // A camera raw file, which the desktop cannot show, gives its preview as a JPEG.
-    if crate::media::raw::is_raw(photo) {
-        let preview = crate::media::raw::preview(photo)?;
+    // A camera raw file or a HEIF picture, which a desktop may not show, gives the picture
+    // Medley shows: the raw file's preview as a JPEG, the HEIF picture as a PNG.
+    if !crate::media::picture::is_own(photo) {
+        let shown = crate::media::picture::read(photo)?;
+        let extension = if crate::media::container::is_png(&shown) {
+            "png"
+        } else {
+            "jpg"
+        };
         let stem = photo.file_stem().map_or_else(
             || "background".into(),
             |stem| stem.to_string_lossy().into_owned(),
         );
-        let named = folder.join(format!("{stem}.jpg"));
-        if std::fs::read(&named).is_ok_and(|bytes| bytes == preview) {
+        let named = folder.join(format!("{stem}.{extension}"));
+        if std::fs::read(&named).is_ok_and(|bytes| bytes == shown) {
             return Ok(named);
         }
-        let target = crate::files::free_name_in(&folder, &stem, "jpg");
-        crate::files::publish_copy(&target, &preview, photo)?;
+        let target = crate::files::free_name_in(&folder, &stem, extension);
+        crate::files::publish_copy(&target, &shown, photo)?;
         return Ok(target);
     }
     if let Some(name) = photo.file_name() {

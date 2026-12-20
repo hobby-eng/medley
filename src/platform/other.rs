@@ -399,6 +399,13 @@ pub mod video {
     pub fn frame(_path: &Path, _width: u32) -> crate::platform::video::Frame {
         crate::platform::video::Frame::None
     }
+
+    pub fn still(
+        _path: &Path,
+        _transforms: &[crate::media::heif::Transform],
+    ) -> Result<Vec<u8>, String> {
+        Err("Medley shows HEIF and AVIF pictures through FFmpeg on Linux only, so far.".into())
+    }
 }
 
 /// No system program runs for a file here, so there is nothing to hold.

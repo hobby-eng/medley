@@ -38,9 +38,8 @@ pub(super) fn facts(path: PathBuf) -> Facts {
     };
     let bytes = file.metadata().ok().map(|info| info.len());
     let mut reader = BufReader::new(file);
-    // A camera raw file's facts come from its own directories; its size, from its preview.
-    let (camera, size) = if crate::media::raw::is_raw(&path) {
-        let facts = crate::media::raw::facts(&path);
+    // A camera raw file's or a HEIF picture's facts come from the file itself.
+    let (camera, size) = if let Some(facts) = crate::media::picture::facts(&path) {
         (facts.exif, facts.size)
     } else {
         let found = header::read(&mut reader);
@@ -109,13 +108,12 @@ const FIRST: [&str; 10] = [
 /// Camera facts, the file's last change, the metadata the clean dialog lists and every fact of
 /// Properties, for the photo at `path` with its bytes and its decoded pixel size.
 pub(super) fn inspect(path: &Path, bytes: &[u8], pixels: (u32, u32)) -> Inspection {
-    // A camera raw file shows its preview; the camera's facts come from the raw file, and its
-    // metadata is not cleaned.
-    let raw = crate::media::raw::is_raw(path);
-    let exif = if raw {
-        crate::media::raw::exif(path)
-    } else {
-        container::exif_block(bytes).and_then(exif::parse)
+    // A camera raw file shows its preview, a HEIF picture what FFmpeg made of it: the camera's
+    // facts come from the file, and its metadata is not cleaned.
+    let own = crate::media::picture::is_own(path);
+    let exif = match crate::media::picture::facts(path) {
+        Some(facts) => facts.exif,
+        None => container::exif_block(bytes).and_then(exif::parse),
     };
     let comment = container::jpeg_comment(bytes);
     let mut facts = exif
@@ -139,8 +137,8 @@ pub(super) fn inspect(path: &Path, bytes: &[u8], pixels: (u32, u32)) -> Inspecti
         facts,
         more,
         survey,
-        cleanable: !raw && (container::is_jpeg(bytes) || container::is_png(bytes)),
-        jpeg: !raw && container::is_jpeg(bytes),
+        cleanable: own && (container::is_jpeg(bytes) || container::is_png(bytes)),
+        jpeg: own && container::is_jpeg(bytes),
         properties,
     }
 }

@@ -1041,7 +1041,7 @@ impl Worker {
         self.deferred.details = Some(details::Job {
             generation: g,
             bytes,
-            raw: crate::media::raw::is_raw(&path).then(|| path.clone()),
+            file: (!crate::media::picture::is_own(&path)).then(|| path.clone()),
         });
         Ok(())
     }

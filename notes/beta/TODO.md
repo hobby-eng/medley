@@ -457,6 +457,10 @@ already done in Settings.
      115 PSD done (2026-12-19): Photoshop's PSD and PSB shown by the merged picture (own reader,
      no crate: RGB, greyscale, CMYK, indexed, bitmap; 8 or 16 bits; stored or PackBits; the
      merged transparency); layers not read.
+     115 HEIF/AVIF done (2026-12-20): HEIC, HEIF, HIF and AVIF shown through FFmpeg (an outside
+     program, already used for video tiles): Medley joins a phone's tiles from what ffprobe says
+     of the grid (FFmpeg 7.1 or newer), turns them as the file's irot and imir say, and reads
+     the main picture's size and the EXIF item from the file's boxes; libheif not needed.
 116. asked (owner). Medical images as a card index, not for diagnosis: sort and group by the
      DICOM and NIfTI data (patient, study date, modality, body part, series), albums per patient
      or case, dates tree. Compare mode built on split view (75): two or more images side by side

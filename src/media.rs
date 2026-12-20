@@ -21,6 +21,7 @@ pub mod exif;
 #[cfg(feature = "faces")]
 pub mod faces;
 pub mod header;
+pub mod heif;
 pub mod join;
 #[cfg(any(feature = "faces", feature = "ocr", feature = "translate"))]
 pub mod models;
