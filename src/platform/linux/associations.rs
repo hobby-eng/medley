@@ -16,25 +16,17 @@ pub const ENTRY: &str = "medley.desktop";
 const MARK: &str = "X-Medley-Entry=true";
 /// The photo types Medley opens, with their names.
 pub fn types() -> impl Iterator<Item = (&'static str, &'static str)> {
-    crate::files::PHOTO_FORMATS
-        .iter()
-        .flat_map(|format| format.types.iter().map(move |mime| (*mime, format.name)))
+    rows()
+        .into_iter()
+        .flat_map(|(name, types, _)| types.into_iter().map(move |mime| (mime, name)))
 }
 
-/// Each photo format File associations lists: its name, its types once each, and whether it
-/// is ticked at first.
+/// Each kind of file File associations lists: its name, its MIME types, and whether it is ticked
+/// at first.
 pub fn rows() -> Vec<(&'static str, Vec<&'static str>, bool)> {
-    crate::files::PHOTO_FORMATS
-        .iter()
-        .map(|format| {
-            let mut types: Vec<&'static str> = Vec::new();
-            for mime in format.types {
-                if !types.contains(mime) {
-                    types.push(mime);
-                }
-            }
-            (format.name, types, format.ticked_first)
-        })
+    crate::platform::openables()
+        .into_iter()
+        .map(|kind| (kind.name, kind.types, kind.ticked))
         .collect()
 }
 
@@ -115,15 +107,30 @@ fn entry_text(program: &Path, listed: Option<&str>) -> Option<String> {
     ))
 }
 
-/// Writes or refreshes Medley's desktop entry for the running program, with every photo type
-/// it opens.
-fn install_entry() -> Result<(), String> {
-    write_entry(&program()?, Some(&all_listed()))
+/// Writes or refreshes Medley's desktop entry for the running program, with the types it
+/// listed before and the ones ticked now: the desktop may hand Medley a type its entry lists
+/// even where no one chose Medley for it, so it lists none the person did not tick.
+fn install_entry(ticked: &[&str]) -> Result<(), String> {
+    let before = entry_now()
+        .filter(|text| text.contains(MARK))
+        .and_then(|text| listed_types(&text));
+    write_entry(&program()?, Some(&with_ticked(before.as_deref(), ticked)))
 }
 
-/// Every photo type Medley opens, as an entry's `MimeType` key lists them.
-fn all_listed() -> String {
-    types().map(|(mime, _)| format!("{mime};")).collect()
+/// The types an entry lists, `before`, with the ticked ones Medley opens added, once each, as
+/// its `MimeType` key holds them.
+fn with_ticked(before: Option<&str>, ticked: &[&str]) -> String {
+    let mut listed: Vec<&str> = before
+        .unwrap_or_default()
+        .split(';')
+        .filter(|mime| !mime.is_empty())
+        .collect();
+    for &mime in ticked {
+        if known(mime) && !listed.contains(&mime) {
+            listed.push(mime);
+        }
+    }
+    listed.iter().map(|mime| format!("{mime};")).collect()
 }
 
 /// The types an entry lists that Medley still opens, as its `MimeType` key holds them.
@@ -322,7 +329,9 @@ fn set(mime: &str, id: &str) -> Result<(), String> {
 /// writes Medley's entry for the program running now; returns how many types Medley opens now
 /// that it did not. The earlier programs are kept before anything changes.
 pub fn make_default(types: &[&str]) -> Result<usize, String> {
-    install_entry()?;
+    // The programs are read before Medley's entry lists the types: the desktop may count an
+    // entry that lists a type as its program where no one chose one, and the program that
+    // opened it until now would then be lost.
     let mut kept = earlier();
     let mut wanted = Vec::new();
     for &mime in types {
@@ -340,6 +349,7 @@ pub fn make_default(types: &[&str]) -> Result<usize, String> {
         wanted.push(mime);
     }
     keep_earlier(&kept)?;
+    install_entry(types)?;
     let mut changed = 0;
     for mime in wanted {
         set(mime, ENTRY)?;
@@ -392,7 +402,21 @@ mod tests {
 
     #[test]
     fn the_entry_quotes_the_program_and_lists_the_types() {
-        let text = entry_text(Path::new("/opt/my apps/me\"dley"), Some(&all_listed())).unwrap();
+        let all: Vec<&str> = types().map(|(mime, _)| mime).collect();
+        let text = entry_text(
+            Path::new("/opt/my apps/me\"dley"),
+            Some(&with_ticked(None, &all)),
+        )
+        .unwrap();
+        // Ticking adds to what the entry listed, and never a type Medley does not open.
+        assert_eq!(
+            with_ticked(
+                Some("image/png;"),
+                &["image/jpeg", "image/png", "text/x-other"]
+            ),
+            "image/png;image/jpeg;"
+        );
+        assert_eq!(with_ticked(None, &[]), "");
         // An entry written before keeps its types: a newer Medley adds none, and drops what it
         // no longer opens.
         assert_eq!(

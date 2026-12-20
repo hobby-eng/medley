@@ -627,6 +627,12 @@ already done in Settings.
      `medley.desktop` in the account's applications folder, `gio mime`), keeps the replaced
      programs in Medley's data and puts them back on request. Windows, macOS, more groups and
      the offer after installation remain.
+     More done (2026-12-20): every format Medley reads, one row each (photos, PSD, DICOM, fonts,
+     camera raw, HEIF, AVIF), books and music where built, the editing and developing kinds
+     unticked at first; a book or a track given at start opens in its mode; File associations
+     shows once at a first start; Windows: Medley adds its ProgID and capabilities for this
+     account through reg.exe and opens Settings → Default apps on its page (untried on Windows).
+     macOS remains.
 133. decided (owner: must have), research running. OCR: recognise text in photos and scans,
      offline, as a plugin; first the interface languages (English, German, Chinese, Russian,
      French, Italian, Spanish); sizes of the models and Rust crates asked. Findings: OCR-RESEARCH.md.

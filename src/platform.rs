@@ -119,6 +119,89 @@ fn language_of(locale: &str) -> Option<String> {
     (matches!(code.len(), 2 | 3) && code != "c").then_some(code)
 }
 
+/// A kind of file Medley opens, as File associations offers it: its name, its file name
+/// extensions, their MIME types once each, and whether it is ticked at first.
+#[cfg_attr(
+    not(any(target_os = "linux", windows)),
+    allow(dead_code, reason = "File associations has no backend here yet")
+)]
+pub struct Openable {
+    pub name: &'static str,
+    #[cfg_attr(
+        not(windows),
+        allow(
+            dead_code,
+            reason = "Windows keys the kinds of file by their extensions"
+        )
+    )]
+    pub extensions: Vec<&'static str>,
+    #[cfg_attr(
+        windows,
+        allow(dead_code, reason = "Linux keys the kinds of file by their MIME types")
+    )]
+    pub types: Vec<&'static str>,
+    pub ticked: bool,
+}
+
+/// Every kind of file Medley opens, in the order File associations lists them: each photo
+/// format, then books and music where this Medley reads them; books and music start unticked,
+/// as a reader or a player of the person's own keeps them.
+#[cfg_attr(
+    not(any(target_os = "linux", windows)),
+    allow(dead_code, reason = "File associations has no backend here yet")
+)]
+pub fn openables() -> Vec<Openable> {
+    let mut kinds: Vec<Openable> = crate::files::PHOTO_FORMATS
+        .iter()
+        .map(|format| Openable {
+            name: format.name,
+            extensions: format.extensions.to_vec(),
+            types: once_each(format.types.iter().copied()),
+            ticked: format.ticked_first,
+        })
+        .collect();
+    // `also` holds the types the desktop finds by a file's contents rather than its name.
+    let mut group =
+        |name: &'static str, extensions: &'static [&'static str], also: &[&'static str]| {
+            kinds.push(Openable {
+                name,
+                extensions: extensions.to_vec(),
+                types: once_each(
+                    extensions
+                        .iter()
+                        .filter_map(|extension| mime(Path::new(&format!("file.{extension}"))))
+                        .chain(also.iter().copied()),
+                ),
+                ticked: false,
+            });
+        };
+    #[cfg(feature = "books")]
+    group("Books", crate::media::books::EXTENSIONS, &[]);
+    #[cfg(feature = "music")]
+    group(
+        "Music",
+        crate::media::audio::EXTENSIONS,
+        &["audio/x-vorbis+ogg", "audio/x-flac+ogg"],
+    );
+    let _ = &mut group;
+    kinds
+}
+
+/// The values once each, in their first order.
+#[cfg_attr(
+    not(any(target_os = "linux", windows)),
+    allow(dead_code, reason = "File associations has no backend here yet")
+)]
+fn once_each(values: impl Iterator<Item = &'static str>) -> Vec<&'static str> {
+    let mut kept = Vec::new();
+    for value in values {
+        if !kept.contains(&value) {
+            kept.push(value);
+        }
+    }
+    kept
+}
+
 /// The MIME type of a listed file, from its name: photos, books, music and video.
 pub fn mime(path: &Path) -> Option<&'static str> {
     let extension = crate::files::extension_of(path)?;
@@ -134,7 +217,8 @@ pub fn mime(path: &Path) -> Option<&'static str> {
         "cbz" => "application/vnd.comicbook+zip",
         "cbr" => "application/vnd.comicbook-rar",
         "mp3" => "audio/mpeg",
-        "m4a" | "aac" => "audio/mp4",
+        "m4a" => "audio/mp4",
+        "aac" => "audio/aac",
         "flac" => "audio/flac",
         "ogg" | "oga" => "audio/ogg",
         "wav" => "audio/x-wav",

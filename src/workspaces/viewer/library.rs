@@ -1024,8 +1024,24 @@ pub(super) fn wire(
     #[cfg(feature = "translate")]
     translate::wire(ui, &state);
     state.borrow_mut().start_albums(ui);
+    // One book or track given at start, as the desktop gives the file it opens with Medley,
+    // opens in its own mode.
+    let only = match paths.as_slice() {
+        [only]
+            if files::kind_of(only).is_some_and(|kind| {
+                matches!(kind, files::FileKind::Book | files::FileKind::Music)
+            }) =>
+        {
+            // A name relative to where Medley started, so its folder lists.
+            std::path::absolute(only).ok()
+        }
+        _ => None,
+    };
     if !paths.is_empty() {
         state.borrow().send(ui, Request::Files(1, paths));
+    }
+    if let Some(only) = only {
+        state.borrow_mut().open_file(ui, only);
     }
     let weak = ui.as_weak();
     let timer = Timer::default();

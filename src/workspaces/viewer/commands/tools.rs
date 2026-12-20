@@ -255,11 +255,15 @@ pub(super) const ENTRIES: &[Entry] = &[
         },
         run: |ui, _| ui.invoke_show_associations(),
         help: Help::Text(
-            "Tools, File associations… shows which program opens each type of photo Medley \
-             reads, JPEG, PNG, WebP, TIFF, GIF, BMP, ICO, TGA, PSD, HEIF, AVIF, DICOM, fonts \
-             and camera raw files, for this account, on Linux; PSD, DICOM, fonts and camera raw \
-             files start unticked, so the program that edits, reads, shows or develops them \
-             keeps them unless you tick them. Tick the types Medley should open and Make \
+            "Tools, File associations… shows which program opens each kind of file Medley \
+             opens, JPEG, PNG, WebP, TIFF, GIF, BMP, ICO, TGA, PSD, HEIF, AVIF, DICOM, fonts, \
+             camera raw files, books and music, for this account; PSD, DICOM, fonts, camera raw \
+             files, books and music start unticked, so the program that edits, reads, shows, \
+             develops or plays them keeps them unless you tick them. It shows once by itself at \
+             a first start. On Windows, which lets no program make itself the default, Make \
+             Medley the default adds Medley among the programs for the kinds ticked and opens \
+             Settings → Default apps on Medley's page, where you choose. On Linux, tick the \
+             types Medley should open and Make \
              Medley the default: Medley writes its own entry among the account's programs, \
              hidden from the menus and starting this copy of Medley, sets itself through the \
              desktop, and keeps the programs it replaces. With nothing ticked it only writes \

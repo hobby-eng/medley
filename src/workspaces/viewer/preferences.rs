@@ -23,6 +23,28 @@ pub(super) fn map_allowed() -> bool {
     MAP_ALLOWED.load(Ordering::Relaxed)
 }
 
+/// File associations was offered once, at a first start; never again after.
+static ASSOCIATIONS_OFFERED: AtomicBool = AtomicBool::new(false);
+
+/// At a first start where the system lets Medley open files, File associations shows once, so
+/// the person may choose what Medley opens; nothing changes without that choice. The settings
+/// are saved then, as there is no file yet that they could replace.
+pub(super) fn offer_associations(ui: &Main) {
+    if ASSOCIATIONS_OFFERED.load(Ordering::Relaxed) || !crate::platform::features().associations {
+        return;
+    }
+    ASSOCIATIONS_OFFERED.store(true, Ordering::Relaxed);
+    if let Err(error) = current(ui).save() {
+        ui.set_browser_status(format!("Settings were not saved: {error}").into());
+    }
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_secs(1), move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.invoke_show_associations();
+        }
+    });
+}
+
 /// Whether Move to trash and Save over the original ask first, for every window: Do not ask
 /// again in one stops it in all.
 static ASK_TRASH: AtomicBool = AtomicBool::new(true);
@@ -99,6 +121,12 @@ pub(super) fn load(ui: &Main) {
     crate::files::thumbnails::switch(settings.thumbnail_cache);
     ui.set_thumbnail_cache(settings.thumbnail_cache);
     ui.set_browser_subfolders(settings.subfolders);
+    // Offered only at a first start, where no settings file is there yet to be replaced: a
+    // Medley that ran before here, or a file that could not be read, keeps what is there.
+    ASSOCIATIONS_OFFERED.store(
+        settings.associations_offered || crate::settings::stored(),
+        Ordering::Relaxed,
+    );
     // Off since the last run: the list stays empty; a file written meanwhile goes.
     if let Err(error) = super::recent::remember(settings.remember_recent) {
         ui.set_browser_status(error.into());
@@ -194,6 +222,7 @@ fn current(ui: &Main) -> Settings {
         toolbar_buttons: super::toolbar::current(ui).text(),
         map_tiles: map_allowed(),
         subfolders: ui.get_browser_subfolders(),
+        associations_offered: ASSOCIATIONS_OFFERED.load(Ordering::Relaxed),
         reader_font: ui.global::<Books>().get_font_size().clamp(12, 32),
         reader_theme: ui.global::<Books>().get_theme().clamp(0, 3),
         reader_voice: ui.global::<Books>().get_voice_key().to_string(),

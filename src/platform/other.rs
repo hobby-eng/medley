@@ -7,9 +7,12 @@ use std::path::{Path, PathBuf};
 /// What every missing feature says.
 const MISSING: &str = "This feature is not available on this system yet.";
 
-/// No feature has a backend here.
+/// No feature has a backend here, apart from File associations on Windows.
 pub fn features() -> Features {
-    Features::default()
+    Features {
+        associations: cfg!(windows),
+        ..Features::default()
+    }
 }
 
 pub mod chooser {
@@ -307,6 +310,160 @@ pub mod scanner {
     }
 }
 
+/// File associations on Windows, which lets no program set itself as the default: Medley adds
+/// itself among the programs for the kinds of file it opens, for this account (its ProgID,
+/// `Medley.File`, and its capabilities, through `reg.exe` under HKEY_CURRENT_USER), and then
+/// opens Settings → Default apps on its own page, where the person chooses.
+#[cfg(windows)]
+pub mod associations {
+    use std::process::{Command, Stdio};
+
+    pub const ENTRY: &str = "Medley.File";
+    const CAPABILITIES: &str = r"Software\Medley\Capabilities";
+
+    /// Each kind of file Medley opens, keyed by its extensions here.
+    pub fn rows() -> Vec<(&'static str, Vec<&'static str>, bool)> {
+        crate::platform::openables()
+            .into_iter()
+            .map(|kind| (kind.name, kind.extensions, kind.ticked))
+            .collect()
+    }
+
+    /// `reg.exe` by its full path.
+    fn reg() -> Option<std::path::PathBuf> {
+        let root = std::env::var_os("SystemRoot")?;
+        let path = std::path::Path::new(&root).join(r"System32\reg.exe");
+        path.is_file().then_some(path)
+    }
+
+    fn run(arguments: &[&str]) -> Result<String, String> {
+        let program = reg().ok_or("reg.exe was not found.")?;
+        let output = Command::new(program)
+            .args(arguments)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| e.to_string())?;
+        if output.status.success() {
+            Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        } else {
+            Err(format!(
+                "The registry could not be changed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ))
+        }
+    }
+
+    /// The program the person chose for the extension, by its ProgID; Medley's as `ENTRY`.
+    /// Newer Windows keeps the choice under `UserChoiceLatest`, earlier ones under `UserChoice`.
+    pub fn default_for(extension: &str) -> Option<String> {
+        ["UserChoiceLatest", "UserChoice"].iter().find_map(|kept| {
+            let key = format!(
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.{extension}\{kept}"
+            );
+            let said = run(&["query", &key, "/v", "ProgId"]).ok()?;
+            said.lines()
+                .find_map(|line| line.trim().strip_prefix("ProgId"))
+                .and_then(|rest| rest.trim().strip_prefix("REG_SZ"))
+                .map(|id| id.trim().to_owned())
+                .filter(|id| !id.is_empty())
+        })
+    }
+
+    /// Nothing to write at start: Medley adds itself when asked to.
+    pub fn describe() -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn name_of(id: &str) -> String {
+        if id == ENTRY {
+            "Medley".into()
+        } else {
+            id.to_owned()
+        }
+    }
+
+    pub fn earlier() -> Vec<(String, String)> {
+        Vec::new()
+    }
+
+    /// Adds Medley among the programs for the extensions given, then opens Settings on Medley's
+    /// page, where Windows lets the person choose it.
+    pub fn make_default(extensions: &[&str]) -> Result<usize, String> {
+        let program = std::env::current_exe().map_err(|e| e.to_string())?;
+        let program = program
+            .to_str()
+            .ok_or("Medley's path cannot be written in the registry.")?;
+        let class = format!(r"HKCU\Software\Classes\{ENTRY}");
+        let open = format!(r"{class}\shell\open\command");
+        let command = format!("\"{program}\" \"%1\"");
+        run(&["add", &class, "/ve", "/d", "Medley file", "/f"])?;
+        run(&["add", &open, "/ve", "/d", &command, "/f"])?;
+        let icon = format!(r"{class}\DefaultIcon");
+        run(&["add", &icon, "/ve", "/d", &format!("\"{program}\",0"), "/f"])?;
+        let capabilities = format!(r"HKCU\{CAPABILITIES}");
+        run(&[
+            "add",
+            &capabilities,
+            "/v",
+            "ApplicationName",
+            "/d",
+            "Medley",
+            "/f",
+        ])?;
+        run(&[
+            "add",
+            &capabilities,
+            "/v",
+            "ApplicationDescription",
+            "/d",
+            "View, edit and organize photos",
+            "/f",
+        ])?;
+        let kinds = format!(r"{capabilities}\FileAssociations");
+        for extension in extensions {
+            let dotted = format!(".{extension}");
+            run(&["add", &kinds, "/v", &dotted, "/d", ENTRY, "/f"])?;
+            let with = format!(r"HKCU\Software\Classes\{dotted}\OpenWithProgids");
+            run(&["add", &with, "/v", ENTRY, "/t", "REG_NONE", "/f"])?;
+        }
+        run(&[
+            "add",
+            r"HKCU\Software\RegisteredApplications",
+            "/v",
+            "Medley",
+            "/d",
+            CAPABILITIES,
+            "/f",
+        ])?;
+        let settings = std::env::var_os("SystemRoot")
+            .map(|root| std::path::Path::new(&root).join("explorer.exe"))
+            .ok_or("Settings could not be opened.")?;
+        Command::new(settings)
+            .arg("ms-settings:defaultapps?registeredAppUser=Medley")
+            .stdin(Stdio::null())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Err(
+            "Medley is now among the programs for these files; Windows lets you choose it in \
+             Settings → Default apps, which opens now."
+                .into(),
+        )
+    }
+
+    pub fn put_back() -> Result<(usize, usize), String> {
+        Err("Windows sets the programs in Settings → Default apps.".into())
+    }
+
+    pub fn entry_current() -> bool {
+        true
+    }
+
+    pub fn entry_program() -> Option<String> {
+        None
+    }
+}
+
+#[cfg(not(windows))]
 pub mod associations {
     use super::MISSING;
 

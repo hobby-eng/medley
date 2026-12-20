@@ -60,6 +60,7 @@ fn open(paths: Vec<PathBuf>) -> Result<Opened, slint::PlatformError> {
         .map_err(slint::PlatformError::Other)?;
     let drops = desktop::wire(&ui);
     wire_exit(&ui, &windows);
+    preferences::offer_associations(&ui);
     Ok(Opened {
         ui,
         windows,

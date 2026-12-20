@@ -47,6 +47,8 @@ pub struct Settings {
     pub map_tiles: bool,
     /// A folder lists the files of its subfolders too.
     pub subfolders: bool,
+    /// File associations was offered once, at a first start.
+    pub associations_offered: bool,
     /// The book reader's text: its size in pixels, 12 to 32, and its theme: 0 as Medley, 1
     /// light, 2 sepia, 3 dark.
     pub reader_font: i32,
@@ -172,6 +174,7 @@ impl Settings {
             toolbar_buttons: String::new(),
             map_tiles: false,
             subfolders: false,
+            associations_offered: false,
             reader_font: 16,
             reader_theme: 0,
             reader_voice: String::new(),
@@ -227,6 +230,7 @@ impl Settings {
                 "shelves-panel" => settings.bars.shelves = value != "hidden",
                 "map-tiles" => settings.map_tiles = value == "openstreetmap",
                 "folders" => settings.subfolders = value == "with-subfolders",
+                "associations-offered" => settings.associations_offered = value == "yes",
                 "reader-font-size" => {
                     if let Ok(size @ 12..=32) = value.parse::<i32>() {
                         settings.reader_font = size;
@@ -310,7 +314,7 @@ impl Settings {
             format!("toolbar-buttons = {}\n", self.toolbar_buttons)
         };
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\nask-before-trash = {}\nask-before-replace = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\nfolders = {}\nreader-font-size = {}\nreader-theme = {}\nreader-voice = {}\nreader-rate = {}\n{}",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\nask-before-trash = {}\nask-before-replace = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\nfolders = {}\nassociations-offered = {}\nreader-font-size = {}\nreader-theme = {}\nreader-voice = {}\nreader-rate = {}\n{}",
             self.theme,
             shown(self.more_details),
             self.sidebar_width,
@@ -349,6 +353,11 @@ impl Settings {
             } else {
                 "own"
             },
+            if self.associations_offered {
+                "yes"
+            } else {
+                "no"
+            },
             self.reader_font,
             match self.reader_theme {
                 1 => "light",
@@ -385,6 +394,13 @@ impl Settings {
     }
 }
 
+/// Whether a settings file is there, read or not: none means Medley's first start here.
+pub fn stored() -> bool {
+    file().is_none_or(|path| {
+        !matches!(path.symlink_metadata(), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
+    })
+}
+
 fn file() -> Option<PathBuf> {
     let base = files::base_folder(files::BaseFolder::Config)?;
     Some(base.join("medley").join("settings.txt"))
@@ -415,6 +431,7 @@ mod tests {
         settings.toolbar_buttons = "list grid space slideshow".into();
         settings.map_tiles = true;
         settings.subfolders = true;
+        settings.associations_offered = true;
         settings.reader_font = 20;
         settings.reader_theme = 2;
         settings.reader_voice = "rhvoice/Elena".into();
@@ -449,6 +466,8 @@ mod tests {
         let read = Settings::parse(&text, Settings::new(""));
         assert!(read.slide_random && !read.slide_repeat && !read.slide_names);
         assert!(read.subfolders, "a folder with its subfolders is kept");
+        assert!(read.associations_offered, "offered once");
+        assert!(!Settings::new("").associations_offered);
         assert!(!read.more_details, "a folded panel stays folded");
         assert_eq!(
             (read.reader_font, read.reader_theme),
