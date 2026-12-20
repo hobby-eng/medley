@@ -10,13 +10,122 @@ pub struct Photo<'a> {
 }
 
 /// How the new names are made: `{name}`, `{n}`, `{date}`, `{year}`, `{month}`, `{day}`, `{time}`
-/// and `{folder}` are replaced; the extension always stays.
+/// and `{folder}` are replaced; the extension always stays. `{name}` is the old name after
+/// `find` is replaced in it, and the name made is put in `letters` last.
+#[derive(Default)]
 pub struct Pattern<'a> {
     pub template: &'a str,
     /// The number of the first photo.
     pub start: u32,
     /// The least digits of `{n}`, padded with zeros.
     pub digits: usize,
+    pub find: Find<'a>,
+    pub letters: Letters,
+}
+
+/// What is looked for in the old name and what takes its place: plain text, or a regular
+/// expression whose replacement may name its groups, `$1` or `${1}`; every match is replaced.
+#[derive(Default)]
+pub struct Find<'a> {
+    pub text: &'a str,
+    pub with: &'a str,
+    pub regex: bool,
+    pub case: bool,
+}
+
+/// The letters of the name made.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Letters {
+    #[default]
+    AsTheyAre,
+    Small,
+    Capital,
+}
+
+/// The rules Rename photos offers ready, by name: what is looked for, what takes its place, and
+/// whether case counts.
+pub const RULES: [(&str, &str, &str, bool); 8] = [
+    (
+        "Take away IMG_, DSC_, VID_, PXL_ at the start",
+        r"^(IMG|DSC|DSCN|VID|PXL|MVIMG)[_-]",
+        "",
+        false,
+    ),
+    ("Take away the digits at the start", r"^\d+[ _-]*", "", true),
+    ("Spaces to _", r" +", "_", true),
+    (
+        "Several spaces, _ or - in a row to one _",
+        r"[ _-]{2,}",
+        "_",
+        true,
+    ),
+    ("Take away a copy's (1), (2)…", r"\s*\(\d+\)$", "", true),
+    (
+        "Take away copy at the end",
+        r"[ _-]*(copy|копия)$",
+        "",
+        false,
+    ),
+    (
+        "A date 20260315 to 2026-03-15",
+        r"(\d{4})(\d{2})(\d{2})",
+        "$1-$2-$3",
+        true,
+    ),
+    (
+        "Take away everything after the last _",
+        r"_[^_]*$",
+        "",
+        true,
+    ),
+];
+
+/// The finder made once for a batch: none when nothing is looked for.
+enum Finder {
+    None,
+    Text(String, bool),
+    Regex(regex::Regex),
+}
+
+impl Finder {
+    fn new(find: &Find<'_>) -> Result<Self, String> {
+        if find.text.is_empty() {
+            return Ok(Self::None);
+        }
+        if !find.regex {
+            return Ok(Self::Text(find.text.to_owned(), find.case));
+        }
+        regex::RegexBuilder::new(find.text)
+            .case_insensitive(!find.case)
+            .size_limit(1 << 20)
+            .build()
+            .map(Self::Regex)
+            .map_err(|error| format!("The expression does not read: {error}"))
+    }
+
+    fn apply(&self, name: &str, with: &str) -> String {
+        match self {
+            Self::None => name.to_owned(),
+            Self::Text(text, true) => name.replace(text.as_str(), with),
+            Self::Text(text, false) => {
+                // Any case: each place found by small letters, the name's own kept elsewhere.
+                let (low, wanted) = (name.to_lowercase(), text.to_lowercase());
+                if low.len() != name.len() {
+                    return name.replace(text.as_str(), with);
+                }
+                let mut out = String::new();
+                let mut at = 0;
+                while let Some(found) = low[at..].find(&wanted) {
+                    out.push_str(&name[at..at + found]);
+                    out.push_str(with);
+                    at += found + wanted.len().max(1);
+                }
+                out.push_str(&name[at..]);
+                out
+            }
+            Self::Regex(expression) => expression.replace_all(name, with).into_owned(),
+        }
+    }
 }
 
 /// The new name of each photo, in order; the same path when the name does not change.
@@ -27,12 +136,18 @@ pub fn plan(
     if pattern.template.trim().is_empty() {
         return Err("Enter a name pattern.".into());
     }
+    let finder = Finder::new(&pattern.find)?;
     let mut plan = Vec::with_capacity(photos.len());
     let mut taken = HashSet::new();
     let sources: HashSet<&Path> = photos.iter().map(|p| p.path).collect();
     for (offset, photo) in photos.iter().enumerate() {
         let number = u64::from(pattern.start) + offset as u64;
-        let stem = expand(photo, pattern, number);
+        let stem = expand(photo, pattern, number, &finder);
+        if stem.is_empty() {
+            return Err(
+                "A new name would be empty: change the pattern or what is replaced.".into(),
+            );
+        }
         let name = match photo.path.extension().and_then(|e| e.to_str()) {
             Some(extension) => format!("{stem}.{extension}"),
             None => stem,
@@ -62,11 +177,12 @@ pub fn plan(
     Ok(plan)
 }
 
-fn expand(photo: &Photo<'_>, pattern: &Pattern<'_>, number: u64) -> String {
+fn expand(photo: &Photo<'_>, pattern: &Pattern<'_>, number: u64, finder: &Finder) -> String {
     let stem = photo
         .path
         .file_stem()
         .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+    let stem = finder.apply(&stem, pattern.find.with);
     let folder = photo
         .path
         .parent()
@@ -88,6 +204,21 @@ fn expand(photo: &Photo<'_>, pattern: &Pattern<'_>, number: u64) -> String {
         .replace("{folder}", &folder)
         .trim()
         .to_owned()
+        .to_letters(pattern.letters)
+}
+
+trait ToLetters {
+    fn to_letters(self, letters: Letters) -> String;
+}
+
+impl ToLetters for String {
+    fn to_letters(self, letters: Letters) -> String {
+        match letters {
+            Letters::AsTheyAre => self,
+            Letters::Small => self.to_lowercase(),
+            Letters::Capital => self.to_uppercase(),
+        }
+    }
 }
 
 fn check_name(name: &str) -> Result<(), String> {
@@ -201,6 +332,7 @@ mod tests {
                 template: "trip-{date}-{n}",
                 start: 7,
                 digits: 3,
+                ..Pattern::default()
             };
             let planned = plan(&photos, &pattern)?;
             assert_eq!(planned[0].1, base.join("trip-2026-04-10-007.jpg"));
@@ -209,6 +341,7 @@ mod tests {
                 template: "same",
                 start: 1,
                 digits: 1,
+                ..Pattern::default()
             };
             assert!(
                 plan(&photos, &same).is_ok(),
@@ -221,7 +354,8 @@ mod tests {
                     &Pattern {
                         template: "keep",
                         start: 1,
-                        digits: 1
+                        digits: 1,
+                        ..Pattern::default()
                     }
                 )
                 .is_err()
@@ -232,11 +366,102 @@ mod tests {
                     &Pattern {
                         template: "../x",
                         start: 1,
-                        digits: 1
+                        digits: 1,
+                        ..Pattern::default()
                     }
                 )
                 .is_err()
             );
+            // Found and replaced in the old name, by text in any case or by an expression.
+            let found = |find: Find<'_>, letters: Letters| {
+                plan(
+                    &[Photo { path: &a, date: "" }],
+                    &Pattern {
+                        template: "{name}",
+                        start: 1,
+                        digits: 1,
+                        find,
+                        letters,
+                    },
+                )
+                .map(|planned| {
+                    planned[0]
+                        .1
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .into_owned()
+                })
+            };
+            assert_eq!(
+                found(
+                    Find {
+                        text: "A",
+                        with: "x",
+                        regex: false,
+                        case: false
+                    },
+                    Letters::AsTheyAre
+                )?,
+                "x.jpg"
+            );
+            assert_eq!(
+                found(
+                    Find {
+                        text: r"^(a)$",
+                        with: "b-$1",
+                        regex: true,
+                        case: true
+                    },
+                    Letters::Capital
+                )?,
+                "B-A.jpg"
+            );
+            assert!(
+                found(
+                    Find {
+                        text: "(",
+                        with: "",
+                        regex: true,
+                        case: true
+                    },
+                    Letters::AsTheyAre
+                )
+                .is_err(),
+                "an expression that does not read"
+            );
+            assert!(
+                found(
+                    Find {
+                        text: "a",
+                        with: "",
+                        regex: false,
+                        case: true
+                    },
+                    Letters::AsTheyAre
+                )
+                .is_err(),
+                "an empty name"
+            );
+            for (_, find, with, case) in RULES {
+                assert!(
+                    Finder::new(&Find {
+                        text: find,
+                        with,
+                        regex: true,
+                        case
+                    })
+                    .is_ok(),
+                    "{find}"
+                );
+            }
+            let date = Finder::new(&Find {
+                text: RULES[6].1,
+                with: RULES[6].2,
+                regex: true,
+                case: true,
+            })?;
+            assert_eq!(date.apply("IMG_20260315_1", RULES[6].2), "IMG_2026-03-15_1");
             // Swapping two names goes through a temporary name.
             let c = base.join("c.jpg");
             std::fs::write(&c, b"three")?;

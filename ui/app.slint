@@ -214,6 +214,16 @@ export component Main inherits Window {
     in-out property <string> rename-template: "{name}";
     in-out property <int> rename-start: 1;
     in-out property <int> rename-digits: 3;
+    // Find and replace in the old name: the text or expression, what takes its place, whether it
+    // is a regular expression and case counts, the ready rules, and the letters (0 as they are,
+    // 1 small, 2 capital).
+    in-out property <string> rename-find;
+    in-out property <string> rename-with;
+    in-out property <bool> rename-regex;
+    in-out property <bool> rename-case;
+    in-out property <int> rename-letters;
+    in property <[string]> rename-rules;
+    callback rename-rule(int);
     in property <[string]> rename-lines;
     in property <string> rename-problem;
     callback rename-preview();
@@ -1204,6 +1214,8 @@ export component Main inherits Window {
         RenameAllDialog {
             photos: root.batch-photos; selection: root.has-selection;
             template <=> root.rename-template; first-number <=> root.rename-start; digits <=> root.rename-digits;
+            find <=> root.rename-find; with <=> root.rename-with; regex <=> root.rename-regex; case <=> root.rename-case;
+            letters <=> root.rename-letters; rules: root.rename-rules; rule(i) => { root.rename-rule(i); }
             lines: root.rename-lines; problem: root.rename-problem;
             preview => { root.rename-preview(); }
             cancel => { rename-all-popup.close(); root.refocus(); }

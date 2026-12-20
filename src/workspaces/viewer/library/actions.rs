@@ -207,10 +207,22 @@ impl Library {
             .map(|(path, date)| batch::Photo { path, date })
             .collect::<Vec<_>>();
         let template = ui.get_rename_template();
+        let (find, with) = (ui.get_rename_find(), ui.get_rename_with());
         let pattern = batch::Pattern {
             template: template.as_str(),
             start: u32::try_from(ui.get_rename_start()).unwrap_or(1),
             digits: usize::try_from(ui.get_rename_digits()).unwrap_or(1),
+            find: batch::Find {
+                text: find.as_str(),
+                with: with.as_str(),
+                regex: ui.get_rename_regex(),
+                case: ui.get_rename_case(),
+            },
+            letters: match ui.get_rename_letters() {
+                1 => batch::Letters::Small,
+                2 => batch::Letters::Capital,
+                _ => batch::Letters::AsTheyAre,
+            },
         };
         batch::plan(&photos, &pattern)
     }
@@ -336,6 +348,28 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             library.borrow().preview_rename(&ui);
         }
     });
+    // A ready rule fills Find and Replace with as a regular expression, to use or change.
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_rename_rule(move |place| {
+        let Some(ui) = weak.upgrade() else { return };
+        let Some((_, find, with, case)) = usize::try_from(place)
+            .ok()
+            .and_then(|at| at.checked_sub(1))
+            .and_then(|at| batch::RULES.get(at))
+        else {
+            return;
+        };
+        ui.set_rename_find((*find).into());
+        ui.set_rename_with((*with).into());
+        ui.set_rename_regex(true);
+        ui.set_rename_case(*case);
+        library.borrow().preview_rename(&ui);
+    });
+    let names: Vec<slint::SharedString> = std::iter::once("Choose a ready rule…")
+        .chain(batch::RULES.iter().map(|(name, ..)| *name))
+        .map(Into::into)
+        .collect();
+    ui.set_rename_rules(slint::ModelRc::new(slint::VecModel::from(names)));
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_rename_all(move || {
         if let Some(ui) = weak.upgrade() {

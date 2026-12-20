@@ -2732,6 +2732,7 @@ dependencies = [
  "libc",
  "lofty",
  "lopdf",
+ "regex",
  "rten",
  "rten-tensor",
  "secret-protection-core",

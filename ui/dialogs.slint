@@ -450,6 +450,15 @@ export component RenameAllDialog inherits DialogFrame {
     in-out property <int> digits;
     in property <[string]> lines;
     in property <string> problem;
+    // Find and replace in the old name, and the letters of the name made.
+    in-out property <string> find;
+    in-out property <string> with;
+    in-out property <bool> regex;
+    in-out property <bool> case;
+    in-out property <int> letters;
+    in property <[string]> rules;
+    property <int> rule-shown;
+    callback rule(int);
     callback preview();
     callback cancel();
     callback rename();
@@ -460,8 +469,28 @@ export component RenameAllDialog inherits DialogFrame {
         Caption { text: "Name pattern"; height: 16px; font-size: 11px; }
         field := LineField { text <=> root.template; edited => { root.preview(); } accepted => { if root.problem == "" { root.rename(); } } }
         Text {
-            text: "Type the new name; each word in braces is filled in for every photo: {name} its old name · {n} its number in the order shown · {date} the day it was taken, 2026-04-10 · {year} {month} {day} · {time} 10-30 · {folder} its folder's name. For example Trip-{date}-{n} gives Trip-2026-04-10-001.jpg. Not a regular expression: the rest stays as typed.";
+            text: "Type the new name; each word in braces is filled in for every photo: {name} its old name · {n} its number in the order shown · {date} the day it was taken, 2026-04-10 · {year} {month} {day} · {time} 10-30 · {folder} its folder's name. For example Trip-{date}-{n} gives Trip-2026-04-10-001.jpg.";
             color: Theme.soft; wrap: word-wrap; font-size: 12px;
+        }
+        Caption { text: "Find in the old name, and replace with (its result is {name})"; height: 16px; font-size: 11px; }
+        HorizontalLayout { spacing: 8px;
+            LineField { label: "Find"; text <=> root.find; edited => { root.preview(); } }
+            LineField { label: "Replace with"; text <=> root.with; edited => { root.preview(); } }
+        }
+        HorizontalLayout { spacing: 12px; height: 32px;
+            CheckBox { text: "Regular expression"; checked <=> root.regex; toggled => { root.preview(); } }
+            CheckBox { text: "Match case"; checked <=> root.case; toggled => { root.preview(); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Picker { label: "Rule"; options: root.rules; current <=> root.rule-shown; changed => { root.rule(root.rule-shown); root.rule-shown = 0; } }
+        Text {
+            text: root.regex ? "A regular expression: . any letter, \\d a digit, ^ the start, $ the end, + one or more, ( ) a group that $1, $2 put back in Replace with." : "Plain text: every place it is found is replaced.";
+            color: Theme.soft; wrap: word-wrap; font-size: 12px;
+        }
+        HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "Letters"; vertical-alignment: center; }
+            Seg { width: 260px; items: ["As they are", "small", "CAPITAL"]; current <=> root.letters; changed => { root.preview(); } }
+            Rectangle { horizontal-stretch: 1; }
         }
         HorizontalLayout { spacing: 12px; height: 32px;
             Caption { text: "First number"; }
