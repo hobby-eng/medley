@@ -24,8 +24,10 @@ pub fn types() -> impl Iterator<Item = (&'static str, &'static str)> {
 /// Each kind of file File associations lists: its name, its MIME types, and whether it is ticked
 /// at first.
 pub fn rows() -> Vec<(&'static str, Vec<&'static str>, bool)> {
+    // A kind with no MIME type, as medical volumes, cannot be given to a program here.
     crate::platform::openables()
         .into_iter()
+        .filter(|kind| !kind.types.is_empty())
         .map(|kind| (kind.name, kind.types, kind.ticked))
         .collect()
 }

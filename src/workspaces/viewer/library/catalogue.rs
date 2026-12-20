@@ -47,10 +47,8 @@ impl Item {
     /// A photo whose facts and thumbnail are still to come.
     pub fn new(path: PathBuf) -> Self {
         let name = files::label(&path);
-        let format = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("Image")
+        let format = files::extension_of(&path)
+            .unwrap_or_else(|| "Image".into())
             .to_uppercase();
         let kind = files::kind_of(&path).unwrap_or(files::FileKind::Photo);
         // A file that is not a photo shows its kind where a photo shows its pixel size.

@@ -2724,6 +2724,7 @@ dependencies = [
  "ab_glyph",
  "arboard",
  "encoding_rs",
+ "flate2",
  "fontique",
  "fxtranslate",
  "getrandom 0.4.4",

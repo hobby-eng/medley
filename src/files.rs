@@ -165,6 +165,14 @@ fn regular(path: &Path, limit: u64) -> io::Result<(File, u64)> {
     Ok((file, info.len()))
 }
 
+/// A regular file opened for reading, as the readers here open one, with its length; the error
+/// names the file.
+#[cfg(feature = "medical")]
+pub fn open_regular(path: &Path) -> Result<(File, u64), String> {
+    regular(path, u64::MAX)
+        .map_err(|error| format!("{}: {error}", displayable_os(path.as_os_str())))
+}
+
 fn read_photo(path: &Path, reserved: &mut u64, budget: u64) -> Result<Vec<u8>, String> {
     read_within(path, MAX_PHOTO_BYTES, reserved, budget)
 }
@@ -346,6 +354,29 @@ pub const PHOTO_FORMATS: &[PhotoFormat] = &[
         // Raw files stay with the program that develops them unless ticked.
         ticked_first: false,
     },
+    // Medical volumes have no MIME type of their own on the desktop; they stay with the program
+    // that reads them for a doctor.
+    #[cfg(feature = "medical")]
+    PhotoFormat {
+        name: "NIfTI",
+        extensions: crate::medical::NIFTI,
+        types: &[],
+        ticked_first: false,
+    },
+    #[cfg(feature = "medical")]
+    PhotoFormat {
+        name: "NRRD",
+        extensions: crate::medical::NRRD,
+        types: &[],
+        ticked_first: false,
+    },
+    #[cfg(feature = "medical")]
+    PhotoFormat {
+        name: "MetaImage",
+        extensions: crate::medical::METAIMAGE,
+        types: &[],
+        ticked_first: false,
+    },
 ];
 
 impl PhotoFormat {
@@ -391,13 +422,17 @@ pub const VIDEO_EXTENSIONS: &[&str] = &[
 
 /// The double extension of a zipped FictionBook.
 pub const ZIPPED_FB2: &str = "fb2.zip";
+/// A gzipped NIfTI volume's two extensions, taken as one.
+pub const GZIPPED_NIFTI: &str = "nii.gz";
 
 /// A file's type as its name gives it, in lowercase: its extension, or `fb2.zip` for a zipped
 /// FictionBook.
 pub fn extension_of(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_str()?.to_ascii_lowercase();
-    if name.ends_with(&format!(".{ZIPPED_FB2}")) {
-        return Some(ZIPPED_FB2.to_owned());
+    for double in [ZIPPED_FB2, GZIPPED_NIFTI] {
+        if name.ends_with(&format!(".{double}")) {
+            return Some(double.to_owned());
+        }
     }
     Some(path.extension()?.to_str()?.to_ascii_lowercase())
 }
@@ -458,8 +493,8 @@ pub fn is_listed(path: &Path) -> bool {
 
 /// Whether the path ends in the extension of a photo Medley reads.
 pub fn is_photo(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
+    extension_of(path)
+        .as_deref()
         .and_then(photo_format)
         .is_some()
 }

@@ -321,11 +321,19 @@ pub mod associations {
     pub const ENTRY: &str = "Medley.File";
     const CAPABILITIES: &str = r"Software\Medley\Capabilities";
 
-    /// Each kind of file Medley opens, keyed by its extensions here.
+    /// Each kind of file Medley opens, keyed by its extensions here; Windows knows a file by
+    /// its last extension only, so one of two parts, as `nii.gz`, is left out.
     pub fn rows() -> Vec<(&'static str, Vec<&'static str>, bool)> {
         crate::platform::openables()
             .into_iter()
-            .map(|kind| (kind.name, kind.extensions, kind.ticked))
+            .map(|kind| {
+                let single = kind
+                    .extensions
+                    .into_iter()
+                    .filter(|e| !e.contains('.'))
+                    .collect();
+                (kind.name, single, kind.ticked)
+            })
             .collect()
     }
 

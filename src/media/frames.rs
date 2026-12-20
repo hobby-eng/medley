@@ -27,6 +27,59 @@ pub fn count(bytes: &[u8]) -> usize {
     counted.clamp(1, MOST)
 }
 
+/// The frame a file shows first when it is not its first: a medical volume's middle slice.
+pub fn first(path: &std::path::Path) -> Option<usize> {
+    #[cfg(feature = "medical")]
+    return crate::medical::first(path);
+    #[cfg(not(feature = "medical"))]
+    {
+        let _ = path;
+        None
+    }
+}
+
+/// Whether the file is a medical volume, unpacked slice by slice on request.
+pub fn is_volume(path: &std::path::Path) -> bool {
+    #[cfg(feature = "medical")]
+    return crate::medical::is_volume(path);
+    #[cfg(not(feature = "medical"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+/// The frame shown first and how many there are, for the file at `path` read as `bytes`: a
+/// medical volume's middle slice of all its slices, else the first of `count`.
+pub fn layout(path: &std::path::Path, bytes: &[u8]) -> (usize, usize) {
+    #[cfg(feature = "medical")]
+    if crate::medical::is_volume(path) {
+        return crate::medical::layout(path).unwrap_or((0, 1));
+    }
+    let _ = path;
+    (0, count(bytes))
+}
+
+/// Frame `frame` of the file at `path`, from 0, with the bytes it was decoded from: a medical
+/// volume's slice as PNG, else the file's frame within `side` and `memory`.
+pub fn read(
+    path: &std::path::Path,
+    frame: usize,
+    side: u32,
+    memory: u64,
+    still: &dyn Fn() -> bool,
+) -> Result<(Vec<u8>, DynamicImage), String> {
+    #[cfg(feature = "medical")]
+    if crate::medical::is_volume(path) {
+        let bytes = crate::medical::slice(path, frame, still)?;
+        let image = super::picture::decode(&bytes, side, memory)?;
+        return Ok((bytes, image));
+    }
+    let bytes = super::picture::read(path)?;
+    let image = decode(&bytes, frame, side, memory, still)?;
+    Ok((bytes, image))
+}
+
 /// The most pixels the frames before one may cost to draw, so that a crafted animation of
 /// thousands of frames on a large canvas never holds the window up for long.
 const MOST_WORK: u64 = 1 << 31;

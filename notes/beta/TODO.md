@@ -498,6 +498,12 @@ already done in Settings.
      contrast), with the formats stage (4b). NIfTI, NRRD, MetaImage, slices, window presets,
      measurements, MPR, annotations, DICOMDIR import, anonymise and the medical sort fields go
      into `medical`.
+     In part (2026-12-20): the `medical` build option (on by default) and module: NIfTI-1 and -2
+     (`.nii`, `.nii.gz`), NRRD (`.nrrd`, `.nhdr`, raw or gzip) and MetaImage (`.mha`, `.mhd`, raw
+     or zlib) shown slice by slice through the frames of 134, from the middle slice, in one window
+     for the whole volume (the file's own, else the middle slice's 0.5–99.5 %); a data file only
+     beside its header. Window presets, measurements, MPR, annotations, DICOMDIR import,
+     anonymise and the sort fields remain.
 119. decided (owner): a Medley built without `medical` can download it later as a plugin. Design
      for all optional modules (medical, photo AI and faces, codec pack, MCP): each is written once
      as a separate helper program; the build option only decides whether the helper ships inside

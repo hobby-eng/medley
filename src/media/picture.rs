@@ -55,6 +55,10 @@ pub fn read(path: &std::path::Path) -> Result<Vec<u8>, String> {
     if super::heif::is_heif(path) {
         return crate::platform::video::still(path, &super::heif::transforms(path));
     }
+    #[cfg(feature = "medical")]
+    if crate::medical::is_volume(path) {
+        return crate::medical::preview(path);
+    }
     // A DICOM file of many frames may be large: its start holds the first.
     if is_dicom_name(path) {
         return crate::files::read_head(path, 64 * 1024 * 1024);
@@ -72,6 +76,10 @@ fn is_dicom_name(path: &std::path::Path) -> bool {
 /// picture, a font or a DICOM file (read only as far as its first frame), whose metadata and hash
 /// are the file's, not those bytes'.
 pub fn is_own(path: &std::path::Path) -> bool {
+    #[cfg(feature = "medical")]
+    if crate::medical::is_volume(path) {
+        return false;
+    }
     !super::raw::is_raw(path)
         && !super::heif::is_heif(path)
         && !super::font::is_font(path)

@@ -487,10 +487,9 @@ fn read_frame(
     frame: usize,
     still: &dyn Fn() -> bool,
 ) -> Result<(Arc<Vec<u8>>, image::DynamicImage), String> {
-    let bytes = Arc::new(crate::media::picture::read(path)?);
-    let image = crate::media::frames::decode(&bytes, frame, SIDE, MEMORY, still)?;
+    let (bytes, image) = crate::media::frames::read(path, frame, SIDE, MEMORY, still)?;
     let image = upright(image, &bytes);
-    Ok((bytes, image))
+    Ok((Arc::new(bytes), image))
 }
 
 /// A photo's bytes and pixels, read and decoded now.
@@ -989,6 +988,8 @@ impl Worker {
             |worker: &Self| worker.selection.load(Ordering::Relaxed) == g && !thumbnails::held();
         if !wanted(self)
             || files::kind_of(&path).is_some_and(|k| k != files::FileKind::Photo)
+            // A volume is unpacked up to its middle slice, too long to do for a maybe.
+            || crate::media::frames::is_volume(&path)
             || self.ahead.as_ref().is_some_and(|a| a.path == path)
             || self.editing.as_ref().is_some_and(|s| s.path() == path)
         {
@@ -1042,11 +1043,19 @@ impl Worker {
         }
         // What the file is before it is read, which Save checks before it replaces the file.
         let stamp = stamp_of(&path);
-        let decoded = if frame == 0 {
+        // A photo chosen shows its first frame, or a volume's middle slice; a frame asked for
+        // is read on its own.
+        // A volume's middle slice is read as a frame, so choosing another photo stops it.
+        let start = if asked.is_none() {
+            crate::media::frames::first(&path)
+        } else {
+            None
+        };
+        let decoded = if asked.is_none() && start.is_none() {
             Self::decoded(&path, ahead)
         } else {
             let (selection, newest) = (self.selection.clone(), self.frame.clone());
-            read_frame(&path, frame, &|| {
+            read_frame(&path, start.unwrap_or(frame), &|| {
                 selection.load(Ordering::Relaxed) == g
                     && asked.is_none_or(|f| newest.load(Ordering::Relaxed) == f)
             })
@@ -1055,7 +1064,7 @@ impl Worker {
             Ok(decoded) => decoded,
             // A frame that cannot be shown leaves the one shown and says why, unless another
             // photo or frame was asked for meanwhile.
-            Err(error) if frame > 0 => {
+            Err(error) if asked.is_some() => {
                 let newest = asked.is_none_or(|f| self.frame.load(Ordering::Relaxed) == f);
                 if self.selection.load(Ordering::Relaxed) == g && newest {
                     send(&self.events, Event::FrameFailed(g))?;
@@ -1063,6 +1072,8 @@ impl Worker {
                 }
                 return Ok(());
             }
+            // A volume's middle slice stopped as another photo was chosen says nothing.
+            Err(_) if self.selection.load(Ordering::Relaxed) != g => return Ok(()),
             Err(error) => {
                 send(&self.events, Event::NoPreview(g))?;
                 return Err(error);
@@ -1085,9 +1096,10 @@ impl Worker {
             Event::Native(g, native, (image.width(), image.height())),
         )?;
         let pixels = (image.width(), image.height());
+        let (first, frames) = crate::media::frames::layout(&path, &bytes);
         send(
             &self.events,
-            Event::Frames(g, frame, crate::media::frames::count(&bytes)),
+            Event::Frames(g, if asked.is_some() { frame } else { first }, frames),
         )?;
         let session = Session::new(g, path.clone(), bytes.clone(), image).with_stamp(stamp);
         send(&self.events, Event::Edited(g, session.status()))?;

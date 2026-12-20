@@ -744,8 +744,9 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, _| ui.invoke_frame_step(-1),
         help: Help::Text(
             "View, Previous frame (Page Up) and Next frame (Page Down) step through a picture \
-             of many: a TIFF's pages, the frames of an animated GIF, PNG or WebP, and a DICOM \
-             file's frames, each shown whole as the animation draws it by then; the photo shows \
+             of many: a TIFF's pages, the frames of an animated GIF, PNG or WebP, a DICOM \
+             file's frames, each shown whole as the animation draws it by then, and the slices \
+             of a medical volume, NIfTI, NRRD or MetaImage, from its middle one; the photo shows \
              which one, of how many, with a step back and on. Save a copy… keeps the frame \
              shown; Save over refuses such a file, which would keep only one.",
         ),

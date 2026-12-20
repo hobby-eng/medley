@@ -86,12 +86,15 @@ fxtranslate = { version = "=0.5.1", optional = true, default-features = false, f
 encoding_rs = { version = "=0.8.44", optional = true }
 # Lays a signature on a page of a PDF, as an update added to the end of a new copy.
 lopdf = { version = "=0.48.0", optional = true, default-features = false }
+flate2 = { version = "=1.1.11", optional = true, default-features = false, features = [
+  "rust_backend",
+] }
 zip = { version = "=9.9.0", optional = true, default-features = false, features = [
   "deflate-flate2-zlib-rs",
 ] }
 
 [features]
-default = ["stegocode", "faces", "network", "music", "books", "ocr", "translate"]
+default = ["stegocode", "faces", "network", "music", "books", "ocr", "translate", "medical"]
 # The StegoCode workspace (Tools → StegoCode…, its key sequence, the plain JPEG for it) with
 # stego-core and Secret Protection Core. Without it Medley is a viewer and editor that holds none
 # of them.
@@ -115,6 +118,9 @@ translate = ["dep:fxtranslate"]
 # Books in Browse: a reading mode for PDF, DjVu, comic archives and EPUB, with bookmarks, notes
 # and the last place kept in Medley's own data. Without it Medley holds no book code.
 books = ["dep:zip", "dep:encoding_rs", "dep:lopdf"]
+# Medical volumes, NIfTI, NRRD and MetaImage, shown slice by slice. Without it Medley holds no
+# code for them; DICOM is read either way.
+medical = ["dep:flate2"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

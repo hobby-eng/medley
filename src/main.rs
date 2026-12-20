@@ -9,6 +9,8 @@ mod books;
 mod fields;
 mod files;
 mod media;
+#[cfg(feature = "medical")]
+mod medical;
 #[cfg(feature = "network")]
 mod network;
 #[cfg(feature = "faces")]
