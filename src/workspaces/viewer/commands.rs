@@ -242,6 +242,16 @@ impl Situation {
     fn photo(&self) -> bool {
         self.state.has_photo
     }
+    /// What the file chosen is, which names some rows and leaves out those that do not fit it.
+    fn file(&self) -> File {
+        match self.state.kind {
+            1 if self.state.format.eq_ignore_ascii_case("pdf") => File::Pdf,
+            1 => File::Book,
+            2 => File::Track,
+            3 => File::Video,
+            _ => File::Photo,
+        }
+    }
     /// The large photo shows: Preview, or full screen.
     fn large(&self) -> bool {
         self.state.view == 3 || self.state.full
@@ -260,6 +270,36 @@ impl Situation {
             && (!needs.print || s.print)
             && (!needs.scanner || s.scanner)
             && (!needs.associations || s.associations)
+    }
+}
+
+/// The kinds of file a menu tells apart.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum File {
+    Photo,
+    Video,
+    Track,
+    Book,
+    Pdf,
+}
+
+/// Whether `e` makes sense for the file chosen: the rows that work on a picture are for photos,
+/// Edit metadata also for a video; any other row fits every file.
+fn fits(e: &Entry, s: &Situation) -> bool {
+    let file = s.file();
+    match e.command {
+        Command::EditPhoto
+        | Command::Rotate
+        | Command::Print
+        | Command::SetBackground
+        | Command::ConvertOne
+        | Command::JoinImages
+        | Command::Compare
+        | Command::FindFace
+        | Command::Clean
+        | Command::CopyImage => file == File::Photo,
+        Command::EditMetadata => matches!(file, File::Photo | File::Video),
+        _ => true,
     }
 }
 
@@ -354,7 +394,7 @@ fn shown(e: &Entry, s: &Situation) -> bool {
 /// hides the rows (`shown`): a button or a key of such a command still runs it, and the platform
 /// module says that the feature is missing here.
 fn can(e: &Entry, s: &Situation) -> bool {
-    if !e.ready() {
+    if !e.ready() || !fits(e, s) {
         return false;
     }
     match e.kind {
@@ -391,6 +431,15 @@ fn title(e: &Entry, row: &Row, s: &Situation) -> SharedString {
     if e.command == Command::ToggleStar && s.state.starred {
         return "Remove from favorites".into();
     }
+    if e.command == Command::ImageInfo {
+        match s.file() {
+            File::Video => return "Video information…".into(),
+            File::Track => return "Track information…".into(),
+            File::Book => return "Book information…".into(),
+            File::Pdf => return "Document information…".into(),
+            File::Photo => {}
+        }
+    }
     row.title.unwrap_or(e.title).into()
 }
 
@@ -413,8 +462,9 @@ fn item(e: &Entry, row: &Row, s: &Situation, rule: bool) -> MenuItem {
 fn rows(slot: Slot, s: &Situation) -> Vec<MenuItem> {
     let mut items = Vec::new();
     let mut group = None;
-    let showing =
-        |(e, row, _): &(&Entry, &Row, usize)| shown(e, s) && (!row.of_the_moment || can(e, s));
+    let showing = |(e, row, _): &(&Entry, &Row, usize)| {
+        shown(e, s) && fits(e, s) && (!row.of_the_moment || can(e, s))
+    };
     for (e, row, number) in rows_of(slot).filter(showing) {
         let rule = group.is_some_and(|g| g != number);
         group = Some(number);

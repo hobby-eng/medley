@@ -521,6 +521,8 @@ export component Main inherits Window {
         filter-bar: Filters.visible, filtered: Filters.any || root.query != "", folded: root.browser-folded, subfolders: root.browser-subfolders,
         alpha: root.edit-alpha, save-over: root.can-save-over,
         frame: root.photo-frame, frames: root.photo-frames,
+        kind: root.browser-selected >= 0 && root.browser-selected < root.browser-rows.length ? root.browser-rows[root.browser-selected].kind : 0,
+        format: root.browser-selected >= 0 && root.browser-selected < root.browser-rows.length ? root.browser-rows[root.browser-selected].format : "",
     };
     // Rust opens the dialogs that name albums and collections and that confirm a plan.
     public function show-names() { names-popup.show(); }

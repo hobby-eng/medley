@@ -1049,6 +1049,11 @@ already done in Settings.
 
 ## Asked by the owner on 2026-12-21, not done yet
 
+- Done in part: the menus leave out the picture rows for a video, track, book or PDF and name
+  Image information… for each kind. Still to do: Copy video / Copy book / Copy file that put the
+  file itself on the clipboard (Copy image renders a picture, so it is hidden for them), a video's
+  own rows, and the other menus of the window.
+
 - Every menu weighs the kind and format of the file chosen, everywhere, logically: a row that
   makes no sense for it is not shown (Convert… and the photo editing rows for a PDF, a book, a
   track or a video; photo rows for a video), and each row is named for what the file is.
