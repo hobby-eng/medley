@@ -1072,10 +1072,16 @@ impl Worker {
             }
             send(&self.events, Event::Preview(g, shown, true))?;
             self.editing = None;
-            return send(
-                &self.events,
-                Event::Inspected(g, Box::new(other::inspection(&path, kind))),
-            );
+            // Properties shows the same facts under Structure, as photos show theirs.
+            let inspection = other::inspection(&path, kind);
+            let text = inspection
+                .facts
+                .iter()
+                .map(|(label, value)| format!("{label}: {value}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            send(&self.events, Event::Inspected(g, Box::new(inspection)))?;
+            return send(&self.events, Event::Details(g, text));
         }
         // What the file is before it is read, which Save checks before it replaces the file.
         let stamp = stamp_of(&path);
