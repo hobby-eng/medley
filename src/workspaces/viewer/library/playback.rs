@@ -381,7 +381,7 @@ fn snapshot(video: &std::path::Path, at: f64) -> Result<String, String> {
     let target = crate::files::free_name_in(folder, &name, "png");
     crate::files::publish_copy(&target, &png, video)?;
     Ok(format!(
-        "The frame is kept as {}.",
+        "Frame kept beside the video as {}",
         crate::files::label(&target)
     ))
 }
@@ -635,8 +635,10 @@ pub(super) fn wire(ui: &Main, chosen: impl Fn(&Main) -> Option<PathBuf> + 'stati
                 .name("viewer-video-frame".into())
                 .spawn(move || {
                     let said = snapshot(&video, at).unwrap_or_else(|error| error);
-                    let _ =
-                        weak.upgrade_in_event_loop(move |ui| ui.set_browser_status(said.into()));
+                    let _ = weak.upgrade_in_event_loop(move |ui| {
+                        ui.global::<Playback>().set_note(said.as_str().into());
+                        ui.set_browser_status(said.into());
+                    });
                 });
         });
     }

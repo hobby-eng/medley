@@ -21,8 +21,10 @@ export global Playback {
     callback skip(float);
     callback next-speed();
     callback volume-changed(float);
-    // Keeps the frame shown as a new picture beside the video.
+    // Keeps the frame shown as a new picture beside the video; what became of it shows over the
+    // bar for a while.
     callback snapshot();
+    in-out property <string> note;
     // A place to go to, as a share of the length from 0 to 1.
     callback seek(float);
     callback stop();
@@ -49,6 +51,19 @@ export component VideoLayer inherits Rectangle {
         accessible-action-default => { Playback.toggle(); }
         Text { x: 28px; text: "▶"; color: #ffffff; font-size: 28px; vertical-alignment: center; height: parent.height; }
         TouchArea { mouse-cursor: pointer; clicked => { Playback.toggle(); } }
+    }
+    // What became of a frame kept, over the bar, for a few seconds.
+    if Playback.playing && Playback.note != "": Rectangle {
+        x: 24px;
+        y: parent.height - 108px;
+        width: parent.width - 48px;
+        height: 36px;
+        border-radius: 8px;
+        background: Theme.raise;
+        border-width: 1px;
+        border-color: Theme.accent;
+        Text { text: Playback.note; color: Theme.text; font-size: 13px; vertical-alignment: center; horizontal-alignment: center; overflow: elide; width: parent.width - 16px; }
+        Timer { interval: 5s; running: Playback.note != "" && Playback.note != "Taking the frame…"; triggered => { Playback.note = ""; } }
     }
     if Playback.playing: Rectangle {
         x: 24px;
@@ -122,11 +137,11 @@ export component VideoLayer inherits Rectangle {
             }
             // Sound: a click on the speaker mutes or gives it back; the bar sets how loud.
             Rectangle {
-                width: 22px;
+                width: 44px;
                 property <float> before: 1;
                 accessible-role: button;
                 accessible-label: Playback.volume > 0 ? "Mute" : "Sound on";
-                Text { text: Playback.volume > 0 ? "🔊" : "🔇"; color: Theme.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: Playback.volume > 0 ? "Mute" : "Sound"; color: Theme.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
                 TouchArea {
                     mouse-cursor: pointer;
                     clicked => {
@@ -152,12 +167,14 @@ export component VideoLayer inherits Rectangle {
                 }
             }
             Rectangle {
-                width: 26px;
+                width: 46px;
+                border-radius: 4px;
+                background: frame-area.has-hover ? Theme.hover : transparent;
                 accessible-role: button;
                 accessible-label: "Keep this frame";
                 accessible-action-default => { Playback.snapshot(); }
-                Text { text: "📷"; color: Theme.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
-                TouchArea { mouse-cursor: pointer; clicked => { Playback.snapshot(); } }
+                Text { text: "Frame"; color: Theme.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                frame-area := TouchArea { mouse-cursor: pointer; clicked => { Playback.note = "Taking the frame…"; Playback.snapshot(); } }
             }
             Rectangle {
                 width: 28px;
