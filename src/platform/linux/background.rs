@@ -60,15 +60,10 @@ fn same_bytes(a: &Path, b: &Path) -> bool {
 fn background_copy(photo: &Path) -> Result<PathBuf, String> {
     let folder = backgrounds()?;
     crate::files::owner::folder(&folder)?;
-    // A camera raw file, a HEIF picture or a font, which a desktop may not show, gives the
-    // picture Medley shows: the raw file's preview as a JPEG, the others as a PNG.
-    if !crate::media::picture::is_own(photo) {
-        let shown = crate::media::picture::read(photo)?;
-        let extension = if crate::media::container::is_png(&shown) {
-            "png"
-        } else {
-            "jpg"
-        };
+    // A photo a desktop shows as it is (JPEG, PNG, WebP, GIF, BMP, TIFF) is copied; any other
+    // gives the picture Medley shows: a camera raw file's preview as a JPEG, else a PNG.
+    if !crate::media::picture::is_own(photo) || !desktop_shows(photo) {
+        let (shown, extension) = shown(photo)?;
         let stem = photo.file_stem().map_or_else(
             || "background".into(),
             |stem| stem.to_string_lossy().into_owned(),
@@ -88,6 +83,30 @@ fn background_copy(photo: &Path) -> Result<PathBuf, String> {
         }
     }
     crate::files::copies::copy_into(photo, &folder)
+}
+
+/// Whether desktops show a photo of this kind as it is.
+fn desktop_shows(photo: &Path) -> bool {
+    crate::files::extension_of(photo)
+        .and_then(|extension| crate::files::photo_format(&extension))
+        .is_some_and(|format| ["JPEG", "PNG", "WebP", "GIF", "BMP", "TIFF"].contains(&format.name))
+}
+
+/// The picture Medley shows of `photo` as a file a desktop shows, and its extension.
+fn shown(photo: &Path) -> Result<(Vec<u8>, &'static str), String> {
+    let bytes = crate::media::picture::read(photo)?;
+    if crate::media::container::is_jpeg(&bytes) {
+        return Ok((bytes, "jpg"));
+    }
+    if crate::media::container::is_png(&bytes) {
+        return Ok((bytes, "png"));
+    }
+    let picture = crate::media::picture::decode(&bytes, 32_768, 512 * 1024 * 1024)?;
+    let mut png = Vec::new();
+    picture
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok((png, "png"))
 }
 
 /// The Plasma script that shows `uri` on every desktop.

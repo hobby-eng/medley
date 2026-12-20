@@ -197,7 +197,8 @@ pub(super) const ENTRIES: &[Entry] = &[
     Entry {
         needs: Needs::CHOOSER,
         enabled: |s| {
-            let photos = if s.state.marked > 0 {
+            // One photo chosen alone is only the one looked at: every listed photo is joined.
+            let photos = if s.state.marked >= 2 {
                 s.state.marked
             } else {
                 s.state.photos
@@ -206,8 +207,8 @@ pub(super) const ENTRIES: &[Entry] = &[
         },
         run: |ui, _| ui.invoke_show_join(),
         help: Help::Text(
-            "Tools or a photo's menu, Join images… lays two to 64 photos, the selected ones, \
-             else every listed one, in the order they show, on one new image: in a row, each \
+            "Tools or a photo's menu, Join images… lays two to 64 photos, the selected ones \
+             when two or more are, else every listed one, in the order they show, on one new image: in a row, each \
              brought to the lowest photo's height; in a column, to the narrowest photo's width; \
              or in a grid of cells the size of the smallest photo. A gap of up to 400 pixels \
              goes round and between them, on a colour you type or, for PNG, clear. No photo is \
@@ -255,10 +256,10 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, _| ui.invoke_show_associations(),
         help: Help::Text(
             "Tools, File associations… shows which program opens each type of photo Medley \
-             reads, JPEG, PNG, WebP, TIFF, GIF, BMP, ICO, TGA, PSD, HEIF, AVIF, fonts and \
-             camera raw files, for this account, on Linux; PSD, fonts and camera raw files start \
-             unticked, so the program that edits, shows or develops them keeps them unless you \
-             tick them. Tick the types Medley should open and Make \
+             reads, JPEG, PNG, WebP, TIFF, GIF, BMP, ICO, TGA, PSD, HEIF, AVIF, DICOM, fonts \
+             and camera raw files, for this account, on Linux; PSD, DICOM, fonts and camera raw \
+             files start unticked, so the program that edits, reads, shows or develops them \
+             keeps them unless you tick them. Tick the types Medley should open and Make \
              Medley the default: Medley writes its own entry among the account's programs, \
              hidden from the menus and starting this copy of Medley, sets itself through the \
              desktop, and keeps the programs it replaces. With nothing ticked it only writes \

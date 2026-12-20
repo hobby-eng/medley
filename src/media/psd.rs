@@ -243,38 +243,12 @@ fn packed(
         for line in 0..height {
             let length =
                 usize::try_from(lengths[channel * height + line]).map_err(|e| e.to_string())?;
-            unpack(file.take(length)?, row, &mut plane)?;
+            super::packbits::unpack(file.take(length)?, row, &mut plane)
+                .ok_or("A row of the Photoshop picture is short.")?;
         }
         planes.push(plane);
     }
     Ok(planes)
-}
-
-/// One row of PackBits data, `length` bytes once unpacked, added to `out`; a run past the row's
-/// end is cut there.
-fn unpack(packed: &[u8], length: usize, out: &mut Vec<u8>) -> Result<(), String> {
-    let end = out.len() + length;
-    let mut at = 0;
-    while out.len() < end && at < packed.len() {
-        let count = i8::from_be_bytes([packed[at]]);
-        at += 1;
-        let room = end - out.len();
-        if count >= 0 {
-            let run = usize::from(count.unsigned_abs()) + 1;
-            let literal = packed.get(at..at + run).ok_or(SHORT)?;
-            out.extend_from_slice(&literal[..run.min(room)]);
-            at += run;
-        } else if count != -128 {
-            let byte = *packed.get(at).ok_or(SHORT)?;
-            let run = usize::from(count.unsigned_abs()) + 1;
-            out.extend(std::iter::repeat_n(byte, run.min(room)));
-            at += 1;
-        }
-    }
-    if out.len() < end {
-        return Err("A row of the Photoshop picture is short.".into());
-    }
-    Ok(())
 }
 
 /// The picture the channels make.
@@ -636,20 +610,6 @@ mod tests {
         assert!(
             decode(&bitmap.bytes(), 5000, 4 * 1024 * 1024).is_err(),
             "the picture made counts"
-        );
-        let mut row = Vec::new();
-        assert!(
-            unpack(&[0xFE, 7], 3, &mut row).is_ok() && row == [7, 7, 7],
-            "a run of three"
-        );
-        let mut cut = Vec::new();
-        assert!(
-            unpack(&[0x81, 9], 4, &mut cut).is_ok() && cut.len() == 4,
-            "a run past the row ends there"
-        );
-        assert!(
-            unpack(&[2, 1], 3, &mut Vec::new()).is_err(),
-            "a literal past the end"
         );
     }
 }

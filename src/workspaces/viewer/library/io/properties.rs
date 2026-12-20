@@ -104,6 +104,17 @@ pub(super) fn lines(
             "Format".into(),
             format!("{extension}, decoded by FFmpeg"),
         ));
+    } else if crate::media::dicom::is_dicom(bytes) {
+        facts.push((
+            "Image",
+            "Format".into(),
+            "DICOM, its first frame shown".into(),
+        ));
+        facts.extend(
+            crate::media::dicom::details(bytes)
+                .into_iter()
+                .map(|(label, value)| ("DICOM", label, value)),
+        );
     } else if crate::media::psd::is_psd(bytes) {
         facts.push((
             "Image",

@@ -495,8 +495,14 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::Slideshow, "Slideshow")
     },
     Entry {
-        // Two to four marked photos open it; in Compare the row is ticked and goes back.
-        enabled: |s| s.state.workspace == 2 || (s.viewer() && (2..=4).contains(&s.state.marked)),
+        // Two to four marked photos open it, or one and the photo after it; in Compare the row
+        // is ticked and goes back.
+        enabled: |s| {
+            s.state.workspace == 2
+                || (s.viewer()
+                    && ((2..=4).contains(&s.state.marked)
+                        || (s.state.marked <= 1 && s.state.photos >= 2)))
+        },
         checked: |s| s.state.workspace == 2,
         run: |ui, s| {
             if s.state.workspace == 2 {
@@ -506,7 +512,8 @@ pub(super) const ENTRIES: &[Entry] = &[
             }
         },
         help: Help::Text(
-            "View or a photo's menu, Compare shows two to four selected photos side by side, \
+            "View or a photo's menu, Compare shows two to four selected photos, or the photo \
+             chosen and the one after it, side by side, \
              one above the other or, for the first two, under a slider or as their difference. \
              The wheel zooms and dragging moves every photo together, so the same part of each \
              shows, or each photo on its own with Zoom together off; a double click fits them \

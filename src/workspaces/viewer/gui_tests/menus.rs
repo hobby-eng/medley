@@ -336,3 +336,50 @@ fn every_row_changes_the_window() -> Outcome {
     assert!(same.is_empty(), "rows that change nothing: {same:#?}");
     Ok(())
 }
+
+/// Compare and Join images, clicked in their menus with one photo chosen as a click chooses it,
+/// open: Compare with that photo and the next, Join images its dialog for every listed photo.
+#[test]
+fn compare_and_join_open_from_their_menus() -> Outcome {
+    match slint::platform::set_platform(Box::new(Headless)) {
+        Ok(()) | Err(slint::platform::SetPlatformError::AlreadySet) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let base = folder()?;
+    let result = (|| -> Outcome {
+        let (ui, _viewer) = ready_window(&base)?;
+        ui.invoke_browser_pick(0, false, false);
+        settle(&ui);
+        let row_of = |name: &str| -> Result<f32, Box<dyn Error>> {
+            let rows = global_rows(ui.global::<MenuRows>().get_top());
+            let at = rows
+                .iter()
+                .position(|row| row.text.as_str() == name && row.enabled)
+                .ok_or_else(|| format!("no {name} row that runs"))?;
+            Ok(tops(&rows, MENU_TOP)[at] + ROW / 2.0)
+        };
+        // View → Compare.
+        click(&ui, 139.0, BAR_Y, PointerEventButton::Left);
+        settle(&ui);
+        let y = row_of("Compare")?;
+        click(&ui, 114.0 + 60.0, y, PointerEventButton::Left);
+        settle(&ui);
+        assert_eq!(ui.get_workspace(), 2, "Compare opens");
+        wait(&ui, "the compared photos", |ui| {
+            ui.get_compare_photos().row_count() == 2
+        })?;
+        ui.invoke_leave_compare();
+        settle(&ui);
+        // Tools → Join images….
+        let before = shot(&ui)?;
+        click(&ui, 332.0, BAR_Y, PointerEventButton::Left);
+        settle(&ui);
+        let y = row_of("Join images…")?;
+        click(&ui, 303.0 + 60.0, y, PointerEventButton::Left);
+        settle(&ui);
+        assert_ne!(shot(&ui)?, before, "Join images shows its dialog");
+        Ok(())
+    })();
+    std::fs::remove_dir_all(&base)?;
+    result
+}

@@ -289,7 +289,8 @@ MIT OR Apache-2.0 and keeps risky C parsers out of the main process.
       on `zip`, `roxmltree` and `png`), TTF and OTF font previews (`skrifa`, `swash`), and DICOM
       as an ordinary image (first frame, brightness and contrast). Done: PSD and PSB by their
       merged picture with Medley's own reader (`media::psd`), no crate needed; TTF, OTF and TTC
-      fonts by a sheet of their letters drawn with `ab_glyph` (`media::font`).
+      fonts by a sheet of their letters drawn with `ab_glyph` (`media::font`); DICOM by its first
+      frame, windowed, with Medley's own reader (`media::dicom`).
 
 Several images in one file share one model: each frame or page has a composited picture for the
 strip and the viewer and its stored bytes for saving, so one frame or page can change and the

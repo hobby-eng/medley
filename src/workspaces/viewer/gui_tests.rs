@@ -826,7 +826,11 @@ fn check_canvas(ui: &Main) -> Outcome {
 fn check_compare(ui: &Main) -> Outcome {
     ui.invoke_browser_pick(0, false, false);
     ui.invoke_run(Command::Compare);
-    assert_eq!(ui.get_workspace(), 0, "one photo is not compared");
+    assert_eq!(ui.get_workspace(), 2, "one photo is compared with the next");
+    wait(ui, "the photo and the next", |ui| {
+        ui.get_compare_photos().row_count() == 2
+    })?;
+    ui.invoke_leave_compare();
     ui.invoke_browser_pick(1, true, false);
     ui.invoke_run(Command::Compare);
     assert_eq!(ui.get_workspace(), 2);

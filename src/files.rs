@@ -326,6 +326,13 @@ pub const PHOTO_FORMATS: &[PhotoFormat] = &[
         ticked_first: true,
     },
     PhotoFormat {
+        name: "DICOM",
+        extensions: crate::media::dicom::EXTENSIONS,
+        types: &["application/dicom"],
+        // Scans stay with the program that reads them for a doctor unless ticked.
+        ticked_first: false,
+    },
+    PhotoFormat {
         name: "Font",
         extensions: crate::media::font::EXTENSIONS,
         types: &["font/ttf", "font/otf", "font/collection"],

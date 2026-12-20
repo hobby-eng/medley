@@ -465,6 +465,13 @@ already done in Settings.
      Cyrillic, Greek or Chinese, whichever the font draws, at four sizes), drawn as Add text
      draws with ab_glyph; no new crate. WMF/EMF dropped by the owner; DICOM, NIfTI, NRRD and
      MetaImage are item 116.
+     116/118 DICOM in the base viewer done (2026-12-20): .dcm and .dicom shown by their first
+     frame, windowed as the file says (else darkest to lightest), MONOCHROME1 inverted, 8 or 16
+     bits, grey or colour (RGB, YBR_FULL), stored as is (implicit or explicit, little or big
+     endian), RLE, or JPEG baseline; other compressions named; patient, study, modality, body
+     part and series in Properties; study date as the date taken. Own reader, no crate. Still
+     to come in `medical` (118): NIfTI, NRRD, MetaImage, slices, window presets, measurements,
+     MPR, annotations, DICOMDIR import, anonymise, the medical sort fields.
 116. asked (owner). Medical images as a card index, not for diagnosis: sort and group by the
      DICOM and NIfTI data (patient, study date, modality, body part, series), albums per patient
      or case, dates tree. Compare mode built on split view (75): two or more images side by side

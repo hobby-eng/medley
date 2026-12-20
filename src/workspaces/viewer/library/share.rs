@@ -311,7 +311,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                 Request::Panorama(photos)
             }
             Command::Compare => {
-                let photos = library.photo_targets();
+                let photos = library.compare_paths();
                 if !(2..=4).contains(&photos.len()) {
                     ui.set_browser_status("Select two to four photos to compare.".into());
                     return;

@@ -126,11 +126,16 @@ impl Library {
     /// The photos a command for many photos acts on: the marked ones, else every shown one.
     /// Books, music and video are left out: these commands read or rename photos.
     pub(super) fn batch_items(&self) -> Vec<usize> {
+        self.batch_items_from(1)
+    }
+
+    /// The marked photos where at least `least` are, else every shown photo.
+    fn batch_items_from(&self, least: usize) -> Vec<usize> {
         let marked = self.marked();
-        let items = if marked.is_empty() {
-            self.visible.clone()
-        } else {
+        let items = if marked.len() >= least {
             marked
+        } else {
+            self.visible.clone()
         };
         items
             .into_iter()
@@ -140,10 +145,48 @@ impl Library {
 
     /// The paths of `batch_items`, in the order shown.
     pub(super) fn batch_paths(&self) -> Vec<PathBuf> {
-        self.batch_items()
+        self.paths_of(&self.batch_items())
+    }
+
+    /// The photos Join images lays out: the marked ones when two or more are, else every shown
+    /// one, as one photo chosen alone is only the photo looked at.
+    pub(super) fn join_paths(&self) -> Vec<PathBuf> {
+        self.paths_of(&self.batch_items_from(2))
+    }
+
+    fn paths_of(&self, items: &[usize]) -> Vec<PathBuf> {
+        items
             .iter()
             .map(|item| self.items[*item].path().to_path_buf())
             .collect()
+    }
+
+    /// The photos Compare shows: the marked ones, or the one chosen and the photo after it in
+    /// the list (before it, for the last).
+    pub(super) fn compare_paths(&self) -> Vec<PathBuf> {
+        let photos = self.photo_targets();
+        let [one] = photos.as_slice() else {
+            return photos;
+        };
+        let shown: Vec<usize> = self
+            .visible
+            .iter()
+            .copied()
+            .filter(|item| self.items[*item].kind == FileKind::Photo)
+            .collect();
+        let Some(at) = shown
+            .iter()
+            .position(|item| self.items[*item].path() == one.as_path())
+        else {
+            return photos;
+        };
+        let other = shown
+            .get(at + 1)
+            .or_else(|| at.checked_sub(1).and_then(|before| shown.get(before)));
+        match other {
+            Some(&other) => vec![one.clone(), self.items[other].path().to_path_buf()],
+            None => photos,
+        }
     }
 
     /// Every listed photo, shown or not, in the list's order; books, music and video left out.

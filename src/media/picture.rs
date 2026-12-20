@@ -7,7 +7,9 @@ use std::io::Cursor;
 /// The width and height a picture's header gives, without decoding it: Photoshop's, or what the
 /// image crate reads.
 pub fn size(bytes: &[u8]) -> Option<(u32, u32)> {
-    super::psd::size(bytes).or_else(|| reader(Cursor::new(bytes)).ok()?.into_dimensions().ok())
+    super::psd::size(bytes)
+        .or_else(|| super::dicom::size(bytes))
+        .or_else(|| reader(Cursor::new(bytes)).ok()?.into_dimensions().ok())
 }
 
 /// Whether the first bytes look like a TGA file's header, which carries no mark of its own: no
@@ -53,13 +55,27 @@ pub fn read(path: &std::path::Path) -> Result<Vec<u8>, String> {
     if super::heif::is_heif(path) {
         return crate::platform::video::still(path, &super::heif::transforms(path));
     }
+    // A DICOM file of many frames may be large: its start holds the first.
+    if is_dicom_name(path) {
+        return crate::files::read_head(path, 64 * 1024 * 1024);
+    }
     crate::files::read_preview(path)
 }
 
-/// Whether the bytes `read` gives are the file's own: not for a camera raw file, a HEIF picture
-/// or a font, whose metadata and hash are the file's, not those bytes'.
+/// Whether the path names a DICOM file.
+fn is_dicom_name(path: &std::path::Path) -> bool {
+    crate::files::extension_of(path)
+        .is_some_and(|extension| super::dicom::EXTENSIONS.contains(&extension.as_str()))
+}
+
+/// Whether the bytes `read` gives are the whole file as it is: not for a camera raw file, a HEIF
+/// picture, a font or a DICOM file (read only as far as its first frame), whose metadata and hash
+/// are the file's, not those bytes'.
 pub fn is_own(path: &std::path::Path) -> bool {
-    !super::raw::is_raw(path) && !super::heif::is_heif(path) && !super::font::is_font(path)
+    !super::raw::is_raw(path)
+        && !super::heif::is_heif(path)
+        && !super::font::is_font(path)
+        && !is_dicom_name(path)
 }
 
 /// The facts of a photo whose decoded bytes are not its file's own, from the file.
@@ -73,6 +89,12 @@ pub fn facts(path: &std::path::Path) -> Option<Facts> {
             exif: None,
             size: Some(super::font::SIZE),
         })
+    } else if is_dicom_name(path) {
+        let head = crate::files::read_head(path, super::dicom::FACTS).ok()?;
+        Some(Facts {
+            exif: super::dicom::exif(&head),
+            size: super::dicom::size(&head),
+        })
     } else {
         None
     }
@@ -84,13 +106,33 @@ pub fn decode(bytes: &[u8], side: u32, memory: u64) -> Result<DynamicImage, Stri
     if super::psd::is_psd(bytes) {
         return super::psd::decode(bytes, side, memory);
     }
+    if super::dicom::is_dicom(bytes) {
+        return super::dicom::decode(bytes, side, memory);
+    }
     let mut reader = reader(Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    reader.limits(limits(side, memory));
+    reader.decode().map_err(|e| e.to_string())
+}
+
+/// The bytes decoded as a picture of `format` and nothing else, within the same limits.
+pub fn decode_as(
+    bytes: &[u8],
+    format: image::ImageFormat,
+    side: u32,
+    memory: u64,
+) -> Result<DynamicImage, String> {
+    let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
+    reader.limits(limits(side, memory));
+    reader.decode().map_err(|e| e.to_string())
+}
+
+/// At most `side` pixels each way and `memory` bytes while decoding.
+fn limits(side: u32, memory: u64) -> Limits {
     let mut limits = Limits::default();
     limits.max_alloc = Some(memory);
     limits.max_image_width = Some(side);
     limits.max_image_height = Some(side);
-    reader.limits(limits);
-    reader.decode().map_err(|e| e.to_string())
+    limits
 }
 
 #[cfg(test)]

@@ -800,7 +800,9 @@ export component Main inherits Window {
     public function show-print() { print-popup.show(); }
     // Looking for scanners waits for a click: SANE's network parts may look on the network.
     public function show-scan() { scan-popup.show(); }
-    public function show-join() { if root.batch-photos >= 2 { join-popup.show(); } }
+    // Join images takes the marked photos when two or more are, else every listed one.
+    property <int> join-photos: root.browser-marked >= 2 ? root.browser-marked : root.browser-rows.length;
+    public function show-join() { if root.join-photos >= 2 { join-popup.show(); } }
     // View → Toolbars and panels → Customize toolbar…: every button with whether the toolbar
     // shows it, in order; Rust changes them and saves.
     in property <[ToolbarRow]> toolbar-rows;
@@ -1259,7 +1261,7 @@ export component Main inherits Window {
     }
     join-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 440px) / 2; y: Math.max(16px, (root.height - 560px) / 2); width: 440px;
         JoinDialog {
-            photos: root.batch-photos;
+            photos: root.join-photos;
             settings <=> root.join-settings;
             cancel => { join-popup.close(); root.refocus(); }
             join => { join-popup.close(); root.refocus(); root.join-images(); }

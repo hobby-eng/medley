@@ -267,7 +267,7 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
             background,
         };
         let library = library.borrow();
-        let paths: Vec<_> = library.batch_paths();
+        let paths: Vec<_> = library.join_paths();
         if !(2..=crate::media::join::MOST).contains(&paths.len()) {
             ui.set_browser_status(
                 format!("Select 2 to {} photos to join.", crate::media::join::MOST).into(),

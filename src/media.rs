@@ -14,6 +14,7 @@ pub mod colour;
 pub mod compare;
 pub mod container;
 pub mod curves;
+pub mod dicom;
 pub mod draw;
 pub mod edit;
 pub mod effects;
@@ -28,6 +29,7 @@ pub mod join;
 pub mod models;
 #[cfg(feature = "ocr")]
 pub mod ocr;
+pub mod packbits;
 pub mod panorama;
 pub mod pdf;
 #[cfg(feature = "books")]
