@@ -1229,7 +1229,7 @@ export component Main inherits Window {
             close => { toolbar-popup.close(); root.refocus(); }
         }
     }
-    associations-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 500px) / 2; y: Math.max(16px, (root.height - 480px) / 2); width: 500px;
+    associations-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 500px) / 2; y: Math.max(16px, (root.height - 600px) / 2); width: 500px;
         AssociationsDialog {
             rows <=> root.association-rows; earlier: root.association-earlier;
             busy: root.association-busy; status: root.association-status;

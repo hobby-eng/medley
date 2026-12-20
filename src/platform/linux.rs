@@ -34,7 +34,7 @@ pub mod share;
 pub mod speech;
 #[path = "linux/tools.rs"]
 mod tools;
-pub use tools::{held as tools_held, hold as hold_tools};
+pub use tools::{held as tools_held, helper, hold as hold_tools};
 #[path = "linux/trash.rs"]
 pub mod trash;
 #[path = "linux/video.rs"]

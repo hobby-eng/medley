@@ -24,6 +24,13 @@ pub fn hold_tools(held: bool) {
     system::hold_tools(held);
 }
 
+/// Medley run again with `arguments` for one piece of work on a file from anywhere, such as a
+/// font's sheet: in a process of its own with little time and memory, so that a file made to
+/// make a reader work without end costs that process only; what it writes comes back.
+pub fn helper(arguments: &[&std::ffi::OsStr]) -> Result<Vec<u8>, String> {
+    system::helper(arguments)
+}
+
 /// Whether the system programs run for a file are held now.
 pub fn tools_held() -> bool {
     system::tools_held()

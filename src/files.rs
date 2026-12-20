@@ -326,6 +326,13 @@ pub const PHOTO_FORMATS: &[PhotoFormat] = &[
         ticked_first: true,
     },
     PhotoFormat {
+        name: "Font",
+        extensions: crate::media::font::EXTENSIONS,
+        types: &["font/ttf", "font/otf", "font/collection"],
+        // Fonts stay with the desktop's font viewer unless ticked.
+        ticked_first: false,
+    },
+    PhotoFormat {
         name: "Camera raw",
         extensions: crate::media::raw::EXTENSIONS,
         types: crate::media::raw::TYPES,

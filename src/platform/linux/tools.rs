@@ -155,8 +155,17 @@ pub(super) fn ask(
         .stderr
         .take()
         .map(|p| Box::new(p) as Box<dyn Read + Send>);
-    let answer = read_all(stdout, LIMIT)?;
-    let said = read_all(stderr, SAID_LIMIT)?;
+    // A program whose answer cannot be read is stopped, never left running.
+    let readers =
+        read_all(stdout, LIMIT).and_then(|answer| Ok((answer, read_all(stderr, SAID_LIMIT)?)));
+    let (answer, said) = match readers {
+        Ok(readers) => readers,
+        Err(failure) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(failure);
+        }
+    };
     let started = Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -201,6 +210,33 @@ pub(super) fn ask(
         status,
         bytes,
         said,
+    })
+}
+
+/// The memory, processor time and core file Medley's own helper may have.
+const HELPER_LIMITS: [&str; 3] = ["--as=536870912", "--cpu=20", "--core=0"];
+const PRLIMIT: &str = "/usr/bin/prlimit";
+
+/// Medley's program run again with `arguments` under `prlimit`, so the process gets at most
+/// 512 MiB of memory and 20 seconds of processor time and leaves no core file; the deadline of
+/// every program Medley runs holds too. Without `prlimit` nothing runs: a helper with no limit
+/// is what it is there to avoid. The program is this very process's, which stays the same build
+/// even when the file was replaced by an update since.
+pub fn helper(arguments: &[&std::ffi::OsStr]) -> Result<Vec<u8>, String> {
+    if !Path::new(PRLIMIT).is_file() {
+        return Err("Medley draws this only where prlimit (util-linux) is installed.".into());
+    }
+    let program = format!("/proc/{}/exe", std::process::id());
+    let mut all: Vec<&std::ffi::OsStr> = HELPER_LIMITS.iter().map(std::ffi::OsStr::new).collect();
+    all.push("--".as_ref());
+    all.push(program.as_ref());
+    all.extend_from_slice(arguments);
+    run(PRLIMIT, &all, "prlimit is missing.").map_err(|failure| {
+        // What the helper said, without the name of the program that started it.
+        let said = String::from(failure);
+        said.strip_prefix("prlimit: ")
+            .map(str::to_owned)
+            .unwrap_or(said)
     })
 }
 

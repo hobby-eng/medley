@@ -35,8 +35,9 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::Text(
             "File, Open folder… shows every file of a folder that Medley opens: photos (JPEG, \
              PNG, WebP, TIFF, GIF, BMP, ICO, TGA, Photoshop's PSD by its merged picture, HEIF \
-             (HEIC) and AVIF where FFmpeg 7.1 or newer is installed, and camera raw files by the preview the \
-             camera keeps in them), books (EPUB, FB2, PDF, DjVu, CBZ and CBR), music and \
+             (HEIC) and AVIF where FFmpeg 7.1 or newer is installed, camera raw files by the \
+             preview the camera keeps in them, and fonts (TTF, OTF, TTC) by a sheet of their \
+             letters), books (EPUB, FB2, PDF, DjVu, CBZ and CBR), music and \
              video, each with its tile; the folder tree on the left opens any folder too.",
         ),
         ..Entry::new(Command::OpenFolder, "Open folder…")

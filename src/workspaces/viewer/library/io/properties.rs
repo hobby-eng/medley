@@ -92,6 +92,12 @@ pub(super) fn lines(
             "Format".into(),
             format!("Camera raw ({extension}), shown by the preview the camera keeps in it"),
         ));
+    } else if crate::media::font::is_font(path) {
+        facts.push((
+            "Image",
+            "Format".into(),
+            format!("{extension} font, shown by a sheet of its letters"),
+        ));
     } else if crate::media::heif::is_heif(path) {
         facts.push((
             "Image",

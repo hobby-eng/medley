@@ -20,6 +20,7 @@ pub mod effects;
 pub mod exif;
 #[cfg(feature = "faces")]
 pub mod faces;
+pub mod font;
 pub mod header;
 pub mod heif;
 pub mod join;

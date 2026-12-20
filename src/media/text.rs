@@ -123,7 +123,9 @@ impl TextMark {
         let font = self.font_ref().map_err(|_| "The font could not be read.")?;
         // A font whose letters have no height cannot be sized.
         let height = font.height_unscaled();
-        if !height.is_finite() || height <= 0.0 {
+        // Lines far lower than the font's own measure would make its letters huge.
+        let em = font.units_per_em().unwrap_or(1.0);
+        if !height.is_finite() || height <= 0.0 || height < em / 4.0 {
             return Err("This font's letters have no height; choose another.".into());
         }
         self.size = self.size.clamp(500, 500_000);
@@ -275,7 +277,7 @@ pub fn draw(image: &DynamicImage, mark: &TextMark) -> DynamicImage {
     clippy::cast_precision_loss,
     reason = "pixel places within the photo"
 )]
-fn draw_onto(image: &mut DynamicImage, mark: &TextMark) {
+pub(crate) fn draw_onto(image: &mut DynamicImage, mark: &TextMark) {
     let Ok(font) = mark.font_ref() else {
         return;
     };
@@ -485,6 +487,10 @@ fn letters(
             || bounds.min.y > area_top + area.height as f32
             || !bounds.width().is_finite()
             || !bounds.height().is_finite()
+            // A letter a font makes far larger than its size is not drawn: drawing it would take
+            // memory and time without end.
+            || bounds.width() > px * 4.0 + 2.0
+            || bounds.height() > px * 4.0 + 2.0
         {
             continue;
         }
@@ -616,21 +622,26 @@ fn surrounding(image: &DynamicImage, [x, y, w, h]: [u32; 4]) -> [u8; 3] {
     })
 }
 
+/// A font of the system for tests, when one of the usual ones is there.
+#[cfg(test)]
+pub(crate) fn usual_font() -> Option<std::path::PathBuf> {
+    [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+    ]
+    .iter()
+    .map(std::path::PathBuf::from)
+    .find(|path| path.is_file())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A font of the system for the tests, when one of the usual ones is there.
     fn font() -> Option<Arc<Vec<u8>>> {
-        [
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-            "/usr/share/fonts/TTF/DejaVuSans.ttf",
-            "/usr/share/fonts/dejavu/DejaVuSans.ttf",
-        ]
-        .iter()
-        .find_map(|path| std::fs::read(path).ok())
-        .map(Arc::new)
+        std::fs::read(usual_font()?).ok().map(Arc::new)
     }
 
     fn mark(font: Arc<Vec<u8>>, place: u8) -> TextMark {

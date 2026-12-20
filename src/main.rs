@@ -28,6 +28,23 @@ static ALLOCATOR: secret_protection_core::ZeroingAllocator =
     secret_protection_core::ZeroingAllocator;
 
 fn main() -> Result<(), Box<dyn Error>> {
+    // Medley run again to draw a font's sheet, alone and with little time and memory.
+    let mut arguments = std::env::args_os().skip(1);
+    if arguments
+        .next()
+        .is_some_and(|first| first == media::font::HELPER)
+    {
+        let served = arguments
+            .next()
+            .ok_or_else(|| "No font was named.".to_owned())
+            .and_then(|path| media::font::serve(std::path::Path::new(&path)));
+        // The viewer reads the first line said, as it does any program's.
+        if let Err(error) = served {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     // StegoCode runs in a process of its own, protected as StegoCode asks: the one the viewer
     // starts for it, and StegoCode's own helpers. The viewer stays an ordinary program.
     #[cfg(feature = "stegocode")]

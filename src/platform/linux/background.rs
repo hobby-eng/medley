@@ -60,8 +60,8 @@ fn same_bytes(a: &Path, b: &Path) -> bool {
 fn background_copy(photo: &Path) -> Result<PathBuf, String> {
     let folder = backgrounds()?;
     crate::files::owner::folder(&folder)?;
-    // A camera raw file or a HEIF picture, which a desktop may not show, gives the picture
-    // Medley shows: the raw file's preview as a JPEG, the HEIF picture as a PNG.
+    // A camera raw file, a HEIF picture or a font, which a desktop may not show, gives the
+    // picture Medley shows: the raw file's preview as a JPEG, the others as a PNG.
     if !crate::media::picture::is_own(photo) {
         let shown = crate::media::picture::read(photo)?;
         let extension = if crate::media::container::is_png(&shown) {

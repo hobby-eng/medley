@@ -835,9 +835,12 @@ export component AssociationsDialog inherits DialogFrame {
     VerticalLayout { padding: 20px; spacing: 10px;
         Heading { text: "File associations"; height: 28px; }
         Caption { text: "Which program opens each type of photo for this account."; height: 20px; }
-        for row[i] in root.rows: HorizontalLayout { spacing: 12px; height: 30px;
-            CheckBox { width: 120px; text: row.name; enabled: !row.medley && !root.busy; checked: row.ticked || row.medley; toggled => { root.rows[i].ticked = self.checked; } }
-            Caption { horizontal-stretch: 1; text: row.medley ? "Medley" : row.program == "" ? "No program" : row.program; color: row.medley ? Theme.accent : Theme.soft; }
+        // The rows closer together than the dialog's parts, so every format fits a small window.
+        VerticalLayout { spacing: 2px;
+            for row[i] in root.rows: HorizontalLayout { spacing: 12px; height: 28px;
+                CheckBox { width: 120px; text: row.name; enabled: !row.medley && !root.busy; checked: row.ticked || row.medley; toggled => { root.rows[i].ticked = self.checked; } }
+                Caption { horizontal-stretch: 1; text: row.medley ? "Medley" : row.program == "" ? "No program" : row.program; color: row.medley ? Theme.accent : Theme.soft; }
+            }
         }
         if root.rows.length == 0: Caption { text: root.busy ? "Reading the programs…" : "No photo types to show."; height: 24px; }
         Text { text: root.status != "" ? root.status : "Tick the types Medley should open. Medley adds its own entry for this account and keeps the programs it replaces, so Put back can restore them."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }

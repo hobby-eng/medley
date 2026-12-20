@@ -59,17 +59,19 @@ const EIGHT_BITS: &str = "format=pix_fmts=rgba|rgb24";
 /// is joined here from what `ffprobe` says of its grid, then turned as `transforms` say.
 pub fn still(path: &Path, transforms: &[Transform]) -> Result<Vec<u8>, String> {
     let file = absolute(path)?;
-    let (option, filter) = match grid(file)? {
-        Some(grid) => ("-filter_complex", grid.filter(transforms)),
-        None => ("-vf", EIGHT_BITS.to_owned()),
+    // A grid is turned here, so FFmpeg turns no tile of it; a single picture FFmpeg turns.
+    let (turning, option, filter) = match grid(file)? {
+        Some(grid) => ("-noautorotate", "-filter_complex", grid.filter(transforms)),
+        None => ("-autorotate", "-vf", EIGHT_BITS.to_owned()),
     };
-    let arguments: [&OsStr; 17] = [
+    let arguments: [&OsStr; 18] = [
         "-v".as_ref(),
         "error".as_ref(),
         "-protocol_whitelist".as_ref(),
         "file".as_ref(),
         "-threads".as_ref(),
         "1".as_ref(),
+        turning.as_ref(),
         "-i".as_ref(),
         file,
         option.as_ref(),

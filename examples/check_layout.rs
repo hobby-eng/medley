@@ -786,6 +786,9 @@ const SCREENS: &[Screen] = &[
                 ("ICO", "Image Viewer", false),
                 ("TGA", "", false),
                 ("PSD", "GIMP", false),
+                ("HEIF", "Image Viewer", false),
+                ("AVIF", "Image Viewer", false),
+                ("Font", "Fonts", false),
                 ("Camera raw", "darktable", false),
             ]
             .iter()
@@ -793,7 +796,7 @@ const SCREENS: &[Screen] = &[
                 name: name.into(),
                 program: program.into(),
                 medley,
-                ticked: !medley && !["PSD", "Camera raw"].contains(&name),
+                ticked: !medley && !["PSD", "Font", "Camera raw"].contains(&name),
             })
             .collect();
             ui.invoke_show_associations();

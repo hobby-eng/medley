@@ -1222,6 +1222,10 @@ fn gather(paths: Vec<PathBuf>) -> (Vec<crate::albums::Link>, usize) {
 /// to `side` at most.
 #[cfg(any(feature = "faces", feature = "ocr"))]
 pub(super) fn read_upright(path: &std::path::Path, side: u32) -> Result<image::RgbImage, String> {
+    // A font's sheet holds no face and no text to read.
+    if crate::media::font::is_font(path) {
+        return Err(format!("{} is a font.", files::label(path)));
+    }
     let bytes = crate::media::picture::read(path)?;
     let photo = decode_bytes(&bytes)?;
     let photo = if photo.width().max(photo.height()) > side {

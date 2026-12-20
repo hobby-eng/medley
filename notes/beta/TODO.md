@@ -461,6 +461,10 @@ already done in Settings.
      program, already used for video tiles): Medley joins a phone's tiles from what ffprobe says
      of the grid (FFmpeg 7.1 or newer), turns them as the file's irot and imir say, and reads
      the main picture's size and the EXIF item from the file's boxes; libheif not needed.
+     115 fonts done (2026-12-20): TTF, OTF and TTC shown by a sheet of their letters (Latin,
+     Cyrillic, Greek or Chinese, whichever the font draws, at four sizes), drawn as Add text
+     draws with ab_glyph; no new crate. WMF/EMF dropped by the owner; DICOM, NIfTI, NRRD and
+     MetaImage are item 116.
 116. asked (owner). Medical images as a card index, not for diagnosis: sort and group by the
      DICOM and NIfTI data (patient, study date, modality, body part, series), albums per patient
      or case, dates tree. Compare mode built on split view (75): two or more images side by side

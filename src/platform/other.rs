@@ -408,6 +408,10 @@ pub mod video {
     }
 }
 
+pub fn helper(_arguments: &[&std::ffi::OsStr]) -> Result<Vec<u8>, String> {
+    Err("Medley draws fonts on Linux only, so far.".into())
+}
+
 /// No system program runs for a file here, so there is nothing to hold.
 #[cfg_attr(
     not(feature = "stegocode"),
