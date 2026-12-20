@@ -3,5 +3,5 @@
 mod host;
 pub(in crate::workspaces) mod shortcut;
 
-pub use host::is_stegocode_process;
 pub(in crate::workspaces) use host::show;
+pub use host::{is_stegocode_process, theme};

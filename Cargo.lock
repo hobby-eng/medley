@@ -4527,7 +4527,7 @@ dependencies = [
 [[package]]
 name = "stegocode"
 version = "0.1.0"
-source = "git+https://github.com/hobby-eng/stegocode?rev=5ffeb8a45dd479e1ac61f4c567e91a4498a9dbd7#5ffeb8a45dd479e1ac61f4c567e91a4498a9dbd7"
+source = "git+https://github.com/hobby-eng/stegocode?rev=2490d4e78a28a4e60e22e8a8d213cada0304c133#2490d4e78a28a4e60e22e8a8d213cada0304c133"
 dependencies = [
  "block2 0.6.2",
  "fontique",

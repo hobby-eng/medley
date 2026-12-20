@@ -59,7 +59,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     #[cfg(feature = "stegocode")]
     if workspaces::stegocode::is_stegocode_process() {
         if let Some(desktop) = stegocode::Desktop::start()? {
-            desktop.run()?;
+            desktop.run_in(workspaces::stegocode::theme())?;
         }
         return Ok(());
     }

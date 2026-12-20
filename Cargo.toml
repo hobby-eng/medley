@@ -17,7 +17,7 @@ default-members = ["."]
 # The complete desktop workspace, including its Slint views and worker protocol. Both come from
 # GitHub at exact commits, so work in progress in their checkouts never reaches Medley; stego-core
 # must name the same commit as stegocode's own dependency, or Cargo builds two copies of it.
-stegocode = { git = "https://github.com/hobby-eng/stegocode", rev = "5ffeb8a45dd479e1ac61f4c567e91a4498a9dbd7", optional = true }
+stegocode = { git = "https://github.com/hobby-eng/stegocode", rev = "2490d4e78a28a4e60e22e8a8d213cada0304c133", optional = true }
 stego-core = { git = "https://github.com/hobby-eng/stego-core", rev = "36c96f79413c68cd19d9b9b5b8433ddfeb21ecf9", optional = true }
 # The zeroing allocator for StegoCode's secrets; Medley's own files need none of it.
 secret-protection-core = { version = "=0.4.1", optional = true }

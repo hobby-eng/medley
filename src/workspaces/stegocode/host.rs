@@ -16,6 +16,13 @@ use std::time::Duration;
 /// The mark the viewer gives the process it starts for StegoCode: the viewer's own process
 /// number, so the mark counts only in its own child, not in a program that inherited it.
 const MARK: &str = "MEDLEY_STEGOCODE";
+/// Medley's palette number, which StegoCode opens in.
+const THEME: &str = "MEDLEY_STEGOCODE_THEME";
+
+/// The palette Medley gave the StegoCode process it started, if any.
+pub fn theme() -> Option<i32> {
+    std::env::var(THEME).ok()?.parse().ok()
+}
 /// The program file as the viewer started: a newer build put in its place later is started then.
 static PROGRAM: OnceLock<Option<PathBuf>> = OnceLock::new();
 /// The first arguments StegoCode's own helpers start with: its memory helpers and its prepared
@@ -176,6 +183,12 @@ fn enter(ui: &Main, running: &Rc<Running>, windows: &Windows) -> Result<(), Stri
     let mut command = Command::new(&program);
     command
         .env(MARK, std::process::id().to_string())
+        .env(
+            THEME,
+            ui.global::<crate::workspaces::viewer::Theme>()
+                .get_v()
+                .to_string(),
+        )
         .stdin(Stdio::null());
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
