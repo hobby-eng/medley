@@ -1046,3 +1046,18 @@ already done in Settings.
      DragArea carries a DataTransfer that only its unstable API builds, so this needs a drag of
      Medley's own: a tile pressed and moved carries the selection, and the side panel's row under
      the pointer takes it when let go.
+
+## Asked by the owner on 2026-12-21, not done yet
+
+- Menus that know the file: a video's menu says Video information…, Copy video, and leaves out
+  what is for photos only (Edit photo…, Rotate and flip, Print…, Set as desktop background,
+  Convert…, Join images…, Clean metadata…, Edit metadata…), with a video's own rows (Keep this
+  frame, Turn the video, Play in its program); a book's says Book information…, Copy book; a PDF
+  Copy file; a photo keeps Image information… and Copy image.
+- Properties… of a video stays at "Reading the file…": its structure reader does not answer for
+  video. Show the container's facts there (length, picture, codecs, sound, bitrate, dates).
+- Turn a video by a chosen angle (90°, 180°, 270°, or any): kept for that file, so it shows
+  turned from then on, and Save turned copy… writes a turned copy beside it, the original
+  untouched.
+- Small: after Other… on a PDF page, Delete takes the signature away only once the page is
+  clicked; the last video and rename changes had no independent review or full gates.
