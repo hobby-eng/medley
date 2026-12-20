@@ -1049,6 +1049,9 @@ already done in Settings.
 
 ## Asked by the owner on 2026-12-21, not done yet
 
+- Every menu weighs the kind and format of the file chosen, everywhere, logically: a row that
+  makes no sense for it is not shown (Convert… and the photo editing rows for a PDF, a book, a
+  track or a video; photo rows for a video), and each row is named for what the file is.
 - Menus that know the file: a video's menu says Video information…, Copy video, and leaves out
   what is for photos only (Edit photo…, Rotate and flip, Print…, Set as desktop background,
   Convert…, Join images…, Clean metadata…, Edit metadata…), with a video's own rows (Keep this
