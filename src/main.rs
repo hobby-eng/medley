@@ -8,6 +8,8 @@ mod books;
 #[cfg(any(feature = "books", feature = "faces"))]
 mod fields;
 mod files;
+#[cfg(feature = "mcp")]
+mod mcp;
 mod media;
 #[cfg(feature = "medical")]
 mod medical;
@@ -32,10 +34,13 @@ static ALLOCATOR: secret_protection_core::ZeroingAllocator =
 fn main() -> Result<(), Box<dyn Error>> {
     // Medley run again to draw a font's sheet, alone and with little time and memory.
     let mut arguments = std::env::args_os().skip(1);
-    if arguments
-        .next()
-        .is_some_and(|first| first == media::font::HELPER)
-    {
+    let first = arguments.next();
+    // Medley as an MCP server for the person's own assistant, on standard input and output.
+    #[cfg(feature = "mcp")]
+    if first.as_deref() == Some(std::ffi::OsStr::new(mcp::FLAG)) {
+        return mcp::serve().map_err(Into::into);
+    }
+    if first.is_some_and(|first| first == media::font::HELPER) {
         let served = arguments
             .next()
             .ok_or_else(|| "No font was named.".to_owned())

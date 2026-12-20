@@ -26,6 +26,7 @@ pub mod frames;
 pub mod header;
 pub mod heif;
 pub mod join;
+pub mod listing;
 #[cfg(any(feature = "faces", feature = "ocr", feature = "translate"))]
 pub mod models;
 #[cfg(feature = "ocr")]

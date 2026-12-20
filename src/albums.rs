@@ -375,6 +375,20 @@ pub enum Media {
 impl Media {
     pub const ALL: [Self; 4] = [Self::Photos, Self::Video, Self::Music, Self::Books];
 
+    /// Whether a file belongs on this shelf: tracks on Music, books on Books, photos and videos
+    /// on the others.
+    pub fn fits(self, path: &std::path::Path) -> bool {
+        let kind = crate::files::kind_of(path);
+        match self {
+            Self::Music => kind == Some(crate::files::FileKind::Music),
+            Self::Books => kind == Some(crate::files::FileKind::Book),
+            Self::Photos | Self::Video => matches!(
+                kind,
+                Some(crate::files::FileKind::Photo | crate::files::FileKind::Video)
+            ),
+        }
+    }
+
     /// The word of the collection file's `media` line.
     fn key(self) -> &'static str {
         match self {

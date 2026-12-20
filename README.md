@@ -204,6 +204,24 @@ keyring (through `secret-tool`, from the libsecret-tools package), never in Medl
 **Tools → Translate…** sends the text it holds only on a click on Translate online; its own
 Translate keeps the text on the computer.
 
+## Medley for your assistant (MCP)
+
+`medley --mcp` runs Medley as an MCP server for an assistant of your own: it speaks the Model
+Context Protocol on its standard input and output and offers five tools, to list the photos,
+books, music and video of a folder (with their dates, sizes, pixel sizes, places and tags, by a
+part of the name or a range of days), to read one file's facts, to list the albums and their
+files, and to add files to an album as links, which changes only Medley's album list. It never
+goes online itself, refuses paths that name another computer (a drive or share mounted on this
+one is read as any folder is), and never changes, replaces or deletes the files themselves; the assistant's program asks you before each tool it runs. A listing gives 100 files
+unless more are asked for, and reads for at most 20 seconds. An assistant that
+reads its servers from a JSON file takes, for example:
+
+```json
+{ "mcpServers": { "medley": { "command": "/path/to/medley", "args": ["--mcp"] } } }
+```
+
+A build without the `mcp` option holds no MCP code.
+
 ## StegoCode
 
 Press **Ctrl+F5** or choose **Tools → StegoCode…** to open StegoCode. Press it again or choose

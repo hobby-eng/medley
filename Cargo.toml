@@ -94,7 +94,17 @@ zip = { version = "=9.9.0", optional = true, default-features = false, features 
 ] }
 
 [features]
-default = ["stegocode", "faces", "network", "music", "books", "ocr", "translate", "medical"]
+default = [
+  "stegocode",
+  "faces",
+  "network",
+  "music",
+  "books",
+  "ocr",
+  "translate",
+  "medical",
+  "mcp",
+]
 # The StegoCode workspace (Tools → StegoCode…, its key sequence, the plain JPEG for it) with
 # stego-core and Secret Protection Core. Without it Medley is a viewer and editor that holds none
 # of them.
@@ -121,6 +131,10 @@ books = ["dep:zip", "dep:encoding_rs", "dep:lopdf"]
 # Medical volumes, NIfTI, NRRD and MetaImage, shown slice by slice. Without it Medley holds no
 # code for them; DICOM is read either way.
 medical = ["dep:flate2"]
+# `medley --mcp`: an MCP server on standard input and output for the person's own assistant,
+# which lists folders, reads files' facts and the albums, and adds files to an album. It never
+# goes online. Without it Medley holds no MCP code.
+mcp = ["dep:serde_json"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"

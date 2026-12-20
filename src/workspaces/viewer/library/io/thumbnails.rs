@@ -5,7 +5,7 @@
 //!
 //! JPEG photos are decoded at full size and then reduced: zune-jpeg 0.5.15 offers no
 //! reduced-resolution decoding. The shared cache makes that cost a one-time one per photo.
-use super::{Event, Facts, decode_bytes, inspect, send};
+use super::{Event, Facts, decode_bytes, send};
 use crate::files::{
     self,
     thumbnails::{self as cache, Cache, Original, Size},
@@ -262,17 +262,11 @@ fn read_facts(
             }
             break;
         }
-        match catch_unwind(AssertUnwindSafe(|| inspect::facts(path.clone()))) {
+        match catch_unwind(AssertUnwindSafe(|| {
+            crate::media::listing::read(path.clone())
+        })) {
             Ok(fact) => facts.push(fact),
-            Err(_) => facts.push(Facts {
-                path,
-                bytes: None,
-                date: String::new(),
-                modified: String::new(),
-                dims: None,
-                position: None,
-                labels: None,
-            }),
+            Err(_) => facts.push(Facts::unknown(path, String::new())),
         }
     }
     send(events, Event::Facts(g, facts))

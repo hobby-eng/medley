@@ -665,7 +665,7 @@ impl Library {
         let total = links.len();
         let links: Vec<Link> = links
             .into_iter()
-            .filter(|link| fits(media, link.path()))
+            .filter(|link| media.fits(link.path()))
             .collect();
         let mut notes = notes.to_owned();
         if links.len() < total {
@@ -1187,17 +1187,4 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
 /// which the photo list shows.
 fn holds_files(media: albums::Media) -> bool {
     matches!(media, albums::Media::Photos | albums::Media::Video)
-}
-
-/// Whether a file belongs on a shelf: tracks on Music, books on Books, photos and videos on
-/// the others.
-fn fits(media: albums::Media, path: &std::path::Path) -> bool {
-    let kind = files::kind_of(path);
-    match media {
-        albums::Media::Music => kind == Some(files::FileKind::Music),
-        albums::Media::Books => kind == Some(files::FileKind::Book),
-        albums::Media::Photos | albums::Media::Video => {
-            matches!(kind, Some(files::FileKind::Photo | files::FileKind::Video))
-        }
-    }
 }

@@ -417,6 +417,10 @@ already done in Settings.
      RENAME_NOREPLACE on Linux, renamex_np RENAME_EXCL on macOS, MoveFileEx without
      REPLACE_EXISTING on Windows; safe display of paths), used in every build with tests matching
      SPC's behaviour; the SPC allocator is installed only with `stegocode`.
+     In part (2026-12-20): `mcp` (on by default): `medley --mcp` is an MCP server on standard
+     input and output with five tools (list_files with name and date filters, file_details,
+     list_albums, album_files, add_to_album), never online and never changing a file; the facts
+     it reads are the list's own (`media::listing`). `ai-chat` remains.
 114. done for the small ones (checked 2026-12-19): Image → Set DPI…, Swap colours, Extract
      channel and Remove alpha channel… are built; Draw, Add text and the watermark too (160).
      As asked: Small ones, to round 2: Image > Set DPI (writes
