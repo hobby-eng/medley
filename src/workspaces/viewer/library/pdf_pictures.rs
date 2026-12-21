@@ -1,0 +1,329 @@
+//! Pictures and PDFs one into the other: Save pages as pictures… draws a PDF's pages through
+//! Poppler into a new folder beside it, and Make PDF from photos… puts the chosen photos into one
+//! PDF beside the first, a page each. Neither changes a file it reads, and nothing is read or
+//! written while StegoCode is open.
+use super::{Library, Main, io::thumbnails, jobs::Job};
+use crate::files;
+use crate::media::pdf::{self, Layout, Page, Photo};
+#[cfg(feature = "books")]
+use crate::workspaces::viewer::PdfPages;
+use crate::workspaces::viewer::PhotosPdf;
+use slint::ComponentHandle;
+#[cfg(feature = "books")]
+use std::path::Path;
+use std::{
+    cell::RefCell,
+    path::PathBuf,
+    rc::Rc,
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+/// The most photos one PDF takes.
+const MOST_PHOTOS: usize = 500;
+/// The longer side of a photo in the PDF, at most.
+const PHOTO_SIDE: u32 = 4000;
+/// The most bytes of pictures one PDF holds, so that it is made within memory.
+const MOST_BYTES: usize = 600 * 1024 * 1024;
+
+impl Library {
+    /// Fills Save pages as pictures… for the PDF chosen and opens it.
+    #[cfg(feature = "books")]
+    pub(super) fn show_pdf_pages(&self, ui: &Main) {
+        let Some(path) = self.selected.clone() else {
+            return;
+        };
+        let dialog = ui.global::<PdfPages>();
+        dialog.set_name(files::label(&path).into());
+        let pages = crate::platform::books::pdf_info(&path)
+            .ok()
+            .and_then(|info| info.pages)
+            .unwrap_or(0);
+        dialog.set_pages(i32::try_from(pages).unwrap_or(i32::MAX));
+        dialog.set_status("".into());
+        ui.invoke_show_pdf_pages();
+    }
+
+    /// Fills Make PDF from photos… for the photos chosen and opens it.
+    pub(super) fn show_photos_pdf(&self, ui: &Main) {
+        let photos = self
+            .targets()
+            .into_iter()
+            .filter(|p| files::is_photo(p))
+            .count();
+        let dialog = ui.global::<PhotosPdf>();
+        dialog.set_photos(i32::try_from(photos).unwrap_or(i32::MAX));
+        dialog.set_status("".into());
+        ui.invoke_show_photos_pdf();
+    }
+}
+
+/// Connects both dialogs.
+pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
+    #[cfg(feature = "books")]
+    {
+        let job = Rc::new(Job::default());
+        let dialog = ui.global::<PdfPages>();
+        let stopping = job.clone();
+        dialog.on_stop(move || stopping.stop());
+        let (weak, library) = (ui.as_weak(), state.clone());
+        dialog.on_start(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let dialog = ui.global::<PdfPages>();
+            let Some(path) = library.borrow().selected.clone() else {
+                return;
+            };
+            let chosen = dialog.get_chosen().to_string();
+            let png = dialog.get_format() == 1;
+            let dpi = [72, 150, 300][usize::try_from(dialog.get_sharpness()).unwrap_or(1).min(2)];
+            job.start(&ui, "viewer-pdf-pages", show_pages, move |stop, say| {
+                save_pages(&path, &chosen, png, dpi, stop, say)
+            });
+        });
+    }
+    let job = Rc::new(Job::default());
+    let dialog = ui.global::<PhotosPdf>();
+    let stopping = job.clone();
+    dialog.on_stop(move || stopping.stop());
+    let (weak, library) = (ui.as_weak(), state.clone());
+    dialog.on_start(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let dialog = ui.global::<PhotosPdf>();
+        let photos: Vec<PathBuf> = library
+            .borrow()
+            .targets()
+            .into_iter()
+            .filter(|p| files::is_photo(p))
+            .collect();
+        let point = |mm: f64| mm * 72.0 / 25.4;
+        let margin = [0.0, point(10.0), point(20.0)]
+            [usize::try_from(dialog.get_margins()).unwrap_or(1).min(2)];
+        let page = |width, height| Page {
+            width,
+            height,
+            margins: [margin; 4],
+        };
+        let paper = match dialog.get_page() {
+            1 => Some(page(612.0, 792.0)),
+            2 => None,
+            _ => Some(page(Page::A4.width, Page::A4.height)),
+        };
+        let layout = match (paper, dialog.get_turn()) {
+            (None, _) => Layout::OwnSize { dpi: 150.0 },
+            (Some(paper), true) => Layout::Turned(paper),
+            (Some(paper), false) => Layout::On(paper),
+        };
+        job.start(&ui, "viewer-photos-pdf", show_photos, move |stop, say| {
+            make_pdf(&photos, layout, stop, say)
+        });
+    });
+}
+
+#[cfg(feature = "books")]
+fn show_pages(ui: &Main, busy: bool, line: &str) {
+    let dialog = ui.global::<PdfPages>();
+    dialog.set_busy(busy);
+    dialog.set_status(line.into());
+}
+
+fn show_photos(ui: &Main, busy: bool, line: &str) {
+    let dialog = ui.global::<PhotosPdf>();
+    dialog.set_busy(busy);
+    dialog.set_status(line.into());
+}
+
+/// Draws the pages named of the PDF into a new folder beside it.
+#[cfg(feature = "books")]
+fn save_pages(
+    path: &Path,
+    chosen: &str,
+    png: bool,
+    dpi: u32,
+    stop: &AtomicBool,
+    say: &dyn Fn(String),
+) -> Result<String, String> {
+    thumbnails::wait_while_held();
+    let stopped = || stop.load(Ordering::Relaxed) || thumbnails::held();
+    let count = crate::platform::books::pdf_info(path)?
+        .pages
+        .ok_or("The PDF does not say how many pages it has.")?;
+    let pages = pdf::pages_named(chosen, count)?;
+    // The folder is made with the first page, so a stop before it leaves none.
+    let mut folder: Option<PathBuf> = None;
+    let extension = if png { "png" } else { "jpg" };
+    for (done, &page) in pages.iter().enumerate() {
+        let stopped_here = || {
+            format!(
+                "Stopped: {done} of {} pages were saved{}.",
+                pages.len(),
+                folder
+                    .as_ref()
+                    .map_or_else(String::new, |f| format!(" in {}", files::label(f)))
+            )
+        };
+        if stopped() {
+            return Err(stopped_here());
+        }
+        say(format!(
+            "Saving page {page} ({} of {})…",
+            done + 1,
+            pages.len()
+        ));
+        let drawn = crate::platform::books::pdf_page_at(path, page, dpi)?;
+        let bytes = if png {
+            drawn
+        } else {
+            let picture = image::load_from_memory(&drawn)
+                .map_err(|e| format!("Page {page} could not be drawn: {e}"))?
+                .to_rgb8();
+            let mut jpeg = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
+                .encode_image(&picture)
+                .map_err(|e| format!("Page {page} could not be written: {e}"))?;
+            jpeg
+        };
+        // StegoCode may have opened while the page was drawn: nothing is written then.
+        if stopped() {
+            return Err(stopped_here());
+        }
+        let into = match &folder {
+            Some(folder) => folder.clone(),
+            None => folder.insert(new_folder(path)?).clone(),
+        };
+        files::publish_copy(
+            &into.join(format!("page-{page:03}.{extension}")),
+            &bytes,
+            path,
+        )?;
+    }
+    let folder = folder.ok_or("No page was saved.")?;
+    Ok(format!(
+        "Saved {} in the new folder {}.",
+        if pages.len() == 1 {
+            "1 page".to_owned()
+        } else {
+            format!("{} pages", pages.len())
+        },
+        files::label(&folder)
+    ))
+}
+
+/// A new, empty folder beside the PDF named after it: book-pages, else book-pages-2 and on.
+#[cfg(feature = "books")]
+fn new_folder(path: &Path) -> Result<PathBuf, String> {
+    let parent = path.parent().ok_or("The PDF has no folder.")?;
+    let stem = path
+        .file_stem()
+        .map_or_else(|| "pages".into(), |s| s.to_string_lossy().into_owned());
+    for n in 1..1000 {
+        let folder = if n == 1 {
+            parent.join(format!("{stem}-pages"))
+        } else {
+            parent.join(format!("{stem}-pages-{n}"))
+        };
+        match std::fs::create_dir(&folder) {
+            Ok(()) => return Ok(folder),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(format!("{}: {e}", files::label(&folder))),
+        }
+    }
+    Err("No free folder name was found beside the PDF.".into())
+}
+
+/// Puts the photos into one PDF beside the first, a page each.
+fn make_pdf(
+    photos: &[PathBuf],
+    layout: Layout,
+    stop: &AtomicBool,
+    say: &dyn Fn(String),
+) -> Result<String, String> {
+    thumbnails::wait_while_held();
+    let stopped = || stop.load(Ordering::Relaxed) || thumbnails::held();
+    let first = photos.first().ok_or("Choose photos first.")?;
+    if photos.len() > MOST_PHOTOS {
+        return Err(format!(
+            "A PDF takes up to {MOST_PHOTOS} photos; choose fewer."
+        ));
+    }
+    let mut pages = Vec::with_capacity(photos.len());
+    let mut held = 0;
+    for (done, path) in photos.iter().enumerate() {
+        if stopped() {
+            return Err("Stopped: no PDF was written.".into());
+        }
+        say(format!("Adding photo {} of {}…", done + 1, photos.len()));
+        let picture = super::io::read_upright(path, PHOTO_SIDE)?;
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
+            .encode_image(&picture)
+            .map_err(|e| format!("{}: {e}", files::label(path)))?;
+        held += jpeg.len();
+        if held > MOST_BYTES {
+            return Err("These photos make a PDF too large to write at once: choose fewer.".into());
+        }
+        pages.push((jpeg, picture.width(), picture.height()));
+    }
+    let photos: Vec<Photo<'_>> = pages
+        .iter()
+        .map(|(jpeg, width, height)| Photo {
+            jpeg,
+            width: *width,
+            height: *height,
+            grey: false,
+        })
+        .collect();
+    let bytes =
+        pdf::photos_pdf(&photos, layout).ok_or("The page has no room inside its margins.")?;
+    if stopped() {
+        return Err("Stopped: no PDF was written.".into());
+    }
+    let target = files::free_name(first, "photos", "pdf");
+    files::publish_copy(&target, &bytes, first)?;
+    Ok(format!(
+        "Saved {} with {}.",
+        files::label(&target),
+        if photos.len() == 1 {
+            "1 page".to_owned()
+        } else {
+            format!("{} pages", photos.len())
+        }
+    ))
+}
+
+#[cfg(all(test, feature = "books"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pages_go_into_a_new_folder_and_photos_into_one_pdf() {
+        let folder = files::scratch_folder("pdf-pictures");
+        let book = folder.join("book.pdf");
+        std::fs::write(&book, pdf::blank_page(200.0, 100.0)).unwrap();
+        let stop = AtomicBool::new(false);
+        // Poppler draws the page where it is installed.
+        if std::path::Path::new("/usr/bin/pdftoppm").is_file() {
+            let said = save_pages(&book, "", false, 72, &stop, &|_| {}).unwrap();
+            assert!(said.contains("1 page"), "{said}");
+            assert!(folder.join("book-pages").join("page-001.jpg").is_file());
+            // A second time takes a new folder and leaves the first.
+            save_pages(&book, "1", true, 72, &stop, &|_| {}).unwrap();
+            assert!(folder.join("book-pages-2").join("page-001.png").is_file());
+            assert!(save_pages(&book, "2", false, 72, &stop, &|_| {}).is_err());
+        }
+        let photo = folder.join("photo.png");
+        image::RgbImage::new(60, 30).save(&photo).unwrap();
+        let said = make_pdf(
+            &[photo.clone(), photo.clone()],
+            Layout::Turned(Page::A4),
+            &stop,
+            &|_| {},
+        )
+        .unwrap();
+        assert!(said.contains("2 pages"), "{said}");
+        let made = std::fs::read(folder.join("photo-photos.pdf")).unwrap();
+        assert_eq!(
+            lopdf::Document::load_mem(&made).unwrap().get_pages().len(),
+            2
+        );
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+}

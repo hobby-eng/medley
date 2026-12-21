@@ -544,6 +544,10 @@ pub mod books {
         Err(MISSING.into())
     }
 
+    pub fn pdf_page_at(_path: &Path, _page: usize, _dpi: u32) -> Result<Vec<u8>, String> {
+        Err(MISSING.into())
+    }
+
     pub fn djvu_pages(_path: &Path) -> Result<usize, String> {
         Err(MISSING.into())
     }

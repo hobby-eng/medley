@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink } from "../ui/app.slint";
-    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink }
+    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf } from "../ui/app.slint";
+    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -1330,6 +1330,27 @@ const SCREENS: &[Screen] = &[
             shrink
                 .set_status("Saved handbook-compressed.pdf: 48.2 MB → 9.6 MB, 80% smaller.".into());
             ui.invoke_show_compress_pdf();
+        },
+    },
+    Screen {
+        name: "dialog-pdf-pages",
+        setup: |ui| {
+            let dialog = ui.global::<PdfPages>();
+            dialog.set_name("handbook.pdf".into());
+            dialog.set_pages(212);
+            dialog.set_chosen("1-3, 5, 8-".into());
+            dialog.set_status("Saving page 9 (5 of 207)…".into());
+            dialog.set_busy(true);
+            ui.invoke_show_pdf_pages();
+        },
+    },
+    Screen {
+        name: "dialog-photos-pdf",
+        setup: |ui| {
+            let dialog = ui.global::<PhotosPdf>();
+            dialog.set_photos(12);
+            dialog.set_status("Saved holiday-01-photos.pdf with 12 pages.".into());
+            ui.invoke_show_photos_pdf();
         },
     },
     Screen {

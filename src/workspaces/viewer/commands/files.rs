@@ -37,7 +37,9 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, _| ui.invoke_open_folder(),
         help: Help::Text(
             "File, Open folder… shows every file of a folder that Medley opens: photos (JPEG, \
-             PNG, WebP, TIFF, GIF, BMP, ICO, TGA, Photoshop's PSD by its merged picture, HEIF \
+             PNG, WebP, TIFF, GIF, BMP, ICO, TGA, SVG drawings drawn sharp at 1024 pixels or \
+             more (a picture they name outside the file is never read), Photoshop's PSD by its \
+             merged picture, HEIF \
              (HEIC) and AVIF where FFmpeg 7.1 or newer is installed, camera raw files by the \
              preview the camera keeps in them, DICOM scans by their first frame, medical volumes \
              (NIfTI, NRRD, MetaImage) by their middle slice where Medley is built with them, and \
@@ -173,6 +175,29 @@ pub(super) const ENTRIES: &[Entry] = &[
              certified PDF is refused, and the PDF itself never changes.",
         ),
         ..Entry::new(Command::CompressPdf, "Compress PDF…")
+    },
+    #[cfg(feature = "books")]
+    Entry {
+        enabled: with_photo,
+        run: |ui, _| ui.global::<System>().invoke_act(Command::PdfPages),
+        help: Help::Text(
+            "A PDF's menu, Save pages as pictures… saves its pages, all or those named such as \
+             1-3, 5, 8-, as JPEG or PNG at 72, 150 or 300 dots an inch, drawn by Poppler, into a \
+             new folder beside the PDF named after it, page-001 and on; the PDF never changes.",
+        ),
+        ..Entry::new(Command::PdfPages, "Save pages as pictures…")
+    },
+    Entry {
+        enabled: with_photo,
+        run: |ui, _| ui.global::<System>().invoke_act(Command::PhotosPdf),
+        help: Help::Text(
+            "A photo's menu, Make PDF from photos… puts the photo, or the photos marked, into \
+             one PDF, a page each in the order shown: on A4 or Letter with no, small or normal \
+             margins, turned to suit a wide photo when ticked, or on pages of each photo's own \
+             size. Each goes in upright as JPEG, up to 4000 pixels on its longer side; the PDF \
+             is saved beside the first photo as its name with -photos, and no photo changes.",
+        ),
+        ..Entry::new(Command::PhotosPdf, "Make PDF from photos…")
     },
     Entry {
         keys: &[plain(Key::F(2))],

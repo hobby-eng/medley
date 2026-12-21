@@ -53,6 +53,7 @@ pub mod resolution;
 pub mod scans;
 pub mod select;
 pub mod signature;
+pub mod svg;
 pub mod tags;
 pub mod text;
 #[cfg(feature = "translate")]

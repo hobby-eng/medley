@@ -48,6 +48,8 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(BrowseBooks, "Books", 143, &[alt(Key::Symbol('9'))]),
     #[cfg(not(feature = "books"))]
     planned!(CompressPdf, "Compress PDF…", 143),
+    #[cfg(not(feature = "books"))]
+    planned!(PdfPages, "Save pages as pictures…", 143),
     // Image.
     #[cfg(not(feature = "faces"))]
     planned!(RotateAuto, "Auto by content", 23),

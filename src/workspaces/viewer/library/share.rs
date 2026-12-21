@@ -328,6 +328,15 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             library.show_shrink(&ui);
             return;
         }
+        #[cfg(feature = "books")]
+        if command == Command::PdfPages {
+            library.show_pdf_pages(&ui);
+            return;
+        }
+        if command == Command::PhotosPdf {
+            library.show_photos_pdf(&ui);
+            return;
+        }
         if command == Command::HideInStegocode {
             #[cfg(feature = "stegocode")]
             {

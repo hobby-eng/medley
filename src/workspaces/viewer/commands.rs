@@ -306,7 +306,8 @@ fn fits(e: &Entry, s: &Situation) -> bool {
         // A PDF is read into a searchable copy; other books, tracks and videos have no text to
         // read here.
         Command::RecognizeText => matches!(file, File::Photo | File::Pdf),
-        Command::CompressPdf => file == File::Pdf,
+        Command::CompressPdf | Command::PdfPages => file == File::Pdf,
+        Command::PhotosPdf => file == File::Photo,
         // StegoCode hides in JPEG photos only.
         Command::HideInStegocode => {
             file == File::Photo

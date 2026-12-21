@@ -1329,10 +1329,9 @@ fn gather(paths: Vec<PathBuf>) -> (Vec<crate::albums::Link>, usize) {
         .collect();
     (links, left)
 }
-/// A photo for the models that look at it, faces and text: read as a regular file, decoded
-/// within memory limits by its content, turned upright as its EXIF orientation says, and shrunk
-/// to `side` at most.
-#[cfg(any(feature = "faces", feature = "ocr"))]
+/// A photo for the models that look at it, faces and text, and for a PDF of photos: read as a
+/// regular file, decoded within memory limits by its content, turned upright as its EXIF
+/// orientation says, shrunk to `side` at most, and laid on white where it is see-through.
 pub(super) fn read_upright(path: &std::path::Path, side: u32) -> Result<image::RgbImage, String> {
     // A font's sheet holds no face and no text to read.
     if crate::media::font::is_font(path) {
@@ -1345,7 +1344,7 @@ pub(super) fn read_upright(path: &std::path::Path, side: u32) -> Result<image::R
     } else {
         photo
     };
-    Ok(photo.to_rgb8())
+    Ok(crate::media::pdf::on_white(&photo))
 }
 
 /// The largest side and the memory a photo the viewer shows may have.

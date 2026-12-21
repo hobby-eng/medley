@@ -24,6 +24,7 @@ mod io;
 mod keyring;
 #[cfg(feature = "ai-chat")]
 use super::{Assistant, ChatLine};
+mod jobs;
 mod lines;
 mod map;
 #[cfg(feature = "music")]
@@ -32,6 +33,7 @@ mod music;
 mod ocr;
 mod order;
 mod organize;
+mod pdf_pictures;
 mod pixels;
 mod printing;
 mod relocate;
@@ -1061,6 +1063,7 @@ pub(super) fn wire(
     ocr::wire(ui, &state);
     #[cfg(feature = "books")]
     shrink::wire(ui, &state);
+    pdf_pictures::wire(ui, &state);
     #[cfg(feature = "translate")]
     translate::wire(ui, &state);
     #[cfg(feature = "ai-chat")]

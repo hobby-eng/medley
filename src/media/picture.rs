@@ -7,7 +7,8 @@ use std::io::Cursor;
 /// The width and height a picture's header gives, without decoding it: Photoshop's, or what the
 /// image crate reads.
 pub fn size(bytes: &[u8]) -> Option<(u32, u32)> {
-    super::psd::size(bytes)
+    super::svg::size(bytes)
+        .or_else(|| super::psd::size(bytes))
         .or_else(|| super::dicom::size(bytes))
         .or_else(|| reader(Cursor::new(bytes)).ok()?.into_dimensions().ok())
 }
@@ -111,6 +112,9 @@ pub fn facts(path: &std::path::Path) -> Option<Facts> {
 /// The bytes decoded as whatever picture they hold, at most `side` pixels each way and
 /// `memory` bytes while decoding.
 pub fn decode(bytes: &[u8], side: u32, memory: u64) -> Result<DynamicImage, String> {
+    if super::svg::is_svg(bytes) {
+        return super::svg::decode(bytes, side, memory);
+    }
     if super::psd::is_psd(bytes) {
         return super::psd::decode(bytes, side, memory);
     }

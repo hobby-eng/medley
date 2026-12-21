@@ -287,8 +287,9 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, _| ui.invoke_show_associations(),
         help: Help::Text(
             "Tools, File associations… shows which program opens each kind of file Medley \
-             opens, JPEG, PNG, WebP, TIFF, GIF, BMP, ICO, TGA, PSD, HEIF, AVIF, DICOM, fonts, \
-             camera raw files, books and music, for this account; PSD, DICOM, fonts, camera raw \
+             opens, JPEG, PNG, WebP, TIFF, GIF, BMP, ICO, TGA, SVG, PSD, HEIF, AVIF, DICOM, \
+             fonts, camera raw files, books and music, for this account; SVG, PSD, DICOM, fonts, \
+             camera raw \
              files, books and music start unticked, so the program that edits, reads, shows, \
              develops or plays them keeps them unless you tick them. It shows once by itself at \
              a first start. On Windows, which lets no program make itself the default, Make \

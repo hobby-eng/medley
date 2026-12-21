@@ -327,7 +327,7 @@ pub mod speech {
 #[cfg(feature = "books")]
 pub mod books {
     pub use super::system::books::{
-        djvu_page, djvu_pages, pdf_info, pdf_page, rar_file, rar_names,
+        djvu_page, djvu_pages, pdf_info, pdf_page, pdf_page_at, rar_file, rar_names,
     };
 }
 

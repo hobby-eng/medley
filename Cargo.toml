@@ -86,8 +86,15 @@ fxtranslate = { version = "=0.5.1", optional = true, default-features = false, f
 encoding_rs = { version = "=0.8.44", optional = true }
 # Lays a signature on a page of a PDF, as an update added to the end of a new copy.
 lopdf = { version = "=0.48.0", optional = true, default-features = false }
-flate2 = { version = "=1.1.11", optional = true, default-features = false, features = [
+# Unpacks gzipped medical volumes and SVGZ drawings; PNG compiles it in already.
+flate2 = { version = "=1.1.11", default-features = false, features = [
   "rust_backend",
+] }
+# SVG drawings shown as pictures: the same resvg, with the same features, that Slint compiles in.
+resvg = { version = "=0.49.0", default-features = false, features = [
+  "text",
+  "raster-images",
+  "svgz",
 ] }
 # Edit → Rename photos: find and replace by a regular expression; already in the lock.
 regex = "=1.13.2"
@@ -133,7 +140,7 @@ translate = ["dep:fxtranslate"]
 books = ["dep:zip", "dep:encoding_rs", "dep:lopdf"]
 # Medical volumes, NIfTI, NRRD and MetaImage, shown slice by slice. Without it Medley holds no
 # code for them; DICOM is read either way.
-medical = ["dep:flate2"]
+medical = []
 # `medley --mcp`: an MCP server on standard input and output for the person's own assistant,
 # which lists folders, reads files' facts and the albums, and adds files to an album. It never
 # goes online. Without it Medley holds no MCP code.

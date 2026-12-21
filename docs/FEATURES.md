@@ -20,7 +20,7 @@ Every command of Medley's viewer and editor: where it is, its keys, the systems 
 
 File menu · keys `Ctrl+O` · Linux, with the file chooser
 
-File, Open folder… shows every file of a folder that Medley opens: photos (JPEG, PNG, WebP, TIFF, GIF, BMP, ICO, TGA, Photoshop's PSD by its merged picture, HEIF (HEIC) and AVIF where FFmpeg 7.1 or newer is installed, camera raw files by the preview the camera keeps in them, DICOM scans by their first frame, medical volumes (NIfTI, NRRD, MetaImage) by their middle slice where Medley is built with them, and fonts (TTF, OTF, TTC) by a sheet of their letters), books (EPUB, FB2, PDF, DjVu, CBZ and CBR), music and video, each with its tile; the folder tree on the left opens any folder too.
+File, Open folder… shows every file of a folder that Medley opens: photos (JPEG, PNG, WebP, TIFF, GIF, BMP, ICO, TGA, SVG drawings drawn sharp at 1024 pixels or more (a picture they name outside the file is never read), Photoshop's PSD by its merged picture, HEIF (HEIC) and AVIF where FFmpeg 7.1 or newer is installed, camera raw files by the preview the camera keeps in them, DICOM scans by their first frame, medical volumes (NIfTI, NRRD, MetaImage) by their middle slice where Medley is built with them, and fonts (TTF, OTF, TTC) by a sheet of their letters), books (EPUB, FB2, PDF, DjVu, CBZ and CBR), music and video, each with its tile; the folder tree on the left opens any folder too.
 
 ### Open file…
 
@@ -640,7 +640,7 @@ Tools, Face models… shows the two files the face features use, YuNet (MIT) and
 
 Tools menu
 
-Tools, File associations… shows which program opens each kind of file Medley opens, JPEG, PNG, WebP, TIFF, GIF, BMP, ICO, TGA, PSD, HEIF, AVIF, DICOM, fonts, camera raw files, books and music, for this account; PSD, DICOM, fonts, camera raw files, books and music start unticked, so the program that edits, reads, shows, develops or plays them keeps them unless you tick them. It shows once by itself at a first start. On Windows, which lets no program make itself the default, Make Medley the default adds Medley among the programs for the kinds ticked and opens Settings → Default apps on Medley's page, where you choose. On Linux, tick the types Medley should open and Make Medley the default: Medley writes its own entry among the account's programs, hidden from the menus and starting this copy of Medley, sets itself through the desktop, and keeps the programs it replaces. With nothing ticked it only writes its entry again, for a copy of Medley that moved. Put back earlier programs restores them for the types Medley still opens; a type that had no program before stays Medley's, and the entry stays for Open with. At start Medley puts its icon among the account's icons and, when it has no entry yet, writes one for this copy, so the dock shows Medley's icon; which program opens a type changes only when you click, and only for this account.
+Tools, File associations… shows which program opens each kind of file Medley opens, JPEG, PNG, WebP, TIFF, GIF, BMP, ICO, TGA, SVG, PSD, HEIF, AVIF, DICOM, fonts, camera raw files, books and music, for this account; SVG, PSD, DICOM, fonts, camera raw files, books and music start unticked, so the program that edits, reads, shows, develops or plays them keeps them unless you tick them. It shows once by itself at a first start. On Windows, which lets no program make itself the default, Make Medley the default adds Medley among the programs for the kinds ticked and opens Settings → Default apps on Medley's page, where you choose. On Linux, tick the types Medley should open and Make Medley the default: Medley writes its own entry among the account's programs, hidden from the menus and starting this copy of Medley, sets itself through the desktop, and keeps the programs it replaces. With nothing ticked it only writes its entry again, for a copy of Medley that moved. Put back earlier programs restores them for the types Medley still opens; a type that had no program before stays Medley's, and the entry stays for Open with. At start Medley puts its icon among the account's icons and, when it has no entry yet, writes one for this copy, so the dock shows Medley's icon; which program opens a type changes only when you click, and only for this account.
 
 ### Settings…
 
@@ -711,6 +711,18 @@ A photo's menu, Convert… saves it, or the selected photos, in another format b
 A photo's menu
 
 A PDF's menu, Compress PDF… writes a smaller copy beside it, name-compressed.pdf. Without loss packs what the PDF left unpacked, drops what no page uses and the earlier versions an edit left, and packs the objects together; nothing seen changes. Smaller pictures also writes each photo of the PDF, in colour or grey, again as JPEG, no longer than 2000, 1400 or 1000 pixels at quality 75, 60 or 50. No larger than a size in KB or MB, or a percentage smaller, tries those steps from the lightest and keeps the first that fits, else the smallest it made, and says so. Text, links, forms and pages stay as they are; a digital signature made before no longer holds in the copy, which Medley says; an encrypted, damaged or certified PDF is refused, and the PDF itself never changes.
+
+### Save pages as pictures…
+
+A photo's menu
+
+A PDF's menu, Save pages as pictures… saves its pages, all or those named such as 1-3, 5, 8-, as JPEG or PNG at 72, 150 or 300 dots an inch, drawn by Poppler, into a new folder beside the PDF named after it, page-001 and on; the PDF never changes.
+
+### Make PDF from photos…
+
+A photo's menu
+
+A photo's menu, Make PDF from photos… puts the photo, or the photos marked, into one PDF, a page each in the order shown: on A4 or Letter with no, small or normal margins, turned to suit a wide photo when ticked, or on pages of each photo's own size. Each goes in upright as JPEG, up to 4000 pixels on its longer side; the PDF is saved beside the first photo as its name with -photos, and no photo changes.
 
 ### Find photos with this face
 

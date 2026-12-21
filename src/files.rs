@@ -315,6 +315,13 @@ pub const PHOTO_FORMATS: &[PhotoFormat] = &[
         ticked_first: true,
     },
     PhotoFormat {
+        name: "SVG",
+        extensions: &["svg", "svgz"],
+        types: &["image/svg+xml"],
+        // Drawings stay with the browser or the program that edits them unless ticked.
+        ticked_first: false,
+    },
+    PhotoFormat {
         name: "PSD",
         extensions: &["psd", "psb"],
         types: &["image/vnd.adobe.photoshop"],

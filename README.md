@@ -80,7 +80,8 @@ photos. **Open file…** shows a single photo in a window of its own and leaves 
 it is. **F1** opens the manual and **Ctrl+F1** lists every key; the menus show the keys of their
 commands.
 
-Medley reads JPEG, PNG, WebP, TIFF, GIF and BMP, and shows icons (ICO), TGA pictures, Photoshop
+Medley reads JPEG, PNG, WebP, TIFF, GIF and BMP, and shows icons (ICO), TGA pictures, SVG
+drawings (drawn by resvg; a picture they name outside the file is never read), Photoshop
 files (PSD and PSB) by the merged picture Photoshop keeps beside the layers, HEIF pictures from
 phones (HEIC) and AVIF through FFmpeg 7.1 or newer where it is installed, DICOM scans by their
 first frame (Medley is a viewer and an organizer, not a medical device), fonts (TTF, OTF and TTC)

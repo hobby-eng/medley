@@ -1423,3 +1423,85 @@ export component CompressPdfDialog inherits DialogFrame {
         }
     }
 }
+
+// Save pages as pictures…: the PDF's pages, which to save, in what format and how sharp.
+export global PdfPages {
+    in property <string> name;
+    in property <int> pages;
+    in-out property <string> chosen;
+    // 0 JPEG, 1 PNG.
+    in-out property <int> format;
+    // 0 72, 1 150, 2 300 dots an inch.
+    in-out property <int> sharpness: 1;
+    in property <bool> busy;
+    in property <string> status;
+    callback start();
+    callback stop();
+}
+
+export component PdfPagesDialog inherits DialogFrame {
+    callback close();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Save pages as pictures"; height: 28px; }
+        Text { text: PdfPages.name + " · " + (PdfPages.pages == 1 ? "1 page" : PdfPages.pages + " pages"); color: Theme.soft; wrap: word-wrap; }
+        Caption { text: "Pages: empty for all, or such as 1-3, 5, 8-"; height: 16px; font-size: 11px; }
+        LineField { label: "Pages"; text <=> PdfPages.chosen; }
+        HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "Format"; vertical-alignment: center; min-width: 96px; }
+            Seg { width: 200px; items: ["JPEG", "PNG"]; current <=> PdfPages.format; }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "Dots an inch"; vertical-alignment: center; min-width: 96px; }
+            Seg { width: 200px; items: ["72", "150", "300"]; current <=> PdfPages.sharpness; }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Text { text: "72 suits a screen, 150 a document to read, 300 printing. The pictures go into a new folder beside the PDF, named after it; the PDF itself never changes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        if PdfPages.status != "": Text { text: PdfPages.status; color: Theme.text; wrap: word-wrap; }
+        HorizontalLayout { spacing: 8px; alignment: end;
+            Action { text: "Close"; clicked => { PdfPages.stop(); root.close(); } }
+            if !PdfPages.busy: Action { text: "Save"; primary: true; clicked => { PdfPages.start(); } }
+            if PdfPages.busy: Action { text: "Stop"; clicked => { PdfPages.stop(); } }
+        }
+    }
+}
+
+// Make PDF from photos…: the photos chosen, the page they go on and its margins.
+export global PhotosPdf {
+    in property <int> photos;
+    // 0 A4, 1 Letter, 2 each photo's own size.
+    in-out property <int> page;
+    // 0 none, 1 small, 2 normal.
+    in-out property <int> margins: 1;
+    in-out property <bool> turn: true;
+    in property <bool> busy;
+    in property <string> status;
+    callback start();
+    callback stop();
+}
+
+export component PhotosPdfDialog inherits DialogFrame {
+    callback close();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Make PDF from photos"; height: 28px; }
+        Text { text: (PhotosPdf.photos == 1 ? "1 photo" : PhotosPdf.photos + " photos") + ", a page each, in the order shown."; color: Theme.soft; wrap: word-wrap; }
+        HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "Page"; vertical-alignment: center; }
+            Seg { width: 300px; items: ["A4", "Letter", "Photo's own size"]; current <=> PhotosPdf.page; }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if PhotosPdf.page < 2: HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "Margins"; vertical-alignment: center; }
+            Seg { width: 240px; items: ["None", "Small", "Normal"]; current <=> PhotosPdf.margins; }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if PhotosPdf.page < 2: CheckBox { text: "Turn the page to suit a wide photo"; checked <=> PhotosPdf.turn; }
+        Text { text: "Each photo goes in upright as JPEG, up to 4000 pixels on its longer side. The PDF is saved beside the first photo; no photo changes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        if PhotosPdf.status != "": Text { text: PhotosPdf.status; color: Theme.text; wrap: word-wrap; }
+        HorizontalLayout { spacing: 8px; alignment: end;
+            Action { text: "Close"; clicked => { PhotosPdf.stop(); root.close(); } }
+            if !PhotosPdf.busy: Action { text: "Make PDF"; primary: true; clicked => { PhotosPdf.start(); } }
+            if PhotosPdf.busy: Action { text: "Stop"; clicked => { PhotosPdf.stop(); } }
+        }
+    }
+}

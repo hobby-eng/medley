@@ -47,6 +47,26 @@ pub fn pdf_page(path: &Path, page: usize, width: u32) -> Result<Vec<u8>, String>
     Ok(run(PDFTOPPM, &all, NO_POPPLER)?)
 }
 
+/// Page `page` (from 1) of a PDF as a PNG file at `dpi` dots an inch: the part of it shown.
+pub fn pdf_page_at(path: &Path, page: usize, dpi: u32) -> Result<Vec<u8>, String> {
+    let page = page.to_string();
+    let dpi = dpi.to_string();
+    let arguments: [&std::ffi::OsStr; 9] = [
+        "-cropbox".as_ref(),
+        "-f".as_ref(),
+        page.as_ref(),
+        "-l".as_ref(),
+        page.as_ref(),
+        "-singlefile".as_ref(),
+        "-png".as_ref(),
+        "-r".as_ref(),
+        dpi.as_ref(),
+    ];
+    let mut all: Vec<&std::ffi::OsStr> = arguments.to_vec();
+    all.push(absolute(path)?);
+    Ok(run(PDFTOPPM, &all, NO_POPPLER)?)
+}
+
 /// The number of pages of a DjVu book.
 pub fn djvu_pages(path: &Path) -> Result<usize, String> {
     let text = run(

@@ -1,21 +1,16 @@
 //! A PDF's menu, Compress PDF…: a smaller copy of the PDF chosen, made by `media::pdf_compress`
 //! on a thread of its own and saved beside it under a free name; the PDF itself never changes.
 //! Nothing is read or written while StegoCode is open.
-use super::{Library, Main, io::thumbnails};
+use super::{Library, Main, io::thumbnails, jobs::Job};
 use crate::files;
 use crate::media::pdf_compress::{self, Pictures};
 use crate::workspaces::viewer::PdfShrink;
-use slint::{ComponentHandle, Timer, TimerMode};
+use slint::ComponentHandle;
 use std::{
     cell::RefCell,
     path::PathBuf,
     rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
-    time::Duration,
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 /// The three picture levels of Smaller pictures.
@@ -33,12 +28,6 @@ const LEVELS: [Pictures; 3] = [
         quality: 50,
     },
 ];
-
-/// What the compressing thread says.
-enum News {
-    Step(String),
-    Done(Result<String, String>),
-}
 
 /// What is asked for.
 #[derive(Clone, Copy)]
@@ -65,13 +54,10 @@ impl Library {
 
 /// Connects Compress PDF…'s window.
 pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
-    let stop = Rc::new(RefCell::new(Arc::new(AtomicBool::new(false))));
-    let timer = Rc::new(Timer::default());
+    let job = Rc::new(Job::default());
     let shrink = ui.global::<PdfShrink>();
-    {
-        let stop = stop.clone();
-        shrink.on_stop(move || stop.borrow().store(true, Ordering::Relaxed));
-    }
+    let stopping = job.clone();
+    shrink.on_stop(move || stopping.stop());
     let (weak, library) = (ui.as_weak(), state.clone());
     shrink.on_start(move || {
         let Some(ui) = weak.upgrade() else { return };
@@ -95,41 +81,16 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             3 => Asked::Size(size * (100 - value.min(99)) / 100),
             _ => Asked::Pictures(LEVELS[usize::try_from(shrink.get_level()).unwrap_or(1).min(2)]),
         };
-        let halt = Arc::new(AtomicBool::new(false));
-        *stop.borrow_mut() = halt.clone();
-        let (news, heard) = mpsc::channel();
-        let started = std::thread::Builder::new()
-            .name("viewer-pdf-shrink".into())
-            .spawn(move || {
-                let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    make(&path, size, asked, &halt, &news)
-                }))
-                .unwrap_or_else(|_| Err("This PDF broke the compressing.".into()));
-                let _ = news.send(News::Done(said));
-            });
-        if started.is_err() {
-            shrink.set_status("Compressing could not start.".into());
-            return;
-        }
-        shrink.set_busy(true);
-        shrink.set_status("Compressing…".into());
-        let weak = ui.as_weak();
-        let ticking = timer.clone();
-        timer.start(TimerMode::Repeated, Duration::from_millis(200), move || {
-            let Some(ui) = weak.upgrade() else { return };
-            let shrink = ui.global::<PdfShrink>();
-            for news in heard.try_iter() {
-                match news {
-                    News::Step(line) => shrink.set_status(line.into()),
-                    News::Done(said) => {
-                        shrink.set_busy(false);
-                        shrink.set_status(said.unwrap_or_else(|e| e).into());
-                        ticking.stop();
-                    }
-                }
-            }
+        job.start(&ui, "viewer-pdf-shrink", show, move |stop, say| {
+            make(&path, size, asked, stop, say)
         });
     });
+}
+
+fn show(ui: &Main, busy: bool, line: &str) {
+    let shrink = ui.global::<PdfShrink>();
+    shrink.set_busy(busy);
+    shrink.set_status(line.into());
 }
 
 /// Makes the smaller copy and saves it beside the PDF; says what came of it.
@@ -138,7 +99,7 @@ fn make(
     size: u64,
     asked: Asked,
     stop: &AtomicBool,
-    news: &mpsc::Sender<News>,
+    say: &dyn Fn(String),
 ) -> Result<String, String> {
     thumbnails::wait_while_held();
     let stopped = || stop.load(Ordering::Relaxed) || thumbnails::held();
@@ -149,11 +110,11 @@ fn make(
             &bytes,
             target,
             &|n| {
-                let _ = news.send(News::Step(format!(
+                say(format!(
                     "Trying step {} of {}…",
                     n + 1,
                     pdf_compress::STEPS.len()
-                )));
+                ))
             },
             &stopped,
         )?,
