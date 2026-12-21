@@ -4,4 +4,4 @@ mod host;
 pub(in crate::workspaces) mod shortcut;
 
 pub(in crate::workspaces) use host::show;
-pub use host::{is_stegocode_process, theme};
+pub use host::{carry, is_stegocode_process, theme};

@@ -299,6 +299,11 @@ fn fits(e: &Entry, s: &Situation) -> bool {
         | Command::Clean
         | Command::CopyImage => file == File::Photo,
         Command::EditMetadata => matches!(file, File::Photo | File::Video),
+        // StegoCode hides in JPEG photos only.
+        Command::HideInStegocode => {
+            file == File::Photo
+                && matches!(s.state.format.to_ascii_uppercase().as_str(), "JPEG" | "JPG")
+        }
         _ => true,
     }
 }

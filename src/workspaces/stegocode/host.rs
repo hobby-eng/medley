@@ -19,6 +19,16 @@ const MARK: &str = "MEDLEY_STEGOCODE";
 /// Medley's palette number, which StegoCode opens in.
 const THEME: &str = "MEDLEY_STEGOCODE_THEME";
 
+thread_local! {
+    /// Photos the next StegoCode opens with in its list of carriers.
+    static CARRIERS: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Gives the next StegoCode these photos as carriers, as Hide in StegoCode… does.
+pub fn carry(paths: Vec<PathBuf>) {
+    CARRIERS.with(|carriers| *carriers.borrow_mut() = paths);
+}
+
 /// The palette Medley gave the StegoCode process it started, if any.
 pub fn theme() -> Option<i32> {
     std::env::var(THEME).ok()?.parse().ok()
@@ -181,6 +191,8 @@ fn enter(ui: &Main, running: &Rc<Running>, windows: &Windows) -> Result<(), Stri
     // Nothing is read from the moment StegoCode may start.
     hold(true);
     let mut command = Command::new(&program);
+    // StegoCode takes paths given to it as carriers; a plain open gives none.
+    command.args(CARRIERS.with(|carriers| std::mem::take(&mut *carriers.borrow_mut())));
     command
         .env(MARK, std::process::id().to_string())
         .env(

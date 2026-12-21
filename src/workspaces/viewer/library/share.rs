@@ -323,6 +323,16 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             return;
         }
         let library = library.borrow();
+        if command == Command::HideInStegocode {
+            #[cfg(feature = "stegocode")]
+            {
+                crate::workspaces::stegocode::carry(library.targets());
+                ui.invoke_open_stegocode();
+                // Unsaved edits ask first: a later plain open carries nothing.
+                crate::workspaces::stegocode::carry(Vec::new());
+            }
+            return;
+        }
         let request = match command {
             Command::CopyImage => Request::CopyImage(library.selection_id()),
             Command::Print => Request::Print(library.selection_id()),

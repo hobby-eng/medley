@@ -47,6 +47,15 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::Stegocode, "StegoCode…")
     },
     Entry {
+        enabled: |s| cfg!(feature = "stegocode") && with_photo(s),
+        run: |ui, _| ui.global::<System>().invoke_act(Command::HideInStegocode),
+        help: Help::Text(
+            "A JPEG photo's menu, Hide in StegoCode… opens StegoCode with the photo, or the \
+             photos marked, already in its list of carriers, to hide text or files in them.",
+        ),
+        ..Entry::new(Command::HideInStegocode, "Hide in StegoCode…")
+    },
+    Entry {
         needs: Needs::CHOOSER,
         enabled: with_photo,
         run: |ui, _| ui.invoke_open_editor(TOOL_CLEAN),

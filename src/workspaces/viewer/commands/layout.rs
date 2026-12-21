@@ -209,6 +209,7 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::ConvertOne),
             ],
             &[row(C::Compare), row(C::JoinImages), row(C::FindFace)],
+            &[row(C::HideInStegocode)],
             &[row(C::Clean), row(C::EditMetadata)],
             &[row(C::ImageInfo), row(C::Properties)],
         ],

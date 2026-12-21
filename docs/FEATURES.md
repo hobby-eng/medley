@@ -712,6 +712,12 @@ A photo's menu
 
 A photo's menu, Find photos with this face shows the listed photos in which the photo's largest face appears, found on this computer by the face models; Show all photos returns to the whole list.
 
+### Hide in StegoCode…
+
+A photo's menu
+
+A JPEG photo's menu, Hide in StegoCode… opens StegoCode with the photo, or the photos marked, already in its list of carriers, to hide text or files in them.
+
 ## Other commands
 
 ### New album…

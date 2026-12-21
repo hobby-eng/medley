@@ -182,6 +182,7 @@ fn the_file_menu_and_a_photos_menu_keep_their_rows_and_order() {
             "Compare",
             "Join images…",
             "Find photos with this face",
+            "Hide in StegoCode…",
             "Clean metadata…",
             "Edit metadata…",
             "Image information…",
