@@ -36,7 +36,13 @@ pub mod packbits;
 pub mod panorama;
 pub mod pdf;
 #[cfg(feature = "books")]
+pub mod pdf_compress;
+#[cfg(feature = "books")]
+mod pdf_page;
+#[cfg(feature = "books")]
 pub mod pdf_sign;
+#[cfg(all(feature = "books", feature = "ocr"))]
+pub mod pdf_text;
 pub mod perspective;
 pub mod picture;
 pub mod psd;

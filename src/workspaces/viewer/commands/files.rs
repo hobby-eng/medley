@@ -156,6 +156,24 @@ pub(super) const ENTRIES: &[Entry] = &[
         ),
         ..Entry::new(Command::ConvertOne, "Convert…")
     },
+    #[cfg(feature = "books")]
+    Entry {
+        enabled: with_photo,
+        run: |ui, _| ui.global::<System>().invoke_act(Command::CompressPdf),
+        help: Help::Text(
+            "A PDF's menu, Compress PDF… writes a smaller copy beside it, name-compressed.pdf. \
+             Without loss packs what the PDF left unpacked, drops what no page uses and the \
+             earlier versions an edit left, and packs the objects together; nothing seen \
+             changes. Smaller pictures also writes each photo of the PDF, in colour or grey, \
+             again as JPEG, no longer than 2000, 1400 or 1000 pixels at quality 75, 60 or 50. No \
+             larger than a size in KB or MB, or a percentage smaller, tries those steps from \
+             the lightest and keeps the first that fits, else the smallest it made, and says \
+             so. Text, links, forms and pages stay as they are; a digital signature made \
+             before no longer holds in the copy, which Medley says; an encrypted, damaged or \
+             certified PDF is refused, and the PDF itself never changes.",
+        ),
+        ..Entry::new(Command::CompressPdf, "Compress PDF…")
+    },
     Entry {
         keys: &[plain(Key::F(2))],
         enabled: listed_photo,

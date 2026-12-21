@@ -303,6 +303,10 @@ fn fits(e: &Entry, s: &Situation) -> bool {
         | Command::Clean
         | Command::CopyImage => file == File::Photo,
         Command::EditMetadata => matches!(file, File::Photo | File::Video),
+        // A PDF is read into a searchable copy; other books, tracks and videos have no text to
+        // read here.
+        Command::RecognizeText => matches!(file, File::Photo | File::Pdf),
+        Command::CompressPdf => file == File::Pdf,
         // StegoCode hides in JPEG photos only.
         Command::HideInStegocode => {
             file == File::Photo
@@ -439,6 +443,9 @@ fn keys_text(e: &Entry, row: &Row, s: &Situation) -> SharedString {
 fn title(e: &Entry, row: &Row, s: &Situation) -> SharedString {
     if e.command == Command::ToggleStar && s.state.starred {
         return "Remove from favorites".into();
+    }
+    if e.command == Command::RecognizeText && s.file() == File::Pdf {
+        return "Make searchable PDF…".into();
     }
     if e.command == Command::ImageInfo {
         match s.file() {

@@ -132,7 +132,12 @@ pub(super) const ENTRIES: &[Entry] = &[
              new file. Where this Medley translates, Translate… hands the text to Translate, and \
              On the photo… hands it line by line: once translated there, Lay on the photo writes \
              each line's translation over the line, in its place and height, on a new copy of \
-             the photo at its full size beside it; the photo stays as it is.",
+             the photo at its full size beside it; the photo stays as it is. For a PDF the row \
+             reads Make searchable PDF…: each page that shows no text yet is drawn at about 300 \
+             dots an inch and read, and a copy, book-ocr.pdf, is written beside it with the lines \
+             laid on the pages as text that is not drawn, so the pages look as before while a \
+             reader finds, chooses and copies the text; every byte of the book stays, and an \
+             encrypted, damaged or certified PDF is refused.",
         ),
         ..Entry::new(Command::RecognizeText, "Recognize text…")
     },

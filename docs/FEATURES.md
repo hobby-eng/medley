@@ -586,7 +586,7 @@ Tools, Create panorama… joins 2 to 24 photos taken one after another along a r
 
 Tools menu
 
-Tools, Recognize text… reads the text of the selected photo on this computer, in English, German, French, Italian, Spanish, Chinese and Russian, with PaddleOCR's models (Apache-2.0), which it fetches on a click the first time and checks before keeping them in ~/.local/share/medley/models. Nothing of the photo leaves the computer. Copy all puts the text on the clipboard, and Save as text… writes it to a new file. Where this Medley translates, Translate… hands the text to Translate, and On the photo… hands it line by line: once translated there, Lay on the photo writes each line's translation over the line, in its place and height, on a new copy of the photo at its full size beside it; the photo stays as it is.
+Tools, Recognize text… reads the text of the selected photo on this computer, in English, German, French, Italian, Spanish, Chinese and Russian, with PaddleOCR's models (Apache-2.0), which it fetches on a click the first time and checks before keeping them in ~/.local/share/medley/models. Nothing of the photo leaves the computer. Copy all puts the text on the clipboard, and Save as text… writes it to a new file. Where this Medley translates, Translate… hands the text to Translate, and On the photo… hands it line by line: once translated there, Lay on the photo writes each line's translation over the line, in its place and height, on a new copy of the photo at its full size beside it; the photo stays as it is. For a PDF the row reads Make searchable PDF…: each page that shows no text yet is drawn at about 300 dots an inch and read, and a copy, book-ocr.pdf, is written beside it with the lines laid on the pages as text that is not drawn, so the pages look as before while a reader finds, chooses and copies the text; every byte of the book stays, and an encrypted, damaged or certified PDF is refused.
 
 ### Translate…
 
@@ -705,6 +705,12 @@ In an album, or in a collection's own photos, Remove from album takes the select
 A photo's menu · Linux, with the file chooser
 
 A photo's menu, Convert… saves it, or the selected photos, in another format beside the originals.
+
+### Compress PDF…
+
+A photo's menu
+
+A PDF's menu, Compress PDF… writes a smaller copy beside it, name-compressed.pdf. Without loss packs what the PDF left unpacked, drops what no page uses and the earlier versions an edit left, and packs the objects together; nothing seen changes. Smaller pictures also writes each photo of the PDF, in colour or grey, again as JPEG, no longer than 2000, 1400 or 1000 pixels at quality 75, 60 or 50. No larger than a size in KB or MB, or a percentage smaller, tries those steps from the lightest and keeps the first that fits, else the smallest it made, and says so. Text, links, forms and pages stay as they are; a digital signature made before no longer holds in the copy, which Medley says; an encrypted, damaged or certified PDF is refused, and the PDF itself never changes.
 
 ### Find photos with this face
 

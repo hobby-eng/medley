@@ -25,7 +25,7 @@ const WIDEST: u32 = 2400;
 /// The most characters of highlighted text a row of Bookmarks and notes shows.
 const MARK_TEXT: usize = 80;
 /// The largest PDF signed, in bytes.
-const LARGEST_PDF: u64 = 256 * 1024 * 1024;
+pub(super) const LARGEST_PDF: u64 = 256 * 1024 * 1024;
 /// A signature's shape, width over height, as the box on the page keeps it.
 fn shape(signature: &crate::media::signature::Signature) -> Option<f64> {
     signature.normalized().map(|(aspect, _)| aspect)

@@ -207,6 +207,7 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::MoveAcross).of_the_moment(),
                 row(C::SaveCopy),
                 row(C::ConvertOne),
+                row(C::CompressPdf),
             ],
             &[row(C::Compare), row(C::JoinImages), row(C::FindFace)],
             &[row(C::HideInStegocode)],

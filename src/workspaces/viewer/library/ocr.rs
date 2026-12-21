@@ -25,6 +25,9 @@ use crate::media::ocr::READ_SIDE;
 enum Job {
     Fetch(Arc<AtomicBool>),
     Read(PathBuf, Arc<AtomicBool>),
+    /// A PDF read page by page into a searchable copy beside it.
+    #[cfg(feature = "books")]
+    Pdf(PathBuf, Arc<AtomicBool>),
 }
 
 enum News {
@@ -34,6 +37,24 @@ enum News {
     /// their check, so they are fetched again.
     Read(PathBuf, Result<Vec<ocr::Line>, String>, bool),
     Saved(Result<PathBuf, String>),
+    /// How far the reading of a PDF has come.
+    #[cfg(feature = "books")]
+    Pages(PathBuf, String),
+    /// A PDF read: the searchable copy with the pages read and those that had text already, and
+    /// the text read; or why not; and whether the models failed their check.
+    #[cfg(feature = "books")]
+    Searchable(PathBuf, Result<Searchable, String>, bool),
+}
+
+/// A searchable copy made.
+#[cfg(feature = "books")]
+struct Searchable {
+    copy: PathBuf,
+    read: usize,
+    had_text: usize,
+    /// The pages that could not be drawn or read, left as they were.
+    failed: Vec<usize>,
+    text: String,
 }
 
 /// Recognize text of one window.
@@ -93,6 +114,8 @@ fn work(jobs: &mpsc::Receiver<Job>, news: &mpsc::Sender<News>) {
         // A reading that panics reports for its photo; a fetch that panics, as a fetch.
         let reading = match &job {
             Job::Read(path, _) => Some(path.clone()),
+            #[cfg(feature = "books")]
+            Job::Pdf(path, _) => Some(path.clone()),
             Job::Fetch(_) => None,
         };
         let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -144,7 +167,111 @@ fn do_job(job: Job, engine: &mut Option<Engine>, news: &mpsc::Sender<News>) -> N
             })();
             News::Read(path, read, bad_models)
         }
+        #[cfg(feature = "books")]
+        Job::Pdf(path, stop) => {
+            let mut bad_models = false;
+            let made = (|| -> Result<Searchable, String> {
+                if engine.is_none() {
+                    let folder = model_folder().ok_or("There is no folder for the models.")?;
+                    *engine = Some(Engine::load(&folder).inspect_err(|_| bad_models = true)?);
+                }
+                let engine = engine.as_ref().ok_or("The text models did not load.")?;
+                read_pdf(engine, &path, &stop, news)
+            })();
+            News::Searchable(path, made, bad_models)
+        }
     }
+}
+
+/// Reads each page of a PDF that shows no text yet, drawn at about 300 dots an inch, and writes
+/// a copy beside it with the lines read laid on the pages as text a reader finds.
+#[cfg(feature = "books")]
+fn read_pdf(
+    engine: &Engine,
+    path: &std::path::Path,
+    stop: &AtomicBool,
+    news: &mpsc::Sender<News>,
+) -> Result<Searchable, String> {
+    use crate::media::pdf_text::{self, Line};
+    let stopped = || stop.load(Ordering::Relaxed) || thumbnails::held();
+    let bytes = files::read_document(path, super::books::LARGEST_PDF)?;
+    let pages = pdf_text::survey(&bytes)?;
+    if pages.is_empty() {
+        return Err("This PDF has no pages.".into());
+    }
+    let had_text = pages.iter().filter(|page| page.has_text).count();
+    if had_text == pages.len() {
+        return Err("Every page of this PDF has text already: there is nothing to read.".into());
+    }
+    let mut read = Vec::new();
+    let mut text = String::new();
+    // A page that cannot be drawn or read is left as it is; the others still go in.
+    let mut failed = Vec::new();
+    for (index, page) in pages.iter().enumerate() {
+        if page.has_text {
+            continue;
+        }
+        if stopped() {
+            return Err("The reading was stopped; no copy was written.".into());
+        }
+        let number = index + 1;
+        let _ = news.send(News::Pages(
+            path.to_path_buf(),
+            format!("Reading page {number} of {}…", pages.len()),
+        ));
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "pixels"
+        )]
+        let side = (page.width / 72.0 * 300.0).clamp(800.0, f64::from(READ_SIDE)) as u32;
+        let picture = crate::platform::books::pdf_page(path, number, side).and_then(|png| {
+            image::load_from_memory(&png)
+                .map(|picture| picture.to_rgb8())
+                .map_err(|e| e.to_string())
+        });
+        let Ok(picture) = picture else {
+            failed.push(number);
+            continue;
+        };
+        let (w, h) = (f64::from(picture.width()), f64::from(picture.height()));
+        let lines = match engine.read(&picture, &stopped) {
+            Ok(lines) => lines,
+            Err(_) if stopped() => {
+                return Err("The reading was stopped; no copy was written.".into());
+            }
+            Err(_) => {
+                failed.push(number);
+                continue;
+            }
+        };
+        if !lines.is_empty() {
+            text.push_str(&ocr::text_of(&lines));
+            text.push_str("\n\n");
+        }
+        let lines: Vec<Line> = lines
+            .into_iter()
+            .map(|line| {
+                let [left, top, width, height] = line.area.map(f64::from);
+                Line {
+                    text: line.text,
+                    area: [left / w, top / h, width / w, height / h],
+                }
+            })
+            .collect();
+        read.push((number, lines));
+    }
+    let pages_read = read.len();
+    let out = pdf_text::add_text(bytes, &read)?;
+    let copy = files::free_name(path, "ocr", "pdf");
+    files::publish_copy(&copy, &out, path)?;
+    Ok(Searchable {
+        copy,
+        read: pages_read,
+        had_text,
+        failed,
+        text: text.trim_end().to_owned(),
+    })
 }
 
 /// Fetches the models that are missing or not the expected ones.
@@ -229,7 +356,16 @@ impl Library {
         // A reading still under way stops; its result would be dropped anyway.
         self.ocr.stop.store(true, Ordering::Relaxed);
         self.ocr.stop = Arc::default();
-        if let Err(error) = self.ocr.submit(Job::Read(path, self.ocr.stop.clone())) {
+        // A PDF is read page by page into a searchable copy.
+        #[cfg(feature = "books")]
+        let job = if files::extension_of(&path).is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
+            Job::Pdf(path, self.ocr.stop.clone())
+        } else {
+            Job::Read(path, self.ocr.stop.clone())
+        };
+        #[cfg(not(feature = "books"))]
+        let job = Job::Read(path, self.ocr.stop.clone());
+        if let Err(error) = self.ocr.submit(job) {
             recognition.set_busy(false);
             recognition.set_status(error.into());
         }
@@ -288,6 +424,52 @@ impl Library {
                     }
                 }
                 News::Read(..) => {}
+                #[cfg(feature = "books")]
+                News::Pages(path, line) if self.ocr.reading.as_ref() == Some(&path) => {
+                    recognition.set_status(line.into());
+                }
+                #[cfg(feature = "books")]
+                News::Searchable(path, made, bad_models)
+                    if self.ocr.reading.as_ref() == Some(&path) =>
+                {
+                    recognition.set_busy(false);
+                    if bad_models {
+                        recognition.set_ready(false);
+                    }
+                    match made {
+                        Ok(made) => {
+                            let mut skipped = match made.had_text {
+                                0 => String::new(),
+                                1 => ", 1 page had text already".to_owned(),
+                                n => format!(", {n} pages had text already"),
+                            };
+                            if !made.failed.is_empty() {
+                                let pages: Vec<String> =
+                                    made.failed.iter().map(ToString::to_string).collect();
+                                skipped.push_str(&format!(
+                                    "; could not read page {}",
+                                    pages.join(", ")
+                                ));
+                            }
+                            recognition.set_status(
+                                format!(
+                                    "Saved the searchable copy {}: {} read on this computer{skipped}.",
+                                    files::label(&made.copy),
+                                    if made.read == 1 {
+                                        "1 page".to_owned()
+                                    } else {
+                                        format!("{} pages", made.read)
+                                    }
+                                )
+                                .into(),
+                            );
+                            recognition.set_text(made.text.into());
+                        }
+                        Err(error) => recognition.set_status(error.into()),
+                    }
+                }
+                #[cfg(feature = "books")]
+                News::Pages(..) | News::Searchable(..) => {}
                 News::Saved(Ok(path)) => {
                     recognition.set_status(format!("Saved {}.", files::label(&path)).into());
                 }

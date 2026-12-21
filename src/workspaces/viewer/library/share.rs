@@ -323,6 +323,11 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             return;
         }
         let library = library.borrow();
+        #[cfg(feature = "books")]
+        if command == Command::CompressPdf {
+            library.show_shrink(&ui);
+            return;
+        }
         if command == Command::HideInStegocode {
             #[cfg(feature = "stegocode")]
             {

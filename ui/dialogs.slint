@@ -1371,3 +1371,55 @@ export component SignatureDialog inherits DialogFrame {
         }
     }
 }
+
+// Compress PDF…: the PDF chosen, its size, how to make it smaller and what became of it.
+export global PdfShrink {
+    in property <string> name;
+    in property <string> size;
+    // 0 without loss, 1 smaller pictures, 2 no larger than a size, 3 a percentage smaller.
+    in-out property <int> mode: 1;
+    // Smaller pictures: 0 good, 1 small, 2 smallest.
+    in-out property <int> level: 1;
+    in-out property <int> value: 50;
+    in-out property <bool> megabytes: true;
+    in property <bool> busy;
+    in property <string> status;
+    callback start();
+    callback stop();
+}
+
+export component CompressPdfDialog inherits DialogFrame {
+    callback close();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Compress PDF"; height: 28px; }
+        Text { text: PdfShrink.name + " · " + PdfShrink.size; color: Theme.soft; wrap: word-wrap; }
+        Seg { items: ["Without loss", "Smaller pictures", "No larger than", "Percent smaller"]; current <=> PdfShrink.mode; }
+        if PdfShrink.mode == 1: Picker {
+            label: "Pictures";
+            options: ["Good: up to 2000 px, quality 75", "Small: up to 1400 px, quality 60", "Smallest: up to 1000 px, quality 50"];
+            current <=> PdfShrink.level;
+        }
+        if PdfShrink.mode == 2: HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "The new file is no larger than"; horizontal-stretch: 1; }
+            SpinBox { width: 128px; minimum: 1; maximum: 65536; value <=> PdfShrink.value; }
+            Seg { width: 104px; items: ["KB", "MB"]; current: PdfShrink.megabytes ? 1 : 0; changed => { PdfShrink.megabytes = self.current == 1; } }
+        }
+        if PdfShrink.mode == 3: HorizontalLayout { spacing: 12px; height: 32px;
+            Caption { text: "Percent smaller than the original file"; horizontal-stretch: 1; }
+            SpinBox { width: 128px; minimum: 1; maximum: 99; value <=> PdfShrink.value; }
+        }
+        Text {
+            text: PdfShrink.mode == 0 ? "Packs what the PDF left unpacked and drops what no page uses and the earlier versions an edit left. Nothing you see changes."
+                : PdfShrink.mode == 1 ? "Also writes each photo of the PDF again, no longer than the side chosen and as JPEG at that quality. Text, links and forms stay as they are."
+                : "Medley tries the lightest step first and makes the pictures smaller only as far as needed. A PDF of text alone gains only what packing it gives.";
+            color: Theme.soft; wrap: word-wrap; font-size: 12px;
+        }
+        Text { text: "The copy is saved beside it as name-compressed.pdf; the PDF itself never changes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        if PdfShrink.status != "": Text { text: PdfShrink.status; color: Theme.text; wrap: word-wrap; }
+        HorizontalLayout { spacing: 8px; alignment: end;
+            Action { text: "Close"; clicked => { PdfShrink.stop(); root.close(); } }
+            if !PdfShrink.busy: Action { text: "Compress"; primary: true; clicked => { PdfShrink.start(); } }
+            if PdfShrink.busy: Action { text: "Stop"; clicked => { PdfShrink.stop(); } }
+        }
+    }
+}

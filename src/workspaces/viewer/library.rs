@@ -39,6 +39,8 @@ mod residency;
 mod selection;
 mod session;
 mod share;
+#[cfg(feature = "books")]
+mod shrink;
 mod signing;
 mod split;
 #[cfg(feature = "translate")]
@@ -1057,6 +1059,8 @@ pub(super) fn wire(
     books::wire(ui, &state);
     #[cfg(feature = "ocr")]
     ocr::wire(ui, &state);
+    #[cfg(feature = "books")]
+    shrink::wire(ui, &state);
     #[cfg(feature = "translate")]
     translate::wire(ui, &state);
     #[cfg(feature = "ai-chat")]

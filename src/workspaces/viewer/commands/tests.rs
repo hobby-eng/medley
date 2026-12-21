@@ -179,6 +179,7 @@ fn the_file_menu_and_a_photos_menu_keep_their_rows_and_order() {
             "Move to other side",
             "Save a copy…",
             "Convert…",
+            "Compress PDF…",
             "Compare",
             "Join images…",
             "Find photos with this face",
