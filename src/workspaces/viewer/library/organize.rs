@@ -56,6 +56,10 @@ pub(super) enum Plan {
     Move(Vec<(PathBuf, files::moves::Step)>, Option<PathBuf>),
     DeleteAlbum(Id),
     DeleteCollection(Id),
+    /// An album merged into another: its photos go there, then it is deleted.
+    MergeAlbum(Id, Id),
+    /// A collection merged into another, or into a new Merged collection.
+    MergeCollection(Id, Option<Id>),
 }
 
 /// The organizing state of one window.
@@ -79,6 +83,10 @@ pub(super) struct Organizing {
     picks: Vec<(Id, Vec<Id>)>,
     /// The Place menu of the album whose menu opened: the collections of its own shelf.
     places: Vec<Id>,
+    /// The Merge into menus: the other albums of the album's shelf, and the other collections of
+    /// the collection's shelf.
+    partners: Vec<Id>,
+    joins: Vec<Id>,
     loose: Vec<Id>,
     /// What the photo list shows instead of a folder: an album, or every favorite.
     shown: Option<Opening>,
@@ -116,6 +124,8 @@ impl Organizing {
             dragged: None,
             picks: Vec::new(),
             places: Vec::new(),
+            partners: Vec::new(),
+            joins: Vec::new(),
             loose: Vec::new(),
             shown: None,
             pending: None,
@@ -922,13 +932,87 @@ impl Library {
                 },
                 "Delete collection",
             ),
-            Plan::Move(..) => return,
+            Plan::Move(..) | Plan::MergeAlbum(..) | Plan::MergeCollection(..) => return,
         };
         self.ask_plan(ui, plan, &title, &text, Vec::new(), confirm);
     }
 
+    /// Asks before an album or a collection is merged into another.
+    fn ask_merge(&mut self, ui: &Main, plan: Plan) {
+        let shelf = &self.organizing.shelf;
+        let album = |id: &Id| {
+            shelf
+                .album(id)
+                .map(|a| a.name().to_owned())
+                .unwrap_or_default()
+        };
+        let collection = |id: &Id| {
+            shelf
+                .collection(id)
+                .map(|c| c.name().to_owned())
+                .unwrap_or_default()
+        };
+        let (title, text) = match &plan {
+            Plan::MergeAlbum(from, into) => (
+                format!("Merge the album {} into {}?", album(from), album(into)),
+                format!(
+                    "{} gets the photos of {}, and the album {} is deleted. The files stay \
+                     where they are.",
+                    album(into),
+                    album(from),
+                    album(from)
+                ),
+            ),
+            Plan::MergeCollection(from, into) => {
+                let target = into.as_ref().map_or_else(
+                    || "a new collection, Merged collection".to_owned(),
+                    collection,
+                );
+                (
+                    format!("Merge the collection {} into {target}?", collection(from)),
+                    format!(
+                        "Its albums and its photos go into {target}, and the collection {} is \
+                         deleted. No file changes.",
+                        collection(from)
+                    ),
+                )
+            }
+            _ => return,
+        };
+        self.ask_plan(ui, plan, &title, &text, Vec::new(), "Merge");
+    }
+
+    /// Merges a collection into another, or into a new one on its shelf.
+    fn merge_collection(&self, from: &Id, into: Option<Id>) -> Result<Id, albums::Error> {
+        let shelf = &self.organizing.shelf;
+        let source = shelf.collection(from).ok_or(albums::Error::Gone)?;
+        let albums: Vec<(Id, albums::Media)> = shelf
+            .albums_of(source)
+            .iter()
+            .map(|a| (a.id().clone(), shelf.media_of(a.id())))
+            .collect();
+        let (photos, media) = (source.photos().to_vec(), source.media());
+        let store = self.organizing.store()?;
+        let into = match into {
+            Some(id) => id,
+            None => store.create_collection_on("Merged collection", media)?,
+        };
+        for (album, media) in &albums {
+            if *media != albums::Media::Photos {
+                store.set_media(album, *media)?;
+            }
+            store.place(album, Some(&into))?;
+        }
+        if !photos.is_empty() {
+            store.add_to_collection(&into, &photos)?;
+        }
+        store.delete_collection(from)?;
+        Ok(into)
+    }
+
     /// Carries out the confirmed plan.
     fn confirm_plan(&mut self, ui: &Main) {
+        let mut merged = None;
         let result = match self.organizing.plan.take() {
             Some(Plan::Move(plan, base)) => return self.start_move(ui, plan, base),
             Some(Plan::DeleteAlbum(id)) => {
@@ -938,9 +1022,36 @@ impl Library {
                 .organizing
                 .store()
                 .and_then(|s| s.delete_collection(&id)),
+            Some(Plan::MergeAlbum(from, into)) => {
+                let result = self.organizing.store().and_then(|s| {
+                    let album = s.album(&from)?;
+                    s.add(&into, album.photos())?;
+                    s.delete_album(&from)
+                });
+                merged = Some(Opening::Album(into));
+                result
+            }
+            Some(Plan::MergeCollection(from, into)) => match self.merge_collection(&from, into) {
+                Ok(into) => {
+                    if self.organizing.collection.as_ref() == Some(&from) {
+                        self.organizing.collection = Some(into);
+                    }
+                    Ok(())
+                }
+                Err(error) => Err(error),
+            },
             None => return,
         };
         self.reload_albums(ui);
+        // An album shown that is gone shows the one it went into, or the albums.
+        if let Some(Opening::Album(id)) = self.organizing.shown.clone()
+            && self.organizing.shelf.album(&id).is_none()
+        {
+            match merged {
+                Some(opening) => self.open(ui, opening, None),
+                None => self.show_pane(ui, Pane::Albums),
+            }
+        }
         if self
             .organizing
             .collection
@@ -1016,6 +1127,22 @@ impl Library {
                 }
             }
             Command::PlaceAlbum => self.place_album(ui),
+            Command::MergeAlbum => {
+                let into = usize::try_from(ui.global::<Organizer>().get_choice_collection())
+                    .ok()
+                    .and_then(|i| self.organizing.partners.get(i).cloned());
+                if let (Some(from), Some(into)) = (self.organizing.menu_album.clone(), into) {
+                    self.ask_merge(ui, Plan::MergeAlbum(from, into));
+                }
+            }
+            Command::MergeCollection => {
+                let into = usize::try_from(ui.global::<Organizer>().get_choice_collection())
+                    .ok()
+                    .and_then(|i| self.organizing.joins.get(i).cloned());
+                if let Some(from) = self.organizing.menu_collection.clone() {
+                    self.ask_merge(ui, Plan::MergeCollection(from, into));
+                }
+            }
             Command::DeleteAlbum => {
                 if let Some(album) = self.organizing.menu_album.clone() {
                     self.ask_delete(ui, Plan::DeleteAlbum(album));
@@ -1143,18 +1270,25 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             Some(Opening::Album(id)) => Some(id.clone()),
             _ => None,
         };
-        // Its Place menu offers the collections of the album's own shelf.
-        if let (Some(album), Some(ui)) = (o.menu_album.clone(), weak.upgrade()) {
-            let media = o.shelf.media_of(&album);
-            let on_shelf = o.shelf.collections_on(media);
-            o.places = on_shelf.iter().map(|c| c.id().clone()).collect();
-            let names: Vec<String> = on_shelf.iter().map(|c| c.name().to_owned()).collect();
-            ui.global::<Organizer>()
-                .set_places(super::super::names(names.into_iter()));
+        if let Some(ui) = weak.upgrade() {
+            album_menu_rows(o, &ui);
         }
         o.menu_album.is_some()
     });
-    let library = state.clone();
+    let (weak, library) = (ui.as_weak(), state.clone());
+    global.on_shown_album_menu(move || {
+        let mut s = library.borrow_mut();
+        let o = &mut s.organizing;
+        o.menu_album = match &o.shown {
+            Some(Opening::Album(id)) => Some(id.clone()),
+            _ => None,
+        };
+        if let Some(ui) = weak.upgrade() {
+            album_menu_rows(o, &ui);
+        }
+        o.menu_album.is_some()
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
     global.on_collection_menu(move |row| {
         let mut s = library.borrow_mut();
         let o = &mut s.organizing;
@@ -1163,6 +1297,19 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             .and_then(|r| o.collection_rows.get(r))
             .filter(|id| **id != Id::favorites())
             .cloned();
+        if let Some(ui) = weak.upgrade() {
+            collection_menu_rows(o, &ui);
+        }
+        o.menu_collection.is_some()
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    global.on_shown_collection_menu(move || {
+        let mut s = library.borrow_mut();
+        let o = &mut s.organizing;
+        o.menu_collection = o.collection.clone().filter(|id| *id != Id::favorites());
+        if let Some(ui) = weak.upgrade() {
+            collection_menu_rows(o, &ui);
+        }
         o.menu_collection.is_some()
     });
     let (weak, library) = (ui.as_weak(), state.clone());
@@ -1187,4 +1334,48 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
 /// which the photo list shows.
 fn holds_files(media: albums::Media) -> bool {
     matches!(media, albums::Media::Photos | albums::Media::Video)
+}
+
+/// The rows the menu of `o.menu_album` fills in: the collections of the album's own shelf for
+/// its Collection menu, and the other albums of that shelf for Merge into.
+fn album_menu_rows(o: &mut Organizing, ui: &Main) {
+    let Some(album) = o.menu_album.clone() else {
+        return;
+    };
+    let media = o.shelf.media_of(&album);
+    let on_shelf = o.shelf.collections_on(media);
+    o.places = on_shelf.iter().map(|c| c.id().clone()).collect();
+    let names: Vec<String> = on_shelf.iter().map(|c| c.name().to_owned()).collect();
+    let partners: Vec<(Id, String)> = o
+        .shelf
+        .albums()
+        .iter()
+        .filter(|a| *a.id() != album && o.shelf.media_of(a.id()) == media)
+        .map(|a| (a.id().clone(), a.name().to_owned()))
+        .collect();
+    let global = ui.global::<Organizer>();
+    global.set_places(super::super::names(names.into_iter()));
+    global.set_partners(super::super::names(partners.iter().map(|(_, n)| n.clone())));
+    o.partners = partners.into_iter().map(|(id, _)| id).collect();
+}
+
+/// The other collections of the shelf of `o.menu_collection`, for its Merge into menu.
+fn collection_menu_rows(o: &mut Organizing, ui: &Main) {
+    let Some(collection) = o.menu_collection.clone() else {
+        return;
+    };
+    let media = o
+        .shelf
+        .collection(&collection)
+        .map_or(albums::Media::Photos, |c| c.media());
+    let joins: Vec<(Id, String)> = o
+        .shelf
+        .collections_on(media)
+        .iter()
+        .filter(|c| *c.id() != collection && *c.id() != Id::favorites())
+        .map(|c| (c.id().clone(), c.name().to_owned()))
+        .collect();
+    ui.global::<Organizer>()
+        .set_joins(super::super::names(joins.iter().map(|(_, n)| n.clone())));
+    o.joins = joins.into_iter().map(|(id, _)| id).collect();
 }

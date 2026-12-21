@@ -1049,7 +1049,6 @@ already done in Settings.
 
 ## Asked by the owner on 2026-12-21, not done yet
 
-
 - StegoCode opens dark while Medley is light: start it in Medley's theme (light, dark, gray).
 - The owner weighs StegoCode without the root password it asks to raise the memory lock: say
   what is lost (secrets may reach swap or hibernation under memory pressure) after checking how

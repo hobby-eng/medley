@@ -61,6 +61,14 @@ export global Organizer {
     in property <[AlbumPick]> picks;
     // The collections the Place menu of the album whose menu opened offers: those of its shelf.
     in property <[string]> places;
+    // The Merge into menus: the other albums of the album's shelf, the other collections of the
+    // collection's shelf.
+    in property <[string]> partners;
+    in property <[string]> joins;
+    // The album or the collection shown opens its own menu, from the button above it; false
+    // when there is none.
+    callback shown-album-menu() -> bool;
+    callback shown-collection-menu() -> bool;
     in property <[string]> loose;
     // The photo list shows an album, and this many of its photos are missing.
     in property <bool> in-album;

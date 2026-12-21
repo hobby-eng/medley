@@ -221,13 +221,18 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::OpenAlbum),
                 row(C::AlbumProperties),
                 row(C::PlaceAlbum),
+                row(C::MergeAlbum),
             ],
             &[row(C::DeleteAlbum)],
         ],
     ),
     list(
         Slot::Collection,
-        &[&[row(C::RenameCollection), row(C::DeleteCollection)]],
+        &[&[
+            row(C::RenameCollection),
+            row(C::MergeCollection),
+            row(C::DeleteCollection),
+        ]],
     ),
     list(Slot::Title, &[&[row(C::ToggleMenu)]]),
     // Submenus.

@@ -234,7 +234,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::Text(
             "New album makes an album, from the selected photos when you start it from them. \
              Albums carry categories, which work like tags for albums. A collection holds \
-             albums, and Name and categories or Rename collection change them later.",
+             albums, and Rename… (with the categories) or Rename collection change them later.",
         ),
         ..Entry::new(Command::NewAlbum, "New album…")
     },
@@ -256,7 +256,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         enabled: in_viewer,
         run: |ui, _| organize(ui, Command::AlbumProperties),
         help: Help::With(Command::NewAlbum),
-        ..Entry::new(Command::AlbumProperties, "Name and categories…")
+        ..Entry::new(Command::AlbumProperties, "Rename…")
     },
     Entry {
         kind: Kind::Filled(Fill::PlaceAlbum),
@@ -269,6 +269,29 @@ pub(super) const ENTRIES: &[Entry] = &[
              there.",
         ),
         ..Entry::new(Command::PlaceAlbum, "Collection")
+    },
+    Entry {
+        kind: Kind::Filled(Fill::MergeAlbum),
+        enabled: in_viewer,
+        run: |ui, _| organize(ui, Command::MergeAlbum),
+        help: Help::Text(
+            "Merge into in an album's menu, or under Album… above an album shown, puts the \
+             album's photos into another album of its shelf (photos, video, music or books) \
+             and deletes the album merged, after asking; the files stay where they are.",
+        ),
+        ..Entry::new(Command::MergeAlbum, "Merge into")
+    },
+    Entry {
+        kind: Kind::Filled(Fill::MergeCollection),
+        enabled: in_viewer,
+        run: |ui, _| organize(ui, Command::MergeCollection),
+        help: Help::Text(
+            "Merge into in a collection's menu, or under Collection… above a collection shown, \
+             moves its albums and photos into another collection of its shelf, or into a new \
+             one named Merged collection, and deletes the collection merged, after asking; no \
+             file changes. Merging more collections into that one gathers them all.",
+        ),
+        ..Entry::new(Command::MergeCollection, "Merge into")
     },
     Entry {
         enabled: in_viewer,

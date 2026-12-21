@@ -116,6 +116,10 @@ enum Fill {
     AddToAlbum,
     /// The collections an album can go into, and No collection.
     PlaceAlbum,
+    /// The other albums of an album's shelf, to merge it into.
+    MergeAlbum,
+    /// The other collections of a collection's shelf, and a new Merged collection.
+    MergeCollection,
     /// The folders and photos opened last, and Clear list.
     Recent,
 }
@@ -536,6 +540,36 @@ fn filled(ui: &Main, fill: Fill, a: i32) -> Vec<MenuItem> {
             items.push(none);
             items
         }
+        Fill::MergeAlbum => {
+            let names = ui.global::<Organizer>().get_partners();
+            if names.row_count() == 0 {
+                return vec![note("No other album on this shelf")];
+            }
+            names
+                .iter()
+                .enumerate()
+                .map(|(k, name)| pick(Command::MergeAlbum, name, index(k), -1, false))
+                .collect()
+        }
+        Fill::MergeCollection => {
+            let mut items: Vec<_> = ui
+                .global::<Organizer>()
+                .get_joins()
+                .iter()
+                .enumerate()
+                .map(|(k, name)| pick(Command::MergeCollection, name, index(k), -1, false))
+                .collect();
+            let mut new = pick(
+                Command::MergeCollection,
+                "A new “Merged collection”".into(),
+                -1,
+                -1,
+                false,
+            );
+            new.rule = !items.is_empty();
+            items.push(new);
+            items
+        }
     }
 }
 
@@ -694,7 +728,11 @@ fn choose(ui: &Main, row: &MenuItem) {
         Command::SendTo => ui.global::<System>().invoke_hand_to(row.a),
         Command::Recent => ui.invoke_open_recent(row.a),
         Command::ClearRecent if row.a >= 0 => ui.invoke_forget_recent(row.a),
-        Command::AddToAlbum | Command::NewAlbum | Command::PlaceAlbum => {
+        Command::AddToAlbum
+        | Command::NewAlbum
+        | Command::PlaceAlbum
+        | Command::MergeAlbum
+        | Command::MergeCollection => {
             let organizer = ui.global::<Organizer>();
             organizer.set_choice_collection(row.a);
             organizer.set_choice_album(row.b);

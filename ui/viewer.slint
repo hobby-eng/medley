@@ -454,6 +454,11 @@ export component Viewer inherits Rectangle {
                             clicked => { if root.forget-asked { root.forget-asked = false; Organizer.person-act(2); } else { root.forget-asked = true; } }
                         } }
                         if root.filter-label != "": VerticalLayout { alignment: center; Action { text: "Show all photos"; clicked => { root.clear-filter(); } } }
+                        // The album shown: rename, move to a collection, merge or delete it.
+                        if Organizer.in-album: VerticalLayout { alignment: center; Action {
+                            text: "Album…";
+                            clicked => { if Organizer.shown-album-menu() { root.organize-menu(1, self.absolute-position.x, self.absolute-position.y + self.height); } }
+                        } }
                         if Organizer.in-album && Organizer.missing > 0: VerticalLayout { alignment: center; Action { text: "Find " + Organizer.missing + " missing…"; clicked => { root.command(Command.find-missing); } } }
                         Caption {
                             text: (root.state.filtered || root.state.folded ? root.rows.length + " of " + Filters.total + " photos" : root.rows.length == 1 ? "1 photo" : root.rows.length + " photos")
