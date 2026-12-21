@@ -148,8 +148,9 @@ pub(super) const ENTRIES: &[Entry] = &[
              a theme (Medley, light, sepia or dark), and Full screen. Sign page… \
              opens your signatures (Image, Signature…) to choose one, or the pad to draw one, \
              and lays it on the page of a PDF shown as a pen writes it: drag it where it \
-             belongs and any corner to make it larger or smaller; Other… puts another in its \
-             place, Remove or Delete takes it away; then Save signed copy writes \
+             belongs and any corner to make it larger or smaller; Signatures…, or Edit… in \
+             its right-click menu, changes it or puts another in its place, Remove (also in \
+             that menu) or Delete takes it away; then Save signed copy writes \
              book-signed.pdf beside it, the signature added at the end so every byte of the \
              book stays; the book itself never changes. A digital signature made before shows \
              the document as changed since; an encrypted, damaged or certified PDF is refused. On Linux, PDF pages are drawn by Poppler, DjVu by \

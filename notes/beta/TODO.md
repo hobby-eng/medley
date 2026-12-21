@@ -1049,8 +1049,6 @@ already done in Settings.
 
 ## Asked by the owner on 2026-12-21, not done yet
 
-- Sign page: a right click on a placed signature opens a menu with Edit… and Remove; the Other…
-  button above the page, which opens the list of signatures, gets a clear name (Signatures…).
 
 - StegoCode opens dark while Medley is light: start it in Medley's theme (light, dark, gray).
 - The owner weighs StegoCode without the root password it asks to raise the memory lock: say

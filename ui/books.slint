@@ -62,7 +62,8 @@ export global Books {
     // Sign page: the open book is a PDF, which a kept signature can be laid on. While it is
     // placed: its lines as a pen leaves them in a box 1000 wide and as tall as its shape asks,
     // its width over its height, its ink, and its left, top and width as shares of the page
-    // shown. A corner resizes it, a drag moves it, Delete or Remove takes it away.
+    // shown. A corner resizes it, a drag moves it, Delete or Remove takes it away; a right click
+    // on it offers Edit… and Remove.
     in property <bool> can-sign;
     in-out property <bool> signing;
     in property <[InkRun]> sign-runs;
@@ -589,7 +590,7 @@ export component BooksPane inherits VerticalLayout {
             if !Books.signing: Action { text: "Bookmark"; compact: true; focus-on-click: false; clicked => { Books.bookmark(); } }
             if !Books.signing: Action { text: "Export notes…"; compact: true; focus-on-click: false; clicked => { Books.export-notes(); } }
             if Books.can-sign && !Books.signing: Action { text: "Sign page…"; compact: true; focus-on-click: false; clicked => { Books.sign-page(); } }
-            if Books.signing: Action { text: "Other…"; compact: true; focus-on-click: false; clicked => { Books.sign-page(); } }
+            if Books.signing: Action { text: "Signatures…"; compact: true; focus-on-click: false; clicked => { Books.sign-page(); } }
             if Books.signing: Action { text: "Remove"; compact: true; focus-on-click: false; clicked => { Books.signing = false; } }
             if Books.signing: Action { text: "Save signed copy"; primary: true; compact: true; focus-on-click: false; available: !Books.saving; clicked => { Books.save-signed(); } }
         }
@@ -676,7 +677,15 @@ export component BooksPane inherits VerticalLayout {
                                     y: (parent.height - self.height) / 2;
                                     height: Math.max(parent.height, 16px);
                                     mouse-cursor: move;
-                                    pointer-event(e) => { if e.kind == PointerEventKind.down { reader.focus(); } }
+                                    // A right click gives the signature's own menu: change it, or take it away.
+                                    pointer-event(e) => {
+                                        if e.kind == PointerEventKind.down { reader.focus(); }
+                                        if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                                            reader.menu-x = Math.max(0px, Math.min(self.absolute-position.x + self.mouse-x - reader.absolute-position.x, reader.width - 220px));
+                                            reader.menu-y = Math.max(0px, self.absolute-position.y + self.mouse-y - reader.absolute-position.y);
+                                            sign-menu.show();
+                                        }
+                                    }
                                     moved => {
                                         if self.pressed {
                                             Books.sign-x = Math.clamp(Books.sign-x + (self.mouse-x - self.pressed-x) / parent.page-w, 0, 1 - Books.sign-w);
@@ -916,6 +925,27 @@ export component BooksPane inherits VerticalLayout {
         }
     }
     // The reader's menu: what can be done with the text chosen, then with the page and the book.
+    // A placed signature's menu: Edit… opens the signatures to change or choose one, Remove
+    // takes it off the page.
+    sign-menu := PopupWindow {
+        x: reader.menu-x;
+        y: Math.max(0px, Math.min(reader.menu-y, reader.height - 90px));
+        width: 220px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.panel;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.edge;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000060;
+            VerticalLayout {
+                padding: 6px;
+                MenuLine { text: "Edit…"; chosen => { sign-menu.close(); Books.sign-page(); } }
+                MenuLine { text: "Remove"; chosen => { sign-menu.close(); Books.signing = false; } }
+            }
+        }
+    }
     reader-menu := PopupWindow {
         x: reader.menu-x;
         // At the pointer, raised as far as its rows need; in a short reader, as tall as the
