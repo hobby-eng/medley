@@ -58,6 +58,12 @@ Chinese, under the Mozilla Public License 2.0. That server serves Firefox and pr
 others: the addresses may stop working until the project serves its own copies, which the same
 hashes will check.
 
+## Toolbar icons
+
+The toolbar's icons in `ui/assets/icons` are from Lucide (https://lucide.dev), © Lucide Icons
+and Contributors, under the ISC License, some derived from Feather, © Cole Bemis, under the MIT
+License; both texts are in `ui/assets/icons/LICENSE`.
+
 ## Map tiles
 
 Medley does not ship map data. Once allowed, Browse → Map shows tiles from OpenStreetMap's tile

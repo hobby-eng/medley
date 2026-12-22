@@ -3,7 +3,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
 import { Picker, Cell } from "common/widgets.slint";
-import { Action, Caption, Heading, Rule, Fact } from "common/browser.slint";
+import { Action, IconButton, Caption, Heading, Rule, Fact } from "common/browser.slint";
 import { Gallery, Filmstrip, PhotoRow, PhotoLine, LineMetrics, FolderRow } from "common/gallery.slint";
 import { MenuPanel, MenuList, MenuRows, MenuState, Choices, Command, ScrollingMenu } from "common/menus.slint";
 import { Filters, FilterBar } from "filters.slint";
@@ -497,24 +497,24 @@ export component Viewer inherits Rectangle {
                                     property <length> view-width: toolbar.compact ? 68px : 72px;
                                     horizontal-stretch: id == 5 ? 1 : 0;
                                     padding-right: self.shown ? (toolbar.compact ? 6px : 8px) : 0;
-                                    if id == 0 && !root.fullscreen-photo: Action { text: "Grid"; compact: toolbar.compact; width: view-width; active: root.view == 2; clicked => { root.view = 2; } }
-                                    if id == 1 && !root.fullscreen-photo: Action { text: "List"; compact: toolbar.compact; width: view-width; active: root.view == 0; clicked => { root.view = 0; } }
-                                    if id == 2 && !root.fullscreen-photo: Action { text: "Table"; compact: toolbar.compact; width: view-width; active: root.view == 1; clicked => { root.view = 1; } }
-                                    if id == 3 && !root.fullscreen-photo: Action { text: "Preview"; compact: toolbar.compact; width: view-width; active: root.view == 3; clicked => { root.view = 3; } }
-                                    if id == 4 && !root.fullscreen-photo: Action { text: "Large"; compact: toolbar.compact; width: view-width; active: root.view == 4; clicked => { root.view = 4; } }
+                                    if id == 0 && !root.fullscreen-photo: IconButton { icon: @image-url("assets/icons/layout-grid.svg"); tip: "Grid (Ctrl+1)"; active: root.view == 2; clicked => { root.view = 2; } }
+                                    if id == 1 && !root.fullscreen-photo: IconButton { icon: @image-url("assets/icons/list.svg"); tip: "List (Ctrl+2)"; active: root.view == 0; clicked => { root.view = 0; } }
+                                    if id == 2 && !root.fullscreen-photo: IconButton { icon: @image-url("assets/icons/table.svg"); tip: "Table (Ctrl+3)"; active: root.view == 1; clicked => { root.view = 1; } }
+                                    if id == 3 && !root.fullscreen-photo: IconButton { icon: @image-url("assets/icons/image.svg"); tip: "Preview (Ctrl+4)"; active: root.view == 3; clicked => { root.view = 3; } }
+                                    if id == 4 && !root.fullscreen-photo: IconButton { icon: @image-url("assets/icons/grid-2x2.svg"); tip: "Large (Ctrl+5)"; active: root.view == 4; clicked => { root.view = 4; } }
                                     if id == 5: Rectangle { min-width: 8px; horizontal-stretch: 1; }
-                                    if id == 6 && toolbar.photo-tools: Action { text: "Fit"; compact: toolbar.compact; width: toolbar.compact ? 44px : 56px; active: root.zoom == 0; clicked => { root.command(Command.zoom-fit); } }
-                                    if id == 7 && toolbar.photo-tools: Action { text: "100%"; compact: toolbar.compact; width: toolbar.compact ? 52px : 60px; available: root.state.can-zoom; active: root.zoom == 1; clicked => { root.command(Command.zoom-actual); } }
-                                    if id == 8 && toolbar.photo-tools: Action { text: "−"; compact: toolbar.compact; width: 32px; available: root.state.can-zoom; accessible-role: button; accessible-label: "Zoom out"; clicked => { root.command(Command.zoom-out); } }
-                                    if id == 9 && toolbar.photo-tools: Action { text: "+"; compact: toolbar.compact; width: 32px; available: root.state.can-zoom; accessible-role: button; accessible-label: "Zoom in"; clicked => { root.command(Command.zoom-in); } }
-                                    if id == 10 && toolbar.photo-tools: Action { text: root.fullscreen-photo ? "Exit full screen" : "Full screen"; compact: toolbar.compact; available: root.selected >= 0; clicked => { root.command(Command.full-screen); } }
-                                    if id == 11: Action { text: "Slideshow"; compact: toolbar.compact; available: root.rows.length > 0; clicked => { root.command(Command.slideshow); } }
-                                    if id == 12: Action { text: "Rotate left"; compact: toolbar.compact; available: root.selected >= 0; clicked => { root.command(Command.rotate-left); } }
-                                    if id == 13: Action { text: "Rotate right"; compact: toolbar.compact; available: root.selected >= 0; clicked => { root.command(Command.rotate-right); } }
-                                    if id == 14: Action { text: "Edit"; compact: toolbar.compact; available: root.selected >= 0; clicked => { root.command(Command.edit-photo); } }
-                                    if id == 15: Action { text: "Copy image"; compact: toolbar.compact; available: root.selected >= 0; clicked => { root.command(Command.copy-image); } }
-                                    if id == 16: Action { text: "Print…"; compact: toolbar.compact; available: root.selected >= 0; clicked => { root.command(Command.print); } }
-                                    if id == 17: Action { text: "Properties"; compact: toolbar.compact; available: root.selected >= 0 && !root.fullscreen-photo; clicked => { root.command(Command.properties); } }
+                                    if id == 6 && toolbar.photo-tools: IconButton { icon: @image-url("assets/icons/scan.svg"); tip: "Fit to the window (F)"; active: root.zoom == 0; clicked => { root.command(Command.zoom-fit); } }
+                                    if id == 7 && toolbar.photo-tools: IconButton { icon: @image-url("assets/icons/ratio.svg"); tip: "100%, the actual size (1)"; available: root.state.can-zoom; active: root.zoom == 1; clicked => { root.command(Command.zoom-actual); } }
+                                    if id == 8 && toolbar.photo-tools: IconButton { icon: @image-url("assets/icons/zoom-out.svg"); tip: "Zoom out (Ctrl+−)"; available: root.state.can-zoom; clicked => { root.command(Command.zoom-out); } }
+                                    if id == 9 && toolbar.photo-tools: IconButton { icon: @image-url("assets/icons/zoom-in.svg"); tip: "Zoom in (Ctrl++)"; available: root.state.can-zoom; clicked => { root.command(Command.zoom-in); } }
+                                    if id == 10 && toolbar.photo-tools: IconButton { icon: root.fullscreen-photo ? @image-url("assets/icons/minimize.svg") : @image-url("assets/icons/maximize.svg"); tip: root.fullscreen-photo ? "Exit full screen (Esc)" : "Full screen (F11)"; available: root.selected >= 0; clicked => { root.command(Command.full-screen); } }
+                                    if id == 11: IconButton { icon: @image-url("assets/icons/presentation.svg"); tip: "Slideshow"; available: root.rows.length > 0; clicked => { root.command(Command.slideshow); } }
+                                    if id == 12: IconButton { icon: @image-url("assets/icons/rotate-ccw.svg"); tip: "Rotate left"; available: root.selected >= 0; clicked => { root.command(Command.rotate-left); } }
+                                    if id == 13: IconButton { icon: @image-url("assets/icons/rotate-cw.svg"); tip: "Rotate right"; available: root.selected >= 0; clicked => { root.command(Command.rotate-right); } }
+                                    if id == 14: IconButton { icon: @image-url("assets/icons/pencil.svg"); tip: "Edit photo (Ctrl+E)"; available: root.selected >= 0; clicked => { root.command(Command.edit-photo); } }
+                                    if id == 15: IconButton { icon: @image-url("assets/icons/copy.svg"); tip: "Copy image (Ctrl+C)"; available: root.selected >= 0; clicked => { root.command(Command.copy-image); } }
+                                    if id == 16: IconButton { icon: @image-url("assets/icons/printer.svg"); tip: "Print… (Ctrl+P)"; available: root.selected >= 0; clicked => { root.command(Command.print); } }
+                                    if id == 17: IconButton { icon: @image-url("assets/icons/info.svg"); tip: "Properties (Alt+Enter)"; available: root.selected >= 0 && !root.fullscreen-photo; clicked => { root.command(Command.properties); } }
                                 }
                             }
                         }

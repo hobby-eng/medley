@@ -266,8 +266,9 @@ mod tests {
                         || line.starts_with(&format!("if id == {index} &&"))
                 })
                 .unwrap_or_else(|| panic!("no button {index}"));
+            // A button's tip begins with its title.
             assert!(
-                *title == "Space" || line.contains(&format!("\"{title}\"")),
+                *title == "Space" || line.contains(&format!("\"{title}")),
                 "{line}"
             );
         }
