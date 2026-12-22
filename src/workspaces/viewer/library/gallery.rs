@@ -227,9 +227,13 @@ impl Library {
             }
             if let Some(dims) = fact.dims
                 && !entry.failed
-                && entry.kind == files::FileKind::Photo
+                && matches!(entry.kind, files::FileKind::Photo | files::FileKind::Video)
             {
-                entry.row.dims = dims_text(dims).into();
+                entry.row.dims = if entry.kind == files::FileKind::Video {
+                    format!("{} video", dims_text(dims)).into()
+                } else {
+                    dims_text(dims).into()
+                };
                 entry.pixels = Some(dims);
             }
             if !reorders && let Some(photo) = self.photo_of(item) {

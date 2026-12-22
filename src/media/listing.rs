@@ -64,7 +64,14 @@ pub fn read(path: PathBuf) -> Facts {
     let bytes = file.metadata().ok().map(|info| info.len());
     let mut reader = BufReader::new(file);
     // A camera raw file's or a HEIF picture's facts come from the file itself.
-    let (camera, size) = if let Some(facts) = crate::media::picture::facts(&path) {
+    let (camera, size) = if crate::files::kind_of(&path) == Some(crate::files::FileKind::Video) {
+        // A video's picture as it is shown, from its container, so it sorts and groups by
+        // pixel size, orientation and shape as photos do.
+        (
+            None,
+            crate::media::video::facts(&path).and_then(|facts| facts.shown_size()),
+        )
+    } else if let Some(facts) = crate::media::picture::facts(&path) {
         (facts.exif, facts.size)
     } else {
         let found = header::read(&mut reader);

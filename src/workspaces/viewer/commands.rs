@@ -448,15 +448,6 @@ fn title(e: &Entry, row: &Row, s: &Situation) -> SharedString {
     if e.command == Command::RecognizeText && s.file() == File::Pdf {
         return "Make searchable PDF…".into();
     }
-    if e.command == Command::ImageInfo {
-        match s.file() {
-            File::Video => return "Video information…".into(),
-            File::Track => return "Track information…".into(),
-            File::Book => return "Book information…".into(),
-            File::Pdf => return "Document information…".into(),
-            File::Photo => {}
-        }
-    }
     row.title.unwrap_or(e.title).into()
 }
 
@@ -795,6 +786,7 @@ fn slot(number: i32) -> Option<Slot> {
         10 => Slot::Collection,
         11 => Slot::Sub(Command::SortBy),
         12 => Slot::Title,
+        13 => Slot::Sub(Command::GroupBy),
         _ => return None,
     })
 }

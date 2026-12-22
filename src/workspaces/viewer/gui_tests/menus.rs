@@ -184,8 +184,8 @@ fn every_menu_row_answers_a_click() -> Outcome {
             clicks.every_row(&menu, &[name])?;
         }
         let bar = clicks.tried;
-        // A photo's menu opens where the right click was.
-        let (x, y) = (300.0, 260.0);
+        // A photo's menu opens where the right click was, on the first photo below the view bar.
+        let (x, y) = (300.0, 360.0);
         let open = || click(&ui, x, y, PointerEventButton::Right);
         let menu = Menu {
             open: &open,
@@ -382,7 +382,7 @@ fn compare_and_join_open_from_their_menus() -> Outcome {
         close_all(&ui);
         settle(&ui);
         // A photo's menu leaves out rows of another moment: split view's, an album's.
-        click(&ui, 300.0, 260.0, PointerEventButton::Right);
+        click(&ui, 300.0, 360.0, PointerEventButton::Right);
         settle(&ui);
         let rows: Vec<String> = global_rows(ui.global::<MenuRows>().get_top())
             .iter()

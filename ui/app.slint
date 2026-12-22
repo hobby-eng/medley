@@ -665,8 +665,19 @@ export component Main inherits Window {
         root.replacing = { tolerance: 20 };
         root.effect-settings.choice = -1;
     }
+    // Save… in the question on leaving the editor: the editor closes once the edits are saved.
+    property <bool> leave-after-save;
+    public function edits-saved() {
+        if root.leave-after-save && root.workspace == 1 {
+            root.leave-after-save = false;
+            root.workspace = 0;
+            root.edit-quad = { };
+            root.select-outline = "";
+        }
+    }
     function leave-editor() {
         root.edit-peek = false;
+        root.leave-after-save = false;
         if root.edits-pending {
             root.discard-action = 1;
             discard-popup.show();
@@ -921,10 +932,19 @@ export component Main inherits Window {
             if menu > 0 && !root.full-photo { root.menu-visible = true; root.open-menu = menu; return true; }
             return false;
         }
+        // Esc in the editor goes back to the photos, asking first about edits not saved.
+        if e.text == Key.Escape && root.workspace == 1 && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta {
+            root.leave-editor();
+            return true;
+        }
         if e.modifiers.control || e.modifiers.alt || e.modifiers.meta || root.workspace != 0 { return false; }
         if e.text == Key.Escape {
             if root.slideshow { root.stop-slideshow(); return true; }
             if root.photo-full { root.toggle-photo-full(); return true; }
+            // Out of a Browse place back to the photos, and out of an album back to the albums;
+            // marked photos are unmarked first, by Select none.
+            if root.browser-marked == 0 && Organizer.browse != 0 { root.run(Command.browse-photos); return true; }
+            if root.browser-marked == 0 && Organizer.in-album { root.run(Command.browse-albums); return true; }
             return false;
         }
         if e.text == Key.RightArrow || e.text == Key.DownArrow { if root.slideshow { root.slide-step(1); } else { root.step-photo(1); } return true; }
@@ -1204,6 +1224,13 @@ export component Main inherits Window {
             name: root.has-photo ? root.browser-rows[root.browser-selected].name : "";
             steps: root.edit-steps;
             keep => { discard-popup.close(); root.discard-action = 0; root.refocus(); }
+            leaving: root.discard-action == 1;
+            save => {
+                discard-popup.close();
+                root.discard-action = 0;
+                root.leave-after-save = true;
+                if root.can-save-over { root.save-over(); } else { root.show-save(0); }
+            }
             discard => { discard-popup.close(); root.refocus(); root.discard-confirmed(); }
         }
     }

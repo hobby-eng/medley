@@ -1192,7 +1192,8 @@ impl Session {
                 image.height(),
                 files::size_text(bytes.len() as u64)
             )),
-        )
+        )?;
+        send(events, Event::EditsSaved)
     }
 
     /// Asks for a new file name and writes the original file there without the chosen groups

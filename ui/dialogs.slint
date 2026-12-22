@@ -264,12 +264,19 @@ export component PersonDialog inherits DialogFrame {
 export component DiscardDialog inherits DialogFrame {
     in property <string> name;
     in property <int> steps;
+    // Leaving the editor: Save… saves the edits, then the editor closes.
+    in property <bool> leaving;
     callback keep();
     callback discard();
+    callback save();
     VerticalLayout { padding: 20px; spacing: 12px;
-        Heading { text: "Discard the edits?"; height: 28px; }
-        Text { text: "The edits to " + root.name + " are not saved yet. Save a copy to keep them, or discard them; the original file stays as it is."; color: Theme.soft; wrap: word-wrap; }
-        Buttons { cancel-text: "Keep editing"; confirm-text: "Discard edits"; cancel => { root.keep(); } confirm => { root.discard(); } }
+        Heading { text: root.leaving ? "Save the edits?" : "Discard the edits?"; height: 28px; }
+        Text { text: "The edits to " + root.name + " are not saved yet." + (root.leaving ? " Save them, or leave without saving; the original file stays as it is unless you save over it." : " Save a copy to keep them, or discard them; the original file stays as it is."); color: Theme.soft; wrap: word-wrap; }
+        HorizontalLayout { spacing: 8px; alignment: end; height: Theme.control-height;
+            Action { text: "Keep editing"; clicked => { root.keep(); } }
+            Action { text: root.leaving ? "Don't save" : "Discard edits"; clicked => { root.discard(); } }
+            if root.leaving: Action { text: "Save…"; primary: true; clicked => { root.save(); } }
+        }
     }
 }
 

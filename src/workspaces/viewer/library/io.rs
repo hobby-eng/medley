@@ -359,6 +359,8 @@ pub(super) enum Event {
     Trashed(Trashed),
     /// The photo at this path was saved over with this many edits, which are now in the file.
     Replaced(PathBuf, usize),
+    /// The edits were saved as a copy.
+    EditsSaved,
     /// The labels the sidecars of these photos hold after a change, and how it went.
     Labelled(Vec<Labelled>, String),
     Listed(u64, Vec<PathBuf>),

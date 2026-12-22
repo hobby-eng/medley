@@ -162,7 +162,6 @@ fn the_file_menu_and_a_photos_menu_keep_their_rows_and_order() {
             "Open with",
             "Open containing folder",
             "Edit photo…",
-            "Rotate and flip",
             "Copy image",
             "Copy file path",
             "Add to favorites",
@@ -188,7 +187,6 @@ fn the_file_menu_and_a_photos_menu_keep_their_rows_and_order() {
             "Hide in StegoCode…",
             "Clean metadata…",
             "Edit metadata…",
-            "Image information…",
             "Properties…",
         ]
     );
@@ -223,6 +221,7 @@ fn the_sort_orders_and_groupings_keep_the_numbers_the_library_uses() {
     assert_eq!(sort(Command::SortPixels), Some(6));
     assert_eq!(sort(Command::SortOrientation), Some(7));
     assert_eq!(sort(Command::SortAspect), Some(8));
+    assert_eq!(sort(Command::SortKind), Some(9));
     let group = |c| GROUPS.iter().position(|g| *g == c);
     assert_eq!(group(Command::GroupNone), Some(0));
     assert_eq!(group(Command::GroupYear), Some(1));
@@ -236,19 +235,19 @@ fn the_sort_orders_and_groupings_keep_the_numbers_the_library_uses() {
         titles(Slot::Choice(Command::GroupBy)),
         [
             "None",
-            "Year",
-            "Month",
-            "Day",
-            "Folder",
+            "Year taken",
+            "Month taken",
+            "Day taken",
+            "Path",
             "Year modified",
             "Month modified",
             "Day modified",
             "File size",
-            "Format",
-            "Pixel size",
+            "File type",
+            "Resolution",
             "Orientation",
             "Aspect ratio",
-            "First letter",
+            "Name",
             "Kind"
         ],
         "the Group choice lists the groupings at their numbers"

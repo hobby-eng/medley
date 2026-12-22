@@ -9,7 +9,7 @@ use slint::ComponentHandle;
 /// The sort orders as `Main.browser-sort` numbers them, and the Sort button's label reads their
 /// titles from here. Deliberate copy of the numbers of `library::order::keys`: the layout check
 /// compiles this registry without the library; a test of each side pins the numbers.
-pub(super) const SORTS: [Command; 9] = [
+pub(super) const SORTS: [Command; 10] = [
     Command::SortName,
     Command::SortDate,
     Command::SortSize,
@@ -19,9 +19,10 @@ pub(super) const SORTS: [Command; 9] = [
     Command::SortPixels,
     Command::SortOrientation,
     Command::SortAspect,
+    Command::SortKind,
 ];
 /// The second orders of Then by, numbered as `SORTS`; Nothing is -1.
-const THENS: [Command; 9] = [
+const THENS: [Command; 10] = [
     Command::ThenName,
     Command::ThenDate,
     Command::ThenSize,
@@ -31,6 +32,7 @@ const THENS: [Command; 9] = [
     Command::ThenPixels,
     Command::ThenOrientation,
     Command::ThenAspect,
+    Command::ThenKind,
 ];
 /// The groupings as `Main.browser-group` numbers them. Deliberate copy of the numbers of
 /// `library::order::groupings`, pinned by tests as `SORTS` is.
@@ -322,9 +324,10 @@ pub(super) const ENTRIES: &[Entry] = &[
     sort!(SortDate, "Date taken"),
     sort!(SortModified, "Date modified"),
     sort!(SortSize, "File size"),
-    sort!(SortFormat, "Format"),
+    sort!(SortFormat, "File type"),
     sort!(SortPath, "Path"),
-    sort!(SortPixels, "Pixel size"),
+    sort!(SortKind, "Kind"),
+    sort!(SortPixels, "Resolution"),
     sort!(SortOrientation, "Orientation"),
     sort!(SortAspect, "Aspect ratio"),
     Entry {
@@ -362,9 +365,10 @@ pub(super) const ENTRIES: &[Entry] = &[
     then!(ThenDate, "Date taken"),
     then!(ThenModified, "Date modified"),
     then!(ThenSize, "File size"),
-    then!(ThenFormat, "Format"),
+    then!(ThenFormat, "File type"),
     then!(ThenPath, "Path"),
-    then!(ThenPixels, "Pixel size"),
+    then!(ThenKind, "Kind"),
+    then!(ThenPixels, "Resolution"),
     then!(ThenOrientation, "Orientation"),
     then!(ThenAspect, "Aspect ratio"),
     Entry {
@@ -401,20 +405,28 @@ pub(super) const ENTRIES: &[Entry] = &[
         ),
         ..Entry::submenu(Command::GroupBy, "Group by")
     },
-    group!(GroupNone, "No groups"),
+    group!(GroupNone, "None"),
+    Entry {
+        help: Help::With(Command::GroupBy),
+        ..Entry::submenu(Command::GroupTaken, "Date taken")
+    },
+    Entry {
+        help: Help::With(Command::GroupBy),
+        ..Entry::submenu(Command::GroupModified, "Date modified")
+    },
     group!(GroupYear, "Year"),
     group!(GroupMonth, "Month"),
     group!(GroupDay, "Day"),
-    group!(GroupFolder, "Folder"),
+    group!(GroupFolder, "Path"),
     group!(GroupModifiedYear, "Year modified"),
     group!(GroupModifiedMonth, "Month modified"),
     group!(GroupModifiedDay, "Day modified"),
     group!(GroupSize, "File size"),
-    group!(GroupFormat, "Format"),
-    group!(GroupPixels, "Pixel size"),
+    group!(GroupFormat, "File type"),
+    group!(GroupPixels, "Resolution"),
     group!(GroupOrientation, "Orientation"),
     group!(GroupAspect, "Aspect ratio"),
-    group!(GroupLetter, "First letter"),
+    group!(GroupLetter, "Name"),
     group!(GroupKind, "Kind"),
     Entry {
         enabled: grouped,

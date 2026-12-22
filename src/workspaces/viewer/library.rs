@@ -600,7 +600,11 @@ impl Library {
             }
             // Files already moved are reported even when another folder opened meanwhile.
             Event::Trashed(report) => self.trashed(ui, report),
-            Event::Replaced(path, steps) => self.replaced(ui, &path, steps),
+            Event::Replaced(path, steps) => {
+                self.replaced(ui, &path, steps);
+                ui.invoke_edits_saved();
+            }
+            Event::EditsSaved => ui.invoke_edits_saved(),
             Event::Labelled(labels, message) => self.labelled(ui, labels, &message),
             Event::Listed(g, paths) if g == self.scan_id() => self.add_listed(ui, paths),
             Event::Gathered(links, unreadable) => self.gathered(ui, links, unreadable),

@@ -13,8 +13,25 @@ pub fn bytes_text(n: usize) -> String {
     }
 }
 
+/// A DICOM file's structure: its own, whatever its first 128 bytes look like, which some
+/// scanners fill with a TIFF header.
+fn dicom(bytes: &[u8]) -> Option<Vec<(String, String)>> {
+    if !crate::media::dicom::is_dicom(bytes) {
+        return None;
+    }
+    let mut lines = vec![
+        ("File".to_owned(), bytes_text(bytes.len())),
+        ("Format".to_owned(), "DICOM".to_owned()),
+    ];
+    lines.extend(crate::media::dicom::details(bytes));
+    Some(lines)
+}
+
 #[cfg(feature = "stegocode")]
 pub fn details(bytes: &[u8]) -> Vec<(String, String)> {
+    if let Some(lines) = dicom(bytes) {
+        return lines;
+    }
     let i = inspect(bytes);
     let mut lines = vec![
         ("File".to_owned(), bytes_text(i.file_bytes)),
@@ -62,6 +79,9 @@ pub fn details(bytes: &[u8]) -> Vec<(String, String)> {
 #[cfg(not(feature = "stegocode"))]
 pub fn details(bytes: &[u8]) -> Vec<(String, String)> {
     use crate::media::container::{self, Part};
+    if let Some(lines) = dicom(bytes) {
+        return lines;
+    }
     let mut lines = vec![("File".to_owned(), bytes_text(bytes.len()))];
     if container::is_jpeg(bytes) {
         lines.push(("Format".into(), "JPEG".into()));

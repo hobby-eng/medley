@@ -141,7 +141,7 @@ pub(super) const LAYOUT: &[Layout] = &[
             &[row(C::Adjust), row(C::Effects), row(C::RedEye)],
             &[row(C::Selection), row(C::Drawing)],
             &[row(C::Scans), row(C::Channels), row(C::SetDpi)],
-            &[row(C::ImageInfo)],
+            &[row(C::Properties)],
             &[row(C::SetBackground)],
         ],
     ),
@@ -190,7 +190,8 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::OpenWith),
                 row(C::ShowInFolder),
             ],
-            &[row(C::EditPhoto), row(C::Rotate)],
+            // Turning and every other change to the picture is in Edit photo….
+            &[row(C::EditPhoto)],
             &[row(C::CopyImage), row(C::CopyPath)],
             &[
                 row(C::ToggleStar),
@@ -218,7 +219,7 @@ pub(super) const LAYOUT: &[Layout] = &[
             ],
             &[row(C::HideInStegocode)],
             &[row(C::Clean), row(C::EditMetadata)],
-            &[row(C::ImageInfo), row(C::Properties)],
+            &[row(C::Properties)],
         ],
     ),
     list(
@@ -277,6 +278,7 @@ pub(super) const LAYOUT: &[Layout] = &[
         &[
             &[
                 row(C::SortName),
+                row(C::SortKind),
                 row(C::SortDate),
                 row(C::SortModified),
                 row(C::SortSize),
@@ -298,6 +300,7 @@ pub(super) const LAYOUT: &[Layout] = &[
             &[row(C::ThenNone)],
             &[
                 row(C::ThenName),
+                row(C::ThenKind),
                 row(C::ThenDate),
                 row(C::ThenModified),
                 row(C::ThenSize),
@@ -316,20 +319,16 @@ pub(super) const LAYOUT: &[Layout] = &[
         Slot::Sub(C::GroupBy),
         &[
             &[row(C::GroupNone)],
-            &[row(C::GroupYear), row(C::GroupMonth), row(C::GroupDay)],
             &[
-                row(C::GroupModifiedYear),
-                row(C::GroupModifiedMonth),
-                row(C::GroupModifiedDay),
-            ],
-            &[
-                row(C::GroupFolder),
-                row(C::GroupFormat),
-                row(C::GroupKind),
                 row(C::GroupLetter),
+                row(C::GroupKind),
+                row(C::GroupTaken),
+                row(C::GroupModified),
+                row(C::GroupSize),
+                row(C::GroupFormat),
+                row(C::GroupFolder),
             ],
             &[
-                row(C::GroupSize),
                 row(C::GroupPixels),
                 row(C::GroupOrientation),
                 row(C::GroupAspect),
@@ -337,14 +336,26 @@ pub(super) const LAYOUT: &[Layout] = &[
             &[row(C::GroupsCollapse), row(C::GroupsExpand)],
         ],
     ),
+    list(
+        Slot::Sub(C::GroupTaken),
+        &[&[row(C::GroupYear), row(C::GroupMonth), row(C::GroupDay)]],
+    ),
+    list(
+        Slot::Sub(C::GroupModified),
+        &[&[
+            row(C::GroupModifiedYear).titled("Year"),
+            row(C::GroupModifiedMonth).titled("Month"),
+            row(C::GroupModifiedDay).titled("Day"),
+        ]],
+    ),
     // The Group choice beside the search field: the groupings at their numbers.
     list(
         Slot::Choice(C::GroupBy),
         &[&[
-            row(C::GroupNone).titled("None"),
-            row(C::GroupYear),
-            row(C::GroupMonth),
-            row(C::GroupDay),
+            row(C::GroupNone),
+            row(C::GroupYear).titled("Year taken"),
+            row(C::GroupMonth).titled("Month taken"),
+            row(C::GroupDay).titled("Day taken"),
             row(C::GroupFolder),
             row(C::GroupModifiedYear),
             row(C::GroupModifiedMonth),

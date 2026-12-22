@@ -22,6 +22,7 @@ pub(super) mod keys {
     pub const PIXEL_SIZE: i32 = 6;
     pub const ORIENTATION: i32 = 7;
     pub const ASPECT: i32 = 8;
+    pub const KIND: i32 = 9;
 }
 
 /// The groupings, as `Main.browser-group` numbers them; the command registry lists them in the
@@ -522,6 +523,7 @@ fn by(a: &Item, b: &Item, sort: Sort) -> Ordering {
         keys::DATE_TAKEN => a.date.cmp(&b.date),
         keys::FILE_SIZE => a.size_bytes.cmp(&b.size_bytes),
         keys::FORMAT => a.row.format.cmp(&b.row.format),
+        keys::KIND => kind_group(a.kind).0.cmp(kind_group(b.kind).0),
         // The folder, then the name, so that the reverse order reverses both.
         keys::PATH => (a.path().parent(), &a.key).cmp(&(b.path().parent(), &b.key)),
         keys::DATE_MODIFIED => a.modified.cmp(&b.modified),
@@ -593,8 +595,9 @@ mod tests {
                 keys::PIXEL_SIZE,
                 keys::ORIENTATION,
                 keys::ASPECT,
+                keys::KIND,
             ],
-            [0, 1, 2, 3, 4, 5, 6, 7, 8]
+            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
         );
         assert_eq!(
             [

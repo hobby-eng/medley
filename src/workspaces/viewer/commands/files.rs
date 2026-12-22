@@ -294,30 +294,20 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::SendFolder, "Another folder…")
     },
     Entry {
-        keys: &[alt(Key::Enter)],
+        keys: &[alt(Key::Enter), plain(Key::Letter('i'))],
         enabled: |s| s.viewer() && s.photo() && !s.state.full,
         run: |ui, _| ui.invoke_show_properties(),
         help: Help::Text(
-            "File or a photo's menu, Properties (Alt+Enter) shows every fact of the photo in \
-             one window: name, folder, size, dates, permissions and owner; the pixel size, \
-             format, coding and colour profile; the camera and exposure; the place; the author, \
-             copyright, software and comments; and the file structure. A click on a value \
-             copies it.",
+            "File, Image or a file's menu, Properties (Alt+Enter or I) shows every fact of the \
+             file in one window: name, folder, size, dates, permissions and owner; for a photo \
+             the pixel size, aspect, the resolution it records with the print size it means and \
+             the largest good print at 300 DPI, format, coding (baseline or progressive, \
+             subsampling) and colour profile, the camera and exposure, the place, the author, \
+             copyright, software and comments; for a video, track or book what it says of \
+             itself; and the file structure and SHA-256, which follows a moment after the rest. \
+             A click on a value copies it.",
         ),
         ..Entry::new(Command::Properties, "Properties…")
-    },
-    Entry {
-        keys: &[plain(Key::Letter('i'))],
-        enabled: |s| s.viewer() && s.photo() && !s.state.full,
-        run: |ui, _| ui.invoke_show_properties(),
-        help: Help::Text(
-            "Image, Image information… (I) opens Properties on the image: beside the file's \
-             facts it gives the aspect, the resolution the file records with the print size it \
-             means, the largest good print at 300 DPI, the coding (baseline or progressive, \
-             subsampling), a format that does not match the name, and the file's SHA-256, which \
-             follows a moment after the rest.",
-        ),
-        ..Entry::new(Command::ImageInfo, "Image information…")
     },
     Entry {
         keys: &[ctrl(Key::Letter('q'))],

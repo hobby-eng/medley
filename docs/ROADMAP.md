@@ -159,7 +159,7 @@ Next viewer round:
       clean metadata, tags, rating, album); adjustment steps can go through the photos one by one
       with Previous and Next, Apply to all selected, or skip a file; a preview of the results,
       progress, cancel, and nothing replaced.
-- [x] Image information (key I) opens Properties, which already gave chroma subsampling, baseline
+- [x] Image information (key I) opens Properties, now its only row, which already gave chroma subsampling, baseline
       or progressive and megapixels, and now also the aspect, the recorded resolution with its
       print size, the largest good print at 300 DPI and a format that does not match the name.
 - [x] SHA-256 of the file in Properties, worked out after the photo shows.

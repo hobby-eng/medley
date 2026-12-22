@@ -30,6 +30,21 @@ pub struct Facts {
     pub channels: Option<u32>,
     /// Bits a second of the whole file, from its size and length.
     pub bitrate: Option<u64>,
+    /// How far the picture is turned clockwise when shown, 0, 90, 180 or 270: what a phone
+    /// records in the track header when it films upright.
+    pub turn: u16,
+}
+
+impl Facts {
+    /// The picture's width and height as it is shown, its turn applied.
+    pub fn shown_size(&self) -> Option<(u32, u32)> {
+        let (w, h) = self.width.zip(self.height)?;
+        Some(if matches!(self.turn, 90 | 270) {
+            (h, w)
+        } else {
+            (w, h)
+        })
+    }
 }
 
 /// The containers Medley reads itself.
@@ -287,6 +302,19 @@ mod mp4 {
         Some(facts)
     }
 
+    /// The turn a track header's matrix gives: 90 when it maps across to down, and so on.
+    fn turn(header: &[u8]) -> u16 {
+        // The matrix follows the times, which are twice as long in version 1.
+        let at = if header.first() == Some(&1) { 52 } else { 40 };
+        let value = |i: usize| u32_be(header, at + i * 4).map(|v| v.cast_signed());
+        match (value(0), value(1), value(3), value(4)) {
+            (Some(0), Some(b), Some(c), Some(0)) if b > 0 && c < 0 => 90,
+            (Some(a), Some(0), Some(0), Some(d)) if a < 0 && d < 0 => 180,
+            (Some(0), Some(b), Some(c), Some(0)) if b < 0 && c > 0 => 270,
+            _ => 0,
+        }
+    }
+
     /// The time scale and duration of a movie or media header (`mvhd`, `mdhd`), version 0 or 1.
     fn times(header: &[u8]) -> Option<(u32, u64)> {
         if header.first() == Some(&1) {
@@ -308,6 +336,7 @@ mod mp4 {
         match handler {
             b"vide" if facts.video_codec.is_none() => {
                 facts.video_codec = Some(codec(&format));
+                facts.turn = child(track, b"tkhd").map_or(0, turn);
                 facts.width = u16_be(entry, 24).map(u32::from).filter(|w| *w > 0);
                 facts.height = u16_be(entry, 26).map(u32::from).filter(|h| *h > 0);
                 let times = child(table, b"stts")?;
@@ -817,7 +846,21 @@ mod tests {
                 sized(b"minf", &minf),
             ]
             .concat();
-            sized(b"trak", &sized(b"mdia", &mdia))
+            // A phone filming upright: the video track turned a quarter clockwise.
+            let mut tkhd = vec![0; 40];
+            let quarter: [i32; 9] = if handler == b"vide" {
+                [0, 0x1_0000, 0, -0x1_0000, 0, 0, 0, 0, 0x4000_0000]
+            } else {
+                [0x1_0000, 0, 0, 0, 0x1_0000, 0, 0, 0, 0x4000_0000]
+            };
+            for value in quarter {
+                tkhd.extend_from_slice(&value.to_be_bytes());
+            }
+            tkhd.extend_from_slice(&[0; 8]);
+            sized(
+                b"trak",
+                &[sized(b"tkhd", &tkhd), sized(b"mdia", &mdia)].concat(),
+            )
         };
         let mut visual = vec![0; 24];
         visual.extend_from_slice(&1920_u16.to_be_bytes());
@@ -860,6 +903,8 @@ mod tests {
             assert_eq!(found.container, "MP4");
             assert_eq!(found.seconds, Some(10.0));
             assert_eq!((found.width, found.height), (Some(1920), Some(1080)));
+            assert_eq!(found.turn, 90, "filmed upright");
+            assert_eq!(found.shown_size(), Some((1080, 1920)));
             assert_eq!(found.frame_rate, Some(30.0));
             assert_eq!(found.video_codec.as_deref(), Some("H.264"));
             assert_eq!(found.audio_codec.as_deref(), Some("AAC"));

@@ -94,9 +94,9 @@ File, Import from scanner… scans pages through SANE, on Linux, where a scanner
 
 ### Properties…
 
-File menu, a photo's menu · keys `Alt+Enter`
+File menu, Image menu, a photo's menu · keys `Alt+Enter`, `I`
 
-File or a photo's menu, Properties (Alt+Enter) shows every fact of the photo in one window: name, folder, size, dates, permissions and owner; the pixel size, format, coding and colour profile; the camera and exposure; the place; the author, copyright, software and comments; and the file structure. A click on a value copies it.
+File, Image or a file's menu, Properties (Alt+Enter or I) shows every fact of the file in one window: name, folder, size, dates, permissions and owner; for a photo the pixel size, aspect, the resolution it records with the print size it means and the largest good print at 300 DPI, format, coding (baseline or progressive, subsampling) and colour profile, the camera and exposure, the place, the author, copyright, software and comments; for a video, track or book what it says of itself; and the file structure and SHA-256, which follows a moment after the rest. A click on a value copies it.
 
 ### Exit
 
@@ -190,7 +190,7 @@ View menu
 
 View, Sort by orders the photos by one property, from the lowest value or from the highest (Ascending, Descending); a click on the sorted column of the table turns the direction round. Then by orders photos that are equal in the first property by a second one, again in either direction; photos still equal follow their names.
 
-Also shown as: Name, Date taken, Date modified, File size, Format, Path, Pixel size, Orientation, Aspect ratio, Ascending, Descending, Then by, Nothing.
+Also shown as: Name, Date taken, Date modified, File size, File type, Path, Kind, Resolution, Orientation, Aspect ratio, Ascending, Descending, Then by, Nothing.
 
 ### Group by
 
@@ -198,7 +198,7 @@ View menu
 
 View, Group by puts the photos under headings: by the year, month or day they were taken (else the day the file last changed), or the file last changed; by folder, format, kind (photos, books, music, video) or the name's first letter; by file size, pixel size, orientation or aspect ratio, in bands. Photos without a date, or whose size is not known yet, come last. Sorting by a date from the newest puts the newest years, months and days first. A click on a heading folds its photos away under it, and another unfolds them; Collapse all and Expand all do it for every group. Folded groups stay folded while the folder is open; as a filter does, a folded group leaves its photos out of the list, the count and the marks.
 
-Also shown as: No groups, Year, Month, Day, Folder, Year modified, Month modified, Day modified, File size, Format, Pixel size, Orientation, Aspect ratio, First letter, Kind, Collapse all, Expand all.
+Also shown as: None, Date taken, Date modified, Year, Month, Day, Path, Year modified, Month modified, Day modified, File size, File type, Resolution, Orientation, Aspect ratio, Name, Kind, Collapse all, Expand all.
 
 ### Sort albums by
 
@@ -503,12 +503,6 @@ Also shown as: Swap colours, RGB to RBG, RGB to BGR, RGB to BRG, RGB to GRB, RGB
 Image menu
 
 Image, Set DPI… sets the resolution saved copies record, which sets their print size; the pixels stay as they are, and Undo takes it back. Without it, a copy keeps the resolution of its original, in JPEG and PNG.
-
-### Image information…
-
-Image menu, a photo's menu · keys `I`
-
-Image, Image information… (I) opens Properties on the image: beside the file's facts it gives the aspect, the resolution the file records with the print size it means, the largest good print at 300 DPI, the coding (baseline or progressive, subsampling), a format that does not match the name, and the file's SHA-256, which follows a moment after the rest.
 
 ### Set as desktop background
 
