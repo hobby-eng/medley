@@ -1007,6 +1007,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn a_playlist_names_absolute_paths_and_reads_back() -> Result<(), Box<dyn std::error::Error>> {
         let folder = crate::files::scratch_folder("m3u");
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {

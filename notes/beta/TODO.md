@@ -1113,3 +1113,6 @@ part). Asked today, in the order taken:
   (Ctrl+1)): the view bar (Grid, List, Table, Large, Preview, Fit, 100%, zoom out and in, Full
   screen, Slideshow), then the player's bar and the PDF reader's; icons from Lucide (ISC), SVG,
   one style; the room won holds Rotate, Move to trash, Favorite and Edit.
+- Windows: the tests that store Unix paths (/p/a.jpg) are skipped there; write them with
+  Windows paths too. Windows and macOS: the three menu tests that expect Linux's system features
+  are skipped until those features have their backends.

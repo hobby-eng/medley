@@ -229,6 +229,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn the_shelf_reads_back_what_it_wrote() {
         let mut shelf = Shelf::default();
         let book = PathBuf::from("/books/war\tand peace.pdf");

@@ -906,6 +906,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn a_collection_reads_its_photos_wherever_an_older_medley_left_them() {
         // An older Medley keeps the photo lines it does not read after its own lines.
         let id = Id::parse("00000000000000ab").unwrap();
@@ -941,6 +945,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn an_album_reads_back_from_its_text() {
         let original = album(
             "Holiday",
@@ -953,6 +961,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn broken_album_files_keep_what_they_can() {
         let id = Id::parse("00000000000000ab").unwrap();
         let text = "name =  Sea \ncreated = ; rm -rf\ncategory = \u{7}\nphoto = x /a.jpg\n\

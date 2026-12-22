@@ -74,6 +74,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn only_identical_bytes_count_as_duplicates() -> Result<(), String> {
         let base = crate::files::scratch_folder("dupes");
         let result = (|| {

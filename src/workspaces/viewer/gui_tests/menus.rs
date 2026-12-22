@@ -137,6 +137,10 @@ impl Clicks<'_> {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "the menus differ where the system features have no backend yet"
+)]
 fn every_menu_row_answers_a_click() -> Outcome {
     match slint::platform::set_platform(Box::new(Headless)) {
         Ok(()) | Err(slint::platform::SetPlatformError::AlreadySet) => {}
@@ -341,6 +345,10 @@ fn every_row_changes_the_window() -> Outcome {
 /// open: Compare with that photo and the next, Join images its dialog for every listed photo;
 /// and a photo's menu shows only the rows of this moment.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "the menus differ where the system features have no backend yet"
+)]
 fn compare_and_join_open_from_their_menus() -> Outcome {
     match slint::platform::set_platform(Box::new(Headless)) {
         Ok(()) | Err(slint::platform::SetPlatformError::AlreadySet) => {}

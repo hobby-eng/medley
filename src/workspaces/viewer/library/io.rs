@@ -1722,6 +1722,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn subfolders_are_listed_without_hidden_ones_or_links() -> Result<(), String> {
         let directory = folder("deep")?;
         let result = (|| {

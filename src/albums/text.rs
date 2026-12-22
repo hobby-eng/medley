@@ -111,6 +111,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn broken_or_relative_paths_are_refused() {
         assert_eq!(decode_path("/p/a%2"), None);
         assert_eq!(decode_path("/p/a%zz.jpg"), None);
@@ -134,6 +138,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn whitespace_that_a_trim_would_lose_is_escaped() {
         let path = PathBuf::from("/p/name\u{a0}\u{3000}");
         let line = encode_path(&path);

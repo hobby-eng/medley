@@ -509,6 +509,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn a_collection_holds_photos_of_its_own() -> Result<(), Box<dyn std::error::Error>> {
         let (store, base) = store()?;
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
@@ -557,6 +561,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn albums_and_collections_are_kept_in_owner_only_files()
     -> Result<(), Box<dyn std::error::Error>> {
         let (store, base) = store()?;
@@ -631,6 +639,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn an_arrangement_gives_each_photo_once_a_collection_and_album_folder()
     -> Result<(), Box<dyn std::error::Error>> {
         let (store, base) = store()?;
@@ -664,6 +676,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn renames_move_the_links_and_broken_files_are_skipped()
     -> Result<(), Box<dyn std::error::Error>> {
         let (store, base) = store()?;
@@ -700,6 +716,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn stars_and_favorite_categories_share_one_favorites() -> Result<(), Box<dyn std::error::Error>>
     {
         let (store, base) = store()?;

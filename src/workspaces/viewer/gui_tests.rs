@@ -1266,6 +1266,10 @@ fn check_recent(ui: &Main, base: &Path) -> Outcome {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "the menus differ where the system features have no backend yet"
+)]
 fn the_viewer_works_on_a_real_folder() -> Outcome {
     match slint::platform::set_platform(Box::new(Headless)) {
         Ok(()) | Err(slint::platform::SetPlatformError::AlreadySet) => {}

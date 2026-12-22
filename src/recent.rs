@@ -175,6 +175,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn the_newest_comes_first_once_and_the_list_keeps_ten() {
         let mut list = Recent::default();
         for n in 0..12 {
@@ -218,6 +222,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn the_list_reads_back_as_written_and_skips_what_it_does_not_know() {
         let mut list = Recent::default();
         list.add(Kind::Folder, Path::new("/photos/Holiday"));
@@ -234,6 +242,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn an_entry_leaves_by_its_path_and_clear_empties_the_list() {
         let mut list = Recent::default();
         list.add(Kind::Folder, &std::env::temp_dir());

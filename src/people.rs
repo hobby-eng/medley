@@ -236,6 +236,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn people_read_back_what_they_wrote_and_skip_broken_lines() {
         let mut people = People::default();
         people.name(Person {

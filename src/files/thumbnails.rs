@@ -261,6 +261,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Unix paths; the Windows path tests are still to write"
+    )]
     fn uris_are_escaped_as_glib_escapes_them() {
         // Expected values from `gio info` on the same names.
         assert_eq!(
