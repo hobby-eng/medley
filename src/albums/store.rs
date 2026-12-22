@@ -494,6 +494,7 @@ fn remove(path: &Path) -> Result<(), Error> {
 mod tests {
     use super::*;
     use crate::albums::STARTING_CATEGORIES;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
     fn store() -> Result<(Store, PathBuf), Box<dyn std::error::Error>> {
@@ -591,16 +592,20 @@ mod tests {
                     .collect::<Vec<_>>(),
                 ["Home"]
             );
+            // Only this account may read the lists, where the system keeps modes.
             let folder = base.join("medley").join("albums");
-            assert_eq!(
-                std::fs::metadata(&folder)?.permissions().mode() & 0o777,
-                0o700
-            );
             let file = folder.join(format!("{}.txt", sea.as_str()));
-            assert_eq!(
-                std::fs::metadata(&file)?.permissions().mode() & 0o777,
-                0o600
-            );
+            #[cfg(unix)]
+            {
+                assert_eq!(
+                    std::fs::metadata(&folder)?.permissions().mode() & 0o777,
+                    0o700
+                );
+                assert_eq!(
+                    std::fs::metadata(&file)?.permissions().mode() & 0o777,
+                    0o600
+                );
+            }
             assert!(std::fs::read_to_string(&file)?.contains("photo = 10 /p/a.jpg"));
             store.place(&home, Some(&trips))?;
             store.place(&sea, None)?;
@@ -753,7 +758,6 @@ mod tests {
 
     #[test]
     fn broken_or_shared_lists_are_never_overwritten() -> Result<(), Box<dyn std::error::Error>> {
-        use std::os::unix::fs::PermissionsExt;
         let (store, base) = store()?;
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
             let starred = base.join("medley/albums/0000000000000000.txt");
@@ -784,10 +788,14 @@ mod tests {
                 .map(|n| link(&format!("/p/{long}/{n}.jpg")))
                 .collect();
             assert_eq!(store.add(&big, &links), Err(Error::TooLarge));
-            let root = base.join("medley");
-            std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o777))?;
-            assert!(matches!(store.shelf(), Err(Error::NotPrivate(_))));
-            std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700))?;
+            // A store other accounts may write is refused, where the system keeps modes.
+            #[cfg(unix)]
+            {
+                let root = base.join("medley");
+                std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o777))?;
+                assert!(matches!(store.shelf(), Err(Error::NotPrivate(_))));
+                std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700))?;
+            }
             Ok(())
         })();
         std::fs::remove_dir_all(&base)?;

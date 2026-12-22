@@ -1030,6 +1030,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn a_copy_across_drives_keeps_mode_and_time_and_never_replaces()
     -> Result<(), Box<dyn std::error::Error>> {
         use std::os::unix::fs::PermissionsExt;

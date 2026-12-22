@@ -53,7 +53,9 @@ Paths given after `--` open in the viewer. File dialogs need Zenity. Open with, 
 folder and moving copies to the trash need `gio` and `gdbus` from GLib, which every GNOME and KDE
 desktop has. Medley compiles for Windows and macOS, where the system features (file dialogs,
 Open with, the trash, Send to, the desktop background) have no backend yet and their menu rows
-are hidden; those builds have not been run yet.
+are hidden; those builds have not been run yet. Each push is built and tested on GitHub for
+Linux (x86-64 and ARM), Windows and macOS (Apple silicon and Intel), its programs kept as
+artifacts; `scripts/cross-check.sh` lints all of them from Linux before a push.
 
 Releases are planned in two forms for each system. The installer adds Medley to the system with a
 menu entry and lets you choose it as the default viewer for photos. The portable version runs from

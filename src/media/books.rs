@@ -362,6 +362,10 @@ pub struct PdfInfo {
 
 impl PdfInfo {
     /// Reads `pdfinfo`'s lines.
+    #[cfg_attr(
+        not(target_os = "linux"),
+        allow(dead_code, reason = "pdfinfo is run on Linux only yet")
+    )]
     pub fn read(text: &str) -> Self {
         let field = |name: &str| {
             text.lines()

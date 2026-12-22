@@ -300,10 +300,13 @@ mod tests {
             "sizes are kept apart"
         );
         let file = cache.file(&original, Size::Large);
-        let mode = std::fs::metadata(&file).unwrap().mode() & 0o777;
-        assert_eq!(mode, 0o600);
-        let folder_mode = std::fs::metadata(file.parent().unwrap()).unwrap().mode() & 0o777;
-        assert_eq!(folder_mode, 0o700);
+        #[cfg(unix)]
+        {
+            let mode = std::fs::metadata(&file).unwrap().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+            let folder_mode = std::fs::metadata(file.parent().unwrap()).unwrap().mode() & 0o777;
+            assert_eq!(folder_mode, 0o700);
+        }
         let png = std::fs::read(&file).unwrap();
         let (chunks, _) = container::png_chunks(&png).unwrap();
         let keys: Vec<_> = chunks

@@ -1,0 +1,78 @@
+name: Build
+
+# Medley built and tested on every desktop system it is made for: Linux on x86-64 and ARM,
+# Windows, and macOS on Apple silicon and on Intel. Each build's program is kept as an artifact
+# for a week. Pushes to any branch only, as in StegoCode.
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+# A newer push to the same branch makes a running build pointless.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            name: linux-x86_64
+            program: medley
+          - os: ubuntu-24.04-arm
+            name: linux-arm64
+            program: medley
+          - os: windows-latest
+            name: windows-x86_64
+            program: medley.exe
+          - os: macos-14
+            name: macos-arm64
+            program: medley
+          - os: macos-13
+            name: macos-x86_64
+            program: medley
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install && rustup show
+      # Slint's window on Linux and the sound output need the system's own libraries to link.
+      - name: Install the Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev libxkbcommon-dev libwayland-dev libasound2-dev libudev-dev
+      - name: Check the formatting
+        if: matrix.name == 'linux-x86_64'
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Build the release program
+        run: cargo build --locked --release
+      # The tests need no display: the window tests run on Slint's software window. Tests that
+      # call a system program skip themselves where it is missing.
+      - name: Run the tests
+        run: cargo test --locked --bin medley
+      - name: Check the feature list against the code
+        if: matrix.name == 'linux-x86_64'
+        run: cargo xtask features --check
+      - name: Keep the program
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: medley-${{ matrix.name }}
+          path: target/release/${{ matrix.program }}
+          retention-days: 7
+          if-no-files-found: error
