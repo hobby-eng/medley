@@ -263,8 +263,10 @@ fn read_pdf(
     }
     let pages_read = read.len();
     let out = pdf_text::add_text(bytes, &read)?;
-    let copy = files::free_name(path, "ocr", "pdf");
-    files::publish_copy(&copy, &out, path)?;
+    let stem = files::free_name(path, "ocr", "pdf")
+        .file_stem()
+        .map_or_else(|| "ocr".into(), |s| s.to_string_lossy().into_owned());
+    let copy = files::write_draft(&stem, "pdf", &out)?;
     Ok(Searchable {
         copy,
         read: pages_read,
@@ -451,10 +453,20 @@ impl Library {
                                     pages.join(", ")
                                 ));
                             }
+                            // The searchable copy opens to look at, Save putting it in the PDF's
+                            // place and Save as… where the person chooses.
+                            ui.invoke_open_draft(
+                                made.copy.to_string_lossy().as_ref().into(),
+                                files::free_name(&path, "ocr", "pdf")
+                                    .to_string_lossy()
+                                    .as_ref()
+                                    .into(),
+                                path.to_string_lossy().as_ref().into(),
+                            );
                             recognition.set_status(
                                 format!(
-                                    "Saved the searchable copy {}: {} read on this computer{skipped}.",
-                                    files::label(&made.copy),
+                                    "Made {} searchable, {} read on this computer{skipped}: it is open to look at.",
+                                    files::label(&path),
                                     if made.read == 1 {
                                         "1 page".to_owned()
                                     } else {

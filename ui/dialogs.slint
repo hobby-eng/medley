@@ -1421,7 +1421,7 @@ export component CompressPdfDialog inherits DialogFrame {
                 : "Medley tries the lightest step first and makes the pictures smaller only as far as needed. A PDF of text alone gains only what packing it gives.";
             color: Theme.soft; wrap: word-wrap; font-size: 12px;
         }
-        Text { text: "The copy is saved beside it as name-compressed.pdf; the PDF itself never changes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Text { text: "The smaller PDF opens to look at; then Save puts it in the place of this one, Save as… where you choose."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         if PdfShrink.status != "": Text { text: PdfShrink.status; color: Theme.text; wrap: word-wrap; }
         HorizontalLayout { spacing: 8px; alignment: end;
             Action { text: "Close"; clicked => { PdfShrink.stop(); root.close(); } }
@@ -1503,7 +1503,7 @@ export component PhotosPdfDialog inherits DialogFrame {
             Rectangle { horizontal-stretch: 1; }
         }
         if PhotosPdf.page < 2: CheckBox { text: "Turn the page to suit a wide photo"; checked <=> PhotosPdf.turn; }
-        Text { text: "Each photo goes in upright as JPEG, up to 4000 pixels on its longer side. The PDF is saved beside the first photo; no photo changes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Text { text: "Each photo goes in upright as JPEG, up to 4000 pixels on its longer side. The PDF opens to look at; then Save as… puts it where you choose."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         if PhotosPdf.status != "": Text { text: PhotosPdf.status; color: Theme.text; wrap: word-wrap; }
         HorizontalLayout { spacing: 8px; alignment: end;
             Action { text: "Close"; clicked => { PhotosPdf.stop(); root.close(); } }

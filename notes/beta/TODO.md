@@ -1109,3 +1109,7 @@ part). Asked today, in the order taken:
   into the file itself, and what the user changes the user may save over it. Every window that changes a file offers Save (into the file itself) and Save as…
   (folder and name chosen), asking first where Settings says so, as the editor's Save does:
   Edit metadata, signing a PDF, Compress PDF, Make searchable PDF, and the rest.
+- Toolbars as icons with a tooltip on hover (half a second, with the keys, such as Grid
+  (Ctrl+1)): the view bar (Grid, List, Table, Large, Preview, Fit, 100%, zoom out and in, Full
+  screen, Slideshow), then the player's bar and the PDF reader's; icons from Lucide (ISC), SVG,
+  one style; the room won holds Rotate, Move to trash, Favorite and Edit.

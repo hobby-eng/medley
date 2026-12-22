@@ -163,7 +163,9 @@ pub(super) const ENTRIES: &[Entry] = &[
         enabled: with_photo,
         run: |ui, _| ui.global::<System>().invoke_act(Command::CompressPdf),
         help: Help::Text(
-            "A PDF's menu, Compress PDF… writes a smaller copy beside it, name-compressed.pdf. \
+            "A PDF's menu, Compress PDF… makes a smaller copy, which opens in the reader to \
+             look at, not saved yet: Save puts it in the place of the PDF (which goes to the \
+             trash), Save as… where you choose, Discard drops it. \
              Without loss packs what the PDF left unpacked, drops what no page uses and the \
              earlier versions an edit left, and packs the objects together; nothing seen \
              changes. Smaller pictures also writes each photo of the PDF, in colour or grey, \
@@ -172,7 +174,7 @@ pub(super) const ENTRIES: &[Entry] = &[
              the lightest and keeps the first that fits, else the smallest it made, and says \
              so. Text, links, forms and pages stay as they are; a digital signature made \
              before no longer holds in the copy, which Medley says; an encrypted, damaged or \
-             certified PDF is refused, and the PDF itself never changes.",
+             certified PDF is refused.",
         ),
         ..Entry::new(Command::CompressPdf, "Compress PDF…")
     },
@@ -195,7 +197,8 @@ pub(super) const ENTRIES: &[Entry] = &[
              one PDF, a page each in the order shown: on A4 or Letter with no, small or normal \
              margins, turned to suit a wide photo when ticked, or on pages of each photo's own \
              size. Each goes in upright as JPEG, up to 4000 pixels on its longer side; the PDF \
-             is saved beside the first photo as its name with -photos, and no photo changes.",
+             opens in the reader to look at, not saved yet: Save as… puts it where you choose, \
+             offering the first photo's folder and name with -photos, and Discard drops it.",
         ),
         ..Entry::new(Command::PhotosPdf, "Make PDF from photos…")
     },

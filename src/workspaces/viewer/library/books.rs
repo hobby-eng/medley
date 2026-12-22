@@ -69,6 +69,8 @@ enum News {
     Found(u64, String, Option<reading::Match>),
     /// The signed copy of a PDF written, or why not.
     Signed(u64, Result<PathBuf, String>),
+    /// A draft saved where the person chose, or over its PDF, or why not.
+    DraftSaved(Result<PathBuf, String>),
 }
 
 enum DrawnPage {
@@ -151,6 +153,8 @@ pub(super) struct State {
     /// Reading aloud, while it goes on, and the voices Voice… lists.
     speech: Option<Arc<crate::platform::speech::Speech>>,
     voices: Vec<crate::platform::speech::Voice>,
+    /// A PDF Medley made that is not saved yet, open to look at.
+    draft: Option<super::jobs::Draft>,
 }
 
 impl Drop for State {
@@ -191,6 +195,7 @@ impl State {
             finding_job: Arc::default(),
             speech: None,
             voices: Vec::new(),
+            draft: None,
         }
     }
 
@@ -468,6 +473,15 @@ impl Library {
         let Some(path) = self.books.books.get(index).cloned() else {
             return;
         };
+        // The bar of a draft shows over the draft only.
+        let draft = self
+            .books
+            .draft
+            .as_ref()
+            .filter(|draft| draft.path == path)
+            .map(|draft| files::label(&draft.suggested));
+        ui.global::<Books>()
+            .set_draft(draft.unwrap_or_default().into());
         let books = ui.global::<Books>();
         books.set_problem("".into());
         books.set_busy(true);
@@ -907,6 +921,17 @@ impl Library {
                         ui.set_browser_status(error.into());
                     }
                 }
+                News::DraftSaved(saved) => match saved {
+                    Ok(path) => {
+                        if let Some(draft) = self.books.draft.take() {
+                            let _ = std::fs::remove_file(&draft.path);
+                        }
+                        books.set_draft("".into());
+                        ui.set_browser_status(format!("Saved {}.", path.display()).into());
+                        self.read_book(ui, path);
+                    }
+                    Err(error) => ui.set_browser_status(error.into()),
+                },
                 News::Signed(placing, written) => {
                     self.books.writing = None;
                     books.set_saving(false);
@@ -916,9 +941,20 @@ impl Library {
                             if placing == self.books.placing {
                                 self.end_signing(ui);
                             }
-                            ui.set_browser_status(
-                                format!("Saved the signed copy as {}.", files::label(&path)).into(),
-                            );
+                            // The signed copy opens to look at, as every file Medley makes.
+                            if let Some(original) =
+                                self.books.open.as_ref().map(|open| open.path.clone())
+                            {
+                                let suggested = files::free_name(&original, "signed", "pdf");
+                                self.open_draft(
+                                    ui,
+                                    super::jobs::Draft {
+                                        path,
+                                        suggested,
+                                        original: Some(original),
+                                    },
+                                );
+                            }
                         }
                         Err(error) => ui.set_browser_status(error.into()),
                     }
@@ -1051,9 +1087,10 @@ impl Library {
                 let signed = std::panic::catch_unwind(|| {
                     let bytes = files::read_document(&path, LARGEST_PDF)?;
                     let out = crate::media::pdf_sign::sign(bytes, &kept, &at)?;
-                    let target = files::free_name(&path, "signed", "pdf");
-                    files::publish_copy(&target, &out, &path)?;
-                    Ok(target)
+                    let stem = files::free_name(&path, "signed", "pdf")
+                        .file_stem()
+                        .map_or_else(|| "signed".into(), |s| s.to_string_lossy().into_owned());
+                    files::write_draft(&stem, "pdf", &out)
                 })
                 .unwrap_or_else(|_| Err("This PDF broke the signing.".into()));
                 let _ = news.send(News::Signed(placing, signed));
@@ -1063,6 +1100,79 @@ impl Library {
             books.set_saving(false);
             ui.set_browser_status("The signed copy could not be started.".into());
         }
+    }
+
+    /// Opens a PDF Medley made, kept as a draft, in the reader, with Save, Save as… and Discard
+    /// over it; a draft opened before and not saved goes.
+    pub(in super::super) fn open_draft(&mut self, ui: &Main, draft: super::jobs::Draft) {
+        if let Some(old) = self.books.draft.take()
+            && old.path != draft.path
+        {
+            let _ = std::fs::remove_file(&old.path);
+        }
+        let books = ui.global::<Books>();
+        books.set_draft(files::label(&draft.suggested).into());
+        books.set_draft_over(draft.original.is_some());
+        let path = draft.path.clone();
+        self.books.draft = Some(draft);
+        ui.invoke_close_tools();
+        self.read_book(ui, path);
+    }
+
+    /// Save (`over`: in the place of the PDF it was made from, which goes to the trash) or
+    /// Save as… (where the person chooses) the draft open in the reader.
+    fn save_draft(&mut self, ui: &Main, over: bool) {
+        let Some(draft) = self.books.draft.as_ref() else {
+            return;
+        };
+        let (path, suggested, original) = (
+            draft.path.clone(),
+            draft.suggested.clone(),
+            draft.original.clone(),
+        );
+        let news = self.books.news.clone();
+        ui.set_browser_status("Saving…".into());
+        let started = std::thread::Builder::new()
+            .name("viewer-draft-save".into())
+            .spawn(move || {
+                thumbnails::wait_while_held();
+                let saved = (|| -> Result<Option<PathBuf>, String> {
+                    let bytes = files::read_document(&path, LARGEST_PDF)?;
+                    if over {
+                        let original = original.ok_or("This PDF was made new: Save as….")?;
+                        files::replace_via_trash(&original, &bytes, crate::platform::trash::trash)?;
+                        return Ok(Some(original));
+                    }
+                    let Some(chosen) = files::choose_new_kind("pdf", "PDF document", &suggested)?
+                    else {
+                        return Ok(None);
+                    };
+                    files::publish_copy(&chosen, &bytes, &path)?;
+                    Ok(Some(chosen))
+                })();
+                match saved {
+                    Ok(Some(saved)) => {
+                        let _ = news.send(News::DraftSaved(Ok(saved)));
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        let _ = news.send(News::DraftSaved(Err(error)));
+                    }
+                }
+            });
+        if started.is_err() {
+            ui.set_browser_status("Saving could not start.".into());
+        }
+    }
+
+    /// Discard: the draft goes, and the reader with it.
+    fn discard_draft(&mut self, ui: &Main) {
+        if let Some(draft) = self.books.draft.take() {
+            let _ = std::fs::remove_file(&draft.path);
+        }
+        ui.global::<Books>().set_draft("".into());
+        ui.set_browser_status("The PDF that was made is discarded.".into());
+        self.show_pane(ui, super::organize::Pane::Photos);
     }
 
     fn export_notes(&mut self, ui: &Main) {
@@ -1167,6 +1277,25 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     on!(on_export_notes, |library, ui| library.export_notes(&ui));
+    on!(on_save_draft, |library, ui, over| library
+        .save_draft(&ui, over));
+    on!(on_discard_draft, |library, ui| library.discard_draft(&ui));
+    {
+        let (weak, state) = (ui.as_weak(), state.clone());
+        ui.on_open_draft(move |path, suggested, original| {
+            if let Some(ui) = weak.upgrade() {
+                let original = (!original.is_empty()).then(|| PathBuf::from(original.as_str()));
+                state.borrow_mut().open_draft(
+                    &ui,
+                    super::jobs::Draft {
+                        path: PathBuf::from(path.as_str()),
+                        suggested: PathBuf::from(suggested.as_str()),
+                        original,
+                    },
+                );
+            }
+        });
+    }
     on!(on_sign_page, |library, ui| library.ask_signature(&ui));
     on!(on_text_action, |library, ui, action, from, to| library
         .text_action(&ui, action, from, to));

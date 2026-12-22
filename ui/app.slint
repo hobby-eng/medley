@@ -734,6 +734,9 @@ export component Main inherits Window {
     callback command-key(string, bool, bool, bool, bool) -> bool;
     // What only the window can do, for the registry's commands.
     public function show-compress-pdf() { compress-pdf-popup.show(); }
+    // A file the tools made opens to look at: their dialogs close.
+    callback open-draft(string, string, string);
+    public function close-tools() { compress-pdf-popup.close(); pdf-pages-popup.close(); photos-pdf-popup.close(); }
     public function show-pdf-pages() { pdf-pages-popup.show(); }
     public function show-photos-pdf() { photos-pdf-popup.show(); }
     public function show-rename-all() { if root.browser-rows.length > 0 { rename-all-popup.show(); } }

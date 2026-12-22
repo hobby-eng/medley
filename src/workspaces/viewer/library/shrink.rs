@@ -1,7 +1,11 @@
 //! A PDF's menu, Compress PDF…: a smaller copy of the PDF chosen, made by `media::pdf_compress`
 //! on a thread of its own and saved beside it under a free name; the PDF itself never changes.
 //! Nothing is read or written while StegoCode is open.
-use super::{Library, Main, io::thumbnails, jobs::Job};
+use super::{
+    Library, Main,
+    io::thumbnails,
+    jobs::{Draft, Job, Report},
+};
 use crate::files;
 use crate::media::pdf_compress::{self, Pictures};
 use crate::workspaces::viewer::PdfShrink;
@@ -81,8 +85,8 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             3 => Asked::Size(size * (100 - value.min(99)) / 100),
             _ => Asked::Pictures(LEVELS[usize::try_from(shrink.get_level()).unwrap_or(1).min(2)]),
         };
-        job.start(&ui, "viewer-pdf-shrink", show, move |stop, say| {
-            make(&path, size, asked, stop, say)
+        job.start(&ui, "viewer-pdf-shrink", show, move |stop, report| {
+            make(&path, size, asked, stop, report)
         });
     });
 }
@@ -93,13 +97,14 @@ fn show(ui: &Main, busy: bool, line: &str) {
     shrink.set_status(line.into());
 }
 
-/// Makes the smaller copy and saves it beside the PDF; says what came of it.
+/// Makes the smaller copy and opens it as a draft to look at, which Save puts in the PDF's
+/// place and Save as… where the person chooses; says what came of it.
 fn make(
     path: &std::path::Path,
     size: u64,
     asked: Asked,
     stop: &AtomicBool,
-    say: &dyn Fn(String),
+    report: &Report,
 ) -> Result<String, String> {
     thumbnails::wait_while_held();
     let stopped = || stop.load(Ordering::Relaxed) || thumbnails::held();
@@ -110,7 +115,7 @@ fn make(
             &bytes,
             target,
             &|n| {
-                say(format!(
+                report.line(format!(
                     "Trying step {} of {}…",
                     n + 1,
                     pdf_compress::STEPS.len()
@@ -128,12 +133,20 @@ fn make(
             "This PDF is already as small as Medley can make it: no copy was written.".into(),
         );
     }
-    let copy: PathBuf = files::free_name(path, "compressed", "pdf");
-    files::publish_copy(&copy, &made.bytes, path)?;
+    let suggested: PathBuf = files::free_name(path, "compressed", "pdf");
+    let stem = suggested
+        .file_stem()
+        .map_or_else(|| "compressed".into(), |s| s.to_string_lossy().into_owned());
+    let draft = files::write_draft(&stem, "pdf", &made.bytes)?;
+    report.open(Draft {
+        path: draft,
+        suggested,
+        original: Some(path.to_path_buf()),
+    });
     let smaller = 100 - new * 100 / size.max(1);
     let mut said = format!(
-        "Saved {}: {} → {}, {smaller}% smaller.",
-        files::label(&copy),
+        "Made it {} → {}, {smaller}% smaller: it is open to look at; Save replaces the PDF, \
+         Save as… chooses where the copy goes.",
         files::size_text(size),
         files::size_text(new)
     );

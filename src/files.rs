@@ -651,6 +651,43 @@ pub fn free_name(source: &Path, suffix: &str, extension: &str) -> PathBuf {
 }
 
 /// A name in `folder` that is free now: `stem.extension`, else `stem-2.extension` and on.
+/// Keeps `bytes` as a draft: a file Medley made that the person has not saved yet, in Medley's
+/// own cache folder, which only this account reads; drafts a day old or more go first.
+#[cfg_attr(
+    not(feature = "books"),
+    allow(dead_code, reason = "drafts open in the reader of books")
+)]
+pub fn write_draft(stem: &str, extension: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    let folder = base_folder(BaseFolder::Cache)
+        .ok_or("There is no cache folder to keep the draft in.")?
+        .join("medley")
+        .join("drafts");
+    owner::folder(&folder)?;
+    if let Ok(entries) = std::fs::read_dir(&folder) {
+        for entry in entries.flatten() {
+            let old = entry
+                .metadata()
+                .ok()
+                .and_then(|meta| meta.modified().ok())
+                .and_then(|time| std::time::SystemTime::now().duration_since(time).ok())
+                .is_some_and(|age| age > std::time::Duration::from_secs(24 * 3600));
+            if old {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+    let path = free_name_in(&folder, stem, extension);
+    owner::replace(&path, bytes, owner::Flush::Synced)?;
+    Ok(path)
+}
+
+/// Whether `path` is a draft kept by [`write_draft`].
+#[cfg(all(test, feature = "books"))]
+pub fn is_draft(path: &Path) -> bool {
+    path.parent()
+        .is_some_and(|folder| folder.ends_with("medley/drafts"))
+}
+
 pub fn free_name_in(folder: &Path, stem: &str, extension: &str) -> PathBuf {
     let name = |n: u32| {
         if n == 1 {

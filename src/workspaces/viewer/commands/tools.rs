@@ -134,10 +134,12 @@ pub(super) const ENTRIES: &[Entry] = &[
              each line's translation over the line, in its place and height, on a new copy of \
              the photo at its full size beside it; the photo stays as it is. For a PDF the row \
              reads Make searchable PDF…: each page that shows no text yet is drawn at about 300 \
-             dots an inch and read, and a copy, book-ocr.pdf, is written beside it with the lines \
-             laid on the pages as text that is not drawn, so the pages look as before while a \
-             reader finds, chooses and copies the text; every byte of the book stays, and an \
-             encrypted, damaged or certified PDF is refused.",
+             dots an inch and read, and a copy is made with the lines laid on the pages as text \
+             that is not drawn, so the pages look as before while a reader finds, chooses and \
+             copies the text; every byte of the book stays. The copy opens in the reader to \
+             look at, not saved yet: Save puts it in the place of the PDF (which goes to the \
+             trash), Save as… where you choose, Discard drops it. An encrypted, damaged or \
+             certified PDF is refused.",
         ),
         ..Entry::new(Command::RecognizeText, "Recognize text…")
     },

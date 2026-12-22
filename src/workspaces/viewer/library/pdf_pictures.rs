@@ -2,7 +2,11 @@
 //! Poppler into a new folder beside it, and Make PDF from photos… puts the chosen photos into one
 //! PDF beside the first, a page each. Neither changes a file it reads, and nothing is read or
 //! written while StegoCode is open.
-use super::{Library, Main, io::thumbnails, jobs::Job};
+use super::{
+    Library, Main,
+    io::thumbnails,
+    jobs::{Job, Report},
+};
 use crate::files;
 use crate::media::pdf::{self, Layout, Page, Photo};
 #[cfg(feature = "books")]
@@ -75,8 +79,8 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             let chosen = dialog.get_chosen().to_string();
             let png = dialog.get_format() == 1;
             let dpi = [72, 150, 300][usize::try_from(dialog.get_sharpness()).unwrap_or(1).min(2)];
-            job.start(&ui, "viewer-pdf-pages", show_pages, move |stop, say| {
-                save_pages(&path, &chosen, png, dpi, stop, say)
+            job.start(&ui, "viewer-pdf-pages", show_pages, move |stop, report| {
+                save_pages(&path, &chosen, png, dpi, stop, &|line| report.line(line))
             });
         });
     }
@@ -112,9 +116,12 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             (Some(paper), true) => Layout::Turned(paper),
             (Some(paper), false) => Layout::On(paper),
         };
-        job.start(&ui, "viewer-photos-pdf", show_photos, move |stop, say| {
-            make_pdf(&photos, layout, stop, say)
-        });
+        job.start(
+            &ui,
+            "viewer-photos-pdf",
+            show_photos,
+            move |stop, report| make_pdf(&photos, layout, stop, report),
+        );
     });
 }
 
@@ -229,12 +236,13 @@ fn new_folder(path: &Path) -> Result<PathBuf, String> {
     Err("No free folder name was found beside the PDF.".into())
 }
 
-/// Puts the photos into one PDF beside the first, a page each.
+/// Puts the photos into one PDF, a page each, and opens it as a draft to look at: Save as…
+/// offers the first photo's folder and name.
 fn make_pdf(
     photos: &[PathBuf],
     layout: Layout,
     stop: &AtomicBool,
-    say: &dyn Fn(String),
+    report: &Report,
 ) -> Result<String, String> {
     thumbnails::wait_while_held();
     let stopped = || stop.load(Ordering::Relaxed) || thumbnails::held();
@@ -250,7 +258,7 @@ fn make_pdf(
         if stopped() {
             return Err("Stopped: no PDF was written.".into());
         }
-        say(format!("Adding photo {} of {}…", done + 1, photos.len()));
+        report.line(format!("Adding photo {} of {}…", done + 1, photos.len()));
         let picture = super::io::read_upright(path, PHOTO_SIDE)?;
         let mut jpeg = Vec::new();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
@@ -276,17 +284,55 @@ fn make_pdf(
     if stopped() {
         return Err("Stopped: no PDF was written.".into());
     }
-    let target = files::free_name(first, "photos", "pdf");
-    files::publish_copy(&target, &bytes, first)?;
+    let suggested = files::free_name(first, "photos", "pdf");
+    let pages = if photos.len() == 1 {
+        "1 page".to_owned()
+    } else {
+        format!("{} pages", photos.len())
+    };
+    deliver(&bytes, first, suggested, &pages, report)
+}
+
+/// The PDF made: opened as a draft to look at, where the reader shows it.
+#[cfg(feature = "books")]
+use super::jobs::Draft;
+
+#[cfg(feature = "books")]
+fn deliver(
+    bytes: &[u8],
+    _first: &std::path::Path,
+    suggested: PathBuf,
+    pages: &str,
+    report: &Report,
+) -> Result<String, String> {
+    let stem = suggested
+        .file_stem()
+        .map_or_else(|| "photos".into(), |s| s.to_string_lossy().into_owned());
+    let draft = files::write_draft(&stem, "pdf", bytes)?;
+    report.open(Draft {
+        path: draft,
+        suggested,
+        original: None,
+    });
     Ok(format!(
-        "Saved {} with {}.",
-        files::label(&target),
-        if photos.len() == 1 {
-            "1 page".to_owned()
-        } else {
-            format!("{} pages", photos.len())
-        }
+        "Made a PDF of {pages}: it is open to look at; Save as… chooses where it goes."
     ))
+}
+
+/// The PDF made, where no reader shows it: Save as… asks at once where it goes.
+#[cfg(not(feature = "books"))]
+fn deliver(
+    bytes: &[u8],
+    first: &std::path::Path,
+    suggested: PathBuf,
+    pages: &str,
+    _report: &Report,
+) -> Result<String, String> {
+    let Some(chosen) = files::choose_new_kind("pdf", "PDF document", &suggested)? else {
+        return Ok("No PDF was saved.".into());
+    };
+    files::publish_copy(&chosen, bytes, first)?;
+    Ok(format!("Saved the PDF of {pages} as {}.", chosen.display()))
 }
 
 #[cfg(all(test, feature = "books"))]
@@ -311,15 +357,24 @@ mod tests {
         }
         let photo = folder.join("photo.png");
         image::RgbImage::new(60, 30).save(&photo).unwrap();
+        let (report, drafts) = super::super::jobs::gathered();
         let said = make_pdf(
             &[photo.clone(), photo.clone()],
             Layout::Turned(Page::A4),
             &stop,
-            &|_| {},
+            &report,
         )
         .unwrap();
         assert!(said.contains("2 pages"), "{said}");
-        let made = std::fs::read(folder.join("photo-photos.pdf")).unwrap();
+        // The PDF is a draft to look at, not a file beside the photos.
+        assert!(!folder.join("photo-photos.pdf").exists());
+        let drafts = drafts();
+        let [draft] = drafts.as_slice() else {
+            panic!("one draft: {drafts:?}");
+        };
+        assert!(files::is_draft(draft));
+        let made = std::fs::read(draft).unwrap();
+        std::fs::remove_file(draft).unwrap();
         assert_eq!(
             lopdf::Document::load_mem(&made).unwrap().get_pages().len(),
             2

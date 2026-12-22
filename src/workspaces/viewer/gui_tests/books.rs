@@ -343,16 +343,35 @@ fn books_list_open_turn_and_keep_their_place() -> Outcome {
             assert!((books.get_sign_x() - x).abs() < 0.2, "where it stood");
             books.invoke_save_signed();
             assert!(books.get_saving(), "one copy at a time");
-            let signed = base.join("zz-paper-signed.pdf");
+            // The signed copy opens as a draft to look at, with Save, Save as… and Discard;
+            // nothing is written beside the book.
             wait(&ui, "the signed copy", |ui| {
-                !ui.global::<Books>().get_signing() && signed.is_file()
+                let books = ui.global::<Books>();
+                !books.get_signing() && books.get_draft() == "zz-paper-signed.pdf"
             })?;
-            assert!(std::fs::read(&signed)?.starts_with(&pdf), "an update added");
+            assert!(
+                ui.global::<Books>().get_draft_over(),
+                "Save may replace the book"
+            );
+            assert!(!base.join("zz-paper-signed.pdf").exists());
+            let drafts = crate::files::base_folder(crate::files::BaseFolder::Cache)
+                .ok_or("no cache folder")?
+                .join("medley/drafts");
+            let draft = std::fs::read_dir(&drafts)?
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| path.to_string_lossy().contains("zz-paper-signed"))
+                .max_by_key(|path| std::fs::metadata(path).and_then(|m| m.modified()).ok())
+                .ok_or("no draft")?;
+            assert!(std::fs::read(&draft)?.starts_with(&pdf), "an update added");
             assert_eq!(
                 std::fs::read(base.join("zz-paper.pdf"))?,
                 pdf,
                 "the book stays"
             );
+            ui.global::<Books>().invoke_discard_draft();
+            assert!(!draft.exists(), "Discard takes the draft away");
+            assert_eq!(ui.global::<Books>().get_draft(), "");
             // The signatures kept for the test go.
             ui.invoke_show_signature(0);
             while ui.get_signature_list().row_count() > 0 {
