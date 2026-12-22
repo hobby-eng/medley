@@ -1049,9 +1049,9 @@ already done in Settings.
 
 ## Asked by the owner on 2026-12-21, not done yet
 
-- StegoCode opens dark while Medley is light: start it in Medley's theme (light, dark, gray).
-- The owner weighs StegoCode without the root password it asks to raise the memory lock: say
-  what is lost (secrets may reach swap or hibernation under memory pressure) after checking how
+- Done (9a44d17, StegoCode 2490d4e): StegoCode opens in Medley's theme (light, dark, gray).
+- Answered (StegoCode README 78c0c23, "Why StegoCode asks for the root password"): the owner
+  weighed StegoCode without the root password it asks to raise the memory lock: what is lost (secrets may reach swap or hibernation under memory pressure) after checking how
   much StegoCode locks against the default limit.
 
 - Done in part: the menus leave out the picture rows for a video, track, book or PDF and name
@@ -1067,8 +1067,8 @@ already done in Settings.
   Convert…, Join images…, Clean metadata…, Edit metadata…), with a video's own rows (Keep this
   frame, Turn the video, Play in its program); a book's says Book information…, Copy book; a PDF
   Copy file; a photo keeps Image information… and Copy image.
-- Properties… of a video stays at "Reading the file…": its structure reader does not answer for
-  video. Show the container's facts there (length, picture, codecs, sound, bitrate, dates).
+- Done (e69d8b0): Properties… of a video stayed at "Reading the file…": its structure reader did not
+  answer for video. Show the container's facts there (length, picture, codecs, sound, bitrate, dates).
 - Turn a video by a chosen angle (90°, 180°, 270°, or any): kept for that file, so it shows
   turned from then on, and Save turned copy… writes a turned copy beside it, the original
   untouched.
