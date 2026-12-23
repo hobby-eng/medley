@@ -104,7 +104,11 @@ fn filter(ui: &Main) {
 pub(super) fn add_hash(ui: &Main, hash: String) {
     let info = ui.global::<Info>();
     let mut rows: Vec<PropertyRow> = info.get_rows().iter().collect();
-    if rows.is_empty() || rows.iter().any(|row| row.label == "SHA-256") {
+    if rows.is_empty()
+        || rows
+            .iter()
+            .any(|row| row.tab == FILE && row.label == "SHA-256")
+    {
         return;
     }
     // The File tab's rows come first.

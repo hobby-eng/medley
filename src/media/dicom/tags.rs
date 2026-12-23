@@ -1,6 +1,6 @@
 //! Every element of a DICOM file as text, for Properties: its name where the standard's usual
 //! ones hold it, its number, and its value; a sequence's elements follow it, set in by depth.
-use super::{Element, Header, ITEM, ITEM_END, MOST_DEPTH, Reader, SEQUENCE_END, Tag, text};
+use super::{Element, Header, ITEM, ITEM_END, Items, MOST_DEPTH, Reader, Tag, text};
 
 /// One element as Properties lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -269,16 +269,29 @@ fn add(rows: &mut Vec<Row>, element: &Element<'_>, little: bool, group: &str, de
         None => "Element",
     };
     let kind = element.kind.or(known.map(|(_, kind, _)| **kind));
+    // Where the file writes no types out, a sequence of a stated length is known by its name,
+    // or by starting with an item's own mark.
+    let unnamed = element.value.filter(|value| {
+        element.kind.is_none()
+            && (kind == Some(*b"SQ") || known.is_none() && starts_item(value, little))
+    });
+    let items = unnamed.map(|data| Items {
+        data,
+        explicit: false,
+        little,
+    });
+    let inside = element.inside.as_ref().or(items.as_ref());
     let at = rows.len();
     rows.push(Row {
         group: group.to_owned(),
         label: label(element.tag, name, depth),
         value: element
             .value
+            .filter(|_| inside.is_none())
             .map(|value| shown(value, kind, little))
             .unwrap_or_default(),
     });
-    let Some(inside) = &element.inside else {
+    let Some(inside) = inside else {
         return;
     };
     let mut reader = Reader {
@@ -320,11 +333,20 @@ fn add(rows: &mut Vec<Row>, element: &Element<'_>, little: bool, group: &str, de
     };
 }
 
+/// Whether a value starts as the items of a sequence do.
+fn starts_item(value: &[u8], little: bool) -> bool {
+    let mut reader = Reader {
+        data: value,
+        at: 0,
+        little,
+    };
+    reader.peek_tag() == Some(ITEM) && reader.take(8).is_some()
+}
+
 /// The length of the next item of a sequence, `None` at its end.
 fn item(reader: &mut Reader<'_>) -> Option<u32> {
     let tag = reader.tag()?;
     let length = reader.u32()?;
-    debug_assert!(tag == ITEM || tag == SEQUENCE_END || tag.0 != 0xFFFE || tag == ITEM_END);
     (tag == ITEM).then_some(length)
 }
 
@@ -500,6 +522,42 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    #[test]
+    fn a_sequence_of_a_stated_length_is_followed_without_written_types() {
+        let implicit = |tag: Tag, value: &[u8]| {
+            let mut bytes = tag.0.to_le_bytes().to_vec();
+            bytes.extend(tag.1.to_le_bytes());
+            bytes.extend(u32::try_from(value.len()).unwrap().to_le_bytes());
+            bytes.extend(value);
+            bytes
+        };
+        let instance = implicit((0x0008, 0x1155), b"1.2.3\0");
+        let mut file = vec![0_u8; 128];
+        file.extend(b"DICM");
+        file.extend([2, 0, 0x10, 0]);
+        file.extend(b"UI");
+        file.extend(18_u16.to_le_bytes());
+        file.extend(b"1.2.840.10008.1.2\0");
+        // One the names hold, and a private one known by its item.
+        file.extend(implicit((0x0008, 0x1140), &implicit(ITEM, &instance)));
+        file.extend(implicit((0x0009, 0x1001), &implicit(ITEM, &instance)));
+        let rows: Vec<(String, String)> = list(&file)
+            .into_iter()
+            .skip(1)
+            .map(|row| (row.label, row.value))
+            .collect();
+        let row = |label: &str, value: &str| (label.to_owned(), value.to_owned());
+        assert_eq!(
+            rows,
+            [
+                row("Referenced image (0008,1140)", "(1 item)"),
+                row("› Referenced SOP instance (0008,1155) · item 1", "1.2.3"),
+                row("Private (0009,1001)", "(1 item)"),
+                row("› Referenced SOP instance (0008,1155) · item 1", "1.2.3"),
+            ]
+        );
     }
 
     #[test]

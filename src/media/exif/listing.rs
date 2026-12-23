@@ -26,6 +26,10 @@ const USER_COMMENT: u16 = 0x9286;
 const MOST_VALUES: usize = 64;
 /// The most bytes of an undefined value or a text shown.
 const MOST_BYTES: usize = 1024;
+/// The most characters of a longer text shown, and the most of its bytes looked at: every tag
+/// of a crafted file may point at the same long text.
+const MOST_SHOWN: usize = 4096;
+const MOST_READ: usize = 16 * 1024;
 
 /// Every tag of the block, directory by directory, in the block's order.
 pub fn listing(block: &[u8]) -> Vec<Tag> {
@@ -73,6 +77,9 @@ fn shown(tiff: &Tiff<'_>, entry: &Entry) -> (String, bool) {
         return (String::new(), false);
     };
     if entry.tag == USER_COMMENT && matches!(entry.kind, 1 | 7) {
+        if bytes.len() > MOST_READ {
+            return (format!("({} bytes)", bytes.len()), false);
+        }
         // A comment of several lines shows on one, so it stays as it is.
         let lines = tiff
             .comment_text(entry)
@@ -86,8 +93,14 @@ fn shown(tiff: &Tiff<'_>, entry: &Entry) -> (String, bool) {
     match entry.kind {
         2 => {
             // Cameras pad their texts with zero bytes; those end the text.
-            let end = bytes.iter().rposition(|b| *b != 0).map_or(0, |at| at + 1);
-            let text = &bytes[..end];
+            let read = &bytes[..bytes.len().min(MOST_READ)];
+            let end = read.iter().rposition(|b| *b != 0).map_or(0, |at| at + 1);
+            if read.len() < bytes.len() || end > MOST_SHOWN {
+                let shown = String::from_utf8_lossy(&read[..end.min(MOST_SHOWN)]);
+                let shown = shown.replace('\0', " | ");
+                return (format!("{shown}… ({} bytes)", bytes.len()), false);
+            }
+            let text = &read[..end];
             let one = !text.contains(&0) && text.len() <= MOST_BYTES;
             let shown = String::from_utf8_lossy(text).replace('\0', " | ");
             let whole = one && std::str::from_utf8(text).is_ok() && !shown.contains(['\n', '\r']);
@@ -492,6 +505,23 @@ const INTEROP: &[(u16, &str)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_text_shows_its_start_and_stays_as_it_is() {
+        // One directory with a description of 100 000 letters.
+        let mut block = b"II*\0\x08\0\0\0\x01\0".to_vec();
+        block.extend(0x010E_u16.to_le_bytes());
+        block.extend(2_u16.to_le_bytes());
+        block.extend(100_000_u32.to_le_bytes());
+        block.extend(26_u32.to_le_bytes());
+        block.extend(0_u32.to_le_bytes());
+        block.resize(100_026, b'x');
+        let tags = listing(&block);
+        assert_eq!(tags.len(), 1);
+        assert!(!tags[0].editable);
+        assert!(tags[0].value.ends_with("x… (100000 bytes)"));
+        assert!(tags[0].value.len() < 5000);
+    }
 
     #[test]
     fn text_reads_back_as_a_value_of_the_tags_own_type() {

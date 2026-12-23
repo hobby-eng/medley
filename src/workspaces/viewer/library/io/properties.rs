@@ -45,6 +45,8 @@ pub(in crate::workspaces::viewer::library) const IMAGE: &str = "Image";
 
 /// The longest value of the metadata tabs shown, in characters.
 const MOST_VALUE: usize = 4096;
+/// The longest name of a value shown, in characters.
+const MOST_NAME: usize = 200;
 
 /// The section of each camera fact the details panel shows; facts not named here belong to the
 /// image.
@@ -230,7 +232,11 @@ fn metadata(path: &Path, bytes: &[u8]) -> Vec<Line> {
                 .strip_prefix("EXIF · ")
                 .map(str::to_owned)
                 .unwrap_or(item.group);
-            (group, item.name, cut(item.value))
+            (
+                group,
+                cut(item.name, MOST_NAME),
+                cut(item.value, MOST_VALUE),
+            )
         });
         grouped(&mut lines, tab, rows);
     }
@@ -253,9 +259,9 @@ fn grouped(
     }
 }
 
-/// A value cut where it is longer than a window shows usefully.
-fn cut(value: String) -> String {
-    match value.char_indices().nth(MOST_VALUE) {
+/// A text cut where it is longer than `most` characters.
+fn cut(value: String, most: usize) -> String {
+    match value.char_indices().nth(most) {
         Some((at, _)) => format!("{}… ({} bytes)", &value[..at], value.len()),
         None => value,
     }

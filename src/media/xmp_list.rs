@@ -17,6 +17,8 @@ pub struct Property {
 
 /// The most properties listed.
 const MOST: usize = 4096;
+/// The longest path of a property, in bytes: a packet with a longer one is left as it is.
+const LONGEST: usize = 1024;
 /// The deepest nesting followed.
 const DEEPEST: usize = 64;
 
@@ -63,6 +65,9 @@ pub fn properties(xml: &str) -> Option<Vec<Property>> {
             if !open.parent && !is_container(&open.name) && open.name != "rdf:Description" {
                 let text = &xml[open.content..start];
                 let path = path_of(&stack, &open);
+                if path.len() > LONGEST {
+                    return None;
+                }
                 if !text.trim().is_empty() || !path.is_empty() {
                     found.push(Property {
                         path,
@@ -119,6 +124,9 @@ pub fn properties(xml: &str) -> Option<Vec<Property>> {
                 path.push('/');
             }
             path.push_str(attribute);
+            if path.len() > LONGEST || found.len() > MOST {
+                return None;
+            }
             found.push(Property {
                 path,
                 value: super::xmp::unescape(&xml[range.clone()]),
@@ -241,6 +249,19 @@ mod tests {
 <!-- a comment -->
 <exif:Flash rdf:parseType="Resource" xmlns:exif="http://ns.adobe.com/exif/1.0/"><exif:Fired>False</exif:Fired></exif:Flash>
 </rdf:Description></rdf:RDF></x:xmpmeta>"#;
+
+    #[test]
+    fn a_crafted_packet_costs_no_more_than_its_size() {
+        // Many `&` that end nothing are read in one pass.
+        let ampersands = "&".repeat(4_000_000);
+        let xml = format!("<rdf:RDF><a:b>{ampersands}</a:b></rdf:RDF>");
+        let found = properties(&xml).unwrap();
+        assert_eq!(found[0].value.len(), ampersands.len());
+        // A long name is not copied once for each attribute.
+        let attributes: String = (0..5000).map(|n| format!(" p:a{n}='1'")).collect();
+        let xml = format!("<a:{}{attributes}/>", "n".repeat(1_000_000));
+        assert_eq!(properties(&xml), None);
+    }
 
     #[test]
     fn every_property_with_a_value_is_listed_with_its_place() {

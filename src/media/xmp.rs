@@ -888,7 +888,8 @@ pub(crate) fn unescape(text: &str) -> String {
     while let Some(at) = rest.find('&') {
         out.push_str(&rest[..at]);
         let tail = &rest[at..];
-        let Some(end) = tail.find(';').filter(|end| *end <= 10) else {
+        // Looked for only as far as an entity reaches, however many `&` a text holds.
+        let Some(end) = tail.bytes().take(11).position(|b| b == b';') else {
             out.push('&');
             rest = &tail[1..];
             continue;
