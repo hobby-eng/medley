@@ -160,6 +160,8 @@ component PhotoCell inherits Rectangle {
     in property <PhotoRow> photo;
     // Its place in the list, which a drag carries.
     in property <int> index: -1;
+    // Its thumbnail, or the frame of its video while that plays in it.
+    out property <image> picture: root.index >= 0 && Playback.peek == root.index ? Playback.peek-frame : root.photo.thumb;
     in property <bool> chosen;
     // A click, with Ctrl and Shift as they were held when the button went down.
     callback clicked(bool, bool);
@@ -275,6 +277,7 @@ export component Gallery inherits FocusScope {
     // A scroll bar's width stays reserved, so the column count never depends on it.
     property <length> usable: root.width - 2 * root.pad - 14px;
     property <length> wanted: root.view == 4 ? 340px : 216px;
+    changed view => { Playback.chosen(); }
     out property <int> columns: root.tiles ? Math.max(1, Math.floor((root.usable + root.gap) / (root.wanted + root.gap))) : 1;
     property <length> tile: (root.usable - (root.columns - 1) * root.gap) / root.columns;
     property <length> picture: Math.round(root.tile * 0.625 / 1px) * 1px;
@@ -296,13 +299,13 @@ export component Gallery inherits FocusScope {
     }
     key-pressed(e) => {
         if root.rows.length == 0 || e.modifiers.control || e.modifiers.alt || e.modifiers.meta { return reject; }
+        // A video under way goes back or on ten seconds with the arrows.
+        if Playback.playing && root.view == 3 && (e.text == Key.LeftArrow || e.text == Key.RightArrow) { Playback.skip(e.text == Key.LeftArrow ? -10 : 10); return accept; }
         if e.text == Key.RightArrow { root.go(root.selected + 1); return accept; }
         if e.text == Key.LeftArrow { root.go(root.selected - 1); return accept; }
         // The large photo has no lines: up and down step through the photos.
         if e.text == Key.DownArrow { if root.view == 3 { root.go(root.selected + 1); } else { root.go-lines(1, 0); } return accept; }
         if e.text == Key.UpArrow { if root.view == 3 { root.go(root.selected - 1); } else { root.go-lines(-1, 0); } return accept; }
-        // A video under way goes back or on ten seconds with the arrows.
-        if Playback.playing && root.view == 3 && (e.text == Key.LeftArrow || e.text == Key.RightArrow) { Playback.skip(e.text == Key.LeftArrow ? -10 : 10); return accept; }
         // Space plays or pauses a video in Preview.
         if e.text == " " && root.view == 3 && root.selected >= 0 && root.selected < root.rows.length && root.rows[root.selected].kind == 3 && Playback.available { Playback.toggle(); return accept; }
         // The large photo of many frames leaves Page Up and Page Down to step through them.
@@ -526,7 +529,7 @@ export component Gallery inherits FocusScope {
                             clicked(ctrl, shift) => { root.pick(self.index, ctrl, shift); }
                             double-clicked => { root.open(self.index); }
                             context(x, y) => { root.context(self.index, x, y); }
-                            Image { x: 8px; y: 8px; width: parent.width - 16px; height: root.picture - 8px; source: tile.photo.thumb; image-fit: contain; }
+                            Image { x: 8px; y: 8px; width: parent.width - 16px; height: root.picture - 8px; source: tile.picture; image-fit: contain; }
                             Caption { x: 10px; y: root.picture + 8px; height: 18px; width: parent.width - 20px; text: tile.photo.name; color: Theme.text; font-size: 13px; }
                             Caption { x: 10px; y: root.picture + 28px; height: 16px; width: parent.width - 20px; text: tile.photo.format + " · " + tile.photo.dims; font-size: 11px; }
                         }
@@ -541,7 +544,7 @@ export component Gallery inherits FocusScope {
                         HorizontalLayout {
                             padding: 8px;
                             spacing: 12px;
-                            Image { width: 72px; source: item.photo.thumb; image-fit: contain; }
+                            Image { width: 72px; source: item.picture; image-fit: contain; }
                             VerticalLayout {
                                 alignment: center;
                                 spacing: 4px;
@@ -564,7 +567,7 @@ export component Gallery inherits FocusScope {
                             HorizontalLayout {
                                 horizontal-stretch: 1;
                                 spacing: 10px;
-                                VerticalLayout { alignment: center; Image { width: 48px; height: 32px; source: row.photo.thumb; image-fit: contain; } }
+                                VerticalLayout { alignment: center; Image { width: 48px; height: 32px; source: row.picture; image-fit: contain; } }
                                 Caption { text: row.photo.name; color: Theme.text; font-size: 13px; horizontal-stretch: 1; }
                             }
                             Caption { text: row.photo.format; width: 96px; }

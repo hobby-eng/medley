@@ -1078,33 +1078,20 @@ already done in Settings.
 ## Asked by the owner on 2026-12-22
 
 Full check of every item against the code: notes/beta/TODO-AUDIT.md (113 parts not done, 17 in
-part). Asked today, in the order taken:
+part). Asked today, in the order taken; done since: the view bar, Sort and Group alike, Compare with
+one photo, Library in place of Browse, Properties' tabs, Save into the file for Edit metadata and
+Clean metadata, a chosen video playing in its thumbnail:
 
-- Done here, not yet committed: the view bar at the top; Sort and Group alike (same rows and
-  names: Name, Kind, Date taken, Date modified, File size, File type, Path, Resolution,
-  Orientation, Aspect ratio; Group a menu with Date taken and Date modified submenus; sort by
-  Kind); a video's shown size from its MP4 track turn, so videos sort and group by orientation;
-  DICOM structure no longer called TIFF; Esc leaves the editor asking Save, Don't save or Keep
-  editing; Rotate and flip out of the photo's right-click menu.
 - The name of Then by: the owner chooses (offered: If equal, by; Ties by; Next by; Secondary sort).
-- A video thumbnail plays muted about a second after it is selected, one at a time; none when
-  several are selected.
 - Turn many videos at once (Batch): portrait and landscape, lossless where FFmpeg allows, as copies.
-- Browse becomes Library: Go to (Photos, Albums, Collections, Tags, Dates, People, Map, Music,
-  Books, with Alt+1…9), then Albums, Collections and Playlists, each with New…, Rename…, Merge
-  into and Delete… (albums also Move to collection), then Favorites and Find missing photos….
-- Medical first set: ruler, angle and area in mm, CT windows, every DICOM tag with search.
+- Medical first set: ruler, angle and area in mm, CT windows (every DICOM tag with search is done,
+  in Properties).
 - Compare the Dash Desktop Wallet's look with Medley's dark theme; a fourth theme like it.
 - Rule for every action that makes or changes a file: the result opens at once where it can be
   seen (the PDF in the reader, the photo, the new folder), kept in a private temporary place,
   with Save as… (folder and name chosen) and Discard; nothing is saved silently beside the
   original. First: Make PDF from photos, then Compress PDF, Make searchable PDF, Save pages as
   pictures, Save signed copy, and the other tools that write a file.
-- Compare with one photo chosen opens Compare with that photo only; the second side offers
-  Choose a photo to compare…, never a photo not chosen.
-- Image information… removed: Properties… (Alt+Enter or I) is its one row.
-- Properties gets tabs that only show, never edit: File, Image, EXIF, XMP, Other (IPTC and the
-  rest), and for DICOM every tag.
 - Rule (the owner's): a copy never overwrites an existing file; there is no rule against saving
   into the file itself, and what the user changes the user may save over it. Every window that changes a file offers Save (into the file itself) and Save as…
   (folder and name chosen), asking first where Settings says so, as the editor's Save does:

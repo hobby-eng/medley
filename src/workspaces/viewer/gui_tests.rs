@@ -15,6 +15,7 @@ mod menus;
 mod music;
 #[cfg(feature = "ocr")]
 mod ocr;
+mod playing;
 #[cfg(all(feature = "music", feature = "books"))]
 mod shelves;
 mod split;

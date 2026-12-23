@@ -220,6 +220,7 @@ export component Main inherits Window {
     // A click on a photo with Ctrl and Shift as they were held; the marks of the selection.
     callback browser-pick(int, bool, bool);
     in property <int> browser-marked;
+    changed browser-marked => { Playback.chosen(); }
     callback select-all();
     callback select-none();
     callback invert-selection();

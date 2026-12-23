@@ -16,6 +16,11 @@ export global Playback {
     // How fast it plays, 1 its own pace, and how loud, 0 to 1.
     in property <float> speed: 1;
     in-out property <float> volume: 1;
+    // The thumbnail that plays its video without sound, by its place in the list, -1 for none,
+    // and its frame. `chosen` says that another file, or another view, was chosen.
+    in property <int> peek: -1;
+    in property <image> peek-frame;
+    callback chosen();
     callback toggle();
     // Goes back or on by this many seconds.
     callback skip(float);

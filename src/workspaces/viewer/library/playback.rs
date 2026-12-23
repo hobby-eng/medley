@@ -6,6 +6,8 @@
 //! window then takes up. Pause and a seek stop FFmpeg and start it again from the place asked;
 //! another file chosen, another view or workspace, the window closing or StegoCode opening
 //! stops the video.
+pub(super) mod peek;
+
 use super::{Main, Playback};
 use slint::{ComponentHandle, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
 use std::{
@@ -110,6 +112,10 @@ struct Player {
     /// How fast it plays, 1 the video's own pace, and how loud.
     speed: f64,
     loudness: Loudness,
+    /// Its picture alone plays, no sound player started.
+    silent: bool,
+    /// The largest frame, each way.
+    largest: u32,
 }
 
 impl Default for Player {
@@ -122,11 +128,22 @@ impl Default for Player {
             coming: None,
             speed: 1.0,
             loudness: Loudness::default(),
+            silent: false,
+            largest: LARGEST,
         }
     }
 }
 
 impl Player {
+    /// A player without sound, of frames at most `largest` pixels each way.
+    fn silent(largest: u32) -> Self {
+        Self {
+            silent: true,
+            largest,
+            ..Self::default()
+        }
+    }
+
     /// A player for the video at `path`, standing at its start, as fast and as loud as the one
     /// before.
     fn new(path: PathBuf, before: &Self) -> Self {
@@ -134,6 +151,8 @@ impl Player {
             path: Some(path),
             speed: before.speed,
             loudness: before.loudness.clone(),
+            silent: before.silent,
+            largest: before.largest,
             ..Self::default()
         }
     }
@@ -167,13 +186,14 @@ impl Player {
         self.running = None;
         self.at = from;
         let known = self.shape;
-        let (speed, loudness) = (self.speed, self.loudness.clone());
+        let (speed, largest) = (self.speed, self.largest);
+        let loudness = (!self.silent).then(|| self.loudness.clone());
         let slot: Slot = Arc::default();
         let given = slot.clone();
         let spawned = std::thread::Builder::new()
             .name("viewer-video-start".into())
             .spawn(move || {
-                let shape = known.unwrap_or_else(|| measure(&path));
+                let shape = known.unwrap_or_else(|| measure(&path, largest));
                 // A start no longer wanted opens nothing.
                 if Arc::strong_count(&given) == 1 {
                     return;
@@ -249,17 +269,19 @@ impl Player {
         *self = Self {
             speed: self.speed,
             loudness: self.loudness.clone(),
+            silent: self.silent,
+            largest: self.largest,
             ..Self::default()
         };
     }
 }
 
 /// The video's frame size and length in seconds: from `ffprobe` and the container.
-fn measure(path: &std::path::Path) -> ((u32, u32), f64) {
+fn measure(path: &std::path::Path, largest: u32) -> ((u32, u32), f64) {
     let facts = crate::media::video::facts(path).unwrap_or_default();
     let size = crate::platform::video::shape(path).map_or_else(
-        || frame_size(facts.width, facts.height),
-        |(width, height)| frame_size(Some(width), Some(height)),
+        || frame_size(facts.width, facts.height, largest),
+        |(width, height)| frame_size(Some(width), Some(height), largest),
     );
     let seconds = facts.seconds.or_else(|| {
         let length = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
@@ -272,16 +294,16 @@ fn measure(path: &std::path::Path) -> ((u32, u32), f64) {
     )
 }
 
-/// Starts FFmpeg from `from` seconds with the sound player before it, and the threads that
-/// carry the frames and the sound.
+/// Starts FFmpeg from `from` seconds with the sound player before it, none without a `loudness`,
+/// and the threads that carry the frames and the sound.
 fn begin(
     path: &std::path::Path,
     from: f64,
     size: (u32, u32),
     speed: f64,
-    loudness: Loudness,
+    loudness: Option<Loudness>,
 ) -> Result<Running, String> {
-    let mut speaker = open_speaker();
+    let mut speaker = loudness.as_ref().and_then(|_| open_speaker());
     let playing = crate::platform::video::play(path, from, size, speaker.is_some(), speed);
     let mut playing = match playing {
         Ok(playing) => playing,
@@ -310,7 +332,7 @@ fn begin(
         .name("viewer-video".into())
         .spawn(move || read_frames(frames, size, &shared))
         .map_err(|e| format!("The video could not start: {e}"))?;
-    if let (Some(mut sound), Some(mut input)) = (sound, input) {
+    if let (Some(mut sound), Some(mut input), Some(loudness)) = (sound, input, loudness) {
         // Ends when FFmpeg or the sound player is stopped, whichever comes first.
         let _ = std::thread::Builder::new()
             .name("viewer-video-sound".into())
@@ -410,19 +432,19 @@ fn read_frames(mut frames: impl Read, (width, height): (u32, u32), shared: &Shar
 
 /// The size frames are made at: the video's own proportions within the largest frame, even
 /// numbers each way, as FFmpeg's scalers like them.
-fn frame_size(width: Option<u32>, height: Option<u32>) -> (u32, u32) {
+fn frame_size(width: Option<u32>, height: Option<u32>, largest: u32) -> (u32, u32) {
     let (Some(width), Some(height)) = (width.filter(|w| *w > 0), height.filter(|h| *h > 0)) else {
-        return (LARGEST, LARGEST * 9 / 16);
+        return (largest, largest * 9 / 32 * 2);
     };
-    let scale = (f64::from(LARGEST) / f64::from(width.max(height))).min(1.0);
+    let scale = (f64::from(largest) / f64::from(width.max(height))).min(1.0);
     let even = |side: u32| {
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
-            reason = "a side between 2 and LARGEST"
+            reason = "a side between 2 and the largest"
         )]
         let scaled = (f64::from(side) * scale).round() as u32;
-        (scaled / 2 * 2).clamp(2, LARGEST)
+        (scaled / 2 * 2).clamp(2, largest)
     };
     (even(width), even(height))
 }
@@ -665,12 +687,16 @@ mod tests {
 
     #[test]
     fn frames_keep_the_video_proportions_within_the_largest() {
-        assert_eq!(frame_size(Some(1920), Some(1080)), (1280, 720));
-        assert_eq!(frame_size(Some(1080), Some(1920)), (720, 1280));
-        assert_eq!(frame_size(Some(640), Some(480)), (640, 480));
-        assert_eq!(frame_size(Some(641), Some(361)), (640, 360));
-        assert_eq!(frame_size(None, Some(10)), (1280, 720));
-        assert_eq!(frame_size(Some(3), Some(1)), (2, 2), "never below two");
+        assert_eq!(frame_size(Some(1920), Some(1080), LARGEST), (1280, 720));
+        assert_eq!(frame_size(Some(1080), Some(1920), LARGEST), (720, 1280));
+        assert_eq!(frame_size(Some(640), Some(480), LARGEST), (640, 480));
+        assert_eq!(frame_size(Some(641), Some(361), LARGEST), (640, 360));
+        assert_eq!(frame_size(None, Some(10), LARGEST), (1280, 720));
+        assert_eq!(
+            frame_size(Some(3), Some(1), LARGEST),
+            (2, 2),
+            "never below two"
+        );
     }
 
     /// A second of FFmpeg's test picture starts on its thread: its size and length are found,

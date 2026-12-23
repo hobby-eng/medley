@@ -325,6 +325,7 @@ impl Library {
         ui.set_edit_zoom(1.0);
         ui.set_edit_peek(false);
         forget_selection(ui);
+        ui.global::<Playback>().invoke_chosen();
         if let Some(path) = &self.selected {
             let shown = path.to_string_lossy().into_owned();
             ui.set_browser_status(shown.clone().into());
@@ -1218,6 +1219,17 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
         (files::kind_of(&path) == Some(files::FileKind::Video)).then_some(path)
     });
     ui.global::<Playback>().set_available(playback::available());
+    // The video chosen alone plays in its thumbnail.
+    let library = state.clone();
+    if playback::available() {
+        playback::peek::wire(ui, move |ui| {
+            let library = library.try_borrow().ok()?;
+            let path = library.chosen_path(ui)?;
+            // A file the listing chose by itself does not play.
+            let alone = library.chosen && library.marked().len() < 2;
+            (alone && files::kind_of(&path) == Some(files::FileKind::Video)).then_some(path)
+        });
+    }
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_open_recent(move |index| {
         let Some(ui) = weak.upgrade() else { return };

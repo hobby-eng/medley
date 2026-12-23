@@ -13,7 +13,8 @@ reads their metadata, edits them, keeps albums and collections, and saves or con
 also includes the [StegoCode](https://github.com/hobby-eng/stegocode) workspace for hiding
 encrypted text or files in JPEG photos, a map of where photos were taken, a music player, a
 reading mode for books and, where FFmpeg is installed, video played in Preview with its sound
-(Play or Space, Pause, a bar to go elsewhere, Stop). Editing video, documents, the plugins and
+(Play or Space, Pause, a bar to go elsewhere, Stop); chosen alone in the list, it plays without
+sound in its thumbnail after a second. Editing video, documents, the plugins and
 cloud sync follow the [Roadmap](docs/ROADMAP.md).
 
 [Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) ·
