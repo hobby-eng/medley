@@ -43,6 +43,17 @@ fn the_video_chosen_alone_plays_in_its_thumbnail() -> Outcome {
         let playback = ui.global::<Playback>();
         pass(Duration::from_millis(1500));
         assert_eq!(playback.get_peek(), -1, "nothing plays until one is chosen");
+        // A click on the file the listing chose by itself plays it, but not under a list of
+        // albums.
+        ui.invoke_browser_pick(0, false, false);
+        wait(&ui, "the file the listing chose to play", |ui| {
+            ui.global::<Playback>().get_peek() == 0
+        })?;
+        ui.invoke_run(Command::BrowseAlbums);
+        wait(&ui, "the playing to stop under the albums", |ui| {
+            ui.global::<Playback>().get_peek() == -1
+        })?;
+        ui.invoke_run(Command::BrowsePhotos);
         ui.invoke_browser_pick(1, false, false);
         assert_eq!(playback.get_peek(), -1, "nor at once");
         wait(&ui, "the second video to play", |ui| {

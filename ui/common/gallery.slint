@@ -300,7 +300,7 @@ export component Gallery inherits FocusScope {
     key-pressed(e) => {
         if root.rows.length == 0 || e.modifiers.control || e.modifiers.alt || e.modifiers.meta { return reject; }
         // A video under way goes back or on ten seconds with the arrows.
-        if Playback.playing && root.view == 3 && (e.text == Key.LeftArrow || e.text == Key.RightArrow) { Playback.skip(e.text == Key.LeftArrow ? -10 : 10); return accept; }
+        if Playback.playing && !Playback.paused && root.view == 3 && (e.text == Key.LeftArrow || e.text == Key.RightArrow) { Playback.skip(e.text == Key.LeftArrow ? -10 : 10); return accept; }
         if e.text == Key.RightArrow { root.go(root.selected + 1); return accept; }
         if e.text == Key.LeftArrow { root.go(root.selected - 1); return accept; }
         // The large photo has no lines: up and down step through the photos.

@@ -286,6 +286,11 @@ impl Library {
             self.chosen = true;
         }
         if self.selected == path {
+            // A click on the file the listing chose, or on a video that ended, plays it.
+            let playback = ui.global::<Playback>();
+            if interactive && playback.get_peek() < 0 {
+                playback.invoke_chosen();
+            }
             if interactive
                 && !self.preview_ready
                 && let Some(path) = path
