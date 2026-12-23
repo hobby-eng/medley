@@ -5,6 +5,8 @@
 //! Medley is not a medical device: this is a viewer and an organizer, never for diagnosis.
 //! Every length a file states is checked against the bytes there, and the memory the picture
 //! needs against the limit.
+pub mod tags;
+
 use image::{DynamicImage, GrayImage, RgbImage};
 
 /// File name extensions of DICOM files, in lowercase.
@@ -554,7 +556,9 @@ struct Pixels<'a> {
 struct Header<'a> {
     syntax: Syntax,
     little: bool,
-    values: Vec<(Tag, &'a [u8])>,
+    /// The file's own group, and everything else before the pixels.
+    meta: Vec<Element<'a>>,
+    values: Vec<Element<'a>>,
     rows: Option<u16>,
     columns: Option<u16>,
     pixels: Option<Pixels<'a>>,
@@ -572,11 +576,16 @@ impl<'a> Header<'a> {
             little: true,
         };
         let mut uid = String::new();
+        let mut meta = Vec::new();
         while reader.peek_group() == Some(0x0002) {
-            let (tag, value) = reader.element(true, 0)?.ok_or(SHORT)?;
-            if tag == SYNTAX {
-                uid = text(value.unwrap_or_default());
+            if meta.len() > MOST_ELEMENTS {
+                return Err("The DICOM file has too many elements.".into());
             }
+            let element = reader.element(true, 0)?.ok_or(SHORT)?;
+            if element.tag == SYNTAX {
+                uid = text(element.value.unwrap_or_default());
+            }
+            meta.push(element);
         }
         let (syntax, little) = Syntax::of(&uid);
         reader.little = little;
@@ -584,6 +593,7 @@ impl<'a> Header<'a> {
         let mut header = Self {
             syntax,
             little,
+            meta,
             values: Vec::new(),
             rows: None,
             columns: None,
@@ -601,12 +611,10 @@ impl<'a> Header<'a> {
                 break;
             }
             // What was read before an element cut by the end of the bytes read stays.
-            let Ok(Some((tag, value))) = reader.element(explicit, 0) else {
+            let Ok(Some(element)) = reader.element(explicit, 0) else {
                 break;
             };
-            if let Some(value) = value {
-                header.values.push((tag, value));
-            }
+            header.values.push(element);
         }
         header.rows = header.number_u16(ROWS);
         header.columns = header.number_u16(COLUMNS);
@@ -616,8 +624,8 @@ impl<'a> Header<'a> {
     fn value(&self, tag: Tag) -> Option<&'a [u8]> {
         self.values
             .iter()
-            .find(|(known, _)| *known == tag)
-            .map(|(_, value)| *value)
+            .filter(|element| element.tag == tag)
+            .find_map(|element| element.value)
     }
 
     /// A text value, trimmed, the first of several.
@@ -661,8 +669,23 @@ fn text(value: &[u8]) -> String {
         .collect()
 }
 
-/// One element read: its tag and its value, `None` for a sequence passed over.
-type Element<'a> = (Tag, Option<&'a [u8]>);
+/// One element read.
+struct Element<'a> {
+    tag: Tag,
+    /// Its type, where the file writes types out.
+    kind: Option<[u8; 2]>,
+    /// Its value; `None` for a sequence.
+    value: Option<&'a [u8]>,
+    /// The items of a sequence, passed over.
+    inside: Option<Items<'a>>,
+}
+
+/// The bytes of a sequence's items and how they are coded.
+struct Items<'a> {
+    data: &'a [u8],
+    explicit: bool,
+    little: bool,
+}
 
 /// A reader of a DICOM data set that fails, never panics, at the end of the bytes.
 struct Reader<'a> {
@@ -708,7 +731,7 @@ impl<'a> Reader<'a> {
         self.peek_tag().map(|(group, _)| group)
     }
 
-    /// One element: its tag and its value, `None` for a sequence, which is passed over whole.
+    /// One element; a sequence is passed over whole.
     fn element(&mut self, explicit: bool, depth: usize) -> Result<Option<Element<'a>>, String> {
         let Some(tag) = self.tag() else {
             return Ok(None);
@@ -745,17 +768,45 @@ impl<'a> Reader<'a> {
             // Unknown contents of no stated length are implicit little-endian, whatever the
             // file's own coding.
             let little = std::mem::replace(&mut self.little, true);
+            let from = self.at;
             let read = self.sequence(false, length, depth);
             self.little = little;
             read?;
-            return Ok(Some((tag, None)));
+            return Ok(Some(self.passed(tag, kind, from, false, true)));
         }
         if length == u32::MAX || kind == Some(*b"SQ") {
+            let from = self.at;
             self.sequence(explicit, length, depth)?;
-            return Ok(Some((tag, None)));
+            return Ok(Some(self.passed(tag, kind, from, explicit, self.little)));
         }
         let length = usize::try_from(length).map_err(|_| SHORT.to_owned())?;
-        Ok(Some((tag, Some(self.take(length).ok_or(SHORT)?))))
+        Ok(Some(Element {
+            tag,
+            kind,
+            value: Some(self.take(length).ok_or(SHORT)?),
+            inside: None,
+        }))
+    }
+
+    /// The sequence `tag` whose items ran from `from` to here.
+    fn passed(
+        &self,
+        tag: Tag,
+        kind: Option<[u8; 2]>,
+        from: usize,
+        explicit: bool,
+        little: bool,
+    ) -> Element<'a> {
+        Element {
+            tag,
+            kind,
+            value: None,
+            inside: Some(Items {
+                data: self.data.get(from..self.at).unwrap_or_default(),
+                explicit,
+                little,
+            }),
+        }
     }
 
     /// A sequence passed over: of `length` bytes, or with no length to its end mark.
@@ -930,6 +981,34 @@ mod tests {
             "{shown:?}"
         );
         assert!(shown.contains(&("Modality".into(), "CT".into())));
+        let listed = tags::list(&bytes);
+        let value = |label: &str| {
+            listed
+                .iter()
+                .find(|row| row.label == label)
+                .map(|row| (row.group.as_str(), row.value.as_str()))
+        };
+        assert_eq!(
+            value("Patient's name (0010,0010)"),
+            Some(("Patient", "Doe^Jane"))
+        );
+        assert_eq!(value("Rows (0028,0010)"), Some(("Picture", "2")));
+        assert_eq!(
+            value("Referenced series (0008,1115)"),
+            Some(("Study", "(1 item)"))
+        );
+        assert_eq!(
+            value("› Referenced SOP class (0008,1150) · item 1"),
+            Some(("Study", "1.2"))
+        );
+        assert_eq!(
+            value("Pixel data (7FE0,0010)"),
+            Some(("Picture", "(8 bytes)"))
+        );
+        // Cut anywhere, what is whole is listed and nothing panics.
+        for end in 0..bytes.len() {
+            tags::list(&bytes[..end]);
+        }
         Ok(())
     }
 

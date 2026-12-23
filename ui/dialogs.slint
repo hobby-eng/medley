@@ -1064,6 +1064,8 @@ export component MetaDialog inherits DialogFrame {
     in property <string> problem;
     // The photo's sidecar is Medley's to write, or there is none yet.
     in property <bool> beside;
+    // The photo has edits not saved yet, which saving over its file would lose.
+    in property <bool> pending;
     callback cancel();
     // Into the photo itself when `true`, else into a new file.
     callback save(bool);
@@ -1071,7 +1073,7 @@ export component MetaDialog inherits DialogFrame {
     VerticalLayout { padding: 20px; spacing: 8px;
         Heading { text: "Edit metadata"; height: 28px; }
         Seg { items: ["Both", "Camera data (EXIF)", "XMP", "Other"]; current <=> root.tab; accessible-role: list; accessible-label: "Which metadata to edit"; }
-        if root.tab == 0: MetaForm { fields <=> root.meta; autofocus: true; save => { root.save(true); } }
+        if root.tab == 0: MetaForm { fields <=> root.meta; autofocus: true; save => { root.save(!root.pending); } }
         // Camera data and XMP: their usual fields, then every value of that standard the file
         // keeps; Other: what is neither.
         if root.tab > 0: ScrollView {
@@ -1081,8 +1083,8 @@ export component MetaDialog inherits DialogFrame {
             VerticalLayout {
                 spacing: 0px;
                 padding-right: 12px;
-                if root.tab == 1: MetaForm { fields <=> root.meta-exif; keywords: false; save => { root.save(true); } }
-                if root.tab == 2: MetaForm { fields <=> root.meta-xmp; place: false; save => { root.save(true); } }
+                if root.tab == 1: MetaForm { fields <=> root.meta-exif; keywords: false; save => { root.save(!root.pending); } }
+                if root.tab == 2: MetaForm { fields <=> root.meta-xmp; place: false; save => { root.save(!root.pending); } }
                 if root.tab < 3: Caption { text: root.tab == 1 ? "Every camera data value the file keeps" : "Every XMP value the file keeps"; height: 34px; font-size: 12px; vertical-alignment: bottom; color: Theme.text; }
                 property <int> count: root.tab == 1 ? root.exif-count : root.tab == 2 ? root.xmp-count : root.other-count;
                 if self.count == 0: Caption {
@@ -1096,7 +1098,7 @@ export component MetaDialog inherits DialogFrame {
                         spacing: 8px;
                         padding-top: 4px;
                         Caption { text: tag.name; width: 200px; overflow: elide; vertical-alignment: center; }
-                        if tag.editable: LineField { text: tag.value; label: tag.name; edited => { root.tag-edited(i, self.text); } accepted => { root.save(true); } }
+                        if tag.editable: LineField { text: tag.value; label: tag.name; edited => { root.tag-edited(i, self.text); } accepted => { root.save(!root.pending); } }
                         if !tag.editable: Caption { text: tag.value == "" ? "—" : tag.value; height: 36px; overflow: elide; vertical-alignment: center; color: Theme.muted; }
                     }
                 }
@@ -1116,12 +1118,13 @@ export component MetaDialog inherits DialogFrame {
         }
         if root.problem != "": Text { text: root.problem; color: Theme.bad; wrap: word-wrap; font-size: 12px; }
         if root.tab != 3: Text { text: "Save writes into the photo itself, its picture byte for byte as it was, and the file as it was goes to the trash; Save as… writes a new file where you choose. Save beside the photo keeps the description, author, copyright and date in its sidecar, photo.jpg.xmp, and the keywords as its tags."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        if root.pending: Text { text: "Save is off while the photo has edits not saved yet; save or undo them first."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         if root.tab == 0 && !root.beside: Text { text: "Save beside the photo is off: another program wrote its sidecar, or its facts are still being read."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         HorizontalLayout { spacing: 8px; alignment: end;
             Action { text: "Cancel"; width: 90px; clicked => { root.cancel(); } }
             if root.tab == 0: Action { text: "Save beside the photo"; width: 170px; available: root.beside; clicked => { root.save-beside(); } }
             Action { text: "Save as…"; width: 100px; clicked => { root.save(false); } }
-            Action { text: "Save"; width: 90px; primary: true; clicked => { root.save(true); } }
+            Action { text: "Save"; width: 90px; primary: true; available: !root.pending; clicked => { root.save(!root.pending); } }
         }
     }
 }

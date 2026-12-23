@@ -95,6 +95,28 @@ pub(super) fn check_properties(ui: &Main) -> Outcome {
     assert_eq!(value("Format"), Some("JPEG"));
     assert!(value("Coding").is_some_and(|c| c.contains("DCT")));
     assert!(value("Size").is_some_and(|s| s.contains("bytes")));
+    // Each standard has its tab, and Find narrows the open one.
+    let info = ui.global::<Info>();
+    let tabs: Vec<String> = info.get_tabs().iter().map(|t| t.to_string()).collect();
+    assert_eq!(tabs, ["File", "Image", "EXIF", "XMP", "Other", "Structure"]);
+    info.set_tab(1);
+    info.set_find("dimen".into());
+    info.invoke_filter();
+    let shown = |info: &Info| -> Vec<String> {
+        info.get_shown()
+            .iter()
+            .map(|row| row.label.to_string())
+            .collect()
+    };
+    assert_eq!(shown(&info), ["Dimensions"]);
+    info.set_tab(2);
+    info.set_find("".into());
+    info.invoke_filter();
+    assert_eq!(shown(&info), ["Note"], "a photo without EXIF says so");
+    assert_eq!(info.get_open().as_str(), "EXIF");
+    info.set_tab(0);
+    info.invoke_filter();
+    assert!(shown(&info).contains(&"SHA-256".to_owned()));
     Ok(())
 }
 

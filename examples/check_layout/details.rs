@@ -32,49 +32,77 @@ fn every_fact(ui: &Main) {
 }
 
 /// Properties of the selected photo, as the image worker sends them.
-fn properties(ui: &Main) {
-    let heading = |label: &str| PropertyRow {
+fn properties(ui: &Main, open: &str) {
+    let heading = |tab: &str, label: &str| PropertyRow {
+        tab: tab.into(),
         heading: true,
         label: label.into(),
         value: "".into(),
     };
-    let row = |label: &str, value: &str| PropertyRow {
+    let row = |tab: &str, label: &str, value: &str| PropertyRow {
+        tab: tab.into(),
         heading: false,
         label: label.into(),
         value: value.into(),
     };
-    ui.global::<Info>()
-        .set_rows(ModelRc::new(VecModel::from(vec![
-            heading("File"),
-            row("Name", "holiday-01.jpg"),
-            row("Folder", "/public/Pictures/2026/Holiday"),
-            row("Size", "2.31 MiB (2 421 337 bytes)"),
-            row("Modified", "2026-04-10 10:31 UTC"),
-            row("Created", "2026-04-10 10:31 UTC"),
-            row("Permissions", "rw-r--r-- (644)"),
-            row("Owner", "ann (1000)"),
-            heading("Image"),
-            row("Dimensions", "4032 × 3024 px (12.2 MP)"),
-            row("Format", "JPEG"),
-            row("JFIF", "1.01"),
-            row("Coding", "Baseline DCT, Huffman"),
-            row("Bits per sample", "8"),
-            row("Colour", "YCbCr, 3 components"),
-            row("Chroma subsampling", "4:2:0"),
-            row("Colour profile", "Embedded"),
-            heading("Camera"),
-            row("Camera make", "Public Camera"),
-            row("Camera model", "X100 Mark II"),
-            row("Exposure time", "1/250 s"),
-            heading("Location"),
-            row("GPS latitude", "46.94809° N"),
-            row("GPS longitude", "7.44744° E"),
-            heading("Author and comments"),
+    let rows = match open {
+        "DICOM" => vec![
+            heading("DICOM", "Patient"),
+            row("DICOM", "Patient's name (0010,0010)", "Doe^Jane"),
+            row("DICOM", "Birth date (0010,0030)", "19700131"),
+            heading("DICOM", "Acquisition"),
+            row("DICOM", "Slice thickness, mm (0018,0050)", "5.000000"),
             row(
+                "DICOM",
+                "› Referenced SOP instance (0008,1155) · item 1",
+                "1.3.6.1.4.1.5962.1.1.1.1.1.20040119072730.12322.1.2.840.113619.2.1.1",
+            ),
+            row(
+                "DICOM",
+                "Pixel spacing, mm (0028,0030)",
+                "0.661468\\0.661468",
+            ),
+        ],
+        _ => vec![
+            heading("Image", "Image"),
+            row("Image", "Dimensions", "4032 × 3024 px (12.2 MP)"),
+            row("Image", "Format", "JPEG"),
+            row("Image", "Coding", "Baseline DCT, Huffman"),
+            row("Image", "Chroma subsampling", "4:2:0"),
+            row("Image", "Colour profile", "Embedded"),
+            heading("Image", "Camera"),
+            row("Image", "Camera make", "Public Camera"),
+            row("Image", "Exposure time", "1/250 s"),
+            heading("Image", "Location"),
+            row("Image", "GPS latitude", "46.94809° N"),
+            row("Image", "GPS longitude", "7.44744° E"),
+            heading("Image", "Author and comments"),
+            row(
+                "Image",
                 "Comment",
                 "Harbour at dawn, with the fishing boats coming back before the market opens",
             ),
-        ])));
+        ],
+    };
+    // The tab's own heading is left out, as Medley does.
+    let shown: Vec<PropertyRow> = rows
+        .iter()
+        .filter(|row| !(row.heading && row.label == open))
+        .cloned()
+        .collect();
+    let tabs: Vec<slint::SharedString> = match open {
+        "DICOM" => vec!["File", "Image", "DICOM", "Structure"],
+        _ => vec!["File", "Image", "EXIF", "XMP", "Other", "Structure"],
+    }
+    .into_iter()
+    .map(Into::into)
+    .collect();
+    let info = ui.global::<Info>();
+    info.set_tab(tabs.iter().position(|tab| tab == open).unwrap_or(0) as i32);
+    info.set_tabs(ModelRc::new(VecModel::from(tabs)));
+    info.set_open(open.into());
+    info.set_rows(ModelRc::new(VecModel::from(rows)));
+    info.set_shown(ModelRc::new(VecModel::from(shown)));
 }
 
 pub(super) const SCREENS: &[Screen] = &[
@@ -85,7 +113,14 @@ pub(super) const SCREENS: &[Screen] = &[
     Screen {
         name: "dialog-properties",
         setup: |ui| {
-            properties(ui);
+            properties(ui, "Image");
+            ui.invoke_run(Command::Properties);
+        },
+    },
+    Screen {
+        name: "dialog-properties-dicom",
+        setup: |ui| {
+            properties(ui, "DICOM");
             ui.invoke_run(Command::Properties);
         },
     },

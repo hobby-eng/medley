@@ -269,6 +269,7 @@ fn write_meta(
             false,
         ));
     };
+    thumbnails::wait_while_held();
     Ok(match files::publish_copy(&target, &copy, path) {
         Ok(()) => (
             format!("Saved {} with the new metadata.", target.display()),
@@ -784,6 +785,7 @@ impl Worker {
                 share::to_clipboard(&events, &name, &session.selected_part(&outlined)?)?;
             }
             Request::ReadMeta(g, path) => {
+                thumbnails::wait_while_held();
                 let found = files::read_preview(&path)
                     .and_then(|bytes| crate::media::annotate::read(&bytes))
                     .map(Box::new);
@@ -1123,7 +1125,7 @@ impl Worker {
             }
             send(&self.events, Event::Preview(g, shown, true))?;
             self.editing = None;
-            // Properties shows the same facts under Structure, as photos show theirs.
+            // The details' Structure shows the same facts, as text.
             let inspection = other::inspection(&path, kind);
             let text = inspection
                 .facts

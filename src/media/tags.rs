@@ -55,6 +55,34 @@ impl Item {
     }
 }
 
+/// Every value of `path`'s metadata to look at, by the standard it belongs to, from the bytes
+/// shown of it: a JPEG's or a PNG's of all three standards, and the camera data of a TIFF and
+/// of most camera raw files. A standard Medley does not read in the format is left out.
+pub fn view(path: &std::path::Path, bytes: &[u8]) -> Vec<(Standard, Vec<Item>)> {
+    let camera = |block: &[u8]| vec![(Standard::Exif, exif_items(block))];
+    if super::raw::is_raw(path) {
+        return super::raw::exif_block(path)
+            .map(|block| camera(&block))
+            .unwrap_or_default();
+    }
+    if matches!(bytes.get(..4), Some(b"II*\0" | b"MM\0*")) {
+        return camera(bytes);
+    }
+    if !super::picture::is_own(path) || !(container::is_jpeg(bytes) || container::is_png(bytes)) {
+        return Vec::new();
+    }
+    let mut items = read(bytes);
+    // Edit metadata's empty row to type a comment into.
+    items.retain(|item| item.key != Key::Comment || !item.value.is_empty());
+    [Standard::Exif, Standard::Xmp, Standard::Other]
+        .into_iter()
+        .map(|standard| {
+            let of = items.iter().filter(|item| item.standard() == standard);
+            (standard, of.cloned().collect())
+        })
+        .collect()
+}
+
 /// The longest JPEG comment or PNG text shown, in bytes; a longer one stays as it is.
 const MOST_TEXT: usize = 4096;
 
@@ -75,15 +103,7 @@ pub fn read(bytes: &[u8]) -> Vec<Item> {
                 "Medley cannot rewrite this camera data safely, so its tags stay as they are.",
             ));
         }
-        for tag in exif::listing(block) {
-            items.push(Item {
-                group: format!("EXIF · {}", dir_name(tag.dir)),
-                name: tag.name,
-                value: tag.value,
-                editable: tag.editable,
-                key: Key::Exif(tag.dir, tag.tag, tag.kind, tag.count),
-            });
-        }
+        items.extend(exif_items(block));
     }
     if let Some(packet) = annotate::own_xmp(bytes) {
         // A PNG that also keeps XMP compressed is not written, nor a packet that is not all
@@ -186,6 +206,20 @@ pub fn write(bytes: &[u8], changes: &[(usize, Item, String)]) -> Result<Vec<u8>,
             .ok_or("The XMP would not fit in one JPEG segment.")?;
     }
     annotate::with_exif(&out, &set, false)
+}
+
+/// Every tag of a block of camera data.
+fn exif_items(block: &[u8]) -> Vec<Item> {
+    exif::listing(block)
+        .into_iter()
+        .map(|tag| Item {
+            group: format!("EXIF · {}", dir_name(tag.dir)),
+            name: tag.name,
+            value: tag.value,
+            editable: tag.editable,
+            key: Key::Exif(tag.dir, tag.tag, tag.kind, tag.count),
+        })
+        .collect()
 }
 
 /// A directory's name as the list shows it.
@@ -398,6 +432,30 @@ mod tests {
 
     fn value(items: &[Item], name: &str) -> String {
         items.iter().find(|i| i.name == name).unwrap().value.clone()
+    }
+
+    #[test]
+    fn a_tiff_shows_its_camera_data_and_a_jpeg_all_three_standards() {
+        let written = |format| {
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::new_rgb8(4, 3)
+                .write_to(&mut bytes, format)
+                .unwrap();
+            bytes.into_inner()
+        };
+        let tiff = view(
+            std::path::Path::new("scan.tif"),
+            &written(image::ImageFormat::Tiff),
+        );
+        assert_eq!(tiff.len(), 1);
+        assert_eq!(tiff[0].0, Standard::Exif);
+        assert!(!tiff[0].1.is_empty());
+        let jpeg = view(
+            std::path::Path::new("photo.jpg"),
+            &written(image::ImageFormat::Jpeg),
+        );
+        assert_eq!(jpeg.len(), 3);
+        assert!(jpeg.iter().all(|(_, items)| items.is_empty()), "{jpeg:?}");
     }
 
     #[test]

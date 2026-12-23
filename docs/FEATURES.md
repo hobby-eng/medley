@@ -96,7 +96,7 @@ File, Import from scanner… scans pages through SANE, on Linux, where a scanner
 
 File menu, Image menu, a photo's menu · keys `Alt+Enter`, `I`
 
-File, Image or a file's menu, Properties (Alt+Enter or I) shows every fact of the file in one window: name, folder, size, dates, permissions and owner; for a photo the pixel size, aspect, the resolution it records with the print size it means and the largest good print at 300 DPI, format, coding (baseline or progressive, subsampling) and colour profile, the camera and exposure, the place, the author, copyright, software and comments; for a video, track or book what it says of itself; and the file structure and SHA-256, which follows a moment after the rest. A click on a value copies it.
+File, Image or a file's menu, Properties (Alt+Enter or I) shows every fact of the file, a kind of them under each tab, to look at and not to change. File: name, folder, size, dates, permissions, owner and SHA-256, which follows a moment after the rest; for a video, track or book what it says of itself too. Image: the pixel size, aspect, the resolution it records with the print size it means and the largest good print at 300 DPI, format, coding (baseline or progressive, subsampling) and colour profile, the camera and exposure, the place, the author, copyright, software and comments. EXIF, XMP and Other: every value the file keeps of each (EXIF also of TIFF and most camera raw files). DICOM: every element of a scan by its name and number, those of its sequences set in. Structure: the parts of the file. Find lists the facts of the open tab that hold what is typed, and a click on a value copies it.
 
 ### Exit
 

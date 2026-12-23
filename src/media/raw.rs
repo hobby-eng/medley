@@ -65,6 +65,15 @@ pub fn facts(path: &Path) -> Facts {
     }
 }
 
+/// The raw file's own camera data as one TIFF block, where it keeps it as one: every form but
+/// Canon's CR3 and Fujifilm's RAF.
+pub fn exif_block(path: &Path) -> Option<Vec<u8>> {
+    let mut head = crate::files::read_head(path, FACTS).ok()?;
+    let number = tiff_number(&head)?;
+    head[2..4].copy_from_slice(&number);
+    Some(head)
+}
+
 /// The camera's preview of a raw file, as a JPEG that carries the raw file's orientation.
 pub fn preview(path: &Path) -> Result<Vec<u8>, String> {
     let head = crate::files::read_head(path, HEAD)?;
@@ -250,21 +259,31 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 /// leave them to their preview's own EXIF block.
 fn exif_in(head: &[u8]) -> Option<exif::Exif> {
     let start = head.get(..head.len().min(FACTS as usize))?;
-    // The same directory under TIFF's own number, so the EXIF reader takes it.
-    let renumbered = |number: [u8; 2]| {
-        let mut start = start.to_vec();
-        start[2..4].copy_from_slice(&number);
-        exif::parse(&start)
-    };
     let boxed = |name: &[u8]| find(start, name).and_then(|at| start.get(at + 4..));
-    match head.get(..4)? {
-        [b'I', b'I', b'*', 0] | [b'M', b'M', 0, b'*'] => exif::parse(head),
-        [b'I', b'I', b'R', b'O' | b'S'] | [b'I', b'I', b'U', 0] => renumbered([b'*', 0]),
-        [b'M', b'M', b'O', b'R'] => renumbered([0, b'*']),
-        _ => match boxed(b"CMT1") {
+    match tiff_number(head) {
+        Some(number) if head[2..4] == number => exif::parse(head),
+        Some(number) => {
+            // The same directory under TIFF's own number, so the EXIF reader takes it.
+            let mut start = start.to_vec();
+            start[2..4].copy_from_slice(&number);
+            exif::parse(&start)
+        }
+        None => match boxed(b"CMT1") {
             Some(camera) => exif::parse_parts(camera, boxed(b"CMT2"), boxed(b"CMT4")),
             None => exif::find_in(start),
         },
+    }
+}
+
+/// TIFF's own number, in the byte order of a file laid out as a TIFF, whatever number the
+/// camera's maker gave it; `None` for a file of another form.
+fn tiff_number(head: &[u8]) -> Option<[u8; 2]> {
+    match head.get(..4)? {
+        [b'I', b'I', b'*', 0] | [b'I', b'I', b'R', b'O' | b'S'] | [b'I', b'I', b'U', 0] => {
+            Some([b'*', 0])
+        }
+        [b'M', b'M', 0, b'*'] | [b'M', b'M', b'O', b'R'] => Some([0, b'*']),
+        _ => None,
     }
 }
 

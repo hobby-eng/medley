@@ -855,9 +855,9 @@ impl Library {
         match (global.get_dialog(), self.organizing.editing.clone()) {
             (1 | 5, _) => {
                 let created = files::utc_text(std::time::SystemTime::now()).unwrap_or_default();
-                // An album made from the photo list holds photos; one made in Browse stands on
+                // An album made from the photo list holds photos; one made elsewhere stands on
                 // the shelf shown.
-                let media = if self.organizing.with_photos {
+                let media = if global.get_browse() == Pane::Photos as i32 {
                     albums::Media::Photos
                 } else {
                     self.organizing.media
@@ -1118,11 +1118,14 @@ impl Library {
             Command::NewAlbum => {
                 // From the photo list a new album takes the chosen photos; from the Albums list it
                 // goes into the collection the list shows.
-                let photos = ui.global::<Organizer>().get_browse() == Pane::Photos as i32;
+                let pane = ui.global::<Organizer>().get_browse();
+                let photos = pane == Pane::Photos as i32;
                 self.organizing.into = if photos {
                     self.chosen_collection(ui)
-                } else {
+                } else if pane == Pane::Albums as i32 {
                     self.organizing.collection.clone()
+                } else {
+                    None
                 };
                 self.organizing.with_photos = photos && !self.targets().is_empty();
                 let category = self.organizing.into == Some(Id::favorites());

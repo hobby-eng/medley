@@ -635,9 +635,13 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
             .filter(|row| row.remove)
             .filter_map(|row| usize::try_from(row.group).ok())
             .filter_map(|index| Group::ALL.get(index).copied())
-            .collect();
+            .collect::<Vec<Group>>();
+        if remove.is_empty() {
+            ui.set_browser_status("Tick at least one group to remove first.".into());
+            return;
+        }
         let choice = Choice {
-            remove,
+            remove: remove.into_iter().collect(),
             orientation: ui.get_keep_orientation(),
         };
         let library = library.borrow();

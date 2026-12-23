@@ -1190,6 +1190,13 @@ impl Session {
     /// Puts `bytes` in the photo's place, the photo itself going to the trash, unless it changed
     /// on disk since it was opened.
     fn replace_original(&self, bytes: &[u8], selection: &AtomicU64) -> Result<(), String> {
+        // Of a camera raw file, a HEIF or a font the bytes here are a picture made of it.
+        if !crate::media::picture::is_own(&self.path) {
+            return Err(format!(
+                "{} is not a file Medley can write in place; save a copy instead.",
+                files::label(&self.path)
+            ));
+        }
         super::io::thumbnails::wait_while_held();
         self.still_selected(selection)?;
         if super::io::stamp_of(&self.path) != self.stamp || self.stamp.is_none() {
@@ -1262,6 +1269,7 @@ impl Session {
         let Some(path) = files::choose_new(extension, &suggested)? else {
             return Ok(());
         };
+        super::io::thumbnails::wait_while_held();
         self.still_selected(selection)?;
         files::publish_copy(&path, bytes, &self.path)?;
         send(

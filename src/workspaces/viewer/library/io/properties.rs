@@ -1,16 +1,50 @@
 //! Every fact Properties shows about the selected photo, in sections: the file, the image and its
-//! coding, the camera, the place, and the author and comments.
+//! coding, the camera, the place, and the author and comments; then every value of the
+//! metadata it keeps, each standard under a tab of its own.
 use crate::files;
-use crate::media::{coding, resolution};
+use crate::media::{coding, dicom, resolution, tags};
 use std::path::Path;
 
 /// One line of Properties: a section heading, or a fact with its label.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::workspaces::viewer::library) struct Line {
+    /// The tab it stands under.
+    pub tab: &'static str,
     pub heading: bool,
     pub label: String,
     pub value: String,
 }
+
+impl Line {
+    fn heading(tab: &'static str, label: impl Into<String>) -> Self {
+        Self {
+            tab,
+            heading: true,
+            label: label.into(),
+            value: String::new(),
+        }
+    }
+    pub(super) fn fact(
+        tab: &'static str,
+        label: impl Into<String>,
+        value: impl Into<String>,
+    ) -> Self {
+        Self {
+            tab,
+            heading: false,
+            label: label.into(),
+            value: value.into(),
+        }
+    }
+}
+
+/// The tab of what the file system says, and of a file that is not a photo.
+pub(in crate::workspaces::viewer::library) const FILE: &str = "File";
+/// The tab of what the picture is; a photo always has it.
+pub(in crate::workspaces::viewer::library) const IMAGE: &str = "Image";
+
+/// The longest value of the metadata tabs shown, in characters.
+const MOST_VALUE: usize = 4096;
 
 /// The section of each camera fact the details panel shows; facts not named here belong to the
 /// image.
@@ -110,11 +144,6 @@ pub(super) fn lines(
             "Format".into(),
             "DICOM, its first frame shown".into(),
         ));
-        facts.extend(
-            crate::media::dicom::details(bytes)
-                .into_iter()
-                .map(|(label, value)| ("DICOM", label, value)),
-        );
     } else if crate::media::psd::is_psd(bytes) {
         facts.push((
             "Image",
@@ -159,18 +188,77 @@ pub(super) fn lines(
         if rows.peek().is_none() {
             continue;
         }
-        lines.push(Line {
-            heading: true,
-            label: section.into(),
-            value: String::new(),
+        let tab = if section == FILE { FILE } else { IMAGE };
+        lines.push(Line::heading(tab, section));
+        lines.extend(rows.map(|(_, label, value)| Line::fact(tab, label, value)));
+    }
+    lines.extend(metadata(path, bytes));
+    lines
+}
+
+/// Every value of the metadata the file keeps, by its standard; a standard that Medley reads in
+/// the format and the file does not use says so.
+fn metadata(path: &Path, bytes: &[u8]) -> Vec<Line> {
+    let mut lines = Vec::new();
+    if dicom::is_dicom(bytes) {
+        lines.push(Line::heading("DICOM", "Summary"));
+        lines.extend(
+            dicom::details(bytes)
+                .into_iter()
+                .map(|(label, value)| Line::fact("DICOM", label, value)),
+        );
+        let rows = dicom::tags::list(bytes).into_iter();
+        grouped(
+            &mut lines,
+            "DICOM",
+            rows.map(|row| (row.group, row.label, row.value)),
+        );
+        return lines;
+    }
+    for (standard, items) in tags::view(path, bytes) {
+        let (tab, none) = match standard {
+            tags::Standard::Exif => ("EXIF", "This file keeps no EXIF."),
+            tags::Standard::Xmp => ("XMP", "This file keeps no XMP."),
+            tags::Standard::Other => ("Other", "This file keeps no comment or text of its own."),
+        };
+        if items.is_empty() {
+            lines.push(Line::fact(tab, "Note", none));
+        }
+        let rows = items.into_iter().map(|item| {
+            let group = item
+                .group
+                .strip_prefix("EXIF · ")
+                .map(str::to_owned)
+                .unwrap_or(item.group);
+            (group, item.name, cut(item.value))
         });
-        lines.extend(rows.map(|(_, label, value)| Line {
-            heading: false,
-            label: label.clone(),
-            value: value.clone(),
-        }));
+        grouped(&mut lines, tab, rows);
     }
     lines
+}
+
+/// Adds rows of a group, a name and a value, with a heading where the group changes.
+fn grouped(
+    lines: &mut Vec<Line>,
+    tab: &'static str,
+    rows: impl Iterator<Item = (String, String, String)>,
+) {
+    let mut last = None;
+    for (group, name, value) in rows {
+        if last.as_ref() != Some(&group) {
+            lines.push(Line::heading(tab, group.clone()));
+            last = Some(group);
+        }
+        lines.push(Line::fact(tab, name, value));
+    }
+}
+
+/// A value cut where it is longer than a window shows usefully.
+fn cut(value: String) -> String {
+    match value.char_indices().nth(MOST_VALUE) {
+        Some((at, _)) => format!("{}… ({} bytes)", &value[..at], value.len()),
+        None => value,
+    }
 }
 
 /// The usual name of a format.
@@ -205,7 +293,7 @@ mod tests {
         let lines = lines(&path, bytes.get_ref(), (40, 30), &camera, false);
         let headings: Vec<&str> = lines
             .iter()
-            .filter(|l| l.heading)
+            .filter(|l| l.heading && [FILE, IMAGE].contains(&l.tab))
             .map(|l| l.label.as_str())
             .collect();
         assert_eq!(headings, ORDER);
@@ -235,6 +323,14 @@ mod tests {
             image_rows.contains(&"Orientation"),
             "other facts belong to the image"
         );
+        for tab in ["EXIF", "XMP", "Other"] {
+            assert!(
+                lines
+                    .iter()
+                    .any(|l| l.tab == tab && l.value.starts_with("This file keeps no")),
+                "{tab}"
+            );
+        }
         let plain = super::lines(&path, bytes.get_ref(), (40, 30), &[], true);
         assert!(!plain.iter().any(|l| l.heading && l.label == "Camera"));
         assert_eq!(

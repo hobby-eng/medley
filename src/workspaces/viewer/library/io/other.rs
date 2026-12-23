@@ -2,7 +2,10 @@
 //! photos; their tile and preview are the cover a book, a track or a video carries, a video's
 //! frame where FFmpeg is installed, else a plain picture of their kind; their details are what
 //! each kind says of itself. They open in their own mode from the list; nothing here edits them.
-use super::Inspection;
+use super::{
+    Inspection,
+    properties::{FILE, Line},
+};
 use crate::files::{self, FileKind};
 use image::{Rgba, RgbaImage};
 use std::collections::VecDeque;
@@ -215,13 +218,21 @@ pub(in crate::workspaces::viewer::library) fn inspection(
         facts.add("Modified", meta.modified().ok().and_then(files::utc_text));
     }
     let facts = facts.0;
+    // Where the file is and whose, as for a photo, after what its kind says of itself.
+    let about = files::details::about(path);
+    let mut properties: Vec<Line> = Vec::new();
+    for (label, value) in facts.iter().chain(&about) {
+        if !properties.iter().any(|line| line.label == *label) {
+            properties.push(Line::fact(FILE, label, value));
+        }
+    }
     Inspection {
         facts,
         more: Vec::new(),
         survey: Default::default(),
         cleanable: false,
         jpeg: false,
-        properties: Vec::new(),
+        properties,
     }
 }
 

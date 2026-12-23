@@ -156,8 +156,13 @@ export component Main inherits Window {
     // What takes the original's place once agreed: 0 the edits, 1 Edit metadata's values, 2 the
     // file without the metadata Clean metadata ticks.
     property <int> replacement;
+    // The photo asked about: another one selected meanwhile is not replaced.
+    property <string> replacement-of;
     function replace-original(what: int) {
         root.replacement = what;
+        root.replacement-of = root.browser-path;
+        // Only the edits' own Save goes on to leave the editor.
+        if what != 0 { root.leave-after-save = false; }
         if root.asks-replace() {
             root.replace-quiet = false;
             replace-popup.show();
@@ -166,7 +171,15 @@ export component Main inherits Window {
         }
     }
     function replace-agreed() {
-        if root.replacement == 1 { root.meta-save(true); }
+        if root.replacement-of != root.browser-path {
+            root.leave-after-save = false;
+            root.browser-status = "Another photo was chosen meanwhile, so nothing was saved.";
+        }
+        // The file is read again after these two, which would lose edits not saved yet.
+        else if root.replacement != 0 && root.edits-pending {
+            root.browser-status = "Save or undo the edits first; nothing was saved.";
+        }
+        else if root.replacement == 1 { root.meta-save(true); }
         else if root.replacement == 2 { root.clean-metadata(true); }
         else { root.edit-save(); }
     }
@@ -1304,6 +1317,7 @@ export component Main inherits Window {
             problem: root.meta-problem;
             tag-edited(index, value) => { root.meta-tag-edited(index, value); }
             beside: root.meta-beside;
+            pending: root.edits-pending;
             cancel => { meta-popup.close(); root.refocus(); }
             save(over) => {
                 root.meta-problem = root.meta-check();
@@ -1467,7 +1481,7 @@ export component Main inherits Window {
             offer-quiet: true;
             quiet <=> root.replace-quiet;
             // Edit metadata comes back with what was typed.
-            cancel => { replace-popup.close(); root.refocus(); if root.replacement == 1 { meta-popup.show(); } }
+            cancel => { replace-popup.close(); root.leave-after-save = false; root.refocus(); if root.replacement == 1 { meta-popup.show(); } }
             confirm => {
                 replace-popup.close();
                 root.refocus();
