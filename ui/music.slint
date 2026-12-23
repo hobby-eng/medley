@@ -101,9 +101,9 @@ export component MusicPane inherits VerticalLayout {
         padding-right: 16px;
         spacing: 8px;
         Caption { text: Music.source != "" ? Music.source : "No music listed"; horizontal-stretch: 1; min-width: 40px; font-size: 12px; }
-        if Music.in-album: Action { text: "Remove from album"; compact: true; available: Music.selected >= 0; clicked => { Music.remove-from-album(); } }
-        if !Music.in-album: Picker { width: 170px; label: "Album"; options: Music.albums; current <=> Music.album-choice; }
-        if !Music.in-album: Action { text: "Add to album"; compact: true; available: Music.selected >= 0; clicked => { Music.add-to-album(); } }
+        if Music.in-album: Action { text: "Remove from playlist"; compact: true; available: Music.selected >= 0; clicked => { Music.remove-from-album(); } }
+        if !Music.in-album: Picker { width: 170px; label: "Playlist"; options: Music.albums; current <=> Music.album-choice; }
+        if !Music.in-album: Action { text: "Add to playlist"; compact: true; available: Music.selected >= 0; clicked => { Music.add-to-album(); } }
     }
     HorizontalLayout {
         height: Theme.control-height + 8px;
@@ -111,8 +111,8 @@ export component MusicPane inherits VerticalLayout {
         padding-right: 16px;
         spacing: 6px;
         Action { text: "Folder…"; compact: true; clicked => { Music.open-folder(); } }
-        Action { text: "Open playlist…"; compact: true; clicked => { Music.open-playlist(); } }
-        Action { text: "Save playlist…"; compact: true; available: Music.tracks.length > 0; clicked => { Music.save-playlist(); } }
+        Action { text: "Open M3U…"; compact: true; clicked => { Music.open-playlist(); } }
+        Action { text: "Save as M3U…"; compact: true; available: Music.tracks.length > 0; clicked => { Music.save-playlist(); } }
         Action { text: "Edit tags…"; compact: true; available: Music.selected >= 0; clicked => { Music.edit-tags(); } }
         Rectangle { horizontal-stretch: 1; }
         Picker { width: 150px; label: "Sort"; options: ["Album", "Title", "Artist", "Year", "Genre", "File name"]; current <=> Music.sort; changed => { Music.order-changed(); } }

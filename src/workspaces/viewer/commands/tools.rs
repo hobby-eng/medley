@@ -12,13 +12,15 @@ fn some_photos(s: &Situation) -> bool {
 /// The manual's text of Clean metadata; the plain JPEG is offered only where StegoCode is built.
 const CLEAN_HELP: &str = if cfg!(feature = "stegocode") {
     "Tools, Clean metadata… lists what the photo carries besides its pixels, by group: the place, \
-     the camera, the dates, the author, captions, previews and more. It saves a copy without the \
-     groups you tick, the image data byte for byte, so the quality stays the same. It also \
+     the camera, the dates, the author, captions, previews and more. Save takes the groups you \
+     tick out of the file itself, the file as it was going to the trash, and Save as… writes a \
+     new one where you choose; the image data stays byte for byte, so the quality does. It also \
      saves a plain JPEG for StegoCode."
 } else {
     "Tools, Clean metadata… lists what the photo carries besides its pixels, by group: the place, \
-     the camera, the dates, the author, captions, previews and more. It saves a copy without the \
-     groups you tick, the image data byte for byte, so the quality stays the same."
+     the camera, the dates, the author, captions, previews and more. Save takes the groups you \
+     tick out of the file itself, the file as it was going to the trash, and Save as… writes a \
+     new one where you choose; the image data stays byte for byte, so the quality does."
 };
 
 /// The manual's text of Settings; the key sequence is there only where StegoCode is built.

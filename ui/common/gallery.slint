@@ -75,10 +75,12 @@ export component Filmstrip inherits ScrollView {
     horizontal-scrollbar-policy: as-needed;
     content-width: Math.max(root.visible-width, 14px + root.rows.length * root.pitch);
     content-height: root.visible-height;
-    init => { root.shown(root.first, root.count); }
+    init => { root.bring-selected(); root.shown(root.first, root.count); }
     changed first => { root.shown(root.first, root.count); }
     changed count => { root.shown(root.first, root.count); }
-    changed selected => {
+    changed selected => { root.bring-selected(); }
+    // Scrolls as far as the chosen photo needs to show whole.
+    function bring-selected() {
         let left = 12px + root.selected * root.pitch;
         if left + root.content-x < 0 {
             root.content-x = Math.min(0px, 12px - left);

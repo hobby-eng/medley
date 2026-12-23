@@ -84,6 +84,7 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         canvas: None,
         canvases: 0,
         compared: std::cell::RefCell::default(),
+        comparing: std::cell::RefCell::default(),
         dropped: Vec::new(),
         to_trash: Vec::new(),
         trashing: std::collections::HashSet::new(),

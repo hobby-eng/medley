@@ -1105,6 +1105,14 @@ const SCREENS: &[Screen] = &[
         setup: |ui| ui.invoke_run(Command::About),
     },
     Screen {
+        name: "compare-one",
+        setup: |ui| {
+            compare(ui, 0);
+            let one = ui.get_compare_photos().row_data(0);
+            ui.set_compare_photos(ModelRc::new(VecModel::from_iter(one)));
+        },
+    },
+    Screen {
         name: "compare-side",
         setup: |ui| compare(ui, 0),
     },

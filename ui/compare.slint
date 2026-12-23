@@ -1,4 +1,5 @@
-// View → Compare: two to four photos side by side, one above the other, the first two under a
+// View → Compare: a photo waiting for another, chosen from the strip of the folder below or from
+// anywhere, then two to four photos side by side, one above the other, the first two under a
 // slider or as their difference. The zoom and place are shared, so the same part of each photo
 // shows, or each photo's own; two photos share their room at a line that drags, with the gap
 // chosen; Save view writes what shows.
@@ -6,6 +7,7 @@ import { CheckBox, Slider } from "std-widgets.slint";
 import { Seg } from "common/widgets.slint";
 import { Theme } from "common/theme.slint";
 import { Action, Caption, Heading, Rule } from "common/browser.slint";
+import { Filmstrip, PhotoRow } from "common/gallery.slint";
 
 // A photo to compare: its preview, its file name and its size in pixels and bytes.
 export struct ComparePhoto { image: image, name: string, info: string }
@@ -89,7 +91,10 @@ component Pane inherits VerticalLayout {
     in property <ComparePhoto> photo;
     in property <CompareView> view;
     in property <length> radius: 6px;
+    // Its × takes the photo out of Compare.
+    in property <bool> removable;
     callback view-changed(float, float, float);
+    callback remove();
     spacing: 6px;
     Rectangle {
         vertical-stretch: 1;
@@ -108,6 +113,16 @@ component Pane inherits VerticalLayout {
         spacing: 8px;
         Caption { text: root.photo.name; color: Theme.text; horizontal-stretch: 1; }
         Caption { text: root.photo.info; horizontal-stretch: 0; }
+        if root.removable: Rectangle {
+            width: 20px;
+            border-radius: 4px;
+            background: out.has-hover ? Theme.hover : transparent;
+            accessible-role: button;
+            accessible-label: "Take " + root.photo.name + " out";
+            accessible-action-default => { root.remove(); }
+            Text { text: "×"; color: Theme.soft; font-size: 15px; horizontal-alignment: center; vertical-alignment: center; }
+            out := TouchArea { mouse-cursor: pointer; clicked => { root.remove(); } }
+        }
     }
 }
 
@@ -132,6 +147,17 @@ export component Compare inherits Rectangle {
     // gap between photos in pixels.
     in-out property <float> share: 0.5;
     in-out property <float> gap: 12;
+    // The photos of the list, which the strip below offers to add, and the one chosen there.
+    in property <[PhotoRow]> rows;
+    in property <int> selected;
+    callback strip-shown(int, int);
+    // Adds a photo of the strip, asks for photos from anywhere, or takes a shown one out.
+    callback add(int);
+    callback choose();
+    callback remove(int);
+    // Add photo… opens the strip; with one photo it is always open.
+    property <bool> adding;
+    property <bool> strip: root.photos.length == 1 || (root.adding && root.photos.length >= 2 && root.photos.length < 4);
     // Changes whenever Compare should take the keys back.
     in property <int> focus-request;
     callback back();
@@ -209,6 +235,8 @@ export component Compare inherits Rectangle {
                     current <=> root.mode;
                 }
                 Rectangle { horizontal-stretch: 1; }
+                if root.photos.length >= 2: Caption { text: root.note; overflow: elide; vertical-alignment: center; }
+                if root.photos.length >= 2 && root.photos.length < 4: Action { text: "Add photo…"; active: root.adding; focus-on-click: false; clicked => { root.adding = !root.adding; } }
             }
             // The zoom, shared or each photo's own, the gap between photos and Save view.
             HorizontalLayout {
@@ -239,7 +267,35 @@ export component Compare inherits Rectangle {
             Rule {}
             room := Rectangle {
                 vertical-stretch: 1;
-                if root.photos.length < 2: Caption { text: root.note; horizontal-alignment: center; wrap: word-wrap; width: Math.min(parent.width, 480px); }
+                if root.photos.length == 0: Caption { text: root.note; horizontal-alignment: center; wrap: word-wrap; width: Math.min(parent.width, 480px); }
+                // One photo, and the place of the other, which is never filled unasked.
+                if root.photos.length == 1: alone := Rectangle {
+                    property <length> half: (self.width - root.gap-px) / 2;
+                    Pane {
+                        x: 0px;
+                        width: alone.half;
+                        height: alone.height;
+                        photo: root.photos[0];
+                        view: root.view-of(0);
+                        view-changed(z, x, y) => { root.set-view(0, z, x, y); }
+                    }
+                    Rectangle {
+                        x: alone.half + root.gap-px;
+                        width: alone.half;
+                        background: Theme.panel;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: Theme.edge;
+                        VerticalLayout {
+                            alignment: center;
+                            padding: 24px;
+                            spacing: 14px;
+                            Text { text: "Click a photo below to compare it with this one."; color: Theme.text; font-size: 14px; horizontal-alignment: center; wrap: word-wrap; }
+                            HorizontalLayout { alignment: center; Action { text: "Choose from another folder…"; focus-on-click: false; clicked => { root.choose(); } } }
+                            if root.note != "": Text { text: root.note; color: Theme.soft; font-size: 12px; horizontal-alignment: center; wrap: word-wrap; }
+                        }
+                    }
+                }
                 // Side by side or one above the other: two photos share the room at a line that
                 // drags; three or four take equal parts.
                 if root.photos.length >= 2 && root.mode < 2: panes := Rectangle {
@@ -260,6 +316,8 @@ export component Compare inherits Rectangle {
                         radius: root.gap > 0 ? 6px : 0px;
                         photo: photo;
                         view: root.view-of(i);
+                        removable: true;
+                        remove => { root.remove(i); }
                         view-changed(z, x, y) => { root.set-view(i, z, x, y); }
                     }
                     // The line between two photos: a band over the gap that drags.
@@ -350,6 +408,18 @@ export component Compare inherits Rectangle {
                     view: { zoom: root.zoom, cx: root.cx, cy: root.cy };
                     view-changed(z, x, y) => { root.zoom = z; root.cx = x; root.cy = y; }
                 }
+            }
+            if root.strip: Rule {}
+            if root.strip: HorizontalLayout {
+                height: 120px;
+                spacing: 12px;
+                Filmstrip {
+                    rows: root.rows;
+                    selected: root.selected;
+                    select(i) => { root.add(i); }
+                    shown(first, count) => { root.strip-shown(first, count); }
+                }
+                if root.photos.length >= 2: VerticalLayout { alignment: center; Action { text: "Other folder…"; focus-on-click: false; clicked => { root.choose(); } } }
             }
         }
     }

@@ -285,7 +285,7 @@ fn every_menu_of_the_menu_bar_fits_a_window_of_the_usual_height() {
         Menu::File,
         Menu::Edit,
         Menu::View,
-        Menu::Browse,
+        Menu::Library,
         Menu::Image,
         Menu::Tools,
     ] {

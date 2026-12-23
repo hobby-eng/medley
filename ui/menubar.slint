@@ -19,7 +19,7 @@ export component MenuBar inherits Rectangle {
         if number == 4 { image-menu.show(); }
         if number == 5 { tools-menu.show(); }
         if number == 6 { help-menu.show(); }
-        if number == 7 { browse-menu.show(); }
+        if number == 7 { library-menu.show(); }
     }
     changed request => {
         if self.request > 0 { root.open(self.request); }
@@ -32,7 +32,7 @@ export component MenuBar inherits Rectangle {
         file-button := MenuButton { text: "File"; clicked => { root.open(1); } }
         edit-button := MenuButton { text: "Edit"; clicked => { root.open(2); } }
         view-button := MenuButton { text: "View"; clicked => { root.open(3); } }
-        browse-button := MenuButton { text: "Browse"; clicked => { root.open(7); } }
+        library-button := MenuButton { text: "Library"; clicked => { root.open(7); } }
         image-button := MenuButton { text: "Image"; clicked => { root.open(4); } }
         tools-button := MenuButton { text: "Tools"; clicked => { root.open(5); } }
         help-button := MenuButton { text: "Help"; clicked => { root.open(6); } }
@@ -55,10 +55,10 @@ export component MenuBar inherits Rectangle {
         close-policy: close-on-click-outside;
         MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { view-menu.close(); MenuRows.chosen(r); } } }
     }
-    browse-menu := PopupWindow {
-        x: browse-button.x; y: root.height; width: 220px;
+    library-menu := PopupWindow {
+        x: library-button.x; y: root.height; width: 260px;
         close-policy: close-on-click-outside;
-        MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { browse-menu.close(); MenuRows.chosen(r); } } }
+        MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { library-menu.close(); MenuRows.chosen(r); } } }
     }
     image-menu := PopupWindow {
         x: image-button.x; y: root.height; width: 260px;

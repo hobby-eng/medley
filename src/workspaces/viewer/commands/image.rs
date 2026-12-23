@@ -196,7 +196,7 @@ pub(super) const ENTRIES: &[Entry] = &[
              violet) and Keep changes, or Delete it; New draws another. Medley keeps them in \
              your account's own settings folder, a file only you can read, and never sends them \
              anywhere. Clear starts the pad again. Add signature lays one on a photo, and \
-             Browse, Books on a page of a PDF with Sign page….",
+             the books, on a page of a PDF with Sign page….",
         ),
         ..Entry::new(Command::Signature, "Signature…")
     },
@@ -206,8 +206,9 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, _| ui.global::<System>().invoke_act(Command::EditMetadata),
         help: Help::Text(
             "Edit or a photo's menu, Edit metadata… changes a JPEG's or PNG's description, \
-             author, copyright, date taken, keywords and place (latitude and longitude) and \
-             writes them into a new copy where you choose, in the camera data and in XMP as the \
+             author, copyright, date taken, keywords and place (latitude and longitude): Save \
+             writes them into the photo itself, the file as it was going to the trash, and Save \
+             as… into a new file where you choose, in the camera data and in XMP as the \
              Metadata Working Group pairs them, the image data byte for byte. The photo's own \
              XMP is updated and keeps every other property and language; the Camera data \
              (EXIF) tab edits the camera data on its own: those fields, then every camera data \
@@ -216,13 +217,13 @@ pub(super) const ENTRIES: &[Entry] = &[
              hexadecimal); the XMP tab does the same for XMP, every property with a value; Other \
              holds what is neither, the JPEG comment and PNG text. Each value that can be written \
              back whole can be changed (not the maker's notes or the thumbnail's), and the \
-             fields and values changed go into one copy. An \
+             fields and values changed are saved together. An \
              emptied camera data tag, comment or PNG text is taken out; an emptied XMP value \
              stays, empty. A value that does not read for its tag keeps the dialog open and says \
              why. IPTC data is kept as it is. Save beside the photo keeps the \
              fields in its sidecar, photo.jpg.xmp, the keywords as its tags, when Medley wrote that sidecar \
-             or there is none. The camera maker's own notes are left out of a copy. The \
-             original never changes.",
+             or there is none. The camera maker's own notes are left out of what is \
+             saved.",
         ),
         ..Entry::new(Command::EditMetadata, "Edit metadata…")
     },

@@ -88,7 +88,8 @@ pub(super) enum Request {
     Save(u64, SaveRequest),
     /// Save the edited photo over the original, which goes to the trash first.
     SaveOver(u64, SaveRequest),
-    Clean(u64, Choice),
+    /// The photo without these groups of metadata: into a new file, or over itself when `true`.
+    Clean(u64, Choice, bool),
     /// Write the plainest JPEG StegoCode takes.
     Plain(u64),
     /// Ask for the folder these photos move into and plan the move; the window shows the plan
@@ -159,6 +160,8 @@ pub(super) enum Request {
     /// Read these photos for comparison `g` and find where the second differs from the first;
     /// the counter moving past `g` stops it.
     Compare(u64, Vec<PathBuf>, Arc<AtomicU64>),
+    /// Asks in the file chooser for photos to add to comparison `g`.
+    ChooseCompare(u64),
     /// Saves Compare's view of these photos, each in its pane, laid out as shown.
     SaveView(
         Vec<PathBuf>,
@@ -172,10 +175,12 @@ pub(super) enum Request {
     /// Find photos with this face on a video: its frame at these seconds, kept for the search.
     #[cfg(feature = "faces")]
     FaceFrame(PathBuf, f64),
-    /// Edit metadata's values: these, by their place in the list, into a new copy; then each
-    /// form's fields the person changed, as it was opened and as it is now, into its standard.
+    /// Edit metadata's values: these, by their place in the list, into the photo itself when
+    /// `true`, else into a new copy; then each form's fields the person changed, as it was opened
+    /// and as it is now, into its standard.
     WriteTags(
         PathBuf,
+        bool,
         Vec<(usize, crate::media::tags::Item, String)>,
         Vec<(
             crate::media::annotate::Fields,
@@ -212,15 +217,19 @@ fn face_frame(video: &std::path::Path, at: f64) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Writes `copy_of` the photo into a new file and says where; `Ok` with the reason when
-/// nothing was written, `Err` only when the chooser itself failed.
+/// Writes `copy_of` the photo `over` it, the photo as it was going to the trash, or into a new
+/// file, and says where, with whether the photo was replaced; `Ok` with the reason when nothing
+/// was written, `Err` only when the chooser itself failed.
 fn write_meta(
     path: &std::path::Path,
+    over: bool,
     copy_of: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>,
-) -> Result<String, String> {
+) -> Result<(String, bool), String> {
+    thumbnails::wait_while_held();
+    let stamp = stamp_of(path);
     let bytes = match files::read_preview(path) {
         Ok(bytes) => bytes,
-        Err(error) => return Ok(error),
+        Err(error) => return Ok((error, false)),
     };
     let extension = if crate::media::container::is_png(&bytes) {
         "png"
@@ -229,19 +238,43 @@ fn write_meta(
     };
     let copy = match copy_of(&bytes) {
         Ok(copy) => copy,
-        Err(error) => return Ok(error),
+        Err(error) => return Ok((error, false)),
     };
+    if over {
+        thumbnails::wait_while_held();
+        let name = files::label(path);
+        if stamp.is_none() || stamp_of(path) != stamp {
+            return Ok((
+                format!("{name} changed on disk meanwhile, so it was not replaced."),
+                false,
+            ));
+        }
+        return Ok(
+            match files::replace_via_trash(path, &copy, crate::platform::trash::trash) {
+                Ok(()) => (
+                    format!(
+                        "Saved the metadata into {name}. The file as it was is in the trash, \
+                         where it can be restored."
+                    ),
+                    true,
+                ),
+                Err(error) => (error, false),
+            },
+        );
+    }
     let suggested = files::free_name(path, "tagged", extension);
     let Some(target) = files::choose_new(extension, &suggested)? else {
-        return Ok("Edit metadata cancelled; nothing was written.".into());
+        return Ok((
+            "Edit metadata cancelled; nothing was written.".into(),
+            false,
+        ));
     };
     Ok(match files::publish_copy(&target, &copy, path) {
-        Ok(()) => format!(
-            "Saved {} with the new metadata; {} is unchanged.",
-            files::label(&target),
-            files::label(path)
+        Ok(()) => (
+            format!("Saved {} with the new metadata.", target.display()),
+            false,
         ),
-        Err(error) => error,
+        Err(error) => (error, false),
     })
 }
 
@@ -349,6 +382,8 @@ pub(super) enum Event {
     Scanned(Box<scan::Scanned>),
     /// The photos of comparison `g`, or why they could not be read.
     Compared(u64, Result<Box<compare::Compared>, String>),
+    /// Photos chosen in the file chooser for comparison `g`, to add to it.
+    CompareChosen(u64, Result<Vec<PathBuf>, String>),
     /// The fields of photo `g` for Edit metadata, or why they cannot be edited.
     Meta(
         u64,
@@ -716,10 +751,10 @@ impl Worker {
                 let events = self.events.clone();
                 self.session(g)?.save_over(request, &selection, &events)?;
             }
-            Request::Clean(g, choice) => {
+            Request::Clean(g, choice, over) => {
                 let selection = self.selection.clone();
                 let events = self.events.clone();
-                self.session(g)?.clean(choice, &selection, &events)?;
+                self.session(g)?.clean(choice, over, &selection, &events)?;
             }
             Request::Plain(g) => {
                 let selection = self.selection.clone();
@@ -754,11 +789,11 @@ impl Worker {
                     .map(Box::new);
                 send(&self.events, Event::Meta(g, path, found))?;
             }
-            Request::WriteTags(path, changes, forms) => {
+            Request::WriteTags(path, over, changes, forms) => {
                 // The values first, by their places in the file as it was read; then each
                 // form's changed fields over what the file holds by then, so a field left alone
                 // never undoes a value changed in the list.
-                let message = write_meta(&path, |bytes| {
+                let (message, replaced) = write_meta(&path, over, |bytes| {
                     let mut written = if changes.is_empty() {
                         bytes.to_vec()
                     } else {
@@ -775,6 +810,9 @@ impl Worker {
                     Ok(written)
                 })?;
                 send(&self.events, Event::Message(message))?;
+                if replaced {
+                    send(&self.events, Event::Replaced(path, 0))?;
+                }
             }
             Request::SplitScans(g) => {
                 let events = self.events.clone();
@@ -845,6 +883,17 @@ impl Worker {
                 }
             }
             Request::Compare(g, paths, current) => compare::start(&self.events, g, paths, current),
+            Request::ChooseCompare(g) => {
+                let events = self.events.clone();
+                std::thread::Builder::new()
+                    .name("viewer-compare-choose".into())
+                    .spawn(move || {
+                        let chosen = files::choose(files::role::PHOTOS, 0)
+                            .map(|paths| paths.into_iter().map(PathBuf::from).collect());
+                        let _ = send(&events, Event::CompareChosen(g, chosen));
+                    })
+                    .map_err(|e| format!("The file chooser could not start: {e}"))?;
+            }
             Request::SaveView(paths, panes, layout) => {
                 let events = self.events.clone();
                 std::thread::Builder::new()

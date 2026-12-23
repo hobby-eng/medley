@@ -424,22 +424,25 @@ export component NameDialog inherits DialogFrame {
     in-out property <string> name;
     in-out property <string> categories;
     in property <string> problem;
+    // The album is one of the Music shelf, a playlist.
+    in property <bool> music;
     callback cancel();
     callback save();
     init => { field.focus-all(); }
     VerticalLayout { padding: 20px; spacing: 12px;
         Heading {
-            text: root.kind == 1 ? "New album" : root.kind == 2 ? "Album" : root.kind == 3 ? "New collection" : root.kind == 4 ? "Collection" : "New favorite category";
+            text: root.kind == 1 ? (root.music ? "New playlist" : "New album") : root.kind == 2 ? (root.music ? "Playlist" : "Album") : root.kind == 3 ? "New collection" : root.kind == 4 ? "Collection" : "New favorite category";
             height: 28px;
         }
         Caption { text: "Name"; height: 16px; font-size: 11px; }
         field := LineField { text <=> root.name; accepted => { root.save(); } }
-        if root.kind <= 2: Caption { text: "Categories of the album, separated with commas"; height: 16px; font-size: 11px; }
+        if root.kind <= 2: Caption { text: (root.music ? "Categories of the playlist" : "Categories of the album") + ", separated with commas"; height: 16px; font-size: 11px; }
         if root.kind <= 2: LineField { text <=> root.categories; accepted => { root.save(); } }
         if root.problem != "": Text { text: root.problem; color: Theme.bad; wrap: word-wrap; font-size: 12px; }
         Text {
             text: root.kind == 3 || root.kind == 4
                 ? "A collection holds albums; its albums stay albums of their own."
+                : root.music ? "A playlist lists tracks where they are: adding one never moves or copies it. Medley keeps the list in ~/.local/share/medley."
                 : "An album lists photos where they are: adding a photo never moves or copies it. Medley keeps the list in ~/.local/share/medley.";
             color: Theme.soft; wrap: word-wrap; font-size: 12px;
         }
@@ -638,7 +641,7 @@ export component SettingsDialog inherits DialogFrame {
             current: root.map-tiles ? 0 : 1;
             changed => { root.map-tiles = self.current == 0; root.map-switched(); }
         }
-        if root.map-online-built: Text { text: "Browse → Map's streets and coast lines come from OpenStreetMap's servers on the internet, which learn which part of the world is shown. A plain grid needs no network."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        if root.map-online-built: Text { text: "The map's streets and coast lines come from OpenStreetMap's servers on the internet, which learn which part of the world is shown. A plain grid needs no network."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         // Shown where this Medley translates and may go online.
         if Translation.online: Caption { text: "Translate online"; height: 16px; font-size: 11px; }
         if Translation.online: Seg {
@@ -1062,12 +1065,13 @@ export component MetaDialog inherits DialogFrame {
     // The photo's sidecar is Medley's to write, or there is none yet.
     in property <bool> beside;
     callback cancel();
-    callback save();
+    // Into the photo itself when `true`, else into a new file.
+    callback save(bool);
     callback save-beside();
     VerticalLayout { padding: 20px; spacing: 8px;
         Heading { text: "Edit metadata"; height: 28px; }
         Seg { items: ["Both", "Camera data (EXIF)", "XMP", "Other"]; current <=> root.tab; accessible-role: list; accessible-label: "Which metadata to edit"; }
-        if root.tab == 0: MetaForm { fields <=> root.meta; autofocus: true; save => { root.save(); } }
+        if root.tab == 0: MetaForm { fields <=> root.meta; autofocus: true; save => { root.save(true); } }
         // Camera data and XMP: their usual fields, then every value of that standard the file
         // keeps; Other: what is neither.
         if root.tab > 0: ScrollView {
@@ -1077,8 +1081,8 @@ export component MetaDialog inherits DialogFrame {
             VerticalLayout {
                 spacing: 0px;
                 padding-right: 12px;
-                if root.tab == 1: MetaForm { fields <=> root.meta-exif; keywords: false; save => { root.save(); } }
-                if root.tab == 2: MetaForm { fields <=> root.meta-xmp; place: false; save => { root.save(); } }
+                if root.tab == 1: MetaForm { fields <=> root.meta-exif; keywords: false; save => { root.save(true); } }
+                if root.tab == 2: MetaForm { fields <=> root.meta-xmp; place: false; save => { root.save(true); } }
                 if root.tab < 3: Caption { text: root.tab == 1 ? "Every camera data value the file keeps" : "Every XMP value the file keeps"; height: 34px; font-size: 12px; vertical-alignment: bottom; color: Theme.text; }
                 property <int> count: root.tab == 1 ? root.exif-count : root.tab == 2 ? root.xmp-count : root.other-count;
                 if self.count == 0: Caption {
@@ -1092,7 +1096,7 @@ export component MetaDialog inherits DialogFrame {
                         spacing: 8px;
                         padding-top: 4px;
                         Caption { text: tag.name; width: 200px; overflow: elide; vertical-alignment: center; }
-                        if tag.editable: LineField { text: tag.value; label: tag.name; edited => { root.tag-edited(i, self.text); } accepted => { root.save(); } }
+                        if tag.editable: LineField { text: tag.value; label: tag.name; edited => { root.tag-edited(i, self.text); } accepted => { root.save(true); } }
                         if !tag.editable: Caption { text: tag.value == "" ? "—" : tag.value; height: 36px; overflow: elide; vertical-alignment: center; color: Theme.muted; }
                     }
                 }
@@ -1102,21 +1106,22 @@ export component MetaDialog inherits DialogFrame {
             text: root.tab == 3
                 ? "The JPEG comment and PNG text. Grey values stay as they are; an emptied one is taken out."
                 : root.tab == 1
-                ? "The fields at the top and every camera data value below can be changed; grey values stay as they are, and an emptied value is taken out. The photo's XMP is kept as it is, so programs that read XMP first may still show its values. The camera maker's own notes are left out of the copy."
+                ? "The fields at the top and every camera data value below can be changed; grey values stay as they are, and an emptied value is taken out. The photo's XMP is kept as it is, so programs that read XMP first may still show its values. The camera maker's own notes are left out of what is saved."
                 : root.tab == 2
                 ? "The fields at the top and every XMP value below can be changed; the photo's own packet keeps every other property and language, or a new one is made. An emptied value stays, empty. The camera data is kept as it is."
                 : root.meta.has-xmp
-                ? "The fields go into the camera data and into the photo's own XMP, whose other properties and languages are kept. IPTC data is kept as it is. The camera maker's own notes are left out of the copy."
-                : "The fields go into the camera data and a new XMP block; IPTC data, which older programs read, is kept as it is. The camera maker's own notes are left out of the copy.";
+                ? "The fields go into the camera data and into the photo's own XMP, whose other properties and languages are kept. IPTC data is kept as it is. The camera maker's own notes are left out of what is saved."
+                : "The fields go into the camera data and a new XMP block; IPTC data, which older programs read, is kept as it is. The camera maker's own notes are left out of what is saved.";
             color: Theme.soft; wrap: word-wrap; font-size: 12px;
         }
         if root.problem != "": Text { text: root.problem; color: Theme.bad; wrap: word-wrap; font-size: 12px; }
-        if root.tab != 3: Text { text: "Save a copy writes a new JPEG or PNG where you choose, its image data byte for byte. Save beside the photo keeps the description, author, copyright and date in its sidecar, photo.jpg.xmp, and the keywords as its tags. The original never changes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        if root.tab != 3: Text { text: "Save writes into the photo itself, its picture byte for byte as it was, and the file as it was goes to the trash; Save as… writes a new file where you choose. Save beside the photo keeps the description, author, copyright and date in its sidecar, photo.jpg.xmp, and the keywords as its tags."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         if root.tab == 0 && !root.beside: Text { text: "Save beside the photo is off: another program wrote its sidecar, or its facts are still being read."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         HorizontalLayout { spacing: 8px; alignment: end;
             Action { text: "Cancel"; width: 90px; clicked => { root.cancel(); } }
             if root.tab == 0: Action { text: "Save beside the photo"; width: 170px; available: root.beside; clicked => { root.save-beside(); } }
-            Action { text: "Save a copy…"; width: 120px; primary: true; clicked => { root.save(); } }
+            Action { text: "Save as…"; width: 100px; clicked => { root.save(false); } }
+            Action { text: "Save"; width: 90px; primary: true; clicked => { root.save(true); } }
         }
     }
 }

@@ -179,6 +179,8 @@ impl Library {
     /// then the albums that stand alone.
     pub(super) fn fill_shelf(&mut self, ui: &Main) {
         let o = &mut self.organizing;
+        ui.global::<Organizer>()
+            .set_music_shelf(o.media == crate::albums::Media::Music);
         let mut rows = Vec::new();
         o.shelf_rows.clear();
         let shown = o.shown.clone();

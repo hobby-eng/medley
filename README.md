@@ -142,7 +142,7 @@ the left (**F8**) lists Favorites, the collections and the albums.
 
 Medley keeps each album and each collection as a small text file in `~/.local/share/medley`,
 readable only by your account; nothing is written into the photos. Renames and moves made in
-Medley update the albums. A photo moved elsewhere shows as missing, and **Tools → Find missing
+Medley update the albums. A photo moved elsewhere shows as missing, and **Library → Find missing
 photos…** finds it again by its name and size in a folder you choose.
 
 ## Editing

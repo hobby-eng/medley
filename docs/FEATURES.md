@@ -7,7 +7,7 @@ Every command of Medley's viewer and editor: where it is, its keys, the systems 
 - [File](#file)
 - [Edit](#edit)
 - [View](#view)
-- [Browse](#browse)
+- [Library](#library)
 - [Image](#image)
 - [Tools](#tools)
 - [Help](#help)
@@ -26,7 +26,7 @@ File, Open folder… shows every file of a folder that Medley opens: photos (JPE
 
 File menu · keys `Ctrl+Shift+O` · Linux, with the file chooser
 
-File, Open file… opens one file: a photo in a window of its own, which closes without changing the folder or collection the main window shows; a book in Browse, Books; a track in Browse, Music; a video in the program that plays it.
+File, Open file… opens one file: a photo in a window of its own, which closes without changing the folder or collection the main window shows; a book in the reader; a track in the player; a video in the program that plays it.
 
 ### Add photos…
 
@@ -156,7 +156,7 @@ Edit or a photo's menu, Move to trash… (Del) moves the selected files, or the 
 
 Edit menu, Tags submenu · keys `Ctrl+T`
 
-Edit, Edit tags… gives the photo words to find it by and a caption, or adds the words to every selected photo; Remove tags in a photo's menu takes them off. Search and Browse, Tags find photos by them. They are kept beside each photo in a sidecar file, photo.jpg.xmp, which digiKam and darktable read as well, and read back when the folder opens; the photo itself never changes. Tags added to many photos join the ones each has. A sidecar another program wrote or added to is read but left as it is. Renaming, moving or trashing a photo in Medley takes its sidecar along; Save a copy puts the tags and caption into the copy's XMP when Tags is ticked.
+Edit, Edit tags… gives the photo words to find it by and a caption, or adds the words to every selected photo; Remove tags in a photo's menu takes them off. Search and Library, Go to, Tags find photos by them. They are kept beside each photo in a sidecar file, photo.jpg.xmp, which digiKam and darktable read as well, and read back when the folder opens; the photo itself never changes. Tags added to many photos join the ones each has. A sidecar another program wrote or added to is read but left as it is. Renaming, moving or trashing a photo in Medley takes its sidecar along; Save a copy puts the tags and caption into the copy's XMP when Tags is ticked.
 
 Also shown as: Tags, Remove tags.
 
@@ -164,7 +164,7 @@ Also shown as: Tags, Remove tags.
 
 Edit menu, a photo's menu · Linux, with the file chooser
 
-Edit or a photo's menu, Edit metadata… changes a JPEG's or PNG's description, author, copyright, date taken, keywords and place (latitude and longitude) and writes them into a new copy where you choose, in the camera data and in XMP as the Metadata Working Group pairs them, the image data byte for byte. The photo's own XMP is updated and keeps every other property and language; the Camera data (EXIF) tab edits the camera data on its own: those fields, then every camera data value the file keeps (camera, lens, exposure, GPS and the rest) in every directory, each in its own type (numbers, fractions such as 28/10, text, or bytes in hexadecimal); the XMP tab does the same for XMP, every property with a value; Other holds what is neither, the JPEG comment and PNG text. Each value that can be written back whole can be changed (not the maker's notes or the thumbnail's), and the fields and values changed go into one copy. An emptied camera data tag, comment or PNG text is taken out; an emptied XMP value stays, empty. A value that does not read for its tag keeps the dialog open and says why. IPTC data is kept as it is. Save beside the photo keeps the fields in its sidecar, photo.jpg.xmp, the keywords as its tags, when Medley wrote that sidecar or there is none. The camera maker's own notes are left out of a copy. The original never changes.
+Edit or a photo's menu, Edit metadata… changes a JPEG's or PNG's description, author, copyright, date taken, keywords and place (latitude and longitude): Save writes them into the photo itself, the file as it was going to the trash, and Save as… into a new file where you choose, in the camera data and in XMP as the Metadata Working Group pairs them, the image data byte for byte. The photo's own XMP is updated and keeps every other property and language; the Camera data (EXIF) tab edits the camera data on its own: those fields, then every camera data value the file keeps (camera, lens, exposure, GPS and the rest) in every directory, each in its own type (numbers, fractions such as 28/10, text, or bytes in hexadecimal); the XMP tab does the same for XMP, every property with a value; Other holds what is neither, the JPEG comment and PNG text. Each value that can be written back whole can be changed (not the maker's notes or the thumbnail's), and the fields and values changed are saved together. An emptied camera data tag, comment or PNG text is taken out; an emptied XMP value stays, empty. A value that does not read for its tag keeps the dialog open and says why. IPTC data is kept as it is. Save beside the photo keeps the fields in its sidecar, photo.jpg.xmp, the keywords as its tags, when Medley wrote that sidecar or there is none. The camera maker's own notes are left out of what is saved.
 
 ## View
 
@@ -230,7 +230,7 @@ View, Slideshow (F5) shows the photos one after another on the whole screen, wit
 
 View menu, a photo's menu
 
-View or a photo's menu, Compare shows two to four selected photos, or the photo chosen and the one after it, side by side, one above the other or, for the first two, under a slider or as their difference. The wheel zooms and dragging moves every photo together, so the same part of each shows, or each photo on its own with Zoom together off; a double click fits them again, or with Zoom together off the photo clicked. Two photos side by side or one above the other share the room at a line that drags, and Gap sets the space between photos, down to none. Save view… writes what shows into a new PNG file on white, at the detail of the photo shown smallest, never below the screen's, within 40 megapixels. Difference shows where the second photo differs from the first, brightened, and how much of it changed; a smaller or recompressed copy is scaled to the first photo's size, and a photo of another shape is stretched to it, which the line below says. Compare works on previews up to 2560 pixels a side. Keys 1 to 4 choose the layout, + and − zoom, 0 fits, ← and → move the slider, Esc goes back.
+View or a photo's menu, Compare shows the selected photos, up to four. With one the other side is empty: a click in the strip of the folder below, or Choose from another folder…, picks what it is compared with; Add photo… brings the strip back for a third and a fourth, and × takes a photo out. They stand side by side, one above the other or, for the first two, under a slider or as their difference. The wheel zooms and dragging moves every photo together, so the same part of each shows, or each photo on its own with Zoom together off; a double click fits them again, or with Zoom together off the photo clicked. Two photos side by side or one above the other share the room at a line that drags, and Gap sets the space between photos, down to none. Save view… writes what shows into a new PNG file on white, at the detail of the photo shown smallest, never below the screen's, within 40 megapixels. Difference shows where the second photo differs from the first, brightened, and how much of it changed; a smaller or recompressed copy is scaled to the first photo's size, and a photo of another shape is stretched to it, which the line below says. Compare works on previews up to 2560 pixels a side. Keys 1 to 4 choose the layout, + and − zoom, 0 fits, ← and → move the slider, Esc goes back.
 
 ### Previous frame
 
@@ -290,7 +290,7 @@ Also shown as: Toolbar, Filmstrip, Status bar.
 
 Toolbars and panels submenu
 
-View, Toolbars and panels: Shelves panel shows or hides the shelves at the bottom of the sidebar: Photos, Video, Music and Books, each with how many files its albums hold (Photos counts the favorites too). A click on a shelf shows its collections in Browse, and a new collection goes onto the shelf shown; an album of music opens in Music and one of books in Books.
+View, Toolbars and panels: Shelves panel shows or hides the shelves at the bottom of the sidebar: Photos, Video, Music and Books, each with how many files its albums hold (Photos counts the favorites too). A click on a shelf shows its collections, and a new collection goes onto the shelf shown; an album of music opens in Music and one of books in Books.
 
 ### Filter bar
 
@@ -308,7 +308,7 @@ View, Toolbars and panels, Customize toolbar… chooses the toolbar's buttons an
 
 View menu
 
-View, Clear filters empties the search field and every filter of the filter bar. An album, a tag or date chosen in Browse and a duplicate search stay as they are.
+View, Clear filters empties the search field and every filter of the filter bar. An album, a tag or date chosen and a duplicate search stay as they are.
 
 ### Theme
 
@@ -318,39 +318,67 @@ View, Theme chooses the colours: Graphite, Light or Night. Medley remembers it.
 
 Also shown as: Graphite, Light, Night.
 
-## Browse
+## Library
 
 ### Photos
 
-Browse menu · keys `Alt+1`
+Go to submenu · keys `Alt+1`
 
-The Browse menu lists the albums, the collections, the tags or the dates of the listed photos in place of the photos (Alt+1 to Alt+5). The dates form a tree of years, months and days that opens as far as you like. A click on a row shows its photos.
+Library, Go to lists the albums, the collections, the tags or the dates of the listed photos in place of the photos (Alt+1 to Alt+5); Esc goes back to them. The dates form a tree of years, months and days that opens as far as you like. A click on a row shows its photos.
 
-Also shown as: Albums, Collections, Tags, Dates.
+Also shown as: Go to, Albums, Collections, Tags, Dates.
 
 ### Map
 
-Browse menu · keys `Alt+6`
+Go to submenu · keys `Alt+6`
 
-Browse, Map (Alt+6) shows where the listed photos were taken, from their GPS positions, as numbered marks; marks close together join, and a click on one shows its photos; it follows the search and filters. Drag to move, the wheel or the + and − buttons to zoom, and ⤢ fits every photo. The map is a plain grid until you allow its streets and coast lines from OpenStreetMap's servers, in the map or in Settings; those servers then learn which part of the world is shown, and the squares are kept a week in ~/.cache/medley/map-tiles.
+Library, Go to, Map (Alt+6) shows where the listed photos were taken, from their GPS positions, as numbered marks; marks close together join, and a click on one shows its photos; it follows the search and filters. Drag to move, the wheel or the + and − buttons to zoom, and ⤢ fits every photo. The map is a plain grid until you allow its streets and coast lines from OpenStreetMap's servers, in the map or in Settings; those servers then learn which part of the world is shown, and the squares are kept a week in ~/.cache/medley/map-tiles.
 
 ### People
 
-Browse menu · keys `Alt+7`
+Go to submenu · keys `Alt+7`
 
-Browse, People (Alt+7) finds the faces in the listed photos on this computer and groups them into people, the person with the most photos first; a click on a person shows their photos. The first time, Tools, Face models… fetches the two model files it needs. What Medley learns of each face stays in ~/.local/share/medley/faces.txt for this account alone, so a photo is read once while it stays the same; Forget faces in Tools, Face models… deletes it. Above a person's photos, or the photos Find photos with this face shows, Name… gives the person a first and last name, a comment and tags, on the photos marked or every one shown; the name stays in people.txt beside the albums, never in the photos, so People lists the person by name, recognizes them in other photos, and the search box finds their photos by it. A name someone has already joins the two; Rename… changes it, Take out takes the photos marked, or the one selected, out of the person, to show apart and be named as someone else, and Forget name, clicked twice, forgets it.
+Library, Go to, People (Alt+7) finds the faces in the listed photos on this computer and groups them into people, the person with the most photos first; a click on a person shows their photos. The first time, Tools, Face models… fetches the two model files it needs. What Medley learns of each face stays in ~/.local/share/medley/faces.txt for this account alone, so a photo is read once while it stays the same; Forget faces in Tools, Face models… deletes it. Above a person's photos, or the photos Find photos with this face shows, Name… gives the person a first and last name, a comment and tags, on the photos marked or every one shown; the name stays in people.txt beside the albums, never in the photos, so People lists the person by name, recognizes them in other photos, and the search box finds their photos by it. A name someone has already joins the two; Rename… changes it, Take out takes the photos marked, or the one selected, out of the person, to show apart and be named as someone else, and Forget name, clicked twice, forgets it.
 
 ### Music
 
-Browse menu · keys `Alt+8`
+Go to submenu · keys `Alt+8`
 
-Browse, Music (Alt+8) lists the music of the open folder, or of another folder or an M3U playlist, with its title, artist, album and year, in the order Sort chooses. A double click plays a track and the player goes on to the next; it pauses, seeks and sets the volume, and shows the cover. Medley plays MP3, AAC and ALAC (M4A), FLAC, Ogg Vorbis, WAV and AIFF itself and, on Linux, hands the sound to PipeWire or ALSA; a track that cannot play is passed over. Edit tags… saves a copy of the track with new tags; Save playlist… writes a new M3U file. Nothing sounds while StegoCode is open.
+Library, Go to, Music (Alt+8) lists the music of the open folder, or of another folder or an M3U playlist, with its title, artist, album and year, in the order Sort chooses. A double click plays a track and the player goes on to the next; it pauses, seeks and sets the volume, and shows the cover. Medley plays MP3, AAC and ALAC (M4A), FLAC, Ogg Vorbis, WAV and AIFF itself and, on Linux, hands the sound to PipeWire or ALSA; a track that cannot play is passed over. Edit tags… saves a copy of the track with new tags; Save playlist… writes a new M3U file. Nothing sounds while StegoCode is open.
 
 ### Books
 
-Browse menu · keys `Alt+9`
+Go to submenu · keys `Alt+9`
 
-Browse, Books (Alt+9) lists the PDF, DjVu, comic (CBZ, CBR) and EPUB books of the open folder, or of another folder, and reads one: a double click opens it where reading stopped. The arrow keys and Page Up and Down turn the pages; Bookmark marks the page, and a note can be added to it. Places, bookmarks and notes stay in books.txt beside the albums (by default ~/.local/share/medley) for this account, never in the book, and Export notes… writes them to a new text file. In an EPUB or FB2 the text can be chosen with the mouse; a right click opens the reader's menu: Reading (Chapter, a chapter that scrolls; Pages, screens that fit the reader with no scrolling, turned by the arrow keys, Page Up and Down, Space, the wheel or a click on a side; or Continuous, the book as one scroll, the chapters before and after read in as the one read changes; kept for each book), Copy, Copy as quote (with the author, title and page), Search in the book, Search the web, Look up in Wiktionary and Translate in the browser (in a build that may go online, in the browser, only on a click; the person's language is the one looked up in and translated into), Translate… (the text chosen or the page, in Translate… on this computer, from the book's language), Highlight in yellow, green, blue or pink, Add note… on the text chosen (both kept with the bookmarks, listed beside the page, where a click chooses the text again, and written by Export notes…), Read aloud from there (through Speech Dispatcher, where installed, in the book's language; Voice… chooses among the voices of its synthesizers, RHVoice's sounding most natural, and the speed, kept in Settings), Bookmark or remove the bookmark, Select the page, Go to page…, Contents… (as the book names its chapters), Find… (Ctrl+F, forward and back through the pages), the text's size and a theme (Medley, light, sepia or dark), and Full screen. Sign page… opens your signatures (Image, Signature…) to choose one, or the pad to draw one, and lays it on the page of a PDF shown as a pen writes it: drag it where it belongs and any corner to make it larger or smaller; Signatures…, or Edit… in its right-click menu, changes it or puts another in its place, Remove (also in that menu) or Delete takes it away; then Save signed copy makes the signed PDF, the signature added at the end so every byte of the book stays, and it opens in the reader to look at, not saved yet: Save puts it in the place of the book (which goes to the trash), Save as… where you choose, Discard drops it. A digital signature made before shows the document as changed since; an encrypted, damaged or certified PDF is refused. On Linux, PDF pages are drawn by Poppler, DjVu by DjVuLibre and CBR archives read by unrar, where installed.
+Library, Go to, Books (Alt+9) lists the PDF, DjVu, comic (CBZ, CBR) and EPUB books of the open folder, or of another folder, and reads one: a double click opens it where reading stopped. The arrow keys and Page Up and Down turn the pages; Bookmark marks the page, and a note can be added to it. Places, bookmarks and notes stay in books.txt beside the albums (by default ~/.local/share/medley) for this account, never in the book, and Export notes… writes them to a new text file. In an EPUB or FB2 the text can be chosen with the mouse; a right click opens the reader's menu: Reading (Chapter, a chapter that scrolls; Pages, screens that fit the reader with no scrolling, turned by the arrow keys, Page Up and Down, Space, the wheel or a click on a side; or Continuous, the book as one scroll, the chapters before and after read in as the one read changes; kept for each book), Copy, Copy as quote (with the author, title and page), Search in the book, Search the web, Look up in Wiktionary and Translate in the browser (in a build that may go online, in the browser, only on a click; the person's language is the one looked up in and translated into), Translate… (the text chosen or the page, in Translate… on this computer, from the book's language), Highlight in yellow, green, blue or pink, Add note… on the text chosen (both kept with the bookmarks, listed beside the page, where a click chooses the text again, and written by Export notes…), Read aloud from there (through Speech Dispatcher, where installed, in the book's language; Voice… chooses among the voices of its synthesizers, RHVoice's sounding most natural, and the speed, kept in Settings), Bookmark or remove the bookmark, Select the page, Go to page…, Contents… (as the book names its chapters), Find… (Ctrl+F, forward and back through the pages), the text's size and a theme (Medley, light, sepia or dark), and Full screen. Sign page… opens your signatures (Image, Signature…) to choose one, or the pad to draw one, and lays it on the page of a PDF shown as a pen writes it: drag it where it belongs and any corner to make it larger or smaller; Signatures…, or Edit… in its right-click menu, changes it or puts another in its place, Remove (also in that menu) or Delete takes it away; then Save signed copy makes the signed PDF, the signature added at the end so every byte of the book stays, and it opens in the reader to look at, not saved yet: Save puts it in the place of the book (which goes to the trash), Save as… where you choose, Discard drops it. A digital signature made before shows the document as changed since; an encrypted, damaged or certified PDF is refused. On Linux, PDF pages are drawn by Poppler, DjVu by DjVuLibre and CBR archives read by unrar, where installed.
+
+### New album…
+
+Library menu, Add to album submenu
+
+New album makes an album, from the selected photos when you start it from them. Albums carry categories, which work like tags for albums. A collection holds albums, and Rename… (with the categories) or Rename collection change them later.
+
+Also shown as: Rename…, New collection…, Rename collection…
+
+### Rename album
+
+Library menu
+
+Library manages the albums and collections of the shelf shown (Photos, Video, Music or Books; on Music the albums are called playlists): New makes one, and Rename, Move to a collection, Merge into and Delete each open the list of them to choose the one to change. The same commands are in the menu of a right click on an album or a collection, and under Album… and Collection… above one shown.
+
+Also shown as: Move album to a collection, Merge album into, Delete album, Rename collection, Merge collection into, Delete collection.
+
+### Find missing photos…
+
+Library menu · Linux, with the file chooser
+
+Library, Find missing photos… looks in a folder you choose, and in the folders below it, for the album's photos that were moved outside Medley, by their name and size.
+
+### Arrange files by collections…
+
+Library menu · Linux, with the file chooser
+
+Library, Arrange files by collections… moves the photos albums list into folders that follow them under a folder you choose, a folder for each collection with one for each of its albums and its own photos beside them, and Albums without a collection for the rest; Favorites are left where they are. A list of every move comes first. A photo in several albums goes with the first and the others follow it; a name taken there is never replaced.
 
 ## Image
 
@@ -462,7 +490,7 @@ Image, Add signature opens your signatures to choose one, or the pad to draw one
 
 Draw and text submenu
 
-Image, Signature… shows your signatures, up to five, each drawn as a pen leaves it: rounded, thinner where the hand moved fast, tapering at both ends. Choose one to change it, draw on the pad, choose its ink (black, blue, dark blue, red, green or violet) and Keep changes, or Delete it; New draws another. Medley keeps them in your account's own settings folder, a file only you can read, and never sends them anywhere. Clear starts the pad again. Add signature lays one on a photo, and Browse, Books on a page of a PDF with Sign page….
+Image, Signature… shows your signatures, up to five, each drawn as a pen leaves it: rounded, thinner where the hand moved fast, tapering at both ends. Choose one to change it, draw on the pad, choose its ink (black, blue, dark blue, red, green or violet) and Keep changes, or Delete it; New draws another. Medley keeps them in your account's own settings folder, a file only you can read, and never sends them anywhere. Clear starts the pad again. Add signature lays one on a photo, and the books, on a page of a PDF with Sign page….
 
 ### Auto-crop borders…
 
@@ -552,18 +580,6 @@ Tools, Duplicates, Find exact duplicates shows the listed photos whose files are
 
 Also shown as: Move extra copies to trash…, Duplicates.
 
-### Find missing photos…
-
-Tools menu · Linux, with the file chooser
-
-Find missing photos looks in a folder you choose, and in the folders below it, for the album's photos that were moved outside Medley, by their name and size.
-
-### Arrange files by collections…
-
-Tools menu · Linux, with the file chooser
-
-Tools, Arrange files by collections… moves the photos albums list into folders that follow them under a folder you choose, a folder for each collection with one for each of its albums and its own photos beside them, and Albums without a collection for the rest; Favorites are left where they are. A list of every move comes first. A photo in several albums goes with the first and the others follow it; a name taken there is never replaced.
-
 ### Join images…
 
 Tools menu, a photo's menu · Linux, with the file chooser
@@ -598,7 +614,7 @@ Tools, Assistant… is a conversation with Claude, by Anthropic, with your own k
 
 Tools menu, a photo's menu · Linux, with the file chooser
 
-Tools, Clean metadata… lists what the photo carries besides its pixels, by group: the place, the camera, the dates, the author, captions, previews and more. It saves a copy without the groups you tick, the image data byte for byte, so the quality stays the same. It also saves a plain JPEG for StegoCode.
+Tools, Clean metadata… lists what the photo carries besides its pixels, by group: the place, the camera, the dates, the author, captions, previews and more. Save takes the groups you tick out of the file itself, the file as it was going to the trash, and Save as… writes a new one where you choose; the image data stays byte for byte, so the quality does. It also saves a plain JPEG for StegoCode.
 
 ### File structure…
 
@@ -680,7 +696,7 @@ Help, About Medley shows the version and the licence, with a button that copies 
 
 A photo's menu · keys `.`
 
-The star (.) puts the selected photos into Favorites without a category; pressing it again takes them out of Favorites. All favorites in Browse shows every starred photo. The star lives only in Medley's lists, never in files or sidecars.
+The star (.) puts the selected photos into Favorites without a category; pressing it again takes them out of Favorites. All favorites in the Albums list shows every starred photo. The star lives only in Medley's lists, never in files or sidecars.
 
 ### Add to album
 
@@ -731,14 +747,6 @@ A photo's menu
 A JPEG photo's menu, Hide in StegoCode… opens StegoCode with the photo, or the photos marked, already in its list of carriers, to hide text or files in them.
 
 ## Other commands
-
-### New album…
-
-Add to album submenu
-
-New album makes an album, from the selected photos when you start it from them. Albums carry categories, which work like tags for albums. A collection holds albums, and Rename… (with the categories) or Rename collection change them later.
-
-Also shown as: Rename…, New collection…, Rename collection…
 
 ### Open album
 

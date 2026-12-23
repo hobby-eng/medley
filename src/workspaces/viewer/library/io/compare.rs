@@ -24,8 +24,8 @@ pub(in crate::workspaces::viewer::library) struct Shown {
     pub pixels: SharedPixelBuffer<Rgba8Pixel>,
 }
 
-/// What Compare shows: each photo, where the second differs from the first, the share of
-/// pixels that changed and whether the second photo had to change shape to match.
+/// What Compare shows: each photo and, with two or more, where the second differs from the first,
+/// the share of pixels that changed and whether the second photo had to change shape to match.
 pub(in crate::workspaces::viewer::library) struct Compared {
     pub photos: Vec<Shown>,
     pub difference: SharedPixelBuffer<Rgba8Pixel>,
@@ -33,7 +33,7 @@ pub(in crate::workspaces::viewer::library) struct Compared {
     pub stretched: bool,
 }
 
-/// Reads the photos and compares the first two, on a thread; the window gets
+/// Reads the photos and compares the first two, when there are two, on a thread; the window gets
 /// `Event::Compared` for comparison `g`, unless `current` has moved past it meanwhile.
 pub(super) fn start(
     events: &mpsc::Sender<Event>,
@@ -63,8 +63,8 @@ pub(super) fn start(
 
 /// The comparison, `None` once `still` no longer holds.
 fn compare(paths: &[PathBuf], still: &dyn Fn() -> bool) -> Option<Result<Box<Compared>, String>> {
-    if paths.len() < 2 {
-        return Some(Err("Select two to four photos to compare.".into()));
+    if paths.is_empty() {
+        return Some(Err("Select a photo to compare.".into()));
     }
     let mut first_two = Vec::with_capacity(2);
     let mut photos = Vec::with_capacity(paths.len());
@@ -112,7 +112,15 @@ fn compare(paths: &[PathBuf], still: &dyn Fn() -> bool) -> Option<Result<Box<Com
     if !still() {
         return None;
     }
-    let (a, b) = (&first_two[0], &first_two[1]);
+    // One photo waits for another to be compared with.
+    let [a, b] = first_two.as_slice() else {
+        return Some(Ok(Box::new(Compared {
+            photos,
+            difference: SharedPixelBuffer::new(1, 1),
+            changed: 0.0,
+            stretched: false,
+        })));
+    };
     // Shapes more than one percent apart are stretched to compare.
     let ratio = |image: &image::RgbaImage| f64::from(image.width()) / f64::from(image.height());
     let stretched = (ratio(a) / ratio(b) - 1.0).abs() > 0.01;

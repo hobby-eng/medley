@@ -119,7 +119,27 @@ pub(super) const LAYOUT: &[Layout] = &[
         ],
     ),
     list(
-        Slot::Menu(Menu::Browse),
+        Slot::Menu(Menu::Library),
+        &[
+            &[row(C::GoTo)],
+            &[
+                row(C::NewAlbum),
+                row(C::RenameAnAlbum),
+                row(C::MoveAnAlbum),
+                row(C::MergeAnAlbum),
+                row(C::DeleteAnAlbum),
+            ],
+            &[
+                row(C::NewCollection),
+                row(C::RenameACollection),
+                row(C::MergeACollection),
+                row(C::DeleteACollection),
+            ],
+            &[row(C::FindMissing), row(C::ArrangeCollections)],
+        ],
+    ),
+    list(
+        Slot::Sub(C::GoTo),
         &[
             &[
                 row(C::BrowsePhotos),
@@ -149,11 +169,7 @@ pub(super) const LAYOUT: &[Layout] = &[
         Slot::Menu(Menu::Tools),
         &[
             &[row(C::BatchActions)],
-            &[
-                row(C::DuplicateTools),
-                row(C::FindMissing),
-                row(C::ArrangeCollections),
-            ],
+            &[row(C::DuplicateTools)],
             &[row(C::JoinImages), row(C::Panorama)],
             &[row(C::RecognizeText), row(C::Translate), row(C::Assistant)],
             &[

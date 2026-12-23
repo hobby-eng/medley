@@ -847,10 +847,26 @@ fn check_canvas(ui: &Main) -> Outcome {
 fn check_compare(ui: &Main) -> Outcome {
     ui.invoke_browser_pick(0, false, false);
     ui.invoke_run(Command::Compare);
-    assert_eq!(ui.get_workspace(), 2, "one photo is compared with the next");
-    wait(ui, "the photo and the next", |ui| {
+    assert_eq!(ui.get_workspace(), 2);
+    wait(ui, "the chosen photo alone", |ui| {
+        ui.get_compare_photos().row_count() == 1
+    })?;
+    render(ui)?;
+    // The second photo is the one clicked in the strip, never one not chosen; the same photo
+    // again says so.
+    ui.invoke_compare_add(0);
+    assert_eq!(ui.get_compare_note(), "This photo is already here.");
+    ui.invoke_compare_add(1);
+    wait(ui, "the photo added", |ui| {
         ui.get_compare_photos().row_count() == 2
     })?;
+    assert_eq!(ui.get_compare_note(), "");
+    let shown = global_rows(ui.get_compare_photos());
+    ui.invoke_compare_remove(0);
+    wait(ui, "the first photo out", |ui| {
+        ui.get_compare_photos().row_count() == 1
+    })?;
+    assert_eq!(global_rows(ui.get_compare_photos())[0].name, shown[1].name);
     ui.invoke_leave_compare();
     ui.invoke_browser_pick(1, true, false);
     ui.invoke_run(Command::Compare);
@@ -1122,6 +1138,26 @@ fn check_collections(ui: &Main) -> Outcome {
     press(ui, &[], Key::F8);
     press(ui, &[Key::Alt], "1");
     assert_eq!(organizer.get_browse(), 0);
+    // The Library menu lists the shelf's albums, each with its collection, and its commands act
+    // on the one chosen there.
+    let listed = global_rows(organizer.invoke_library_list(false));
+    let holiday = listed
+        .iter()
+        .position(|name| name == "Holiday — Trips")
+        .ok_or_else(|| format!("no Holiday in {listed:?}"))?;
+    assert!(organizer.invoke_library_choose(false, i32::try_from(holiday)?));
+    assert!(
+        global_rows(organizer.get_places())
+            .iter()
+            .any(|name| name == "Trips"),
+        "the collections it can move to"
+    );
+    assert!(!organizer.invoke_library_choose(false, 99), "no such row");
+    let listed = global_rows(organizer.invoke_library_list(true));
+    assert!(
+        listed.iter().any(|name| name == "Trips") && !listed.iter().any(|name| name == "Favorites"),
+        "{listed:?}"
+    );
     // Last, as the plan dialog stays open when the test confirms in its place.
     press(ui, &[Key::Alt], "2");
     assert!(organizer.invoke_album_menu(1, album_row(ui, "Holiday")?));

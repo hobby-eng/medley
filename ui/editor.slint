@@ -319,7 +319,10 @@ export component Editor inherits Rectangle {
     // Saves over the original, which goes to the trash first, when it can.
     callback save-over();
     in property <bool> can-save-over;
-    callback clean-save();
+    // Saves the photo without the ticked metadata: over the file when `true`, else as a copy.
+    callback clean-save(bool);
+    // No edit waits, so the file itself can be saved over by Clean metadata.
+    in property <bool> clean-over;
     // Writes the plainest JPEG StegoCode takes, for a JPEG only.
     callback clean-plain();
     // What the clean tool lists and keeps.
@@ -1262,7 +1265,7 @@ export component Editor inherits Rectangle {
                             }
                         }
                         if root.tool == 5: VerticalLayout { spacing: 12px;
-                            Text { text: root.clean-supported ? "Saves a copy of the original file without the groups ticked below. The image data is copied byte for byte, so the quality stays the same." : "Cleaning keeps the image data byte for byte only in JPEG and PNG files. Save a copy instead: a copy keeps only the camera data ticked in its dialog."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+                            Text { text: root.clean-supported ? "Saves the file without the groups ticked below: Save in its own place, the file as it was going to the trash, or Save as… where you choose. The image data is copied byte for byte, so the quality stays the same." : "Cleaning keeps the image data byte for byte only in JPEG and PNG files. Save a copy instead: a copy keeps only the camera data ticked in its dialog."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             if root.clean-supported: Caption { text: "Remove"; height: 16px; font-size: 11px; }
                             if root.clean-supported: VerticalLayout { spacing: 2px;
                                 if root.clean-rows.length == 0: Text { text: "No metadata found."; color: Theme.text; font-size: 12px; }
@@ -1280,7 +1283,8 @@ export component Editor inherits Rectangle {
                             }
                             if root.clean-supported && root.clean-orientation: CheckBox { text: "Keep the orientation"; checked <=> root.keep-orientation; }
                             if root.steps > 0: Text { text: "The cleaned copy is made from the original file, without your edits."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-                            Action { text: "Save cleaned copy…"; primary: true; available: root.selected >= 0 && root.clean-supported; clicked => { root.clean-save(); } }
+                            Action { text: "Save"; primary: true; available: root.selected >= 0 && root.clean-supported && root.clean-over; clicked => { root.clean-save(true); } }
+                            Action { text: "Save as…"; available: root.selected >= 0 && root.clean-supported; clicked => { root.clean-save(false); } }
                             if root.clean-plain-offered: Text { text: "A plain JPEG keeps nothing but the image and a basic header, the form StegoCode's strictest setting takes. The image data stays byte for byte; the orientation and the colour profile go too, so a turned or wide-gamut photo may look different."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
                             if root.clean-plain-offered: Action { text: "Save plain JPEG for StegoCode…"; available: root.selected >= 0; clicked => { root.clean-plain(); } }
                         }

@@ -68,7 +68,7 @@ enum Menu {
     File,
     Edit,
     View,
-    Browse,
+    Library,
     Image,
     Tools,
     Help,
@@ -95,7 +95,7 @@ enum Slot {
 }
 
 /// What a row does when chosen.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
     /// Runs the command.
     Run,
@@ -106,7 +106,7 @@ enum Kind {
 }
 
 /// The submenus filled from the window's lists.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Fill {
     /// The programs that can open the photo.
     OpenWith,
@@ -120,6 +120,11 @@ enum Fill {
     MergeAlbum,
     /// The other collections of a collection's shelf, and a new Merged collection.
     MergeCollection,
+    /// The albums of the shelf, for the row's command to do the second one to the album chosen;
+    /// where that one opens a list too, each album opens it.
+    Album(Command, Command),
+    /// The same for the collections of the shelf.
+    Collection(Command, Command),
     /// The folders and photos opened last, and Clear list.
     Recent,
 }
@@ -182,6 +187,8 @@ enum Help {
 /// What the rows of the menus depend on, read from the window once.
 struct Situation {
     state: MenuState,
+    /// The shelf shown is Music, whose albums are called playlists.
+    music: bool,
     search_bar: bool,
     toolbar: bool,
     filmstrip: bool,
@@ -209,6 +216,7 @@ impl Situation {
         let system = ui.global::<System>();
         Self {
             state: ui.get_menu_state(),
+            music: ui.global::<Organizer>().get_music_shelf(),
             search_bar: panels.get_search(),
             toolbar: panels.get_toolbar(),
             filmstrip: panels.get_filmstrip(),
@@ -448,7 +456,27 @@ fn title(e: &Entry, row: &Row, s: &Situation) -> SharedString {
     if e.command == Command::RecognizeText && s.file() == File::Pdf {
         return "Make searchable PDF…".into();
     }
+    if s.music
+        && let Some(title) = playlist_title(e.command, s)
+    {
+        return title.into();
+    }
     row.title.unwrap_or(e.title).into()
+}
+
+/// What a row about an album says on the Music shelf.
+fn playlist_title(command: Command, s: &Situation) -> Option<&'static str> {
+    Some(match command {
+        // From the photos a new album is one of photos, whatever the shelf.
+        Command::NewAlbum if s.state.browse != 0 => "New playlist…",
+        Command::OpenAlbum => "Open playlist",
+        Command::DeleteAlbum => "Delete playlist…",
+        Command::RenameAnAlbum => "Rename playlist",
+        Command::MoveAnAlbum => "Move playlist to a collection",
+        Command::MergeAnAlbum => "Merge playlist into",
+        Command::DeleteAnAlbum => "Delete playlist",
+        _ => return None,
+    })
 }
 
 fn item(e: &Entry, row: &Row, s: &Situation, rule: bool) -> MenuItem {
@@ -569,7 +597,38 @@ fn filled(ui: &Main, fill: Fill, a: i32) -> Vec<MenuItem> {
             items.push(new);
             items
         }
+        Fill::Album(row, act) => listed(ui, row, act, false, a),
+        Fill::Collection(row, act) => listed(ui, row, act, true, a),
     }
+}
+
+/// The albums (or collections) of the shelf as rows of `row`; with `chosen` at 0 or above, the
+/// list `act` opens for that one.
+fn listed(ui: &Main, row: Command, act: Command, collections: bool, chosen: i32) -> Vec<MenuItem> {
+    let organizer = ui.global::<Organizer>();
+    let list = match entry(act).map(|e| e.kind) {
+        Some(Kind::Filled(fill)) => Some(fill),
+        _ => None,
+    };
+    if let (Some(fill), true) = (list, chosen >= 0) {
+        if !organizer.invoke_library_choose(collections, chosen) {
+            return vec![note("It is no longer there")];
+        }
+        return filled(ui, fill, -1);
+    }
+    let names = organizer.invoke_library_list(collections);
+    if names.row_count() == 0 {
+        return vec![note(match (collections, organizer.get_music_shelf()) {
+            (true, _) => "No collections on this shelf yet",
+            (false, true) => "No playlists yet",
+            (false, false) => "No albums on this shelf yet",
+        })];
+    }
+    names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| pick(row, name, index(i), -1, list.is_some()))
+        .collect()
 }
 
 /// The recent folders and photos, then Clear list; one that is gone opens a submenu with Remove
@@ -722,6 +781,23 @@ fn run(ui: &Main, command: Command) -> bool {
 
 /// Carries out a row chosen in a menu: a filled row with its indexes, else its command.
 fn choose(ui: &Main, row: &MenuItem) {
+    // An album or a collection of Library's lists: its command then acts on it.
+    if row.a >= 0
+        && let Some(Kind::Filled(fill)) = entry(row.command).map(|e| e.kind)
+        && let Some((collection, act)) = match fill {
+            Fill::Album(_, act) => Some((false, act)),
+            Fill::Collection(_, act) => Some((true, act)),
+            _ => None,
+        }
+    {
+        if ui
+            .global::<Organizer>()
+            .invoke_library_choose(collection, row.a)
+        {
+            run(ui, act);
+        }
+        return;
+    }
     match row.command {
         Command::OpenWith => ui.invoke_open_app(row.a),
         Command::SendTo => ui.global::<System>().invoke_hand_to(row.a),
@@ -780,7 +856,7 @@ fn slot(number: i32) -> Option<Slot> {
         4 => Slot::Menu(Menu::Image),
         5 => Slot::Menu(Menu::Tools),
         6 => Slot::Menu(Menu::Help),
-        7 => Slot::Menu(Menu::Browse),
+        7 => Slot::Menu(Menu::Library),
         8 => Slot::Photo,
         9 => Slot::Album,
         10 => Slot::Collection,
@@ -877,7 +953,7 @@ const NAVIGATION: [(&str, &str); 7] = [
         "Ctrl+click, Shift+click",
         "Add or take out a photo, select a run",
     ),
-    ("Alt+F, E, V, B, I, T, H", "Open a menu"),
+    ("Alt+F, E, V, L, I, T, H", "Open a menu"),
 ];
 
 /// The parts of the list of shortcuts: the menus of the menu bar, then a photo's menu.
@@ -885,7 +961,7 @@ const KEY_SECTIONS: [(Slot, &str); 8] = [
     (Slot::Menu(Menu::File), "File"),
     (Slot::Menu(Menu::Edit), "Edit"),
     (Slot::Menu(Menu::View), "View"),
-    (Slot::Menu(Menu::Browse), "Browse"),
+    (Slot::Menu(Menu::Library), "Library"),
     (Slot::Menu(Menu::Image), "Image"),
     (Slot::Menu(Menu::Tools), "Tools"),
     (Slot::Menu(Menu::Help), "Help"),

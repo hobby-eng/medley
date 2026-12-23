@@ -67,7 +67,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::Text(
             "Edit, Edit tags… gives the photo words to find it by and a caption, or adds the words \
              to every selected photo; Remove tags in a photo's menu takes them off. Search and \
-             Browse, Tags find photos by them. They are kept beside each photo in a sidecar file, \
+             Library, Go to, Tags find photos by them. They are kept beside each photo in a sidecar file, \
              photo.jpg.xmp, which digiKam and darktable read as well, and read back when the \
              folder opens; the photo itself never changes. Tags added to many photos join the \
              ones each has. A sidecar another program wrote or added to is read but left as it \

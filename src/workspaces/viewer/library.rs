@@ -193,6 +193,8 @@ struct Library {
     canvases: u64,
     /// The photos Compare shows, for Save view.
     compared: std::cell::RefCell<Vec<PathBuf>>,
+    /// The photos asked for in Compare, which are read into `compared`.
+    comparing: std::cell::RefCell<Vec<PathBuf>>,
     /// Files dropped on the window, gathered until the drop is over.
     dropped: Vec<PathBuf>,
     /// The photos Move to trash asks about, while it asks, and those on their way to the trash.
@@ -596,7 +598,13 @@ impl Library {
             Event::Scanners(found) => self.show_scanners(ui, found),
             Event::Scanned(scanned) => self.scanned(ui, *scanned),
             Event::Compared(g, result) if g == self.comparison.load(Ordering::Relaxed) => {
-                share::show_comparison(ui, result);
+                self.show_comparison(ui, result);
+            }
+            Event::CompareChosen(g, chosen) if g == self.comparison.load(Ordering::Relaxed) => {
+                match chosen {
+                    Ok(paths) => self.compare_more(ui, paths),
+                    Err(error) => ui.set_compare_note(error.into()),
+                }
             }
             // Files already moved are reported even when another folder opened meanwhile.
             Event::Trashed(report) => self.trashed(ui, report),
@@ -1036,6 +1044,7 @@ pub(super) fn wire(
         canvas: None,
         canvases: 0,
         compared: std::cell::RefCell::default(),
+        comparing: std::cell::RefCell::default(),
         dropped: Vec::new(),
         to_trash: Vec::new(),
         trashing: HashSet::new(),

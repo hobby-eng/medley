@@ -1,10 +1,12 @@
 //! The window's part of handing photos to the desktop: which system features show, the targets of
 //! Send to, and the commands that send, copy or set the background.
 use super::{AssociationRow, Command, ComparePhoto, CompareView, Library, Main, Request, System};
+use crate::files;
 use crate::platform::{self, Target};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::{
     cell::RefCell,
+    path::PathBuf,
     rc::Rc,
     sync::{Arc, atomic::Ordering},
 };
@@ -388,22 +390,21 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                 Request::Panorama(photos)
             }
             Command::Compare => {
-                let photos = library.compare_paths();
-                if !(2..=4).contains(&photos.len()) {
-                    ui.set_browser_status("Select two to four photos to compare.".into());
+                let photos = library.photo_targets();
+                if !(1..=COMPARED_AT_MOST).contains(&photos.len()) {
+                    ui.set_browser_status("Select one to four photos to compare.".into());
                     return;
                 }
-                let g = library.comparison.fetch_add(1, Ordering::Relaxed) + 1;
-                library.compared.borrow_mut().clone_from(&photos);
+                library.compared.borrow_mut().clear();
                 // A new comparison starts fitted, the room shared half and half.
                 ui.set_compare_zoom(1.0);
                 ui.set_compare_cx(0.5);
                 ui.set_compare_cy(0.5);
                 ui.set_compare_share(0.5);
                 ui.set_compare_photos(ModelRc::default());
-                ui.set_compare_note(format!("Reading {} photos…", photos.len()).into());
                 ui.set_workspace(2);
-                Request::Compare(g, photos, library.comparison.clone())
+                library.compare(&ui, photos);
+                return;
             }
             Command::OpenHex => match library.selected.clone() {
                 Some(photo) => Request::OpenHex(photo),
@@ -418,48 +419,143 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     });
 }
 
-/// Shows the photos of a comparison, or why they could not be read, while Compare is open.
-pub(super) fn show_comparison(
-    ui: &Main,
-    result: Result<Box<super::io::compare::Compared>, String>,
-) {
-    if ui.get_workspace() != 2 {
-        return;
+/// The most photos Compare shows at once.
+const COMPARED_AT_MOST: usize = 4;
+
+impl Library {
+    /// Reads these photos for Compare, which goes on showing the ones it has meanwhile.
+    fn compare(&self, ui: &Main, photos: Vec<PathBuf>) {
+        let g = self.comparison.fetch_add(1, Ordering::Relaxed) + 1;
+        self.comparing.borrow_mut().clone_from(&photos);
+        let what = match photos.len() {
+            1 => "the photo".to_owned(),
+            n => format!("{n} photos"),
+        };
+        ui.set_compare_note(format!("Reading {what}…").into());
+        self.send(ui, Request::Compare(g, photos, self.comparison.clone()));
     }
-    match result {
-        Ok(compared) => {
-            let photos: Vec<ComparePhoto> = compared
-                .photos
-                .into_iter()
-                .map(|photo| ComparePhoto {
-                    image: Image::from_rgba8(photo.pixels),
-                    name: photo.name.into(),
-                    info: photo.info.into(),
-                })
-                .collect();
-            ui.set_compare_difference(Image::from_rgba8(compared.difference));
-            let mut changed = changed_text(compared.changed);
-            if compared.stretched {
-                changed.push_str("; the second photo was stretched to the first one's shape");
-            }
-            ui.set_compare_changed(changed.into());
-            let views = vec![
-                CompareView {
-                    zoom: 1.0,
-                    cx: 0.5,
-                    cy: 0.5,
-                };
-                photos.len()
-            ];
-            ui.set_compare_views(ModelRc::new(VecModel::from(views)));
-            ui.set_compare_photos(ModelRc::new(VecModel::from(photos)));
+
+    /// Adds photos to the ones Compare shows, up to four in all.
+    pub(super) fn compare_more(&self, ui: &Main, more: Vec<PathBuf>) {
+        if ui.get_workspace() != 2 || more.is_empty() {
+            return;
         }
-        Err(error) => ui.set_compare_note(error.into()),
+        let mut photos = self.comparing.borrow().clone();
+        let before = photos.len();
+        let mut why = "This photo is already here.";
+        for path in more {
+            if !files::is_photo(&path) {
+                why = "Only photos can be compared.";
+            } else if photos.len() == COMPARED_AT_MOST {
+                why = "Compare shows up to four photos.";
+            } else if !photos.contains(&path) {
+                photos.push(path);
+            }
+        }
+        if photos.len() == before {
+            ui.set_compare_note(why.into());
+        } else {
+            self.compare(ui, photos);
+        }
     }
+
+    /// Takes one of the photos shown out of Compare.
+    fn compare_without(&self, ui: &Main, shown: i32) {
+        let gone = usize::try_from(shown)
+            .ok()
+            .and_then(|i| self.compared.borrow().get(i).cloned());
+        let mut photos = self.comparing.borrow().clone();
+        photos.retain(|path| Some(path) != gone.as_ref());
+        if !photos.is_empty() {
+            self.compare(ui, photos);
+        }
+    }
+
+    /// Shows the photos of a comparison, or why they could not be read, while Compare is open.
+    pub(super) fn show_comparison(
+        &self,
+        ui: &Main,
+        result: Result<Box<super::io::compare::Compared>, String>,
+    ) {
+        if ui.get_workspace() != 2 {
+            return;
+        }
+        match result {
+            Ok(compared) => {
+                self.compared
+                    .borrow_mut()
+                    .clone_from(&self.comparing.borrow());
+                ui.set_compare_note("".into());
+                show_compared(ui, *compared);
+            }
+            // The photos shown before stay, without the one that could not be read.
+            Err(error) => {
+                self.comparing
+                    .borrow_mut()
+                    .clone_from(&self.compared.borrow());
+                ui.set_compare_note(error.into());
+            }
+        }
+    }
+}
+
+/// Puts the compared photos in the window.
+fn show_compared(ui: &Main, compared: super::io::compare::Compared) {
+    let photos: Vec<ComparePhoto> = compared
+        .photos
+        .into_iter()
+        .map(|photo| ComparePhoto {
+            image: Image::from_rgba8(photo.pixels),
+            name: photo.name.into(),
+            info: photo.info.into(),
+        })
+        .collect();
+    ui.set_compare_difference(Image::from_rgba8(compared.difference));
+    let mut changed = changed_text(compared.changed);
+    if compared.stretched {
+        changed.push_str("; the second photo was stretched to the first one's shape");
+    }
+    ui.set_compare_changed(changed.into());
+    let views = vec![
+        CompareView {
+            zoom: 1.0,
+            cx: 0.5,
+            cy: 0.5,
+        };
+        photos.len()
+    ];
+    ui.set_compare_views(ModelRc::new(VecModel::from(views)));
+    ui.set_compare_photos(ModelRc::new(VecModel::from(photos)));
 }
 
 /// Compare's own views of each photo, and Save view.
 fn wire_views(ui: &Main, state: &Rc<RefCell<Library>>) {
+    // Compare's strip adds the photo clicked, its other button photos from anywhere, and a
+    // photo's × takes it out.
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_compare_add(move |photo| {
+        let Some(ui) = weak.upgrade() else { return };
+        let library = library.borrow();
+        let path = usize::try_from(photo)
+            .ok()
+            .and_then(|i| library.visible.get(i))
+            .map(|item| library.items[*item].path().to_path_buf());
+        library.compare_more(&ui, path.into_iter().collect());
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_compare_choose(move || {
+        if let Some(ui) = weak.upgrade() {
+            let library = library.borrow();
+            let g = library.comparison.load(Ordering::Relaxed);
+            library.send(&ui, Request::ChooseCompare(g));
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    ui.on_compare_remove(move |shown| {
+        if let Some(ui) = weak.upgrade() {
+            library.borrow().compare_without(&ui, shown);
+        }
+    });
     // Every photo's own view becomes the shared one.
     let weak = ui.as_weak();
     ui.on_compare_views_reset(move || {

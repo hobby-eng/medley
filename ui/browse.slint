@@ -107,19 +107,19 @@ export component BrowsePane inherits Rectangle {
     VerticalLayout {
         if Organizer.browse == 1: VerticalLayout {
             PaneHead {
-                Heading { text: Organizer.collection != "" ? Organizer.collection : "Albums"; overflow: elide; horizontal-stretch: 1; }
-                if Organizer.collection != "": VerticalLayout { alignment: center; Action { text: "All albums"; clicked => { root.command(Command.browse-albums); } } }
+                Heading { text: Organizer.collection != "" ? Organizer.collection : Organizer.music-shelf ? "Playlists" : "Albums"; overflow: elide; horizontal-stretch: 1; }
+                if Organizer.collection != "": VerticalLayout { alignment: center; Action { text: Organizer.music-shelf ? "All playlists" : "All albums"; clicked => { root.command(Command.browse-albums); } } }
                 // The collection shown: rename, merge or delete it.
                 if Organizer.collection != "" && !Organizer.in-favorites: VerticalLayout { alignment: center; Action {
                     text: "Collection…";
                     clicked => { if Organizer.shown-collection-menu() { root.context(2, self.absolute-position.x, self.absolute-position.y + self.height); } }
                 } }
-                VerticalLayout { alignment: center; Action { text: Organizer.in-favorites ? "New category…" : "New album…"; clicked => { root.command(Command.new-album); } } }
+                VerticalLayout { alignment: center; Action { text: Organizer.in-favorites ? "New category…" : Organizer.music-shelf ? "New playlist…" : "New album…"; clicked => { root.command(Command.new-album); } } }
                 VerticalLayout { alignment: center; Picker { width: 144px; label: "Sort"; options: Choices.album-sorts; current <=> Organizer.album-sort; changed => { Organizer.sort-albums(); } } }
                 // With a collection shown, its button takes the room of the count.
-                if Organizer.collection == "": Caption { text: Organizer.albums.length == 1 ? "1 album" : Organizer.albums.length + " albums"; font-size: 12px; }
+                if Organizer.collection == "": Caption { text: Organizer.albums.length + (Organizer.music-shelf ? (Organizer.albums.length == 1 ? " playlist" : " playlists") : (Organizer.albums.length == 1 ? " album" : " albums")); font-size: 12px; }
             }
-            if Organizer.albums.length == 0: Hint { text: "No albums yet. Right-click photos and choose Add to album, or make one with New album."; vertical-stretch: 1; }
+            if Organizer.albums.length == 0: Hint { text: Organizer.music-shelf ? "No playlists yet. Make one with New playlist, then add tracks to it in the player." : "No albums yet. Right-click photos and choose Add to album, or make one with New album."; vertical-stretch: 1; }
             if Organizer.albums.length > 0: ScrollView {
                 vertical-stretch: 1;
                 horizontal-scrollbar-policy: always-off;

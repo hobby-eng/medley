@@ -514,13 +514,12 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::Slideshow, "Slideshow")
     },
     Entry {
-        // Two to four marked photos open it, or one and the photo after it; in Compare the row
-        // is ticked and goes back.
+        // Up to four marked photos open it, or the one chosen, which waits for another; in
+        // Compare the row is ticked and goes back.
         enabled: |s| {
             s.state.workspace == 2
                 || (s.viewer()
-                    && ((2..=4).contains(&s.state.marked)
-                        || (s.state.marked <= 1 && s.state.photos >= 2)))
+                    && ((1..=4).contains(&s.state.marked) || (s.state.marked == 0 && s.photo())))
         },
         checked: |s| s.state.workspace == 2,
         run: |ui, s| {
@@ -531,8 +530,10 @@ pub(super) const ENTRIES: &[Entry] = &[
             }
         },
         help: Help::Text(
-            "View or a photo's menu, Compare shows two to four selected photos, or the photo \
-             chosen and the one after it, side by side, \
+            "View or a photo's menu, Compare shows the selected photos, up to four. With one \
+             the other side is empty: a click in the strip of the folder below, or Choose from \
+             another folder…, picks what it is compared with; Add photo… brings the strip back \
+             for a third and a fourth, and × takes a photo out. They stand side by side, \
              one above the other or, for the first two, under a slider or as their difference. \
              The wheel zooms and dragging moves every photo together, so the same part of each \
              shows, or each photo on its own with Zoom together off; a double click fits them \
@@ -713,7 +714,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::Text(
             "View, Toolbars and panels: Shelves panel shows or hides the shelves at the bottom of \
              the sidebar: Photos, Video, Music and Books, each with how many files its albums \
-             hold (Photos counts the favorites too). A click on a shelf shows its collections in Browse, and a new \
+             hold (Photos counts the favorites too). A click on a shelf shows its collections, and a new \
              collection goes onto the shelf shown; an album of music opens in Music and one of \
              books in Books.",
         ),
@@ -783,7 +784,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, _| ui.invoke_clear_filters(),
         help: Help::Text(
             "View, Clear filters empties the search field and every filter of the filter bar. An \
-             album, a tag or date chosen in Browse and a duplicate search stay as they are.",
+             album, a tag or date chosen and a duplicate search stay as they are.",
         ),
         ..Entry::new(Command::ClearFilters, "Clear filters")
     },

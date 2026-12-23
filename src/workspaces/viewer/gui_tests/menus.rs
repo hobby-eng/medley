@@ -173,7 +173,7 @@ fn every_menu_row_answers_a_click() -> Outcome {
             ("File", 38.0, 16.0, 280.0),
             ("Edit", 86.0, 62.0, 260.0),
             ("View", 139.0, 114.0, 240.0),
-            ("Browse", 202.0, 167.0, 220.0),
+            ("Library", 202.0, 167.0, 260.0),
             ("Image", 270.0, 237.0, 260.0),
             ("Tools", 332.0, 303.0, 260.0),
             ("Help", 389.0, 362.0, 240.0),
@@ -375,7 +375,7 @@ fn compare_and_join_open_from_their_menus() -> Outcome {
         settle(&ui);
         assert_eq!(ui.get_workspace(), 2, "Compare opens");
         wait(&ui, "the compared photos", |ui| {
-            ui.get_compare_photos().row_count() == 2
+            ui.get_compare_photos().row_count() == 1
         })?;
         ui.invoke_leave_compare();
         settle(&ui);

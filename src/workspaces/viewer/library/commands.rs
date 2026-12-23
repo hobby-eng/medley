@@ -358,7 +358,7 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
     });
     ui.on_edit_find_borders(on_change(ui, state, session::Change::Borders));
     let (weak, library) = (ui.as_weak(), state.clone());
-    ui.on_meta_save(move || {
+    ui.on_meta_save(move |over| {
         if let Some(ui) = weak.upgrade() {
             let library = library.borrow();
             // The photo the dialog was filled from, while it is still the one selected.
@@ -410,7 +410,7 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
                 ui.set_browser_status("No value was changed; nothing was written.".into());
                 return;
             }
-            library.send(&ui, Request::WriteTags(photo, changes, forms));
+            library.send(&ui, Request::WriteTags(photo, over, changes, forms));
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
@@ -627,7 +627,7 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());
-    ui.on_clean_metadata(move || {
+    ui.on_clean_metadata(move |over| {
         let Some(ui) = weak.upgrade() else { return };
         let remove = ui
             .get_clean_rows()
@@ -642,8 +642,10 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
         };
         let library = library.borrow();
         if library.selected.is_some() {
-            ui.set_browser_status("Choose a name for the cleaned copy…".into());
-            library.send(&ui, Request::Clean(library.selection_id(), choice));
+            if !over {
+                ui.set_browser_status("Choose a name for the cleaned copy…".into());
+            }
+            library.send(&ui, Request::Clean(library.selection_id(), choice, over));
         }
     });
     // Every group goes by default but the colour profile, which keeps colours true.

@@ -9,15 +9,68 @@ fn organize(ui: &Main, command: Command) {
     ui.global::<super::Organizer>().invoke_act(command);
 }
 
+/// A row of Library that opens the shelf's albums or collections: the command `act` then acts on
+/// the one chosen.
+macro_rules! library {
+    ($command:ident, $title:literal, $list:ident, $act:ident) => {
+        Entry {
+            kind: Kind::Filled(Fill::$list(Command::$command, Command::$act)),
+            enabled: in_viewer,
+            help: Help::With(Command::RenameAnAlbum),
+            ..Entry::new(Command::$command, $title)
+        }
+    };
+}
+
 pub(super) const ENTRIES: &[Entry] = &[
+    Entry {
+        help: Help::With(Command::BrowsePhotos),
+        ..Entry::submenu(Command::GoTo, "Go to")
+    },
+    Entry {
+        kind: Kind::Filled(Fill::Album(
+            Command::RenameAnAlbum,
+            Command::AlbumProperties,
+        )),
+        enabled: in_viewer,
+        help: Help::Text(
+            "Library manages the albums and collections of the shelf shown (Photos, Video, Music \
+             or Books; on Music the albums are called playlists): New makes one, and Rename, \
+             Move to a collection, Merge into and Delete each open the list of them to choose \
+             the one to change. The same commands are in the menu of a right click on an album \
+             or a collection, and under Album… and Collection… above one shown.",
+        ),
+        ..Entry::new(Command::RenameAnAlbum, "Rename album")
+    },
+    library!(MoveAnAlbum, "Move album to a collection", Album, PlaceAlbum),
+    library!(MergeAnAlbum, "Merge album into", Album, MergeAlbum),
+    library!(DeleteAnAlbum, "Delete album", Album, DeleteAlbum),
+    library!(
+        RenameACollection,
+        "Rename collection",
+        Collection,
+        RenameCollection
+    ),
+    library!(
+        MergeACollection,
+        "Merge collection into",
+        Collection,
+        MergeCollection
+    ),
+    library!(
+        DeleteACollection,
+        "Delete collection",
+        Collection,
+        DeleteCollection
+    ),
     Entry {
         keys: &[alt(Key::Symbol('1'))],
         enabled: in_viewer,
         checked: |s| s.viewer() && s.state.browse == 0,
         run: |ui, _| organize(ui, Command::BrowsePhotos),
         help: Help::Text(
-            "The Browse menu lists the albums, the collections, the tags or the dates of the \
-             listed photos in place of the photos (Alt+1 to Alt+5). The dates form a tree of \
+            "Library, Go to lists the albums, the collections, the tags or the dates of the \
+             listed photos in place of the photos (Alt+1 to Alt+5); Esc goes back to them. The dates form a tree of \
              years, months and days that opens as far as you like. A click on a row shows its \
              photos.",
         ),
@@ -62,7 +115,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         checked: |s| s.viewer() && s.state.browse == 5,
         run: |ui, _| organize(ui, Command::BrowsePeople),
         help: Help::Text(
-            "Browse, People (Alt+7) finds the faces in the listed photos on this computer and \
+            "Library, Go to, People (Alt+7) finds the faces in the listed photos on this computer and \
              groups them into people, the person with the most photos first; a click on a \
              person shows their photos. The first time, Tools, Face models… fetches the two \
              model files it needs. What Medley learns of each face stays in \
@@ -85,7 +138,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         checked: |s| s.viewer() && s.state.browse == 6,
         run: |ui, _| organize(ui, Command::BrowseMap),
         help: Help::Text(
-            "Browse, Map (Alt+6) shows where the listed photos were taken, from their GPS \
+            "Library, Go to, Map (Alt+6) shows where the listed photos were taken, from their GPS \
              positions, as numbered marks; marks close together join, and a click on one shows \
              its photos; it follows the search and filters. Drag to move, the wheel or the + and \
              − buttons to zoom, and ⤢ fits every photo. The map is a plain grid until you allow \
@@ -102,7 +155,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         checked: |s| s.viewer() && s.state.browse == 7,
         run: |ui, _| organize(ui, Command::BrowseMusic),
         help: Help::Text(
-            "Browse, Music (Alt+8) lists the music of the open folder, or of another folder or \
+            "Library, Go to, Music (Alt+8) lists the music of the open folder, or of another folder or \
              an M3U playlist, with its title, artist, album and year, in the order Sort \
              chooses. A double click plays a track and the player goes on to the next; it \
              pauses, seeks and sets the volume, and shows the cover. Medley plays MP3, AAC and \
@@ -120,7 +173,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         checked: |s| s.viewer() && s.state.browse == 8,
         run: |ui, _| organize(ui, Command::BrowseBooks),
         help: Help::Text(
-            "Browse, Books (Alt+9) lists the PDF, DjVu, comic (CBZ, CBR) and EPUB books of the \
+            "Library, Go to, Books (Alt+9) lists the PDF, DjVu, comic (CBZ, CBR) and EPUB books of the \
              open folder, or of another folder, and reads one: a double click opens it where \
              reading stopped. The arrow keys and Page Up and Down turn the pages; Bookmark marks \
              the page, and a note can be added to it. Places, bookmarks and notes stay in \
@@ -166,7 +219,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, _| organize(ui, Command::ToggleStar),
         help: Help::Text(
             "The star (.) puts the selected photos into Favorites without a category; pressing \
-             it again takes them out of Favorites. All favorites in Browse shows every starred \
+             it again takes them out of Favorites. All favorites in the Albums list shows every starred \
              photo. The star lives only in Medley's lists, never in files or sidecars.",
         ),
         ..Entry::new(Command::ToggleStar, "Add to favorites")
@@ -210,7 +263,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         enabled: in_viewer,
         run: |ui, _| organize(ui, Command::ArrangeCollections),
         help: Help::Text(
-            "Tools, Arrange files by collections… moves the photos albums list into folders \
+            "Library, Arrange files by collections… moves the photos albums list into folders \
              that follow them under a folder you choose, a folder for each collection with one \
              for each of its albums and its own photos beside them, and Albums without a \
              collection for the rest; Favorites \
@@ -225,7 +278,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         enabled: |s| s.viewer() && s.state.in_album && s.state.missing > 0,
         run: |ui, _| organize(ui, Command::FindMissing),
         help: Help::Text(
-            "Find missing photos looks in a folder you choose, and in the folders below it, for \
+            "Library, Find missing photos… looks in a folder you choose, and in the folders below it, for \
              the album's photos that were moved outside Medley, by their name and size.",
         ),
         ..Entry::new(Command::FindMissing, "Find missing photos…")

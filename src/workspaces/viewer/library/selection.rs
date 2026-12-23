@@ -162,34 +162,6 @@ impl Library {
             .collect()
     }
 
-    /// The photos Compare shows: the marked ones, or the one chosen and the photo after it in
-    /// the list (before it, for the last).
-    pub(super) fn compare_paths(&self) -> Vec<PathBuf> {
-        let photos = self.photo_targets();
-        let [one] = photos.as_slice() else {
-            return photos;
-        };
-        let shown: Vec<usize> = self
-            .visible
-            .iter()
-            .copied()
-            .filter(|item| self.items[*item].kind == FileKind::Photo)
-            .collect();
-        let Some(at) = shown
-            .iter()
-            .position(|item| self.items[*item].path() == one.as_path())
-        else {
-            return photos;
-        };
-        let other = shown
-            .get(at + 1)
-            .or_else(|| at.checked_sub(1).and_then(|before| shown.get(before)));
-        match other {
-            Some(&other) => vec![one.clone(), self.items[other].path().to_path_buf()],
-            None => photos,
-        }
-    }
-
     /// Every listed photo, shown or not, in the list's order; books, music and video left out.
     #[cfg(feature = "faces")]
     pub(super) fn photo_paths(&self) -> Vec<PathBuf> {

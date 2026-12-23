@@ -84,6 +84,10 @@ export component Main inherits Window {
     callback compare-views-reset();
     callback compare-views-zoom(float);
     callback compare-save(float, float);
+    // Adds a photo of the list to Compare, asks for others in the file chooser, takes one out.
+    callback compare-add(int);
+    callback compare-choose();
+    callback compare-remove(int);
     // Compare closed: Rust stops a comparison still reading.
     callback compare-left();
     public function leave-compare() {
@@ -149,6 +153,23 @@ export component Main inherits Window {
     callback ask-replace-switched();
     pure callback asks-replace() -> bool;
     property <bool> replace-quiet;
+    // What takes the original's place once agreed: 0 the edits, 1 Edit metadata's values, 2 the
+    // file without the metadata Clean metadata ticks.
+    property <int> replacement;
+    function replace-original(what: int) {
+        root.replacement = what;
+        if root.asks-replace() {
+            root.replace-quiet = false;
+            replace-popup.show();
+        } else {
+            root.replace-agreed();
+        }
+    }
+    function replace-agreed() {
+        if root.replacement == 1 { root.meta-save(true); }
+        else if root.replacement == 2 { root.clean-metadata(true); }
+        else { root.edit-save(); }
+    }
     // Save works on a JPEG or PNG with an edit.
     property <bool> can-save-over: root.has-photo && root.edit-steps > 0
         && (root.browser-rows[root.browser-selected].format == "JPG" || root.browser-rows[root.browser-selected].format == "JPEG"
@@ -495,7 +516,7 @@ export component Main inherits Window {
     // The photo is a JPEG, so the plain form for StegoCode is offered.
     in property <bool> clean-jpeg;
     in-out property <bool> keep-orientation: true;
-    callback clean-metadata();
+    callback clean-metadata(bool);
     // Batch actions → Clean metadata…: every group with whether it goes, filled by Rust.
     in-out property <[CleanRow]> batch-clean-rows;
     in-out property <bool> batch-clean-orientation: true;
@@ -601,12 +622,7 @@ export component Main inherits Window {
         root.export-value = 92;
         root.export-megabytes = false;
         root.export-resize = 0;
-        if root.asks-replace() {
-            root.replace-quiet = false;
-            replace-popup.show();
-        } else {
-            root.edit-save();
-        }
+        root.replace-original(0);
     }
     public function show-save(purpose: int) {
         if root.has-photo || (purpose == 2 && root.browser-rows.length > 0) {
@@ -868,7 +884,7 @@ export component Main inherits Window {
     in-out property <string> meta-problem;
     callback meta-check() -> string;
     in-out property <bool> meta-beside;
-    callback meta-save();
+    callback meta-save(bool);
     callback meta-save-beside();
     public function show-metadata() { root.meta-problem = ""; meta-popup.show(); }
     // Image → Signature…, Add signature and Sign page…: the signatures kept, the one on the pad
@@ -931,7 +947,7 @@ export component Main inherits Window {
     function navigate(e: KeyEvent) -> bool {
         if e.modifiers.alt && !e.modifiers.control {
             let letter = root.key-letter(e.text);
-            let menu = letter == "f" ? 1 : letter == "e" ? 2 : letter == "v" ? 3 : letter == "i" ? 4 : letter == "t" ? 5 : letter == "h" ? 6 : letter == "b" ? 7 : 0;
+            let menu = letter == "f" ? 1 : letter == "e" ? 2 : letter == "v" ? 3 : letter == "i" ? 4 : letter == "t" ? 5 : letter == "h" ? 6 : letter == "l" ? 7 : 0;
             if menu > 0 && !root.full-photo { root.menu-visible = true; root.open-menu = menu; return true; }
             return false;
         }
@@ -1097,6 +1113,11 @@ export component Main inherits Window {
                 views-reset => { root.compare-views-reset(); }
                 views-zoom(factor) => { root.compare-views-zoom(factor); }
                 save-view(width, height) => { root.compare-save(width, height); }
+                rows: root.browser-rows; selected: root.browser-selected;
+                strip-shown(first, count) => { root.browser-strip-shown(first, count); }
+                add(i) => { root.compare-add(i); }
+                choose => { root.compare-choose(); }
+                remove(i) => { root.compare-remove(i); }
                 focus-request: root.compare-focus;
                 back => { root.leave-compare(); }
             }
@@ -1163,7 +1184,8 @@ export component Main inherits Window {
                 save => { root.show-save(0); }
                 save-over => { root.save-over(); }
                 can-save-over: root.can-save-over;
-                clean-save => { root.clean-metadata(); }
+                clean-over: root.has-photo && !root.edits-pending;
+                clean-save(over) => { if over { root.replace-original(2); } else { root.clean-metadata(false); } }
                 clean-plain => { root.clean-plain(); }
                 clean-rows <=> root.clean-rows; clean-orientation: root.clean-orientation; clean-supported: root.clean-supported;
                 clean-plain-offered: root.clean-jpeg && root.stegocode-built;
@@ -1283,12 +1305,12 @@ export component Main inherits Window {
             tag-edited(index, value) => { root.meta-tag-edited(index, value); }
             beside: root.meta-beside;
             cancel => { meta-popup.close(); root.refocus(); }
-            save => {
+            save(over) => {
                 root.meta-problem = root.meta-check();
                 if root.meta-problem == "" {
                     meta-popup.close();
                     root.refocus();
-                    root.meta-save();
+                    if over { root.replace-original(1); } else { root.meta-save(false); }
                 }
             }
             save-beside => { meta-popup.close(); root.refocus(); root.meta-save-beside(); }
@@ -1438,11 +1460,14 @@ export component Main inherits Window {
     replace-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(72px, (root.height - 300px) / 2); width: 520px;
         PlanDialog {
             title: "Save over " + (root.has-photo ? root.browser-rows[root.browser-selected].name : "the photo") + "?";
-            text: "The edited photo takes the original's name and place, in its own format at the usual quality. The original goes to the desktop's trash first, where you can restore it; its tags stay with the name. Save a copy… keeps the original as it is.";
+            text: root.replacement == 0
+                ? "The edited photo takes the original's name and place, in its own format at the usual quality. The original goes to the desktop's trash first, where you can restore it; its tags stay with the name. Save a copy… keeps the original as it is."
+                : "The file is written again with the metadata changed, its picture byte for byte as it was. The file as it was goes to the desktop's trash first, where you can restore it. Save as… keeps it in its place.";
             confirm-text: "Save";
             offer-quiet: true;
             quiet <=> root.replace-quiet;
-            cancel => { replace-popup.close(); root.refocus(); }
+            // Edit metadata comes back with what was typed.
+            cancel => { replace-popup.close(); root.refocus(); if root.replacement == 1 { meta-popup.show(); } }
             confirm => {
                 replace-popup.close();
                 root.refocus();
@@ -1451,7 +1476,7 @@ export component Main inherits Window {
                     root.ask-replace-switched();
                     root.preferences-changed();
                 }
-                root.edit-save();
+                root.replace-agreed();
             }
         }
     }
@@ -1486,6 +1511,8 @@ export component Main inherits Window {
     names-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 440px) / 2; y: Math.max(72px, root.height / 3 - 40px); width: 440px;
         NameDialog {
             kind: Organizer.dialog;
+            // From the photos a new album is one of photos, whatever the shelf.
+            music: Organizer.music-shelf && !(Organizer.dialog == 1 && Organizer.browse == 0);
             name <=> Organizer.name; categories <=> Organizer.categories; problem: Organizer.problem;
             cancel => { names-popup.close(); root.refocus(); }
             save => { Organizer.problem = Organizer.save-names(); if Organizer.problem == "" { names-popup.close(); root.refocus(); } }

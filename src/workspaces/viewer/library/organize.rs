@@ -87,6 +87,8 @@ pub(super) struct Organizing {
     /// the collection's shelf.
     partners: Vec<Id>,
     joins: Vec<Id>,
+    /// The albums or the collections a list of the Library menu shows.
+    library: Vec<Id>,
     loose: Vec<Id>,
     /// What the photo list shows instead of a folder: an album, or every favorite.
     shown: Option<Opening>,
@@ -126,6 +128,7 @@ impl Organizing {
             places: Vec::new(),
             partners: Vec::new(),
             joins: Vec::new(),
+            library: Vec::new(),
             loose: Vec::new(),
             shown: None,
             pending: None,
@@ -870,7 +873,9 @@ impl Library {
                 if self.organizing.with_photos {
                     self.add_to_album(ui, &id);
                 } else {
-                    ui.set_browser_status(format!("Made the album {}.", name.trim()).into());
+                    ui.set_browser_status(
+                        format!("Made the {} {}.", album_word(media), name.trim()).into(),
+                    );
                 }
             }
             (2, Some(id)) => store.describe(&id, &name, &categories)?,
@@ -909,13 +914,14 @@ impl Library {
         let (title, text, confirm) = match &plan {
             Plan::DeleteAlbum(id) => (
                 format!(
-                    "Delete the album {}?",
+                    "Delete the {} {}?",
+                    album_word(shelf.media_of(id)),
                     shelf.album(id).map(|a| a.name()).unwrap_or_default()
                 ),
-                "Only the album's list is deleted. Its photos stay where they are, in their \
-                 folders and in other albums."
+                "Only the list is deleted. Its files stay where they are, in their folders and \
+                 in other lists."
                     .to_owned(),
-                "Delete album",
+                "Delete",
             ),
             Plan::DeleteCollection(id) => (
                 format!(
@@ -954,9 +960,14 @@ impl Library {
         };
         let (title, text) = match &plan {
             Plan::MergeAlbum(from, into) => (
-                format!("Merge the album {} into {}?", album(from), album(into)),
                 format!(
-                    "{} gets the photos of {}, and the album {} is deleted. The files stay \
+                    "Merge the {} {} into {}?",
+                    album_word(shelf.media_of(from)),
+                    album(from),
+                    album(into)
+                ),
+                format!(
+                    "{} gets the files of {}, and the list {} is deleted. The files stay \
                      where they are.",
                     album(into),
                     album(from),
@@ -1113,7 +1124,7 @@ impl Library {
                 } else {
                     self.organizing.collection.clone()
                 };
-                self.organizing.with_photos = photos;
+                self.organizing.with_photos = photos && !self.targets().is_empty();
                 let category = self.organizing.into == Some(Id::favorites());
                 self.ask_names(ui, if category { 5 } else { 1 }, None);
             }
@@ -1275,6 +1286,35 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         }
         o.menu_album.is_some()
     });
+    let library = state.clone();
+    global.on_library_list(move |collections| {
+        let mut s = library.borrow_mut();
+        let listed = library_list(&s.organizing, collections);
+        let names = listed.iter().map(|(_, name)| name.clone());
+        let names = super::super::names(names.collect::<Vec<_>>().into_iter());
+        s.organizing.library = listed.into_iter().map(|(id, _)| id).collect();
+        names
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    global.on_library_choose(move |collection, row| {
+        let Some(ui) = weak.upgrade() else {
+            return false;
+        };
+        let mut s = library.borrow_mut();
+        let o = &mut s.organizing;
+        let chosen = usize::try_from(row)
+            .ok()
+            .and_then(|row| o.library.get(row).cloned());
+        if collection {
+            o.menu_collection = chosen.filter(|id| o.shelf.collection(id).is_some());
+            collection_menu_rows(o, &ui);
+            o.menu_collection.is_some()
+        } else {
+            o.menu_album = chosen.filter(|id| o.shelf.album(id).is_some());
+            album_menu_rows(o, &ui);
+            o.menu_album.is_some()
+        }
+    });
     let (weak, library) = (ui.as_weak(), state.clone());
     global.on_shown_album_menu(move || {
         let mut s = library.borrow_mut();
@@ -1334,6 +1374,39 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
 /// which the photo list shows.
 fn holds_files(media: albums::Media) -> bool {
     matches!(media, albums::Media::Photos | albums::Media::Video)
+}
+
+/// What an album of a shelf is called.
+fn album_word(media: albums::Media) -> &'static str {
+    match media {
+        albums::Media::Music => "playlist",
+        _ => "album",
+    }
+}
+
+/// The albums of the shelf shown, or its collections, with the names the Library menu lists them
+/// by: an album with the collection it is in. Favorites itself is no collection to change.
+fn library_list(o: &Organizing, collections: bool) -> Vec<(Id, String)> {
+    let on_shelf = o.shelf.collections_on(o.media);
+    if collections {
+        return on_shelf
+            .iter()
+            .filter(|c| *c.id() != Id::favorites())
+            .map(|c| (c.id().clone(), c.name().to_owned()))
+            .collect();
+    }
+    let held = on_shelf.iter().flat_map(|c| {
+        o.shelf
+            .albums_of(c)
+            .into_iter()
+            .map(|a| (a.id().clone(), format!("{} — {}", a.name(), c.name())))
+    });
+    let alone = o
+        .shelf
+        .standalone_on(o.media)
+        .into_iter()
+        .map(|a| (a.id().clone(), a.name().to_owned()));
+    held.chain(alone).collect()
 }
 
 /// The rows the menu of `o.menu_album` fills in: the collections of the album's own shelf for

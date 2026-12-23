@@ -55,8 +55,8 @@ pub(super) const ENTRIES: &[Entry] = &[
         run: |ui, _| ui.invoke_open_photo(),
         help: Help::Text(
             "File, Open file… opens one file: a photo in a window of its own, which closes \
-             without changing the folder or collection the main window shows; a book in Browse, \
-             Books; a track in Browse, Music; a video in the program that plays it.",
+             without changing the folder or collection the main window shows; a book in the \
+             reader; a track in the player; a video in the program that plays it.",
         ),
         ..Entry::new(Command::OpenPhoto, "Open file…")
     },

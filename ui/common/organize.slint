@@ -64,6 +64,13 @@ export global Organizer {
     // The Merge into menus: the other albums of the album's shelf, the other collections of the
     // collection's shelf.
     in property <[string]> partners;
+    // The shelf shown is Music, whose albums are called playlists.
+    in property <bool> music-shelf;
+    // The Library menu: the names of the shelf's albums, or of its collections when `true`, and
+    // the one chosen of them, which the commands of an album's or a collection's menu then act
+    // on; false when it is gone.
+    callback library-list(bool) -> [string];
+    callback library-choose(bool, int) -> bool;
     in property <[string]> joins;
     // The album or the collection shown opens its own menu, from the button above it; false
     // when there is none.

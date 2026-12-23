@@ -1126,16 +1126,7 @@ impl Session {
             crate::media::annotate::own_xmp(&self.bytes).and_then(|packet| kept_xmp(&packet));
         send(events, Event::Message("Saving over the original…".into()))?;
         let (bytes, image) = self.encoded_from(rendered, output)?;
-        super::io::thumbnails::wait_while_held();
-        self.still_selected(selection)?;
-        if super::io::stamp_of(&self.path) != self.stamp || self.stamp.is_none() {
-            return Err(format!(
-                "{} changed on disk since it was opened, so it was not replaced; open it again, \
-                 or Save a copy….",
-                files::label(&self.path)
-            ));
-        }
-        files::replace_via_trash(&self.path, &bytes, crate::platform::trash::trash)?;
+        self.replace_original(&bytes, selection)?;
         send(
             events,
             Event::Message(format!(
@@ -1196,15 +1187,42 @@ impl Session {
         send(events, Event::EditsSaved)
     }
 
-    /// Asks for a new file name and writes the original file there without the chosen groups
-    /// of metadata.
+    /// Puts `bytes` in the photo's place, the photo itself going to the trash, unless it changed
+    /// on disk since it was opened.
+    fn replace_original(&self, bytes: &[u8], selection: &AtomicU64) -> Result<(), String> {
+        super::io::thumbnails::wait_while_held();
+        self.still_selected(selection)?;
+        if super::io::stamp_of(&self.path) != self.stamp || self.stamp.is_none() {
+            return Err(format!(
+                "{} changed on disk since it was opened, so it was not replaced; open it again, \
+                 or save a copy.",
+                files::label(&self.path)
+            ));
+        }
+        files::replace_via_trash(&self.path, bytes, crate::platform::trash::trash)
+    }
+
+    /// Writes the original file without the chosen groups of metadata: `over` itself, which goes
+    /// to the trash, or into a new file whose name it asks for.
     pub fn clean(
         &self,
         choice: Choice,
+        over: bool,
         selection: &AtomicU64,
         events: &std::sync::mpsc::Sender<Event>,
     ) -> Result<(), String> {
         let cleaned = clean::clean(&self.bytes, choice)?;
+        if over {
+            self.replace_original(&cleaned, selection)?;
+            send(
+                events,
+                Event::Message(format!(
+                    "Saved {} without the chosen metadata. The file as it was is in the trash.",
+                    files::label(&self.path)
+                )),
+            )?;
+            return send(events, Event::Replaced(self.path.clone(), 0));
+        }
         self.publish_rewrite(
             &cleaned,
             "clean",
