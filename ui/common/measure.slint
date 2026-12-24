@@ -1,0 +1,181 @@
+// Tools → Measure: lengths, angles and areas drawn over the large photo, in the size its file
+// gives a pixel. Rust keeps the figures, in the photo's own pixels, and works out what they say.
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Action, Caption, IconButton } from "browser.slint";
+import { Seg } from "widgets.slint";
+
+// One figure: its lines as a path in the photo's own pixels, what it measures, and where that
+// text goes, 0 to 1 across and down the photo.
+export struct MeasureFigure { path: string, label: string, x: float, y: float, chosen: bool }
+// A point of a figure to take hold of, 0 to 1 across and down the photo.
+export struct MeasureHandle { x: float, y: float, chosen: bool }
+
+export global Measure {
+    // The tools show over the photo.
+    in-out property <bool> on;
+    // The photo shown is there to be measured, or the one chosen is still being read; either
+    // way the tools stay and their keys are theirs, so Delete never reaches the next file.
+    in property <bool> ready;
+    in property <bool> waiting;
+    out property <bool> over: root.on && (root.ready || root.waiting);
+    // The photo's size in pixels.
+    in property <float> width: 1;
+    in property <float> height: 1;
+    // 0 length, 1 angle, 2 two lines, 3 ellipse, 4 outline.
+    in-out property <int> tool;
+    // 0 mm, 1 cm, 2 in.
+    in-out property <int> unit;
+    in property <[MeasureFigure]> figures;
+    in property <[MeasureHandle]> handles;
+    // A figure is chosen; it is a length, which can set the scale; the person set the scale.
+    in property <bool> chosen;
+    in property <bool> length-chosen;
+    in property <bool> own-scale;
+    // The scale in words.
+    in property <string> scale;
+    // The length of the line chosen is being asked for, as typed so far, and what is wrong with it.
+    in-out property <bool> asking;
+    in-out property <string> known;
+    in-out property <string> problem;
+    // The pointer at `x`, `y` across and down the photo, 0 to 1; how near counts as touching, as
+    // a share of the photo's width; and whether Shift is held, which draws straight. A move also
+    // says whether the button is down.
+    callback pressed(float, float, float, bool);
+    callback moved(float, float, float, bool, bool);
+    callback released(float, float, float, bool);
+    callback tool-picked();
+    callback unit-picked();
+    // A key of the window; `true` when it was meant for the figures.
+    callback key(string) -> bool;
+    callback remove();
+    callback clear();
+    callback copy();
+    callback save();
+    callback set-scale();
+    callback reset-scale();
+    // Measure was turned on or off.
+    callback switched();
+    public function close() { root.on = false; root.switched(); }
+    public function pick(tool: int) { root.tool = tool; root.tool-picked(); }
+}
+
+// Covers the shown photo while Measure is on, and draws its figures.
+export component MeasureLayer inherits Rectangle {
+    // A right click at this window position, which the photo's menu answers as elsewhere.
+    callback context(length, length);
+    property <color> ink: #ffd54a;
+    property <color> picked: #7fe3ff;
+    if Measure.on && Measure.ready: area := TouchArea {
+        mouse-cursor: crosshair;
+        property <float> near: 9px / Math.max(1px, self.width);
+        pointer-event(e) => {
+            let x = self.mouse-x / self.width;
+            let y = self.mouse-y / self.height;
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { Measure.pressed(x, y, self.near, e.modifiers.shift); }
+            if e.kind == PointerEventKind.move { Measure.moved(x, y, self.near, e.modifiers.shift, self.pressed); }
+            if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) || e.kind == PointerEventKind.cancel { Measure.released(x, y, self.near, e.modifiers.shift); }
+        }
+    }
+    // Light over dark, so a line shows on any photo.
+    if Measure.on && Measure.ready: Rectangle {
+        for f in Measure.figures: Rectangle {
+            Path {
+                width: parent.width; height: parent.height;
+                viewbox-width: Measure.width; viewbox-height: Measure.height;
+                stroke: #000000b0; stroke-width: 4px;
+                commands: f.path;
+            }
+            Path {
+                width: parent.width; height: parent.height;
+                viewbox-width: Measure.width; viewbox-height: Measure.height;
+                stroke: f.chosen ? root.picked : root.ink; stroke-width: 1.75px;
+                commands: f.path;
+            }
+        }
+        for h in Measure.handles: Rectangle {
+            property <length> size: h.chosen ? 11px : 6px;
+            x: h.x * parent.width - self.size / 2;
+            y: h.y * parent.height - self.size / 2;
+            width: self.size;
+            height: self.size;
+            border-radius: self.size / 2;
+            background: h.chosen ? root.picked : root.ink;
+            border-width: 1px;
+            border-color: #000000b0;
+        }
+        for f in Measure.figures: Rectangle {
+            visible: f.label != "";
+            width: words.preferred-width + 12px;
+            height: words.preferred-height + 6px;
+            // Beside its place, within the photo where the photo has the room.
+            x: Math.max(0px, Math.min(parent.width - self.width, f.x * parent.width + 10px));
+            y: Math.max(0px, Math.min(parent.height - self.height, f.y * parent.height + 8px));
+            border-radius: 4px;
+            background: #000000b8;
+            words := Text { text: f.label; color: f.chosen ? root.picked : root.ink; font-size: 13px; }
+        }
+    }
+}
+
+// The tools of Measure, over the top of the photo's area.
+export component MeasureBar inherits Rectangle {
+    // The photo's area takes the keys again after a click here.
+    callback used();
+    height: rows.preferred-height;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.line;
+    clip: true;
+    TouchArea {}
+    rows := VerticalLayout {
+        padding: 6px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 2px;
+            height: Theme.control-height;
+            IconButton { icon: @image-url("../assets/icons/ruler.svg"); tip: "Length: drag a line, or click its two ends; Shift keeps it straight"; active: Measure.tool == 0; clicked => { Measure.pick(0); root.used(); } }
+            IconButton { icon: @image-url("../assets/icons/angle.svg"); tip: "Angle: click one arm's end, the corner, then the other arm's end"; active: Measure.tool == 1; clicked => { Measure.pick(1); root.used(); } }
+            IconButton { icon: @image-url("../assets/icons/two-lines.svg"); tip: "Angle between two lines (Cobb): draw one line, then the other"; active: Measure.tool == 2; clicked => { Measure.pick(2); root.used(); } }
+            IconButton { icon: @image-url("../assets/icons/oval.svg"); tip: "Ellipse: drag across it; its area and the values of its pixels"; active: Measure.tool == 3; clicked => { Measure.pick(3); root.used(); } }
+            IconButton { icon: @image-url("../assets/icons/outline.svg"); tip: "Outline: draw round an area; its area and the values of its pixels"; active: Measure.tool == 4; clicked => { Measure.pick(4); root.used(); } }
+            Rectangle { width: 10px; Rectangle { width: 1px; height: 18px; background: Theme.line; } }
+            IconButton { icon: @image-url("../assets/icons/trash-2.svg"); tip: "Remove the measurement chosen (Delete)"; available: Measure.chosen; clicked => { Measure.remove(); root.used(); } }
+            IconButton { icon: @image-url("../assets/icons/list-x.svg"); tip: "Remove every measurement of this picture"; available: Measure.figures.length > 0; clicked => { Measure.clear(); root.used(); } }
+            IconButton { icon: @image-url("../assets/icons/copy.svg"); tip: "Copy the measurements as text"; available: Measure.figures.length > 0; clicked => { Measure.copy(); root.used(); } }
+            IconButton { icon: @image-url("../assets/icons/save.svg"); tip: "Save as…: a new picture with the measurements drawn on it"; available: Measure.figures.length > 0; clicked => { Measure.save(); root.used(); } }
+            Rectangle { width: 10px; Rectangle { width: 1px; height: 18px; background: Theme.line; } }
+            VerticalLayout { alignment: center; Seg { width: 108px; height: 26px; items: ["mm", "cm", "in"]; current <=> Measure.unit; changed => { Measure.unit-picked(); root.used(); } } }
+            Rectangle { horizontal-stretch: 1; min-width: 0px; }
+            IconButton { icon: @image-url("../assets/icons/x.svg"); tip: "Close Measure (Esc); the measurements stay until Medley closes"; clicked => { Measure.close(); root.used(); } }
+        }
+        if !Measure.asking: HorizontalLayout {
+            spacing: 6px;
+            padding-left: 6px;
+            height: 34px;
+            Text { text: Measure.scale; color: Theme.soft; font-size: 11px; vertical-alignment: center; wrap: word-wrap; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+            if Measure.own-scale: VerticalLayout { alignment: center; Action { text: "Undo scale"; compact: true; clicked => { Measure.reset-scale(); root.used(); } } }
+            VerticalLayout { alignment: center; Action { text: "Set scale…"; compact: true; available: Measure.length-chosen; clicked => { Measure.known = ""; Measure.problem = ""; Measure.asking = true; } } }
+        }
+        if Measure.asking: HorizontalLayout {
+            spacing: 6px;
+            padding-left: 6px;
+            height: 34px;
+            Text { text: "The line chosen is"; color: Theme.text; font-size: 12px; vertical-alignment: center; }
+            LineEdit {
+                width: 120px;
+                text <=> Measure.known;
+                placeholder-text: "50 mm, 5 cm";
+                init => { self.focus(); }
+                accepted => { Measure.set-scale(); if !Measure.asking { root.used(); } }
+                key-pressed(e) => { if e.text == Key.Escape { Measure.asking = false; root.used(); return accept; } return reject; }
+            }
+            VerticalLayout { alignment: center; Action { text: "Set"; compact: true; primary: true; available: Measure.known != ""; clicked => { Measure.set-scale(); if !Measure.asking { root.used(); } } } }
+            VerticalLayout { alignment: center; Action { text: "Cancel"; compact: true; clicked => { Measure.asking = false; root.used(); } } }
+            Text { text: Measure.problem; color: Theme.bad; font-size: 11px; vertical-alignment: center; wrap: word-wrap; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+        }
+    }
+}

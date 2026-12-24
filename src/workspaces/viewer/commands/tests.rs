@@ -391,7 +391,7 @@ fn the_manual_names_every_built_command() {
                     .lines()
                     .find_map(|line| line.strip_prefix("Also shown as: "))
                     .unwrap_or_default();
-                let names: Vec<&str> = also.trim_end_matches('.').split(", ").collect();
+                let names: Vec<&str> = also.trim_end_matches('.').split("; ").collect();
                 assert!(
                     names.contains(&e.title),
                     "{:?} is not under {parent:?}",

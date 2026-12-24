@@ -2,7 +2,7 @@
 //! the StegoCode key sequence. The main window reads them at start; every window writes them when
 //! they change.
 //! A build without StegoCode keeps the saved sequence as it found it and offers no keys for it.
-use super::{Books, Main, MapView, Panels, PhotoGrid, Theme};
+use super::{Books, Main, MapView, Measure, Panels, PhotoGrid, Theme};
 use crate::settings::{Bars, Online, Settings};
 #[cfg(feature = "stegocode")]
 use crate::workspaces::stegocode::shortcut;
@@ -140,6 +140,7 @@ pub(super) fn load(ui: &Main) {
     grid.set_shown(settings.grid);
     grid.set_size(settings.grid_size);
     ui.set_edit_compare(settings.compare);
+    ui.global::<Measure>().set_unit(settings.measure_unit);
     let books = ui.global::<Books>();
     books.set_font_size(settings.reader_font);
     books.set_theme(settings.reader_theme);
@@ -185,6 +186,8 @@ fn load_keys(ui: &Main, saved: &str) {
 pub(super) fn copy_bars(from: &Main, to: &Main) {
     super::toolbar::show(to, &super::toolbar::current(from));
     to.set_edit_compare(from.get_edit_compare());
+    to.global::<Measure>()
+        .set_unit(from.global::<Measure>().get_unit());
     let (map, new_map) = (from.global::<MapView>(), to.global::<MapView>());
     new_map.set_can_go_online(map.get_can_go_online());
     new_map.set_online(map.get_online());
@@ -219,6 +222,7 @@ fn current(ui: &Main) -> Settings {
         grid: ui.global::<PhotoGrid>().get_shown(),
         grid_size: ui.global::<PhotoGrid>().get_size(),
         compare: ui.get_edit_compare(),
+        measure_unit: ui.global::<Measure>().get_unit(),
         toolbar_buttons: super::toolbar::current(ui).text(),
         map_tiles: map_allowed(),
         subfolders: ui.get_browser_subfolders(),

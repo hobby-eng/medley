@@ -2,7 +2,9 @@
 //! Settings.
 use super::image::TOOL_CLEAN;
 use super::keys::{Key, ctrl, plain};
-use super::{Command, Entry, Help, Needs, PixelInfo, Situation, System, viewer_photo, with_photo};
+use super::{
+    Command, Entry, Help, Measure, Needs, PixelInfo, Situation, System, viewer_photo, with_photo,
+};
 use slint::ComponentHandle;
 
 fn some_photos(s: &Situation) -> bool {
@@ -81,6 +83,10 @@ pub(super) const ENTRIES: &[Entry] = &[
             let info = ui.global::<PixelInfo>();
             info.set_on(!s.pixel_info);
             info.set_text("".into());
+            // One tool at a time takes the pointer over the photo.
+            if !s.pixel_info && s.measure {
+                ui.global::<Measure>().invoke_close();
+            }
             // The eyedropper works on the large photo.
             if !s.pixel_info && s.state.view != 3 {
                 ui.set_browser_view(3);
@@ -95,6 +101,37 @@ pub(super) const ENTRIES: &[Entry] = &[
              reduced preview.",
         ),
         ..Entry::new(Command::PixelInfo, "Pixel info")
+    },
+    #[cfg(feature = "medical")]
+    Entry {
+        keys: &[plain(Key::Letter('m'))],
+        enabled: viewer_photo,
+        checked: |s| s.measure,
+        run: |ui, s| {
+            let measure = ui.global::<Measure>();
+            measure.set_on(!s.measure);
+            measure.invoke_switched();
+            // It measures on the large photo.
+            if !s.measure && s.state.view != 3 {
+                ui.set_browser_view(3);
+            }
+        },
+        help: Help::Text(
+            "Tools, Measure (M) measures on the large photo and in full screen: a length, an \
+             angle, the angle between two lines (Cobb), an ellipse and an outline. Drag a line \
+             or click its ends; Shift keeps it straight; drag a line or a round point to move \
+             it, and Delete removes the one chosen. Lengths and areas are in mm, cm or inches \
+             where the file says how large a pixel is, as DICOM scans, ultrasound and medical \
+             volumes do, and the line over the photo says where that scale comes from: a plain \
+             X-ray is measured at the detector, so what lay away from it is smaller than it \
+             reads. Any other photo is measured in pixels until Set scale… is told how long \
+             the chosen line is, such as a coin's 23 mm. An area gives its size and the \
+             average, spread, smallest and largest of its pixels, in Hounsfield units for a \
+             CT. The measurements stay until Medley closes and never change the file; Copy \
+             gives them as text, and Save as… draws them on a new picture. Medley is a viewer, \
+             not a medical device: do not use its measurements for diagnosis.",
+        ),
+        ..Entry::new(Command::Measure, "Measure")
     },
     #[cfg(feature = "faces")]
     Entry {

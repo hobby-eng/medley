@@ -504,6 +504,11 @@ already done in Settings.
      and window presets for CT (bone, lung, brain, soft tissue); - series playback: multi-frame images and ultrasound loops play like video, CT/MRI slices
      scroll with the wheel or play on their own; - three planes (MPR: axial, coronal, sagittal) and a maximum intensity projection; - annotations (arrows, outlines, notes) kept apart from the original, optional in export; - before/after alignment of two photos or scans by three points or automatically (for
      ordinary photos too); - every DICOM tag in the details panel with search.
+     Done (2026-12-24): Tools → Measure (M) for lengths, angles, Cobb angles, ellipses and
+     outlines with the mean, spread, smallest and largest value (HU for CT), in mm, cm or
+     inches from the file's own scale (DICOM pixel spacing, enhanced frames, ultrasound
+     regions; NIfTI, NRRD, MetaImage) or a scale set by hand; copied as text or saved as a new
+     picture. Next: window presets, playback, MPR and MIP, annotations, anonymise, DICOMDIR.
 118. decided (owner): everything medical from 115, 116 and 117 lives in one module, `medical`,
      planned for a later edition, not now, and it is a build option (Cargo feature, like 113)
      that removes it entirely. Exception: reading DICOM (.dcm) belongs to the ordinary program:
@@ -1082,7 +1087,7 @@ part). Asked today, in the order taken; done since: the view bar, Sort and Group
 one photo, Library in place of Browse, Properties' tabs, Save into the file for Edit metadata and
 Clean metadata, a chosen video playing in its thumbnail:
 
-- The name of Then by: the owner chooses (offered: If equal, by; Ties by; Next by; Secondary sort).
+- The name of Then by: done, If equal, by (2026-12-24).
 - Done: Rotate and Save act on every video marked; Group by Orientation gathers the portrait and
   landscape ones to mark. Still to do: the same from Batch, over a whole folder.
 - Medical first set: ruler, angle and area in mm, CT windows (every DICOM tag with search is done,

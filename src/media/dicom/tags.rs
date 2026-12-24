@@ -1,6 +1,6 @@
 //! Every element of a DICOM file as text, for Properties: its name where the standard's usual
 //! ones hold it, its number, and its value; a sequence's elements follow it, set in by depth.
-use super::{Element, Header, ITEM, ITEM_END, Items, MOST_DEPTH, Reader, Tag, text};
+use super::{Element, Header, ITEM, Items, MOST_DEPTH, Reader, Tag, item, text, walk};
 
 /// One element as Properties lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -230,7 +230,7 @@ pub fn list(bytes: &[u8]) -> Vec<Row> {
         return Vec::new();
     };
     let mut rows = Vec::new();
-    for element in header.meta.iter().chain(&header.values) {
+    for element in header.meta.iter().chain(&header.values.list) {
         add(&mut rows, element, header.little, &group(element.tag), 0);
     }
     if let Some(pixels) = &header.pixels {
@@ -341,39 +341,6 @@ fn starts_item(value: &[u8], little: bool) -> bool {
         little,
     };
     reader.peek_tag() == Some(ITEM) && reader.take(8).is_some()
-}
-
-/// The length of the next item of a sequence, `None` at its end.
-fn item(reader: &mut Reader<'_>) -> Option<u32> {
-    let tag = reader.tag()?;
-    let length = reader.u32()?;
-    (tag == ITEM).then_some(length)
-}
-
-/// Calls `each` for every element of an item of `length` bytes; `None` where it is broken.
-fn walk<'a>(
-    reader: &mut Reader<'a>,
-    length: u32,
-    explicit: bool,
-    depth: usize,
-    each: &mut dyn FnMut(&Element<'a>),
-) -> Option<()> {
-    if length == u32::MAX {
-        while reader.peek_tag()? != ITEM_END {
-            each(&reader.element(explicit, depth + 1).ok()??);
-        }
-        reader.take(8)?;
-        return Some(());
-    }
-    let mut inner = Reader {
-        data: reader.take(usize::try_from(length).ok()?)?,
-        at: 0,
-        little: reader.little,
-    };
-    while inner.at < inner.data.len() {
-        each(&inner.element(explicit, depth + 1).ok()??);
-    }
-    Some(())
 }
 
 fn label((group, number): Tag, name: &str, depth: usize) -> String {

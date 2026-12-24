@@ -110,6 +110,18 @@ pub(super) enum Request {
     CheckLinks(u64, Vec<albums::Link>),
     /// Ask for a folder and look there for the photos of these links that are missing.
     FindMissing(u64, Vec<albums::Link>),
+    /// Read the scale and the values of frame `n`, from 0, of photo `g`, for Measure.
+    #[cfg(feature = "medical")]
+    Gauge(u64, usize),
+    /// Save frame `n` of photo `g` with these measurements drawn on it and what their scale
+    /// rests on, where the person chooses.
+    #[cfg(feature = "medical")]
+    SaveMeasured(
+        u64,
+        usize,
+        Vec<crate::medical::drawing::Drawn>,
+        Option<String>,
+    ),
     /// Look for the programs, phones and folders Send to offers.
     FindTargets,
     /// Hand these photos to a target of Send to.
@@ -219,18 +231,18 @@ fn face_frame(video: &std::path::Path, at: f64) -> Result<PathBuf, String> {
 }
 
 /// Writes `copy_of` the photo `over` it, the photo as it was going to the trash, or into a new
-/// file, and says where, with whether the photo was replaced; `Ok` with the reason when nothing
-/// was written, `Err` only when the chooser itself failed.
+/// file, and says where, and where the photo was replaced, whether its picture still stands as it
+/// did; `Ok` with the reason when nothing was written, `Err` only when the chooser itself failed.
 fn write_meta(
     path: &std::path::Path,
     over: bool,
     copy_of: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>,
-) -> Result<(String, bool), String> {
+) -> Result<(String, Option<bool>), String> {
     thumbnails::wait_while_held();
     let stamp = stamp_of(path);
     let bytes = match files::read_preview(path) {
         Ok(bytes) => bytes,
-        Err(error) => return Ok((error, false)),
+        Err(error) => return Ok((error, None)),
     };
     let extension = if crate::media::container::is_png(&bytes) {
         "png"
@@ -239,7 +251,7 @@ fn write_meta(
     };
     let copy = match copy_of(&bytes) {
         Ok(copy) => copy,
-        Err(error) => return Ok((error, false)),
+        Err(error) => return Ok((error, None)),
     };
     if over {
         thumbnails::wait_while_held();
@@ -247,7 +259,7 @@ fn write_meta(
         if stamp.is_none() || stamp_of(path) != stamp {
             return Ok((
                 format!("{name} changed on disk meanwhile, so it was not replaced."),
-                false,
+                None,
             ));
         }
         return Ok(
@@ -257,26 +269,23 @@ fn write_meta(
                         "Saved the metadata into {name}. The file as it was is in the trash, \
                          where it can be restored."
                     ),
-                    true,
+                    Some(orientation(&bytes) == orientation(&copy)),
                 ),
-                Err(error) => (error, false),
+                Err(error) => (error, None),
             },
         );
     }
     let suggested = files::free_name(path, "tagged", extension);
     let Some(target) = files::choose_new(extension, &suggested)? else {
-        return Ok((
-            "Edit metadata cancelled; nothing was written.".into(),
-            false,
-        ));
+        return Ok(("Edit metadata cancelled; nothing was written.".into(), None));
     };
     thumbnails::wait_while_held();
     Ok(match files::publish_copy(&target, &copy, path) {
         Ok(()) => (
             format!("Saved {} with the new metadata.", target.display()),
-            false,
+            None,
         ),
-        Err(error) => (error, false),
+        Err(error) => (error, None),
     })
 }
 
@@ -397,8 +406,9 @@ pub(super) enum Event {
     /// The picture of a file that is no photo, for selection `u64`, and whether it is upright
     /// however a video is turned.
     Tile(u64, SharedPixelBuffer<Rgba8Pixel>, bool),
-    /// The photo at this path was saved over with this many edits, which are now in the file.
-    Replaced(PathBuf, usize),
+    /// The photo at this path was saved over with this many edits, which are now in the file;
+    /// and whether its picture still stands as it did, as after a change of metadata only.
+    Replaced(PathBuf, usize, bool),
     /// The edits were saved as a copy.
     EditsSaved,
     /// The labels the sidecars of these photos hold after a change, and how it went.
@@ -421,10 +431,18 @@ pub(super) enum Event {
     /// Result number, photo and reason when its thumbnail could not be made.
     Unreadable(u64, PathBuf, String),
     Native(u64, bool, (u32, u32)),
-    /// The frame or page of selection `g` shown, from 0, and how many its photo has.
-    Frames(u64, usize, usize),
+    /// The frame or page of selection `g` shown, from 0, how many its photo has, and what the
+    /// file held as it was read.
+    Frames(u64, usize, usize, Option<Content>),
     /// The frame asked for in selection `g` could not be shown; the one before stays.
     FrameFailed(u64),
+    /// The scale and the values of frame `n` of selection `g`, or why they could not be read.
+    #[cfg(feature = "medical")]
+    Gauge(
+        u64,
+        usize,
+        Result<Box<crate::medical::gauge::Gauge>, String>,
+    ),
     Folder(u64, PathBuf),
     Preview(u64, SharedPixelBuffer<Rgba8Pixel>, bool),
     /// The selected photo could not be read: its thumbnail shows instead of the photo before.
@@ -524,6 +542,16 @@ struct Ahead {
 /// entry changed, which an edit in place that keeps the time of change still moves.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Stamp(u64, std::time::SystemTime, u64, i64, i64);
+
+/// What a file held: its size and when its content changed, which a new name, new rights or a
+/// move leave as they are.
+pub(super) type Content = (u64, std::time::SystemTime);
+
+impl Stamp {
+    pub fn content(&self) -> Content {
+        (self.0, self.1)
+    }
+}
 
 pub(super) fn stamp_of(path: &std::path::Path) -> Option<Stamp> {
     let info = std::fs::metadata(path).ok()?;
@@ -766,6 +794,18 @@ impl Worker {
                 let events = self.events.clone();
                 self.session(g)?.plain(&selection, &events)?;
             }
+            #[cfg(feature = "medical")]
+            Request::Gauge(g, frame) => self.gauge(g, frame)?,
+            #[cfg(feature = "medical")]
+            Request::SaveMeasured(g, frame, figures, note) => {
+                let events = self.events.clone();
+                let session = self.session(g)?;
+                if session.frame() != frame {
+                    return Err("Another frame shows by now; save the measurements again.".into());
+                }
+                let picture = session.measured(&figures, note.as_deref())?;
+                convert::save_measured(&events, session.path().to_path_buf(), picture)?;
+            }
             Request::FindTargets => share::find_targets(&self.events)?,
             Request::Send(target, photos) => share::to_target(&self.events, target, photos)?,
             Request::SendToFolder(photos) => share::to_folder(&self.events, photos)?,
@@ -816,8 +856,8 @@ impl Worker {
                     Ok(written)
                 })?;
                 send(&self.events, Event::Message(message))?;
-                if replaced {
-                    send(&self.events, Event::Replaced(path, 0))?;
+                if let Some(stands) = replaced {
+                    send(&self.events, Event::Replaced(path, 0, stands))?;
                 }
             }
             Request::SplitScans(g) => {
@@ -1073,6 +1113,29 @@ impl Worker {
         read_decoded(path)
     }
 
+    /// Reads the scale and the values of frame `frame` of selection `g`, where it still shows;
+    /// another photo or frame asked for meanwhile stops the reading and says nothing.
+    #[cfg(feature = "medical")]
+    fn gauge(&mut self, g: u64, frame: usize) -> Result<(), String> {
+        thumbnails::wait_while_held();
+        let (selection, newest) = (self.selection.clone(), self.frame.clone());
+        let asked = newest.load(Ordering::Relaxed);
+        let still =
+            || selection.load(Ordering::Relaxed) == g && newest.load(Ordering::Relaxed) == asked;
+        let Some(session) = self
+            .session(g)
+            .ok()
+            .filter(|session| session.frame() == frame)
+        else {
+            return Ok(());
+        };
+        let gauge = session.gauge(&still).map(Box::new);
+        if gauge.is_err() && !still() {
+            return Ok(());
+        }
+        send(&self.events, Event::Gauge(g, frame, gauge))
+    }
+
     /// Decodes the photo Preview will likely show next, while selection `g` still shows, unless
     /// it is the photo shown or decoded already, is no photo, or StegoCode is open; a failure
     /// only means it is read again when chosen.
@@ -1142,6 +1205,10 @@ impl Worker {
         }
         // What the file is before it is read, which Save checks before it replaces the file.
         let stamp = stamp_of(&path);
+        let data = crate::media::frames::data_beside(&path).map(|data| {
+            let stamp = stamp_of(&data);
+            (data, stamp)
+        });
         // A photo chosen shows its first frame, or a volume's middle slice; a frame asked for
         // is read on its own.
         // A volume's middle slice is read as a frame, so choosing another photo stops it.
@@ -1198,9 +1265,17 @@ impl Worker {
         let (first, frames) = crate::media::frames::layout(&path, &bytes);
         send(
             &self.events,
-            Event::Frames(g, if asked.is_some() { frame } else { first }, frames),
+            Event::Frames(
+                g,
+                if asked.is_some() { frame } else { first },
+                frames,
+                stamp.as_ref().map(Stamp::content),
+            ),
         )?;
-        let session = Session::new(g, path.clone(), bytes.clone(), image).with_stamp(stamp);
+        let session = Session::new(g, path.clone(), bytes.clone(), image)
+            .with_stamp(stamp)
+            .with_data(data)
+            .with_frame(if asked.is_some() { frame } else { first });
         send(&self.events, Event::Edited(g, session.status()))?;
         send(
             &self.events,
@@ -1416,12 +1491,19 @@ fn decode_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
     ))
 }
 
-/// A picture of `bytes` turned upright as their EXIF orientation says.
-fn upright(mut image: DynamicImage, bytes: &[u8]) -> DynamicImage {
-    if let Some(orientation) = crate::media::container::exif_block(bytes)
+/// How the file says its picture is turned, as EXIF numbers it: 1 as it is, also where it says
+/// nothing.
+pub(super) fn orientation(bytes: &[u8]) -> u16 {
+    crate::media::container::exif_block(bytes)
         .and_then(crate::media::exif::parse)
         .and_then(|exif| exif.orientation)
-        .and_then(|value| u8::try_from(value).ok())
+        .filter(|value| (1..=8).contains(value))
+        .unwrap_or(1)
+}
+/// A picture of `bytes` turned upright as their EXIF orientation says.
+fn upright(mut image: DynamicImage, bytes: &[u8]) -> DynamicImage {
+    if let Some(orientation) = u8::try_from(orientation(bytes))
+        .ok()
         .and_then(Orientation::from_exif)
     {
         image.apply_orientation(orientation);
@@ -1531,10 +1613,7 @@ fn associations(
 /// decoding its pixels; it agrees with `decode_bytes`.
 fn upright_size(bytes: &[u8]) -> Option<(u32, u32)> {
     let (width, height) = crate::media::picture::size(bytes)?;
-    let turned = crate::media::container::exif_block(bytes)
-        .and_then(crate::media::exif::parse)
-        .and_then(|exif| exif.orientation)
-        .is_some_and(|value| (5..=8).contains(&value));
+    let turned = (5..=8).contains(&orientation(bytes));
     Some(if turned {
         (height, width)
     } else {
@@ -1704,7 +1783,10 @@ mod tests {
         result?;
         assert!(matches!(receive.try_recv(), Ok(Event::Preview(1, _, true))));
         assert!(matches!(receive.try_recv(), Ok(Event::Native(1, true, _))));
-        assert!(matches!(receive.try_recv(), Ok(Event::Frames(1, 0, 1))));
+        assert!(matches!(
+            receive.try_recv(),
+            Ok(Event::Frames(1, 0, 1, Some(_)))
+        ));
         assert!(matches!(receive.try_recv(), Ok(Event::Edited(1, s)) if s.width == 24));
         assert!(matches!(receive.try_recv(), Ok(Event::Inspected(1, _))));
         assert!(

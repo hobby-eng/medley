@@ -1254,6 +1254,113 @@ fn check_pixel_info(ui: &Main) -> Outcome {
     Ok(())
 }
 
+/// M measures on the large photo: a line drawn with the pointer, its scale set by hand, and
+/// Delete that takes the line and never the file.
+#[cfg(feature = "medical")]
+fn check_measure(ui: &Main, base: &Path) -> Outcome {
+    use super::Measure;
+    let view = ui.get_browser_view();
+    ui.set_browser_view(3);
+    ui.invoke_browser_select(1);
+    ui.global::<PixelInfo>().set_on(true);
+    let measure = ui.global::<Measure>();
+    press(ui, &[], "m");
+    assert!(measure.get_on(), "M opens the tools");
+    assert!(
+        !ui.global::<PixelInfo>().get_on(),
+        "one tool at a time takes the pointer"
+    );
+    wait(ui, "the scale", |ui| {
+        let measure = ui.global::<Measure>();
+        measure.get_ready() && measure.get_scale().contains("in pixels")
+    })?;
+    assert_eq!((measure.get_width(), measure.get_height()), (64.0, 48.0));
+    // Dragged with the pointer itself, over the middle of the photo.
+    let size = ui.window().size().to_logical(ui.window().scale_factor());
+    let at = |by: f32| slint::LogicalPosition::new(size.width / 2.0 + by, size.height / 2.0);
+    let button = slint::platform::PointerEventButton::Left;
+    let window = ui.window();
+    window.dispatch_event(WindowEvent::PointerMoved {
+        position: at(-40.0),
+    });
+    window.dispatch_event(WindowEvent::PointerPressed {
+        position: at(-40.0),
+        button,
+    });
+    window.dispatch_event(WindowEvent::PointerMoved { position: at(40.0) });
+    window.dispatch_event(WindowEvent::PointerReleased {
+        position: at(40.0),
+        button,
+    });
+    assert_eq!(measure.get_figures().row_count(), 1, "one line was drawn");
+    let label = || {
+        measure
+            .get_figures()
+            .row_data(0)
+            .map(|figure| figure.label.to_string())
+            .unwrap_or_default()
+    };
+    assert!(label().ends_with(" px"), "{}", label());
+    assert!(measure.get_length_chosen(), "a line just drawn is chosen");
+    measure.set_asking(true);
+    measure.set_known("nothing".into());
+    measure.invoke_set_scale();
+    assert!(measure.get_asking() && !measure.get_problem().is_empty());
+    measure.set_known("5 cm".into());
+    measure.invoke_set_scale();
+    assert!(!measure.get_asking() && measure.get_own_scale());
+    assert_eq!(label(), "50.0 mm");
+    // Another photo has no figures; back at the first, they are there again.
+    ui.invoke_browser_select(2);
+    assert!(
+        measure.get_over() && !measure.get_ready(),
+        "the tools stay while the next photo is read"
+    );
+    press(ui, &[], Key::Delete);
+    assert_eq!(
+        ui.get_browser_rows().row_count(),
+        3,
+        "and Delete stays theirs"
+    );
+    wait(ui, "the next photo", |ui| {
+        ui.global::<Measure>().get_ready()
+    })?;
+    assert_eq!(measure.get_figures().row_count(), 0);
+    assert!(
+        !measure.get_own_scale(),
+        "the scale is the first photo's own"
+    );
+    ui.invoke_browser_select(1);
+    wait(ui, "the measured photo", |ui| {
+        ui.global::<Measure>().get_ready()
+    })?;
+    assert_eq!(label(), "50.0 mm");
+    // Chosen by a press on it, it goes with Delete, and the file stays.
+    window.dispatch_event(WindowEvent::PointerPressed {
+        position: at(10.0),
+        button,
+    });
+    window.dispatch_event(WindowEvent::PointerReleased {
+        position: at(10.0),
+        button,
+    });
+    assert!(measure.get_chosen(), "a press on the line chooses it");
+    for _ in 0..2 {
+        press(ui, &[], Key::Delete);
+        assert_eq!(measure.get_figures().row_count(), 0);
+    }
+    assert_eq!(ui.get_browser_rows().row_count(), 3);
+    assert!(
+        base.join("beach.jpg").exists(),
+        "Delete never means the file"
+    );
+    measure.invoke_reset_scale();
+    press(ui, &[], Key::Escape);
+    assert!(!measure.get_on(), "Esc closes the tools");
+    ui.set_browser_view(view);
+    Ok(())
+}
+
 /// File → Recent lists the opened folder, and Clear list empties it.
 fn check_recent(ui: &Main, base: &Path) -> Outcome {
     let menus = ui.global::<MenuRows>();
@@ -1339,6 +1446,8 @@ fn the_viewer_works_on_a_real_folder() -> Outcome {
         check_recent(&ui, &base)?;
         check_grid(&ui)?;
         check_pixel_info(&ui)?;
+        #[cfg(feature = "medical")]
+        check_measure(&ui, &base)?;
         lists::check_sorting(&ui)?;
         lists::check_filters(&ui)?;
         details::check_bars(&ui)?;

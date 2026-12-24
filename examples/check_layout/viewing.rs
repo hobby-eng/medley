@@ -282,7 +282,7 @@ pub(super) const SCREENS: &[Screen] = &[
             ui.set_browser_then(1);
             let (x, y) = sort_button(ui);
             click(ui, x, y);
-            // The popup's top, then Then by below six orders, three more, two directions and
+            // The popup's top, then If equal, by below six orders, three more, two directions and
             // three rules (28 and 9 pixels each, 6 of padding).
             let top = y + 16.0 + 4.0;
             click(ui, x, top + 6.0 + 11.0 * 28.0 + 3.0 * 9.0 + 14.0);

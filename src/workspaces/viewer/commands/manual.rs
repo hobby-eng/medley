@@ -124,7 +124,8 @@ fn section(e: &Entry) -> String {
         }
     }
     if !also.is_empty() {
-        let list = also.join(", ");
+        // A name may hold a comma itself.
+        let list = also.join("; ");
         let stop = if list.ends_with('…') { "" } else { "." };
         text.push_str(&format!("\nAlso shown as: {list}{stop}\n"));
     }

@@ -1,5 +1,6 @@
 //! NIfTI-1 and NIfTI-2 volumes in one file, `.nii`, or gzipped, `.nii.gz`: the header at the
 //! start, the values from `vox_offset`.
+use super::scale::{Scale, Source};
 use super::volume::{Packing, Volume, Voxel};
 use std::io::Read;
 use std::path::Path;
@@ -144,6 +145,17 @@ fn parse(bytes: &[u8], path: &Path, packing: Packing) -> Result<Volume, String> 
         (slope, float(intercept, wide)?)
     };
     let (high, low) = (float(cal_max, wide)?, float(cal_min, wide)?);
+    // The size of a value along each axis, and the unit it is in, whose low bits are space's.
+    let (sizes, units) = if two { (104, 500) } else { (76, 123) };
+    let unit = field(units, if two { 4 } else { 1 })?;
+    let (by, source) = match unit[if two && big { 3 } else { 0 }] & 7 {
+        1 => (1000.0, Source::File),
+        2 => (1.0, Source::File),
+        3 => (0.001, Source::File),
+        _ => (1.0, Source::Unnamed),
+    };
+    let size_of = |axis: usize| float(sizes + wide * axis, wide).map(|size| size.abs() * by);
+    let scale = Scale::whole((size_of(1)?, size_of(2)?), source).unwrap_or_default();
     Ok(Volume {
         size,
         voxel,
@@ -161,6 +173,7 @@ fn parse(bytes: &[u8], path: &Path, packing: Packing) -> Result<Volume, String> 
         inner: if packing == Packing::Raw { 0 } else { offset },
         packing,
         upward: true,
+        scale,
     })
 }
 
@@ -192,6 +205,21 @@ pub(super) mod tests {
         assert_eq!(volume.offset, 352);
         assert_eq!((volume.slope, volume.intercept), (1.0, 0.0));
         assert!(volume.upward && !volume.big_endian && volume.window.is_none());
+        assert_eq!(volume.scale, Scale::default(), "no size of a value given");
+        let mut sized = bytes.clone();
+        sized[80..84].copy_from_slice(&0.25f32.to_le_bytes());
+        sized[84..88].copy_from_slice(&(-0.5f32).to_le_bytes());
+        let scale = |bytes: &[u8]| {
+            parse(bytes, Path::new("a.nii"), Packing::Raw)
+                .unwrap()
+                .scale
+        };
+        assert_eq!(scale(&sized).pixel, Some((0.25, 0.5)));
+        assert_eq!(scale(&sized).source, Source::Unnamed);
+        // Metres, and seconds in the higher bits.
+        sized[123] = 1 | 8;
+        assert_eq!(scale(&sized).pixel, Some((250.0, 500.0)));
+        assert_eq!(scale(&sized).source, Source::File);
         let mut scaled = bytes.clone();
         scaled[112..116].copy_from_slice(&2f32.to_le_bytes());
         scaled[116..120].copy_from_slice(&(-1024f32).to_le_bytes());
@@ -220,10 +248,15 @@ pub(super) mod tests {
             bytes[24 + axis * 8..32 + axis * 8].copy_from_slice(&n.to_be_bytes());
         }
         bytes[168..176].copy_from_slice(&544i64.to_be_bytes());
+        bytes[112..120].copy_from_slice(&2f64.to_be_bytes());
+        bytes[120..128].copy_from_slice(&3f64.to_be_bytes());
+        bytes[500..504].copy_from_slice(&2i32.to_be_bytes());
         let volume = parse(&bytes, Path::new("b.nii"), Packing::Raw).unwrap();
         assert_eq!(volume.size, [7, 6, 5, 2]);
         assert_eq!(volume.voxel, Voxel::U16);
         assert!(volume.big_endian);
         assert_eq!(volume.slices(), 10);
+        assert_eq!(volume.scale.pixel, Some((2.0, 3.0)));
+        assert_eq!(volume.scale.source, Source::File);
     }
 }

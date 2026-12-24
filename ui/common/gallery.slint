@@ -6,6 +6,7 @@ import { Theme } from "theme.slint";
 import { Caption } from "browser.slint";
 import { GridLines, PhotoGrid } from "grid.slint";
 import { PixelInfo, PixelProbe } from "pixels.slint";
+import { Measure, MeasureBar, MeasureLayer } from "measure.slint";
 import { Organizer } from "organize.slint";
 import { Playback, VideoLayer } from "playback.slint";
 
@@ -328,26 +329,32 @@ export component Gallery inherits FocusScope {
             vertical-alignment: center;
         }
         if root.view == 3 && root.rows.length > 0: Rectangle {
+            // Measure's tools lie over the top; the photo fits below them.
+            property <length> top: Measure.over ? 80px : 0px;
             PhotoArea {
                 clicked => { root.focus(); }
                 context(x, y) => { root.context(root.selected, x, y); }
                 zoom-wheel(up) => { root.zoom-wheel(up); }
                 grid-wheel(up) => { root.grid-wheel(up); }
             }
-            if root.zoom == 0: Image { x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; source: root.preview; image-fit: contain; opacity: root.preview-pending ? 0.55 : 1; }
+            if root.zoom == 0: Image { x: 12px; y: parent.top + 12px; width: parent.width - 24px; height: parent.height - parent.top - 24px; source: root.preview; image-fit: contain; opacity: root.preview-pending ? 0.55 : 1; }
             // The fitted photo's place, as `contain` puts it, for the grid.
             if root.zoom == 0: Rectangle {
                 property <float> pw: Math.max(1, root.preview.width);
                 property <float> ph: Math.max(1, root.preview.height);
-                property <length> k: Math.min((parent.width - 24px) / self.pw, (parent.height - 24px) / self.ph);
+                property <length> k: Math.min((parent.width - 24px) / self.pw, (parent.height - parent.top - 24px) / self.ph);
                 width: self.pw * self.k;
                 height: self.ph * self.k;
                 x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
+                y: parent.top + (parent.height - parent.top - self.height) / 2;
                 GridLines { width: parent.width; height: parent.height; photo-width: root.photo-width; }
                 PixelProbe { width: parent.width; height: parent.height; context(x, y) => { root.context(root.selected, x, y); } }
+                MeasureLayer { width: parent.width; height: parent.height; context(x, y) => { root.context(root.selected, x, y); } }
             }
             if root.zoom > 0: zoomed := ScrollView {
+                y: parent.top;
+                width: parent.width;
+                height: parent.height - parent.top;
                 horizontal-scrollbar-policy: as-needed;
                 vertical-scrollbar-policy: as-needed;
                 property <length> shown-w: root.preview.width * root.zoom * 1px;
@@ -378,6 +385,7 @@ export component Gallery inherits FocusScope {
                         view-h: zoomed.visible-height;
                     }
                     PixelProbe { width: parent.width; height: parent.height; context(x, y) => { root.context(root.selected, x, y); } }
+                    MeasureLayer { width: parent.width; height: parent.height; context(x, y) => { root.context(root.selected, x, y); } }
                 }
             }
             // Which frame or page shows, with a step back and on.
@@ -421,6 +429,7 @@ export component Gallery inherits FocusScope {
                 width: parent.width;
                 height: parent.height;
             }
+            if Measure.over: MeasureBar { x: 0px; y: 0px; width: parent.width; used => { root.focus(); } }
             // The eyedropper's reading and the colours picked; a click on one copies its code.
             if PixelInfo.on: Rectangle {
                 x: 12px;

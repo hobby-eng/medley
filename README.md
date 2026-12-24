@@ -95,7 +95,9 @@ written. Medical volumes, NIfTI (`.nii`, `.nii.gz`), NRRD (`.nrrd`, `.nhdr`) and
 (`.mha`, `.mhd`), show their middle slice first, every slice in the brightness the middle one
 sets; a build without the `medical` option leaves them out. A TIFF of many pages, an animated GIF,
 PNG or WebP, a DICOM file of many frames and a medical volume step through them with Page Down
-and Page Up, the photo saying which shows, of how many. A folder may hold any number of photos: only
+and Page Up, the photo saying which shows, of how many. Tools, Measure draws lengths, angles and
+areas over the photo, in millimetres, centimetres or inches where a scan or a volume says how large
+its pixels are, and otherwise in pixels or in a scale you set; it is no tool for diagnosis. A folder may hold any number of photos: only
 the photos in view are drawn, their thumbnails are made first on several threads, and thumbnails
 a few screens away are dropped from memory. Settings can keep thumbnails in the shared cache,
 `~/.cache/thumbnails`, which other photo programs on Linux use too, so a folder opens quickly the
@@ -106,7 +108,7 @@ thumbnails: the JPEG decoder Medley uses has no reduced-size decoding.
 
 Photos sort by name, date taken, date modified, file size, format, path, pixel size, orientation
 or aspect ratio, from the Sort button, the View menu or the table headers, from the lowest value
-or from the highest; **Then by** orders photos that are equal in the first order by a second one.
+or from the highest; **If equal, by** orders photos that are equal in the first order by a second one.
 They group under headings by year, month, day or folder. The search field (**Ctrl+F**) finds names
 and tags, and the filter bar (**Ctrl+Shift+F**) narrows the list to a tag, a format, a shape, a
 range of dates and a range of file sizes, all together with the search; **View → Clear filters**

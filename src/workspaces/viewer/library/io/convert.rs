@@ -324,6 +324,43 @@ fn publish(target: &Path, bytes: &[u8], source: &Path) -> Result<(), String> {
     files::publish_copy(target, bytes, source)
 }
 
+/// Asks where the picture with the measurements drawn on it goes and writes it there as a PNG,
+/// on a thread of its own, so the photos keep showing meanwhile.
+#[cfg(feature = "medical")]
+pub(super) fn save_measured(
+    events: &std::sync::mpsc::Sender<super::Event>,
+    source: PathBuf,
+    picture: image::DynamicImage,
+) -> Result<(), String> {
+    let events = events.clone();
+    std::thread::Builder::new()
+        .name("viewer-save-measured".into())
+        .spawn(move || {
+            let saved = || -> Result<String, String> {
+                super::thumbnails::wait_while_held();
+                let suggested = files::free_name(&source, "measured", "png");
+                let Some(target) = files::choose_new("png", &suggested)? else {
+                    return Ok("The measurements were not saved.".into());
+                };
+                let mut bytes = std::io::Cursor::new(Vec::new());
+                picture
+                    .write_to(&mut bytes, image::ImageFormat::Png)
+                    .map_err(|e| e.to_string())?;
+                publish(&target, bytes.get_ref(), &source)?;
+                Ok(format!(
+                    "Saved the picture with its measurements as {}.",
+                    target.display()
+                ))
+            };
+            let _ = super::send(
+                &events,
+                super::Event::Message(saved().unwrap_or_else(|error| error)),
+            );
+        })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// A photo's bytes, read once StegoCode is closed.
 fn read(path: &Path) -> Result<Vec<u8>, String> {
     super::thumbnails::read_when_free(path)

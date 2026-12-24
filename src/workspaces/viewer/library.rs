@@ -27,6 +27,8 @@ use super::{Assistant, ChatLine};
 mod jobs;
 mod lines;
 mod map;
+#[cfg(feature = "medical")]
+mod measuring;
 #[cfg(feature = "music")]
 mod music;
 #[cfg(feature = "ocr")]
@@ -187,6 +189,9 @@ struct Library {
     /// Browse → Books and the reading mode.
     #[cfg(feature = "books")]
     books: books::State,
+    /// Tools → Measure.
+    #[cfg(feature = "medical")]
+    measuring: measuring::Measuring,
     /// Tools → Recognize text….
     #[cfg(feature = "ocr")]
     ocr: ocr::State,
@@ -317,6 +322,8 @@ impl Library {
         self.preview_pixels = None;
         self.photo_size = None;
         pixels::forget(ui);
+        #[cfg(feature = "medical")]
+        self.measure_nothing(ui);
         self.update_programs(ui);
         let id = self.counters.selection.fetch_add(1, Ordering::Relaxed) + 1;
         // Preview and full screen keep the photo shown until the next one is ready, never a
@@ -623,7 +630,11 @@ impl Library {
             }
             // Files already moved are reported even when another folder opened meanwhile.
             Event::Trashed(report) => self.trashed(ui, report),
-            Event::Replaced(path, steps) => {
+            Event::Replaced(path, steps, stands) => {
+                #[cfg(feature = "medical")]
+                self.measured_replaced(ui, &path, !stands);
+                #[cfg(not(feature = "medical"))]
+                let _ = stands;
                 self.replaced(ui, &path, steps);
                 ui.invoke_edits_saved();
             }
@@ -637,11 +648,17 @@ impl Library {
             Event::Facts(g, facts) if g == self.scan_id() => self.take_facts(ui, facts),
             Event::Thumbnail(thumb) => self.take_thumbnail(ui, *thumb),
             Event::Unreadable(number, path, error) => self.unreadable(ui, number, &path, error),
-            Event::Frames(g, frame, frames) if g == selection => {
+            Event::Frames(g, frame, frames, content) if g == selection => {
                 self.frames = (frame, frames);
                 ui.set_photo_frame(i32::try_from(frame).unwrap_or(0));
                 ui.set_photo_frames(i32::try_from(frames).unwrap_or(1));
+                #[cfg(feature = "medical")]
+                self.measure_frame(ui, frame, content);
+                #[cfg(not(feature = "medical"))]
+                let _ = content;
             }
+            #[cfg(feature = "medical")]
+            Event::Gauge(g, frame, gauge) if g == selection => self.gauged(ui, frame, gauge),
             Event::FrameFailed(g) if g == selection => {
                 self.frames.0 = usize::try_from(ui.get_photo_frame()).unwrap_or(0);
             }
@@ -660,6 +677,8 @@ impl Library {
                 self.details(ui);
             }
             Event::NoPreview(g) if g == selection => {
+                #[cfg(feature = "medical")]
+                self.measure_no_picture(ui);
                 ui.set_browser_preview_pending(false);
                 ui.set_browser_preview(self.selected_thumbnail());
             }
@@ -1068,6 +1087,8 @@ pub(super) fn wire(
         music: music::State::new(),
         #[cfg(feature = "books")]
         books: books::State::new(),
+        #[cfg(feature = "medical")]
+        measuring: measuring::Measuring::default(),
         #[cfg(feature = "ocr")]
         ocr: ocr::State::new(),
         #[cfg(feature = "translate")]
@@ -1097,6 +1118,8 @@ pub(super) fn wire(
     #[cfg(feature = "faces")]
     faces::wire(ui, &state);
     pixels::wire(ui, &state);
+    #[cfg(feature = "medical")]
+    measuring::wire(ui, &state);
     organize::wire(ui, &state);
     split::wire(ui, &state);
     map::wire(ui, &state);

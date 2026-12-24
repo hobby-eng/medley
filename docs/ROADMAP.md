@@ -117,7 +117,7 @@ anything that runs while StegoCode is open.
 
 Next viewer round:
 
-- [x] Group by year, month, day or folder; two-level sorting (Sort by, Then by, each ascending or
+- [x] Group by year, month, day or folder; two-level sorting (Sort by, If equal, by, each ascending or
       descending) and a filter bar that combines the search text, a tag, a format, a shape, a
       range of dates and a range of file sizes.
 - [x] Panel switches (search bar, toolbar, filmstrip, status bar); more photo details (flash,

@@ -1,6 +1,8 @@
 //! A volume of slices as the medical formats hold one: its size, the type of its values and where
 //! they lie, and one slice of it as a picture, its values brought into view by a window shared by
 //! every slice of the volume.
+use super::scale::Scale;
+use super::values::Values;
 use image::{DynamicImage, GrayImage, RgbImage};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -94,6 +96,8 @@ pub struct Volume {
     pub packing: Packing,
     /// Rows run upward, as NIfTI keeps them, so the first is shown at the bottom.
     pub upward: bool,
+    /// How large a value of a slice is in the body.
+    pub scale: Scale,
 }
 
 /// The largest volume Medley reads slices of: its values, as many bytes as they take; a packed
@@ -214,6 +218,30 @@ impl Volume {
     fn value(&self, bytes: &[u8], at: usize) -> f64 {
         let size = self.voxel.size();
         self.slope * self.voxel.value(&bytes[at * size..], self.big_endian) + self.intercept
+    }
+
+    /// The values of slice `n`, from 0, row after row as it is shown; `None` for colours.
+    pub fn values(&self, n: usize, still: &dyn Fn() -> bool) -> Result<Option<Values>, String> {
+        if n >= self.slices() {
+            return Err("No such slice.".into());
+        }
+        if self.voxel == Voxel::Rgb {
+            return Ok(None);
+        }
+        let bytes = self.read_slice(n, still)?;
+        let (width, height) = (self.size[0], self.size[1]);
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "seven digits of a value are enough to sum up an area"
+        )]
+        let numbers = (0..height)
+            .flat_map(|row| {
+                let kept = if self.upward { height - 1 - row } else { row };
+                kept * width..(kept + 1) * width
+            })
+            .map(|at| self.value(&bytes, at) as f32)
+            .collect();
+        Ok(Some(Values::wide(width, numbers, String::new())))
     }
 
     /// The window for every slice: the file's own, else the values of `middle` from its
@@ -393,6 +421,7 @@ mod tests {
             inner: 0,
             packing,
             upward: false,
+            scale: Scale::default(),
         }
     }
 

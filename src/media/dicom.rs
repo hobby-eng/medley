@@ -5,6 +5,8 @@
 //! Medley is not a medical device: this is a viewer and an organizer, never for diagnosis.
 //! Every length a file states is checked against the bytes there, and the memory the picture
 //! needs against the limit.
+#[cfg(feature = "medical")]
+pub mod gauge;
 pub mod tags;
 
 use image::{DynamicImage, GrayImage, RgbImage};
@@ -198,46 +200,16 @@ pub fn decode_frame(
     if (frame as u64).saturating_add(area as u64 * made) > memory {
         return Err("The picture needs more memory than Medley gives one photo.".into());
     }
-    let (mut stored, planar) = match header.syntax {
-        Syntax::Native { .. } => {
-            let start = number.checked_mul(frame).ok_or(SHORT)?;
-            (
-                pixels
-                    .data
-                    .get(start..start.checked_add(frame).ok_or(SHORT)?)
-                    .ok_or("The DICOM file's picture is short.")?
-                    .to_vec(),
-                header.number_u16(PLANAR).unwrap_or(0) == 1,
-            )
+    if header.syntax == Syntax::Jpeg {
+        // Read as a JPEG and nothing else, so a piece can never lead back here.
+        let jpeg = jpeg_frame(pixels, number)?;
+        let mut picture = super::picture::decode_as(&jpeg, image::ImageFormat::Jpeg, side, memory)?;
+        if photometric == "MONOCHROME1" {
+            picture.invert();
         }
-        Syntax::Rle => {
-            let piece = fragments(pixels)
-                .nth(number)
-                .ok_or("The DICOM file has no such frame.")?;
-            (rle(piece, area, samples, bits)?, true)
-        }
-        Syntax::Jpeg => {
-            // Read as a JPEG and nothing else, so a piece can never lead back here.
-            let jpeg = jpeg_frame(pixels, number)?;
-            let mut picture =
-                super::picture::decode_as(&jpeg, image::ImageFormat::Jpeg, side, memory)?;
-            if photometric == "MONOCHROME1" {
-                picture.invert();
-            }
-            return Ok(picture);
-        }
-        Syntax::Other(ref name) => {
-            return Err(format!(
-                "The DICOM file is packed in a way Medley does not read ({name})."
-            ));
-        }
-    };
-    // Bytes kept as 16-bit words in a big-endian file come in swapped pairs.
-    if !header.little && bits == 8 && pixels.words {
-        for pair in stored.as_chunks_mut::<2>().0 {
-            pair.swap(0, 1);
-        }
+        return Ok(picture);
     }
+    let (stored, planar) = stored_frame(&header, pixels, number, (area, samples, bits))?;
     if samples == 3 {
         let colour = |i: usize, c: usize| {
             if planar {
@@ -266,6 +238,49 @@ pub fn decode_frame(
     )
 }
 
+/// Frame `number` as its values are stored, `area` pixels of so many samples of so many bits,
+/// and whether each sample's values lie in a plane of their own; not of a JPEG.
+fn stored_frame(
+    header: &Header<'_>,
+    pixels: &Pixels<'_>,
+    number: usize,
+    (area, samples, bits): (usize, usize, usize),
+) -> Result<(Vec<u8>, bool), String> {
+    let frame = area * samples * bits / 8;
+    let (mut stored, planar) = match header.syntax {
+        Syntax::Native { .. } => {
+            let start = number.checked_mul(frame).ok_or(SHORT)?;
+            (
+                pixels
+                    .data
+                    .get(start..start.checked_add(frame).ok_or(SHORT)?)
+                    .ok_or("The DICOM file's picture is short.")?
+                    .to_vec(),
+                header.number_u16(PLANAR).unwrap_or(0) == 1,
+            )
+        }
+        Syntax::Rle => {
+            let piece = fragments(pixels)
+                .nth(number)
+                .ok_or("The DICOM file has no such frame.")?;
+            (rle(piece, area, samples, bits)?, true)
+        }
+        Syntax::Jpeg | Syntax::Other(_) => {
+            return Err(format!(
+                "The DICOM file is packed in a way Medley does not read ({}).",
+                header.syntax.name()
+            ));
+        }
+    };
+    // Bytes kept as 16-bit words in a big-endian file come in swapped pairs.
+    if !header.little && bits == 8 && pixels.words {
+        for pair in stored.as_chunks_mut::<2>().0 {
+            pair.swap(0, 1);
+        }
+    }
+    Ok((stored, planar))
+}
+
 /// A grey picture of the stored values, windowed as the file says, else from its darkest value
 /// to its lightest; `inverted` light on dark.
 fn grey(
@@ -276,7 +291,7 @@ fn grey(
     inverted: bool,
 ) -> Result<DynamicImage, String> {
     let area = width as usize * height as usize;
-    let value = values(stored, header, bits);
+    let value = values(stored, header, bits, header.values.rescale());
     let (centre, window) = match (header.number(WINDOW_CENTRE), header.number(WINDOW_WIDTH)) {
         (Some(centre), Some(window)) if window >= 1.0 => (centre, window),
         _ => {
@@ -309,16 +324,23 @@ fn grey(
 }
 
 /// Each pixel's value as the file means it, by its number: its stored bits, signed where it
-/// says, times the rescale slope plus the intercept.
-fn values<'a>(stored: &'a [u8], header: &Header<'_>, bits: usize) -> impl Fn(usize) -> f64 + 'a {
+/// says, times the slope plus the intercept of `rescale`.
+fn values<'a>(
+    stored: &'a [u8],
+    header: &Header<'_>,
+    bits: usize,
+    (slope, intercept): (f64, f64),
+) -> impl Fn(usize) -> f64 + 'a {
     let kept = u32::from(header.number_u16(BITS_STORED).unwrap_or(16).clamp(1, 16))
         .min(u32::try_from(bits).unwrap_or(16));
+    // The highest bit used says how far up the stored bits lie: old files keep 12 of them at
+    // the top of 16.
+    let up = header
+        .number_u16(HIGH_BIT)
+        .map(u32::from)
+        .filter(|&high| (high as usize) < bits)
+        .map_or(0, |high| (high + 1).saturating_sub(kept));
     let signed = header.number_u16(PIXEL_SIGN) == Some(1);
-    let slope = header
-        .number(RESCALE_SLOPE)
-        .filter(|s| *s != 0.0)
-        .unwrap_or(1.0);
-    let intercept = header.number(RESCALE_INTERCEPT).unwrap_or(0.0);
     let little = header.little;
     move |i| {
         let raw = if bits == 8 {
@@ -331,7 +353,7 @@ fn values<'a>(stored: &'a [u8], header: &Header<'_>, bits: usize) -> impl Fn(usi
                 u16::from_be_bytes(pair)
             })
         };
-        let value = raw & ((1_u32 << kept) - 1);
+        let value = (raw >> up) & ((1_u32 << kept) - 1);
         let value = if signed && value >> (kept - 1) & 1 == 1 {
             f64::from(value) - f64::from(1_u32 << kept)
         } else {
@@ -500,6 +522,7 @@ const ROWS: Tag = (0x0028, 0x0010);
 const COLUMNS: Tag = (0x0028, 0x0011);
 const BITS_ALLOCATED: Tag = (0x0028, 0x0100);
 const BITS_STORED: Tag = (0x0028, 0x0101);
+const HIGH_BIT: Tag = (0x0028, 0x0102);
 const PIXEL_SIGN: Tag = (0x0028, 0x0103);
 const WINDOW_CENTRE: Tag = (0x0028, 0x1050);
 const WINDOW_WIDTH: Tag = (0x0028, 0x1051);
@@ -558,7 +581,7 @@ struct Header<'a> {
     little: bool,
     /// The file's own group, and everything else before the pixels.
     meta: Vec<Element<'a>>,
-    values: Vec<Element<'a>>,
+    values: Elements<'a>,
     rows: Option<u16>,
     columns: Option<u16>,
     pixels: Option<Pixels<'a>>,
@@ -594,7 +617,10 @@ impl<'a> Header<'a> {
             syntax,
             little,
             meta,
-            values: Vec::new(),
+            values: Elements {
+                list: Vec::new(),
+                little,
+            },
             rows: None,
             columns: None,
             pixels: None,
@@ -614,15 +640,35 @@ impl<'a> Header<'a> {
             let Ok(Some(element)) = reader.element(explicit, 0) else {
                 break;
             };
-            header.values.push(element);
+            header.values.list.push(element);
         }
         header.rows = header.number_u16(ROWS);
         header.columns = header.number_u16(COLUMNS);
         Ok(header)
     }
 
+    fn text(&self, tag: Tag) -> Option<String> {
+        self.values.text(tag)
+    }
+
+    fn number(&self, tag: Tag) -> Option<f64> {
+        self.values.number(tag)
+    }
+
+    fn number_u16(&self, tag: Tag) -> Option<u16> {
+        self.values.number_u16(tag)
+    }
+}
+
+/// The elements of a data set, or of one item of a sequence.
+struct Elements<'a> {
+    list: Vec<Element<'a>>,
+    little: bool,
+}
+
+impl<'a> Elements<'a> {
     fn value(&self, tag: Tag) -> Option<&'a [u8]> {
-        self.values
+        self.list
             .iter()
             .filter(|element| element.tag == tag)
             .find_map(|element| element.value)
@@ -655,6 +701,16 @@ impl<'a> Header<'a> {
             u16::from_be_bytes(pair)
         })
     }
+
+    /// The rescale slope and intercept, which make a stored value the one meant.
+    fn rescale(&self) -> (f64, f64) {
+        (
+            self.number(RESCALE_SLOPE)
+                .filter(|slope| *slope != 0.0)
+                .unwrap_or(1.0),
+            self.number(RESCALE_INTERCEPT).unwrap_or(0.0),
+        )
+    }
 }
 
 /// Text as DICOM keeps it: UTF-8 where it is, else each byte its Latin-1 letter; padding gone.
@@ -670,6 +726,7 @@ fn text(value: &[u8]) -> String {
 }
 
 /// One element read.
+#[derive(Clone, Copy)]
 struct Element<'a> {
     tag: Tag,
     /// Its type, where the file writes types out.
@@ -681,6 +738,7 @@ struct Element<'a> {
 }
 
 /// The bytes of a sequence's items and how they are coded.
+#[derive(Clone, Copy)]
 struct Items<'a> {
     data: &'a [u8],
     explicit: bool,
@@ -868,12 +926,45 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// The length of the next item of a sequence, `None` at its end.
+fn item(reader: &mut Reader<'_>) -> Option<u32> {
+    let tag = reader.tag()?;
+    let length = reader.u32()?;
+    (tag == ITEM).then_some(length)
+}
+
+/// Calls `each` for every element of an item of `length` bytes; `None` where it is broken.
+fn walk<'a>(
+    reader: &mut Reader<'a>,
+    length: u32,
+    explicit: bool,
+    depth: usize,
+    each: &mut dyn FnMut(&Element<'a>),
+) -> Option<()> {
+    if length == u32::MAX {
+        while reader.peek_tag()? != ITEM_END {
+            each(&reader.element(explicit, depth + 1).ok()??);
+        }
+        reader.take(8)?;
+        return Some(());
+    }
+    let mut inner = Reader {
+        data: reader.take(usize::try_from(length).ok()?)?,
+        at: 0,
+        little: reader.little,
+    };
+    while inner.at < inner.data.len() {
+        each(&inner.element(explicit, depth + 1).ok()??);
+    }
+    Some(())
+}
+
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     /// An element as an explicit little-endian data set writes it.
-    fn element(group: u16, number: u16, kind: &[u8; 2], value: &[u8]) -> Vec<u8> {
+    pub fn element(group: u16, number: u16, kind: &[u8; 2], value: &[u8]) -> Vec<u8> {
         let mut bytes = group.to_le_bytes().to_vec();
         bytes.extend(number.to_le_bytes());
         bytes.extend(kind);
@@ -888,7 +979,7 @@ mod tests {
     }
 
     /// A DICOM file of `syntax` with `elements` then the pixel data `pixels`.
-    fn file(syntax: &str, elements: &[Vec<u8>], pixels: Vec<u8>) -> Vec<u8> {
+    pub fn file(syntax: &str, elements: &[Vec<u8>], pixels: Vec<u8>) -> Vec<u8> {
         let mut bytes = vec![0_u8; 128];
         bytes.extend(b"DICM");
         let mut uid = syntax.as_bytes().to_vec();
@@ -903,11 +994,11 @@ mod tests {
         bytes
     }
 
-    fn us(group: u16, number: u16, value: u16) -> Vec<u8> {
+    pub fn us(group: u16, number: u16, value: u16) -> Vec<u8> {
         element(group, number, b"US", &value.to_le_bytes())
     }
 
-    fn ds(group: u16, number: u16, value: &str) -> Vec<u8> {
+    pub fn ds(group: u16, number: u16, value: &str) -> Vec<u8> {
         let mut text = value.as_bytes().to_vec();
         if text.len() % 2 == 1 {
             text.push(b' ');
@@ -917,7 +1008,7 @@ mod tests {
 
     /// A 2 by 2 picture of 16-bit values 0, 100, 200 and 300, with a sequence of no length
     /// before it to pass over.
-    fn grey(extra: &[Vec<u8>], photometric: &str) -> Vec<u8> {
+    pub fn grey(extra: &[Vec<u8>], photometric: &str) -> Vec<u8> {
         let values: Vec<u8> = [0_u16, 100, 200, 300]
             .iter()
             .flat_map(|v| v.to_le_bytes())
@@ -953,6 +1044,21 @@ mod tests {
             &elements,
             element(0x7FE0, 0x0010, b"OW", &values),
         )
+    }
+
+    #[test]
+    fn bits_kept_at_the_top_of_a_value_are_brought_down() {
+        // 12 bits at the top of 16, as the high bit says: 0, 100, 200 and 300 with 4 idle bits.
+        let mut high = grey(&[us(0x0028, 0x0102, 15)], "MONOCHROME2");
+        let at = high.len() - 8;
+        for (n, value) in [0_u16, 100, 200, 300].iter().enumerate() {
+            high[at + 2 * n..at + 2 * n + 2].copy_from_slice(&((value << 4) | 7).to_le_bytes());
+        }
+        let shown = decode(&high, 100, 1 << 20).unwrap().to_luma8();
+        assert_eq!(shown.as_raw(), &[0, 85, 170, 255]);
+        let usual = grey(&[us(0x0028, 0x0102, 11)], "MONOCHROME2");
+        let shown = decode(&usual, 100, 1 << 20).unwrap().to_luma8();
+        assert_eq!(shown.as_raw(), &[0, 85, 170, 255]);
     }
 
     #[test]

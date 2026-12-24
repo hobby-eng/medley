@@ -1,9 +1,14 @@
 //! Medical volumes, NIfTI, NRRD and MetaImage, shown slice by slice as a picture of many
 //! frames: the middle slice first, each slice in the brightness the middle one sets. Built only
 //! with the `medical` option; DICOM belongs to the ordinary viewer.
+pub mod drawing;
+pub mod figures;
+pub mod gauge;
 mod metaimage;
 mod nifti;
 mod nrrd;
+pub mod scale;
+pub mod values;
 mod volume;
 
 use std::path::Path;
@@ -35,6 +40,12 @@ fn header(path: &Path) -> Result<volume::Volume, String> {
         metaimage::read(path)
     }?;
     read.checked(SIDE)
+}
+
+/// The file that holds the volume's values, where its header lies in one of its own.
+pub fn data_beside(path: &Path) -> Option<std::path::PathBuf> {
+    let data = is_volume(path).then(|| header(path).ok()).flatten()?.data;
+    (data != path).then_some(data)
 }
 
 /// The slice shown first, the middle one, and how many Medley steps through.

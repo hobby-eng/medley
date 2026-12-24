@@ -112,7 +112,7 @@ Edit menu · keys `Ctrl+Z`
 
 Edit, Undo and Redo take back the last step of the editor or do it again; Reset edits drops every step of the photo. Edits change only what you save as a copy.
 
-Also shown as: Redo, Reset edits.
+Also shown as: Redo; Reset edits.
 
 ### Copy image
 
@@ -132,7 +132,7 @@ Edit menu · keys `Ctrl+A`
 
 Edit, Select all, Select none and Invert selection mark photos for the commands that act on several at once; Ctrl+click adds or takes out one photo, Shift+click a run.
 
-Also shown as: Select none, Invert selection.
+Also shown as: Select none; Invert selection.
 
 ### Find
 
@@ -158,7 +158,7 @@ Edit menu, Tags submenu · keys `Ctrl+T`
 
 Edit, Edit tags… gives the photo words to find it by and a caption, or adds the words to every selected photo; Remove tags in a photo's menu takes them off. Search and Library, Go to, Tags find photos by them. They are kept beside each photo in a sidecar file, photo.jpg.xmp, which digiKam and darktable read as well, and read back when the folder opens; the photo itself never changes. Tags added to many photos join the ones each has. A sidecar another program wrote or added to is read but left as it is. Renaming, moving or trashing a photo in Medley takes its sidecar along; Save a copy puts the tags and caption into the copy's XMP when Tags is ticked.
 
-Also shown as: Tags, Remove tags.
+Also shown as: Tags; Remove tags.
 
 ### Edit metadata…
 
@@ -174,7 +174,7 @@ View menu
 
 View, Photos as shows the photos as a grid of thumbnails, a list, a table, a large preview with a filmstrip, or large tiles (Ctrl+1 to Ctrl+5). In the list a video chosen alone plays in its thumbnail after a second, without sound; choosing another file, or several, stops it. In Preview a video plays in Medley, with its sound, through FFmpeg where it is installed: Play (or Space) starts it, Pause holds it, ↺10 and 10↻ (or the arrows) go back or on ten seconds, a click on the bar goes to that place, the speed button steps through 1×, 1.5×, 2× and 0.5×, the speaker mutes and the bar beside it sets how loud, the camera keeps the frame shown, whole, as a new PNG beside the video, and Stop ends it; it stops when another photo is chosen, the view changes or StegoCode opens. Find photos with this face on a video looks for the face in the frame where it stands.
 
-Also shown as: Grid, List, Table, Preview, Large.
+Also shown as: Grid; List; Table; Preview; Large.
 
 ### Zoom
 
@@ -182,15 +182,15 @@ View menu
 
 View, Zoom fits the large photo to the window (F), shows it at its actual size (1), or zooms in and out in steps (Ctrl+= and Ctrl+−).
 
-Also shown as: Fit to window, Actual size, Zoom in, Zoom out.
+Also shown as: Fit to window; Actual size; Zoom in; Zoom out.
 
 ### Sort by
 
 View menu
 
-View, Sort by orders the photos by one property, from the lowest value or from the highest (Ascending, Descending); a click on the sorted column of the table turns the direction round. Then by orders photos that are equal in the first property by a second one, again in either direction; photos still equal follow their names.
+View, Sort by orders the photos by one property, from the lowest value or from the highest (Ascending, Descending); a click on the sorted column of the table turns the direction round. If equal, by orders photos that are equal in the first property by a second one, again in either direction; photos still equal follow their names.
 
-Also shown as: Name, Date taken, Date modified, File size, File type, Path, Kind, Resolution, Orientation, Aspect ratio, Ascending, Descending, Then by, Nothing.
+Also shown as: Name; Date taken; Date modified; File size; File type; Path; Kind; Resolution; Orientation; Aspect ratio; Ascending; Descending; If equal, by; Nothing.
 
 ### Group by
 
@@ -198,7 +198,7 @@ View menu
 
 View, Group by puts the photos under headings: by the year, month or day they were taken (else the day the file last changed), or the file last changed; by folder, format, kind (photos, books, music, video) or the name's first letter; by file size, pixel size, orientation or aspect ratio, in bands. Photos without a date, or whose size is not known yet, come last. Sorting by a date from the newest puts the newest years, months and days first. A click on a heading folds its photos away under it, and another unfolds them; Collapse all and Expand all do it for every group. Folded groups stay folded while the folder is open; as a filter does, a folded group leaves its photos out of the list, the count and the marks.
 
-Also shown as: None, Date taken, Date modified, Year, Month, Day, Path, Year modified, Month modified, Day modified, File size, File type, Resolution, Orientation, Aspect ratio, Name, Kind, Collapse all, Expand all.
+Also shown as: None; Date taken; Date modified; Year; Month; Day; Path; Year modified; Month modified; Day modified; File size; File type; Resolution; Orientation; Aspect ratio; Name; Kind; Collapse all; Expand all.
 
 ### Sort albums by
 
@@ -206,7 +206,7 @@ View menu
 
 Albums sort by name, by the date they were made, by the folder that holds most of their photos or by category, from the Albums list or View, Sort albums by.
 
-Also shown as: Name, Date made, Folder, Category.
+Also shown as: Name; Date made; Folder; Category.
 
 ### Include subfolders
 
@@ -246,7 +246,7 @@ View menu
 
 View, Grid shows lines over the photo every so many of its own pixels, in the preview, full screen and the editor, as a guide for straight lines and even spacing. Show grid (Ctrl+') turns it on and off; 8 to 128 px or Custom… set the spacing, and Smaller grid (Ctrl+[) and Larger grid (Ctrl+]), or Alt and the mouse wheel over the photo in the preview and full screen, halve and double it; there Ctrl and the wheel, or two fingers pinched on a touchpad on Wayland, zoom the photo. Each line is dark and light side by side, so it shows on any photo. The grid is remembered.
 
-Also shown as: Show grid, 8 px, 16 px, 32 px, 64 px, 128 px, Custom…, Smaller grid, Larger grid.
+Also shown as: Show grid; 8 px; 16 px; 32 px; 64 px; 128 px; Custom…; Smaller grid; Larger grid.
 
 ### Split view
 
@@ -254,7 +254,7 @@ View menu
 
 View, Split view ▸ Side by side or Top and bottom puts a second gallery beside or below the photos; the ticked row closes it. The second gallery shows one folder of its own, chosen with Folder…, with its own order, tile size and selection, and its keys act on it alone; the first time it opens in the folder the main side shows. When the two sides show different folders, its Copy and Move buttons, with an arrow to the main side, hand its selected photos to the main side's folder, and Copy to other side and Move to other side hand the main side's photos to it. A copy never replaces a file and a move shows its plan first. Swap trades the two folders, and a double click or Enter opens a photo in a window of its own.
 
-Also shown as: Side by side, Top and bottom, Copy to other side, Move to other side.
+Also shown as: Side by side; Top and bottom; Copy to other side; Move to other side.
 
 ### Toolbars and panels
 
@@ -262,7 +262,7 @@ View menu
 
 View, Toolbars and panels shows or hides each bar and panel with its key. Show all shows every one; Reset to default shows every one but the filter bar, as Medley starts.
 
-Also shown as: Show all, Reset to default.
+Also shown as: Show all; Reset to default.
 
 ### Folders panel
 
@@ -270,7 +270,7 @@ Toolbars and panels submenu · keys `F9`
 
 View, Toolbars and panels: Folders panel (F9), Details panel (Ctrl+I) and Menu bar (Ctrl+M) show or hide the folder tree on the left, the photo's details on the right and the menu bar. The border between the left panels and the photos drags, and the width is kept.
 
-Also shown as: Details panel, Menu bar.
+Also shown as: Details panel; Menu bar.
 
 ### Collections panel
 
@@ -284,7 +284,7 @@ Toolbars and panels submenu
 
 View, Toolbars and panels: Search bar, Toolbar, Filmstrip and Status bar show or hide the search field with its Sort and Group choices, the view buttons below the photos, the thumbnails below the large photo and the status line at the bottom. Medley remembers them.
 
-Also shown as: Toolbar, Filmstrip, Status bar.
+Also shown as: Toolbar; Filmstrip; Status bar.
 
 ### Shelves panel
 
@@ -316,7 +316,7 @@ View menu
 
 View, Theme chooses the colours: Graphite, Light or Night. Medley remembers it.
 
-Also shown as: Graphite, Light, Night.
+Also shown as: Graphite; Light; Night.
 
 ## Library
 
@@ -326,7 +326,7 @@ Go to submenu · keys `Alt+1`
 
 Library, Go to lists the albums, the collections, the tags or the dates of the listed photos in place of the photos (Alt+1 to Alt+5); Esc goes back to them. The dates form a tree of years, months and days that opens as far as you like. A click on a row shows its photos.
 
-Also shown as: Go to, Albums, Collections, Tags, Dates.
+Also shown as: Go to; Albums; Collections; Tags; Dates.
 
 ### Map
 
@@ -358,7 +358,7 @@ Library menu, Add to album submenu
 
 New album makes an album, from the selected photos when you start it from them. Albums carry categories, which work like tags for albums. A collection holds albums, and Rename… (with the categories) or Rename collection change them later.
 
-Also shown as: Rename…, New collection…, Rename collection…
+Also shown as: Rename…; New collection…; Rename collection…
 
 ### Rename album
 
@@ -366,7 +366,7 @@ Library menu
 
 Library manages the albums and collections of the shelf shown (Photos, Video, Music or Books; on Music the albums are called playlists): New makes one, and Rename, Move to a collection, Merge into and Delete each open the list of them to choose the one to change. The same commands are in the menu of a right click on an album or a collection, and under Album… and Collection… above one shown.
 
-Also shown as: Move album to a collection, Merge album into, Delete album, Rename collection, Merge collection into, Delete collection.
+Also shown as: Move album to a collection; Merge album into; Delete album; Rename collection; Merge collection into; Delete collection.
 
 ### Find missing photos…
 
@@ -394,7 +394,7 @@ Rotate and flip submenu · keys `Ctrl+L`
 
 Image or a photo's menu, Rotate and flip turns the photo left, right or by 180° or mirrors it (Ctrl+L, Ctrl+R) in the editor; the photo changes only through Save. On a video, or several marked ones, Rotate shows them turned at once, in the list and as they play, and from then on, also after they are renamed or moved. Save then puts the turn into the files without encoding them again, so nothing is lost: an MP4 or MOV changes only in the lines that say how it is turned, and turning it back undoes it; an MKV or WebM is written again, the file as it was going to the trash. Save as… writes turned copies; a kind that cannot keep a turn, such as AVI or MPEG, becomes an MKV with the same picture and sound. MKV, WebM and those copies need FFmpeg 6.1 or later, and some older players show them unturned.
 
-Also shown as: Rotate right, Rotate 180°, Flip horizontal, Flip vertical, Rotate and flip.
+Also shown as: Rotate right; Rotate 180°; Flip horizontal; Flip vertical; Rotate and flip.
 
 ### Auto by content
 
@@ -420,7 +420,7 @@ Image menu
 
 Image, Adjust opens the editor's colours with a live preview: exposure in stops, which keeps colours in proportion and rolls bright parts off instead of clipping them; brightness and contrast; highlights and shadows, which recover a bright sky or open dark faces; temperature and tint for the white balance; vibrance, which lifts dull colours more than vivid ones; saturation, gamma and sharpening. Apply makes them one step. Auto level and the filters Black and white, Sepia, Warm, Cool and Negative are there too.
 
-Also shown as: Brightness and contrast…, Exposure…, Highlights and shadows…, White balance…, Vibrance…, Saturation…, Gamma…, Sharpen…, Auto level, Black and white, Sepia, Warm, Cool, Negative.
+Also shown as: Brightness and contrast…; Exposure…; Highlights and shadows…; White balance…; Vibrance…; Saturation…; Gamma…; Sharpen…; Auto level; Black and white; Sepia; Warm; Cool; Negative.
 
 ### Levels and curves…
 
@@ -452,7 +452,7 @@ Image menu
 
 Image, Select opens the editor's Select tool with a box, an ellipse, a freehand lasso or a polygon: drag on the photo (Shift for a square or a circle), or for a polygon click each corner and click the first again or double-click. Soft edge fades the outline's edge by up to a tenth of the photo's shorter side, and Choose the outside turns the selection round. Cut out keeps only the selection and makes the rest transparent, trimmed to it unless you untick Trim; Fill selection lays a colour over it; Copy selection puts the part on the clipboard with a transparent background. Cut out and Fill are steps that Undo takes back. Save a copy then suggests PNG, which keeps the transparency as WebP and TIFF do; a JPEG puts white there. Pixels that are cut away are cleared, not only hidden. On a photo of more than eight bits a channel, Fill writes the filled pixels at eight bits.
 
-Also shown as: Rectangle, Ellipse, Freehand lasso, Polygon.
+Also shown as: Rectangle; Ellipse; Freehand lasso; Polygon.
 
 ### Cut out…
 
@@ -524,7 +524,7 @@ Image menu
 
 Image, Channels works on the photo's colour channels as editor steps, undone like any other. Swap colours puts red, green and blue in another order, such as RGB to BGR, which mends a photo whose red and blue were mixed up. Extract channel keeps one channel, red, green, blue or the transparency, as a grey image. Remove alpha channel… lays a photo with transparency on white, black or grey. Extract channel → Alpha and Remove alpha channel… are greyed out when the photo has no transparency.
 
-Also shown as: Swap colours, RGB to RBG, RGB to BGR, RGB to BRG, RGB to GRB, RGB to GBR, Extract channel, Red, Green, Blue, Alpha, Remove alpha channel…
+Also shown as: Swap colours; RGB to RBG; RGB to BGR; RGB to BRG; RGB to GRB; RGB to GBR; Extract channel; Red; Green; Blue; Alpha; Remove alpha channel…
 
 ### Set DPI…
 
@@ -552,7 +552,7 @@ Batch actions submenu · Linux, with the file chooser
 
 Tools, Batch actions, Convert… saves the selected photos, else every listed one, into a folder you choose as new files, with the same choices as Save a copy and steps on the way: a turn, a flip, a filter and auto level. Resize… and Rotate… open it with a smaller size or a turn chosen; Combine steps… (Ctrl+B) with none. The originals never change.
 
-Also shown as: Resize…, Rotate…, Combine steps…
+Also shown as: Resize…; Rotate…; Combine steps…
 
 ### Rename… (Batch actions submenu)
 
@@ -578,7 +578,7 @@ Duplicates submenu
 
 Tools, Duplicates, Find exact duplicates shows the listed photos whose files are identical, in sets. Move extra copies to trash… then keeps the copy with the shortest name of each set and moves the others to the system trash, after a confirmation.
 
-Also shown as: Move extra copies to trash…, Duplicates.
+Also shown as: Move extra copies to trash…; Duplicates.
 
 ### Join images…
 
@@ -633,6 +633,12 @@ Tools, Open in hex editor shows the photo's file byte by byte in GHex, Okteta, B
 Tools menu · keys `P`
 
 Tools, Pixel info (P) turns the pointer into an eyedropper over the large photo and in full screen: it shows the colour under it as HEX, RGB and HSL with its position in the photo's pixels. A click copies the HEX code and keeps the colour in a row below, where a click copies it again; the last seven stay, and Save… writes them to a text file. On a photo larger than 40 megapixels the colour is read from the reduced preview.
+
+### Measure
+
+Tools menu · keys `M`
+
+Tools, Measure (M) measures on the large photo and in full screen: a length, an angle, the angle between two lines (Cobb), an ellipse and an outline. Drag a line or click its ends; Shift keeps it straight; drag a line or a round point to move it, and Delete removes the one chosen. Lengths and areas are in mm, cm or inches where the file says how large a pixel is, as DICOM scans, ultrasound and medical volumes do, and the line over the photo says where that scale comes from: a plain X-ray is measured at the detector, so what lay away from it is smaller than it reads. Any other photo is measured in pixels until Set scale… is told how long the chosen line is, such as a coin's 23 mm. An area gives its size and the average, spread, smallest and largest of its pixels, in Hounsfield units for a CT. The measurements stay until Medley closes and never change the file; Copy gives them as text, and Save as… draws them on a new picture. Medley is a viewer, not a medical device: do not use its measurements for diagnosis.
 
 ### StegoCode…
 

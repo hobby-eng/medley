@@ -21,7 +21,7 @@ pub(super) const SORTS: [Command; 10] = [
     Command::SortAspect,
     Command::SortKind,
 ];
-/// The second orders of Then by, numbered as `SORTS`; Nothing is -1.
+/// The second orders of If equal, by, numbered as `SORTS`; Nothing is -1.
 const THENS: [Command; 10] = [
     Command::ThenName,
     Command::ThenDate,
@@ -142,7 +142,7 @@ macro_rules! sort {
     };
 }
 
-/// One order of Then by, numbered by `THENS`.
+/// One order of If equal, by, numbered by `THENS`.
 macro_rules! then {
     ($command:ident, $title:literal) => {
         Entry {
@@ -317,7 +317,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::Text(
             "View, Sort by orders the photos by one property, from the lowest value or from the \
              highest (Ascending, Descending); a click on the sorted column of the table turns the \
-             direction round. Then by orders photos that are equal in the first property by a \
+             direction round. If equal, by orders photos that are equal in the first property by a \
              second one, again in either direction; photos still equal follow their names.",
         ),
         ..Entry::submenu(Command::SortBy, "Sort by")
@@ -354,7 +354,7 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         help: Help::With(Command::SortBy),
-        ..Entry::submenu(Command::ThenBy, "Then by")
+        ..Entry::submenu(Command::ThenBy, "If equal, by")
     },
     Entry {
         enabled: in_viewer,

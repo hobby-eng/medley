@@ -10,6 +10,7 @@ import { Info, InfoWindows, PropertyRow } from "info.slint";
 import { System } from "common/system.slint";
 import { PhotoGrid } from "common/grid.slint";
 import { PixelInfo, PickedColour } from "common/pixels.slint";
+import { Measure, MeasureFigure, MeasureHandle } from "common/measure.slint";
 import { Playback } from "common/playback.slint";
 import { Assistant, AssistantDialog, ChatLine } from "assistant.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, ShelfCount } from "common/organize.slint";
@@ -28,7 +29,7 @@ import { Compare, ComparePhoto, CompareView } from "compare.slint";
 import { JoinCanvas, CanvasLayer, CanvasShape } from "canvas.slint";
 import { SaveDialog, RenameDialog, TagsDialog, PersonDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, MetaTag, FaceModelsDialog, PrintDialog, SignatureDialog, SignatureTile, CompressPdfDialog, PdfShrink, PdfPagesDialog, PdfPages, PhotosPdfDialog, PhotosPdf } from "dialogs.slint";
 import { InkRun } from "common/ink.slint";
-export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf }
+export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -210,6 +211,8 @@ export component Main inherits Window {
     callback preview-place-changed();
     changed browser-view => { root.preview-place-changed(); }
     changed full-photo => { root.preview-place-changed(); }
+    // A slideshow shows the photos alone.
+    changed slideshow => { if root.slideshow && Measure.on { Measure.close(); } }
     // The selected photo's own width in pixels, which the viewer's grid counts in; 0 until known.
     in property <int> photo-width;
     in property <image> edit-preview;
@@ -1019,6 +1022,9 @@ export component Main inherits Window {
             // A text field keeps its editing keys, even those it did not use.
             if Typing.keeps(e) { return accept; }
             if root.workspace == 1 && e.text == "\\" && e.modifiers.control == e.modifiers.alt && root.has-photo { root.edit-peek = true; return accept; }
+            // Over the large photo, Measure's own keys come first: Delete there takes a
+            // measurement away, never the file.
+            if Measure.over && root.workspace == 0 && ((root.browser-view == 3 && Organizer.browse == 0) || root.full-photo) && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta && Measure.key(e.text) { return accept; }
             // In Draw, the stroke chosen, a signature laid included, goes with Delete.
             if root.workspace == 1 && root.edit-tool == 11 && root.draw-settings.mode == 1 && root.edit-chosen.place >= 0 && e.text == Key.Delete { root.edit-remove-stroke(root.edit-chosen.place); return accept; }
             let step = root.shortcut-step(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift);

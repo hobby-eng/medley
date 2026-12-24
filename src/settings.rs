@@ -39,6 +39,8 @@ pub struct Settings {
     pub grid_size: i32,
     /// The editor shows the photo before editing beside the result.
     pub compare: bool,
+    /// Measure gives lengths in 0 millimetres, 1 centimetres or 2 inches.
+    pub measure_unit: i32,
     /// The toolbar's buttons in their order, as names (`grid list … slideshow`); empty for the
     /// default, `none` for no button. The viewer checks the names.
     pub toolbar_buttons: String,
@@ -159,6 +161,9 @@ impl Default for Bars {
 /// the same pair.
 pub const GRID_RANGE: (i32, i32) = (2, 1024);
 
+/// Measure's units as the file names them, in the order the window offers them.
+const MEASURE_UNITS: [&str; 3] = ["mm", "cm", "in"];
+
 /// The settings keys of the bars, in the order of `Bars`.
 const BAR_KEYS: [&str; 4] = ["search-bar", "toolbar", "filmstrip", "status-bar"];
 
@@ -183,6 +188,7 @@ impl Settings {
             grid: false,
             grid_size: 32,
             compare: true,
+            measure_unit: 0,
             toolbar_buttons: String::new(),
             map_tiles: false,
             subfolders: false,
@@ -267,6 +273,11 @@ impl Settings {
                     };
                 }
                 "editor-view" => settings.compare = value != "single",
+                "measure-unit" => {
+                    if let Some(unit) = MEASURE_UNITS.iter().position(|unit| *unit == value) {
+                        settings.measure_unit = i32::try_from(unit).unwrap_or(0);
+                    }
+                }
                 // Names of letters, digits and dashes only, so no line can be split by it.
                 "toolbar-buttons"
                     if value.len() <= 400
@@ -326,7 +337,7 @@ impl Settings {
             format!("toolbar-buttons = {}\n", self.toolbar_buttons)
         };
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\nask-before-trash = {}\nask-before-replace = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\nfolders = {}\nassociations-offered = {}\nreader-font-size = {}\nreader-theme = {}\nreader-voice = {}\nreader-rate = {}\n{}",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\nask-before-trash = {}\nask-before-replace = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\nmeasure-unit = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\nfolders = {}\nassociations-offered = {}\nreader-font-size = {}\nreader-theme = {}\nreader-voice = {}\nreader-rate = {}\n{}",
             self.theme,
             shown(self.more_details),
             self.sidebar_width,
@@ -354,6 +365,10 @@ impl Settings {
             } else {
                 "single"
             },
+            usize::try_from(self.measure_unit)
+                .ok()
+                .and_then(|unit| MEASURE_UNITS.get(unit))
+                .unwrap_or(&MEASURE_UNITS[0]),
             shown(self.bars.shelves),
             if self.map_tiles {
                 "openstreetmap"
@@ -440,6 +455,7 @@ mod tests {
         settings.grid = true;
         settings.grid_size = 48;
         settings.compare = false;
+        settings.measure_unit = 1;
         settings.toolbar_buttons = "list grid space slideshow".into();
         settings.map_tiles = true;
         settings.subfolders = true;

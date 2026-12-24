@@ -392,7 +392,11 @@ pub(super) struct Session {
     bytes: Arc<Vec<u8>>,
     /// What the file was as it was read, which Save checks before it replaces the file.
     stamp: Option<super::io::Stamp>,
+    /// The file beside it that holds a volume's values, and what that was.
+    data: Option<(PathBuf, Option<super::io::Stamp>)>,
     source: DynamicImage,
+    /// The frame or page of the file this is, from 0.
+    frame: usize,
     copy: DynamicImage,
     shown: DynamicImage,
     recipe: Recipe,
@@ -421,11 +425,13 @@ impl Session {
         Self {
             generation,
             stamp: super::io::stamp_of(&path),
+            data: None,
             path,
             bytes,
             shown: copy.clone(),
             copy,
             source,
+            frame: 0,
             recipe: Recipe::default(),
             angle: 0,
             text: None,
@@ -443,6 +449,61 @@ impl Session {
     pub fn with_stamp(mut self, stamp: Option<super::io::Stamp>) -> Self {
         self.stamp = stamp;
         self
+    }
+
+    /// The session with the file beside it that holds a volume's values, as it was before it
+    /// was read.
+    pub fn with_data(mut self, data: Option<(PathBuf, Option<super::io::Stamp>)>) -> Self {
+        self.data = data;
+        self
+    }
+
+    /// The session of this frame or page of its file, from 0.
+    pub fn with_frame(mut self, frame: usize) -> Self {
+        self.frame = frame;
+        self
+    }
+
+    #[cfg(feature = "medical")]
+    pub fn frame(&self) -> usize {
+        self.frame
+    }
+
+    /// The scale and the values of the file as it is, whatever edits wait. A volume is read
+    /// again, so it must still be the file whose slice shows.
+    #[cfg(feature = "medical")]
+    pub fn gauge(&self, still: &dyn Fn() -> bool) -> Result<crate::medical::gauge::Gauge, String> {
+        let changed = |path: &std::path::Path, stamp: &Option<super::io::Stamp>| {
+            super::io::stamp_of(path) != *stamp
+        };
+        if crate::media::frames::is_volume(&self.path)
+            && (changed(&self.path, &self.stamp)
+                || self
+                    .data
+                    .as_ref()
+                    .is_some_and(|(data, stamp)| changed(data, stamp)))
+        {
+            return Err("The file changed on disk since it was opened; open it again.".into());
+        }
+        crate::medical::gauge::read(&self.path, &self.bytes, self.frame, &self.source, still)
+    }
+
+    /// The file's picture, as Preview shows it, with these measurements drawn on it and what
+    /// their scale rests on.
+    #[cfg(feature = "medical")]
+    pub fn measured(
+        &self,
+        figures: &[crate::medical::drawing::Drawn],
+        note: Option<&str>,
+    ) -> Result<DynamicImage, String> {
+        super::io::thumbnails::wait_while_held();
+        let font = (crate::platform::fonts::sans()?, 0);
+        Ok(crate::medical::drawing::draw(
+            &self.source,
+            figures,
+            note,
+            &font,
+        ))
     }
 
     /// A stroke as a step of its own, after the live colour settings, which become steps as the
@@ -1138,7 +1199,7 @@ impl Session {
                 files::size_text(bytes.len() as u64)
             )),
         )?;
-        send(events, Event::Replaced(self.path.clone(), steps))
+        send(events, Event::Replaced(self.path.clone(), steps, false))
     }
 
     /// Asks for a new file name and writes the edited photo there in the chosen format.
@@ -1228,7 +1289,8 @@ impl Session {
                     files::label(&self.path)
                 )),
             )?;
-            return send(events, Event::Replaced(self.path.clone(), 0));
+            let stands = super::io::orientation(&self.bytes) == super::io::orientation(&cleaned);
+            return send(events, Event::Replaced(self.path.clone(), 0, stands));
         }
         self.publish_rewrite(
             &cleaned,

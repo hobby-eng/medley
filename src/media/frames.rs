@@ -49,6 +49,17 @@ pub fn is_volume(path: &std::path::Path) -> bool {
     }
 }
 
+/// The file that holds the values of the medical volume at `path`, where it is another one.
+pub fn data_beside(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    #[cfg(feature = "medical")]
+    return crate::medical::data_beside(path);
+    #[cfg(not(feature = "medical"))]
+    {
+        let _ = path;
+        None
+    }
+}
+
 /// The frame shown first and how many there are, for the file at `path` read as `bytes`: a
 /// medical volume's middle slice of all its slices, else the first of `count`.
 pub fn layout(path: &std::path::Path, bytes: &[u8]) -> (usize, usize) {

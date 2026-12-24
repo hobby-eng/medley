@@ -1,5 +1,6 @@
 //! NRRD volumes: a text header, `.nrrd` with the values after it or `.nhdr` naming the file that
 //! holds them beside it; raw or gzipped values.
+use super::scale::{Scale, Source, millimetres_in};
 use super::volume::{Packing, Volume, Voxel};
 use std::path::Path;
 
@@ -37,6 +38,100 @@ fn voxel(name: &str) -> Option<Voxel> {
         "double" => Voxel::F64,
         _ => return None,
     })
+}
+
+/// The names a field lists, such as `"mm" "mm" "s"`, in quotes or apart by spaces.
+fn names(text: Option<&str>) -> Vec<&str> {
+    let text = text.unwrap_or_default();
+    if text.contains('"') {
+        text.split('"').skip(1).step_by(2).map(str::trim).collect()
+    } else {
+        text.split_whitespace().collect()
+    }
+}
+
+/// The millimetres in an axis's unit and whether the file names it: a size of no named unit is
+/// taken as millimetres, and one of a unit that is no length, or not known, as nothing.
+fn millimetres(name: Option<&&str>) -> Option<(f64, bool)> {
+    match name.copied().unwrap_or_default() {
+        "" | "???" | "none" => Some((1.0, false)),
+        name => millimetres_in(name).map(|by| (by, true)),
+    }
+}
+
+/// The scale of the two axes from `first`: the length of a step along each, from the
+/// directions in space or the plain spacings, in the unit named for each axis.
+fn scale<'a>(field: impl Fn(&str) -> Option<&'a str>, first: usize) -> Scale {
+    // A step in time or along a list is no length, whatever its number.
+    let kinds = names(field("kinds"));
+    let length = |axis: usize| {
+        kinds.get(axis).is_none_or(|kind| {
+            matches!(
+                kind.to_ascii_lowercase().as_str(),
+                "domain" | "space" | "none" | "???"
+            )
+        })
+    };
+    if !(length(first) && length(first + 1)) {
+        return Scale::default();
+    }
+    let spaces = names(field("space units"));
+    let units = names(field("units"));
+    // The size of a step along each axis and whether its unit is named.
+    let sizes: Option<Vec<Option<(f64, bool)>>> = field("space directions")
+        .map(|text| {
+            text.replace(") (", ")\n(")
+                .replace("none", "\nnone\n")
+                .lines()
+                .map(str::trim)
+                .filter(|vector| !vector.is_empty())
+                .map(|vector| {
+                    // Each number of a direction goes along one axis of the space, in its unit.
+                    vector
+                        .strip_prefix('(')?
+                        .strip_suffix(')')?
+                        .split(',')
+                        .enumerate()
+                        .try_fold((0.0, true), |(squares, named), (axis, n)| {
+                            let n: f64 = n.trim().parse().ok()?;
+                            if n == 0.0 {
+                                return Some((squares, named));
+                            }
+                            let (by, own) = millimetres(spaces.get(axis))?;
+                            Some((squares + (n * by) * (n * by), named && own))
+                        })
+                        .map(|(squares, named)| (squares.sqrt(), named))
+                })
+                .collect()
+        })
+        .or_else(|| {
+            // A unit named for the space alone does not say what plain spacings count.
+            if !spaces.is_empty() && units.is_empty() {
+                return None;
+            }
+            Some(
+                field("spacings")?
+                    .split_whitespace()
+                    .enumerate()
+                    .map(|(axis, n)| {
+                        let (by, named) = millimetres(units.get(axis))?;
+                        Some((n.parse::<f64>().ok()?.abs() * by, named))
+                    })
+                    .collect(),
+            )
+        });
+    let size = |axis: usize| sizes.as_ref()?.get(axis).copied().flatten();
+    size(first)
+        .zip(size(first + 1))
+        .and_then(|((x, x_named), (y, y_named))| {
+            let source = if x_named && y_named {
+                Source::File
+            } else {
+                Source::Unnamed
+            };
+            Scale::whole((x, y), source)
+        })
+        .unwrap_or_default()
 }
 
 /// The volume an NRRD header at the start of `bytes` describes; `path` is the header's file.
@@ -161,6 +256,7 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Volume, String> {
         inner: 0,
         packing,
         upward: false,
+        scale: scale(field, dimension - axes.len()),
     })
 }
 
@@ -179,13 +275,66 @@ mod tests {
         assert_eq!(volume.packing, Packing::Gzip);
         assert_eq!(volume.data, Path::new("/s/a.nrrd"));
         assert_eq!(volume.offset, attached.len() as u64 - 4);
+        assert_eq!(volume.scale, Scale::default());
+        let scale = |header: &str| {
+            let text = format!(
+                "NRRD0004\ntype: uchar\ndimension: 3\nsizes: 4 3 2\nencoding: raw\n{header}\n\n"
+            );
+            let scale = parse(text.as_bytes(), Path::new("/s/a.nrrd"))
+                .unwrap()
+                .scale;
+            (scale.pixel, scale.source)
+        };
+        assert_eq!(
+            scale("space: left-posterior-superior\nspace directions: (0.3,0.4,0) (0,2,0) (0,0,3)"),
+            (Some((0.5, 2.0)), Source::Unnamed)
+        );
+        // A unit is taken as it is named, however it is written, and never as another.
+        let turned = |unit: &str| {
+            scale(&format!(
+                "space: left-posterior-superior\nspace directions: (500,0,0) (0,500,0) (0,0,9)\n\
+                 space units: \"{unit}\" \"{unit}\" \"mm\""
+            ))
+        };
+        for micro in ["um", "micrometers", "Microns", "µm"] {
+            assert_eq!(turned(micro), (Some((0.5, 0.5)), Source::File), "{micro}");
+        }
+        assert_eq!(turned("furlong"), (None, Source::Nowhere));
+        assert_eq!(
+            scale("spacings: 2 1 1\nunits: \"in\" \"MM\" \"mm\""),
+            (Some((50.8, 1.0)), Source::File)
+        );
+        // Each axis in its own unit, and a step in time is no length; nor is a spacing beside
+        // units of the space alone.
+        for time in [
+            "spacings: 325 325 1000\nspace units: \"nm\" \"nm\" \"nm\"",
+            "spacings: 2.5 1 1\nunits: \"s\" \"mm\" \"mm\"",
+            "spacings: 2.5 1 1\nkinds: time domain domain",
+        ] {
+            assert_eq!(scale(time), (None, Source::Nowhere), "{time}");
+        }
+        assert_eq!(
+            scale("spacings: 0.5 0.25 nan"),
+            (Some((0.5, 0.25)), Source::Unnamed)
+        );
+        assert_eq!(
+            scale("spacings: 5 2 1\nunits: \"um\" \"um\" \"s\""),
+            (Some((0.005, 0.002)), Source::File)
+        );
+        assert_eq!(
+            scale("space directions: none (0,2,0) (0,0,3)"),
+            (None, Source::Nowhere)
+        );
+        assert_eq!(scale("spacings: x y"), (None, Source::Nowhere));
         let detached = b"NRRD0004\ntype: uchar\ndimension: 4\nsizes: 3 5 4 2\nkinds: RGB-color \
-            domain domain domain\nencoding: raw\nbyte skip: 10\ndata file: a.raw\n";
+            domain domain domain\nspace directions: none (2,0,0) (0,3,0) (0,0,4)\n\
+            space units: \"cm\" \"cm\" \"cm\"\nencoding: raw\nbyte skip: 10\ndata file: a.raw\n";
         let volume = parse(detached, Path::new("/s/a.nhdr")).unwrap();
         assert_eq!(volume.voxel, Voxel::Rgb);
         assert_eq!(volume.size, [5, 4, 2, 1]);
         assert_eq!(volume.data, Path::new("/s/a.raw"));
         assert_eq!(volume.offset, 10);
+        assert_eq!(volume.scale.pixel, Some((20.0, 30.0)));
         for refused in [
             &b"NRRD0004\ntype: short\ndimension: 3\nsizes: 4 3 2\nencoding: raw\n\n"[..],
             b"NRRD0004\ntype: block\ndimension: 2\nsizes: 4 3\nencoding: raw\n\n",

@@ -1,5 +1,6 @@
 //! MetaImage volumes, as ITK writes them: a text header, `.mha` with the values after it or
 //! `.mhd` naming the file that holds them beside it; raw or zlib-compressed values.
+use super::scale::{Scale, Source, millimetres_in};
 use super::volume::{Packing, Volume, Voxel};
 use std::path::Path;
 
@@ -95,6 +96,21 @@ fn parse(
     }
     let mut size = [1usize; 4];
     size[..dims].copy_from_slice(&sizes);
+    // The steps between the values, else the size of each, in the unit the file names, which
+    // MetaIO writes as um, mm or cm and as ? where it is not known.
+    let unit = match field("distanceunits").unwrap_or_default() {
+        "" | "?" => Some((1.0, Source::Unnamed)),
+        name => millimetres_in(name).map(|by| (by, Source::File)),
+    };
+    let scale = field("elementspacing")
+        .or_else(|| field("elementsize"))
+        .zip(unit)
+        .and_then(|(sizes, (by, source))| {
+            let mut sizes = sizes.split_whitespace().map(str::parse::<f64>);
+            let (x, y) = (sizes.next()?.ok()?, sizes.next()?.ok()?);
+            Scale::whole((x.abs() * by, y.abs() * by), source)
+        })
+        .unwrap_or_default();
     let yes = |key: &str| field(key).is_some_and(|value| value.eq_ignore_ascii_case("true"));
     let big_endian = yes("binarydatabyteordermsb") || yes("elementbyteordermsb");
     let packing = if yes("compresseddata") {
@@ -142,6 +158,7 @@ fn parse(
         inner: 0,
         packing,
         upward: false,
+        scale,
     })
 }
 
@@ -159,10 +176,26 @@ mod tests {
         assert!(!volume.big_endian);
         assert_eq!(volume.packing, Packing::Zlib);
         assert_eq!(volume.offset, local.len() as u64 - 4);
+        assert_eq!(volume.scale, Scale::default());
         let apart = b"NDims = 2\nDimSize = 5 4\nElementType = MET_UCHAR\n\
+            ElementSpacing = 0.5 0.75\n\
             ElementNumberOfChannels = 3\nHeaderSize = -1\nElementDataFile = a.raw\n";
         let volume = parse(apart, Path::new("/s/a.mhd"), |_| Ok(100)).unwrap();
         assert_eq!(volume.voxel, Voxel::Rgb);
+        assert_eq!(volume.scale.pixel, Some((0.5, 0.75)));
+        assert_eq!(volume.scale.source, Source::Unnamed);
+        let with = |unit: &str| {
+            let mut bytes = format!("DistanceUnits = {unit}\n").into_bytes();
+            bytes.extend(apart);
+            let scale = parse(&bytes, Path::new("/s/a.mhd"), |_| Ok(100))
+                .unwrap()
+                .scale;
+            (scale.pixel, scale.source)
+        };
+        assert_eq!(with("um"), (Some((0.0005, 0.00075)), Source::File));
+        assert_eq!(with("cm"), (Some((5.0, 7.5)), Source::File));
+        assert_eq!(with("?"), (Some((0.5, 0.75)), Source::Unnamed));
+        assert_eq!(with("parsec"), (None, Source::Nowhere));
         assert_eq!(volume.data, Path::new("/s/a.raw"));
         assert_eq!(volume.offset, 40, "the values at the end of the file");
         for refused in [

@@ -11,8 +11,8 @@ use super::TextRecognition;
 #[cfg(feature = "translate")]
 use super::Translation;
 use super::{
-    Choices, Command, KeyRow, Main, ManualRow, MenuItem, MenuRows, MenuState, Organizer, Panels,
-    PhotoGrid, PixelInfo, Split, System, Theme,
+    Choices, Command, KeyRow, Main, ManualRow, Measure, MenuItem, MenuRows, MenuState, Organizer,
+    Panels, PhotoGrid, PixelInfo, Split, System, Theme,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -204,6 +204,8 @@ struct Situation {
     grid_range: (i32, i32),
     /// Pixel info's eyedropper is on.
     pixel_info: bool,
+    /// Measure's tools are over the photo.
+    measure: bool,
     /// Split view: 0 one gallery, 1 side by side, 2 top and bottom; and whether its second side
     /// shows another folder than the main side, which photos can go to.
     split: i32,
@@ -239,6 +241,7 @@ impl Situation {
             grid: ui.global::<PhotoGrid>().get_shown(),
             grid_size: ui.global::<PhotoGrid>().get_size(),
             pixel_info: ui.global::<PixelInfo>().get_on(),
+            measure: ui.global::<Measure>().get_on(),
             split: ui.global::<Split>().get_mode(),
             split_take: ui.global::<Split>().get_can_take(),
             grid_range: (
@@ -319,7 +322,7 @@ fn fits(e: &Entry, s: &Situation) -> bool {
         // read here.
         Command::RecognizeText => matches!(file, File::Photo | File::Pdf),
         Command::CompressPdf | Command::PdfPages => file == File::Pdf,
-        Command::PhotosPdf => file == File::Photo,
+        Command::PhotosPdf | Command::Measure => file == File::Photo,
         // A video's face is looked for in the frame shown.
         #[cfg(feature = "faces")]
         Command::FindFace => matches!(file, File::Photo | File::Video),

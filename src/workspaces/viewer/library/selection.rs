@@ -80,6 +80,8 @@ impl Library {
 
     /// Keeps the photo Shift+click selects from when files get new names.
     pub(super) fn follow_renames(&mut self, moves: &[(PathBuf, PathBuf)]) {
+        #[cfg(feature = "medical")]
+        self.measuring.follow_renames(moves);
         if let Some((_, to)) = moves
             .iter()
             .find(|(from, _)| self.shift_from.as_ref() == Some(from))

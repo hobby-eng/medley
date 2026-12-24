@@ -58,6 +58,8 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(RecognizeText, "Recognize text…", 134),
     #[cfg(not(feature = "translate"))]
     planned!(Translate, "Translate…", 144),
+    #[cfg(not(feature = "medical"))]
+    planned!(Measure, "Measure", 117),
     #[cfg(not(feature = "ai-chat"))]
     planned!(Assistant, "Assistant…", 113),
     planned!(Plugins, "Plugins…", 108),

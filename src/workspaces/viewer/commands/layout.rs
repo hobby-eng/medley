@@ -186,6 +186,7 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::FileStructure),
                 row(C::OpenHex),
                 row(C::PixelInfo),
+                row(C::Measure),
             ],
             #[cfg(feature = "stegocode")]
             &[row(C::Stegocode)],

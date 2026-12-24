@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf } from "../ui/app.slint";
-    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf }
+    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf } from "../ui/app.slint";
+    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -49,6 +49,53 @@ mod replace;
 #[allow(dead_code, reason = "moves and reveals of the viewer go unused here")]
 #[path = "../src/workspaces/viewer/library/lines.rs"]
 mod lines;
+
+/// Measure's tools with a figure of each kind over the photo, the ellipse chosen.
+fn measuring(ui: &Main) {
+    let figure = |path: &str, label: &str, (x, y): (f32, f32), chosen: bool| MeasureFigure {
+        path: path.into(),
+        label: label.into(),
+        x,
+        y,
+        chosen,
+    };
+    let handle = |x: f32, y: f32, chosen: bool| MeasureHandle { x, y, chosen };
+    let oval: String = (0..=72)
+        .map(|step| {
+            let angle = f64::from(step) * std::f64::consts::TAU / 72.0;
+            let point = (700.0 + 110.0 * angle.cos(), 250.0 + 80.0 * angle.sin());
+            let letter = if step == 0 { 'M' } else { 'L' };
+            format!("{letter} {:.1} {:.1} ", point.0, point.1)
+        })
+        .collect();
+    let measure = ui.global::<Measure>();
+    measure.set_on(true);
+    measure.set_ready(true);
+    measure.set_width(1000.0);
+    measure.set_height(750.0);
+    measure.set_tool(3);
+    measure.set_scale("No scale in the file: lengths are in pixels. Draw a line over a known length, then press Set scale.".into());
+    measure.set_figures(ModelRc::new(VecModel::from(vec![
+        figure("M 100 600 L 420 540", "159 mm", (0.42, 0.72), false),
+        figure("M 120 120 L 200 330 L 380 260", "89.4°", (0.2, 0.44), false),
+        figure(
+            &oval,
+            "6590 mm² (107 × 78 mm)\nMean 41.2 HU ± 12.6, 3 to 88",
+            (0.81, 0.33),
+            true,
+        ),
+    ])));
+    measure.set_handles(ModelRc::new(VecModel::from(vec![
+        handle(0.1, 0.8, false),
+        handle(0.42, 0.72, false),
+        handle(0.12, 0.16, false),
+        handle(0.2, 0.44, false),
+        handle(0.38, 0.347, false),
+        handle(0.59, 0.227, true),
+        handle(0.81, 0.44, true),
+    ])));
+    measure.set_chosen(true);
+}
 
 /// The gallery's layout and the view it last reported.
 type Served = Rc<RefCell<(lines::Layout, Option<(LineMetrics, f32, f32)>)>>;
@@ -754,6 +801,24 @@ const SCREENS: &[Screen] = &[
                 })
                 .collect();
             info.set_picked(ModelRc::new(VecModel::from(picked)));
+        },
+    },
+    Screen {
+        name: "preview-measure",
+        setup: |ui| {
+            ui.set_browser_view(3);
+            measuring(ui);
+        },
+    },
+    Screen {
+        name: "preview-measure-scale",
+        setup: |ui| {
+            ui.set_browser_view(3);
+            measuring(ui);
+            let measure = ui.global::<Measure>();
+            measure.set_asking(true);
+            measure.set_known("a coin".into());
+            measure.set_problem("Type a length, such as 50 mm, 5 cm or 2 in.".into());
         },
     },
     Screen {
