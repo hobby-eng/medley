@@ -11,6 +11,7 @@ use super::{
         thumbnails::{Job, Thumbnails},
     },
     organize::count,
+    turning,
 };
 use crate::files::{self, thumbnails::Size};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
@@ -41,6 +42,9 @@ struct Photo {
     modified: Option<SystemTime>,
     size: u64,
     marked: bool,
+    /// How far a video's thumbnail on its tile is turned, in quarters clockwise; `None` for one
+    /// that stays upright.
+    turn: Option<u8>,
 }
 
 /// What the side's own threads report.
@@ -202,12 +206,12 @@ impl Side {
 
     /// The thumbnails the tiles hold, by photo, its change time and its size, taken before the
     /// photos change so that `fill` gives them back to the same files.
-    fn take_thumbs(&mut self) -> HashMap<Key, Image> {
+    fn take_thumbs(&mut self) -> HashMap<Key, (Image, Option<u8>)> {
         let mut thumbs = HashMap::new();
         for photo in std::mem::take(&mut self.holding) {
             if let (Some(entry), Some(tile)) = (self.photos.get(photo), self.tiles.row_data(photo))
             {
-                thumbs.insert(key(entry), tile.thumb);
+                thumbs.insert(key(entry), (tile.thumb, entry.turn));
             }
         }
         thumbs
@@ -225,19 +229,21 @@ impl Side {
     }
 
     /// Rebuilds the tiles from the photos, with the thumbnails `thumbs` kept for them.
-    fn fill(&mut self, mut thumbs: HashMap<Key, Image>) {
+    fn fill(&mut self, mut thumbs: HashMap<Key, (Image, Option<u8>)>) {
         let tiles: Vec<SideTile> = self
             .photos
-            .iter()
+            .iter_mut()
             .enumerate()
             .map(|(i, photo)| {
                 let name = files::label(&photo.path);
-                let thumb = thumbs.remove(&key(photo));
-                if thumb.is_some() {
+                let held = thumbs.remove(&key(photo));
+                if held.is_some() {
                     self.holding.insert(i);
                 }
+                let (thumb, turn) = held.unwrap_or_default();
+                photo.turn = turn;
                 SideTile {
-                    thumb: thumb.unwrap_or_default(),
+                    thumb,
                     name: name.into(),
                     detail: files::size_text(photo.size).into(),
                     marked: photo.marked,
@@ -308,7 +314,12 @@ impl Side {
                         && kept.contains(&photo)
                         && let Some(mut tile) = self.tiles.row_data(photo)
                     {
-                        tile.thumb = Image::from_rgba8(thumb.pixels);
+                        let turn = (!thumb.upright
+                            && files::kind_of(&thumb.path) == Some(files::FileKind::Video))
+                        .then(|| crate::turns::of(&thumb.path));
+                        self.photos[photo].turn = turn;
+                        tile.thumb =
+                            Image::from_rgba8(turning::turned(thumb.pixels, turn.unwrap_or(0)));
                         self.tiles.set_row_data(photo, tile);
                         self.holding.insert(photo);
                     }
@@ -319,6 +330,51 @@ impl Side {
                 }
                 _ => {}
             }
+        }
+    }
+
+    pub(super) fn lists(&self, path: &Path) -> bool {
+        self.places.contains_key(path)
+    }
+
+    /// Turns the thumbnails on the tiles as their videos show now, some `turned` and some
+    /// `saved` since. Where one was saved, a tile that changed may show another name of its file,
+    /// which says the turn itself now: its picture is made again.
+    pub(super) fn follow_turns(&mut self, turned: bool, saved: bool) {
+        for photo in self.holding.clone() {
+            let Some(entry) = self.photos.get_mut(photo) else {
+                continue;
+            };
+            let Some(before) = entry.turn.filter(|turn| turned || *turn != 0) else {
+                continue;
+            };
+            let now = crate::turns::of(&entry.path);
+            if now != before && saved {
+                entry.turn = Some(now);
+                self.holding.remove(&photo);
+            } else if now != before
+                && let Some(mut tile) = self.tiles.row_data(photo)
+            {
+                entry.turn = Some(now);
+                tile.thumb = turning::turned_image(&tile.thumb, (now + 4 - before) % 4);
+                self.tiles.set_row_data(photo, tile);
+            }
+        }
+        if saved {
+            self.want();
+        }
+    }
+
+    /// The file of the video at `path` says its turn itself now, all but `left`: its tile shows
+    /// it already, until a picture made from the file as it is comes.
+    pub(super) fn turn_saved(&mut self, path: &Path, left: u8) {
+        if let Some(&photo) = self.places.get(path)
+            && let Some(entry) = self.photos.get_mut(photo)
+            && entry.turn.is_some()
+        {
+            entry.turn = Some(left);
+            self.holding.remove(&photo);
+            self.want();
         }
     }
 
@@ -379,6 +435,7 @@ fn read_folder(folder: &Path) -> Result<Vec<Photo>, String> {
             modified: meta.modified().ok(),
             size: meta.len(),
             marked: false,
+            turn: None,
         });
     }
     Ok(photos)
@@ -831,6 +888,7 @@ mod tests {
             modified: SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(age)),
             size,
             marked: false,
+            turn: None,
         }
     }
 

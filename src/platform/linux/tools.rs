@@ -47,6 +47,8 @@ impl From<Failure> for String {
 
 /// How long one answer may take.
 const DEADLINE: Duration = Duration::from_secs(30);
+/// How long a program that writes into a file may write nothing, as from a drive that is gone.
+const STALLED: Duration = Duration::from_secs(120);
 /// The most a program may answer: a page or a frame drawn at a reading size, or a list of names.
 const LIMIT: u64 = 96 * 1024 * 1024;
 /// The most of what a program says on its error output that is kept.
@@ -69,7 +71,25 @@ pub(super) fn run_fed(
     input: Option<Vec<u8>>,
     missing: &str,
 ) -> Result<Vec<u8>, Failure> {
-    let answer = ask(program, arguments, input, missing)?;
+    ended_well(program, ask(program, arguments, input, missing)?)
+}
+
+/// Runs a program that writes its answer into `target`, however long that takes: what it makes
+/// may be as large as a film; only one that writes nothing for a long while is stopped, and
+/// StegoCode opening stops it. What it said on its error output comes back.
+pub(super) fn run_into(
+    program: &str,
+    arguments: &[&std::ffi::OsStr],
+    target: &std::fs::File,
+    missing: &str,
+) -> Result<String, Failure> {
+    let mut answer = ask_to(program, arguments, None, Some(target), missing)?;
+    let heard = std::mem::take(&mut answer.heard);
+    ended_well(program, answer).map(|_| heard)
+}
+
+/// What a program that ended well wrote, else what it said went wrong.
+fn ended_well(program: &str, answer: Answer) -> Result<Vec<u8>, Failure> {
     if answer.status.success() {
         return Ok(answer.bytes);
     }
@@ -96,6 +116,8 @@ pub(super) struct Answer {
     pub status: std::process::ExitStatus,
     pub bytes: Vec<u8>,
     pub said: Option<String>,
+    /// All it said there, of a program that wrote into a file.
+    heard: String,
 }
 
 /// Runs a program with `input`, if any, on its standard input, written from a thread of its own
@@ -106,6 +128,17 @@ pub(super) fn ask(
     input: Option<Vec<u8>>,
     missing: &str,
 ) -> Result<Answer, Failure> {
+    ask_to(program, arguments, input, None, missing)
+}
+
+/// `ask`, where a `target` takes what the program writes, with no deadline.
+fn ask_to(
+    program: &str,
+    arguments: &[&std::ffi::OsStr],
+    input: Option<Vec<u8>>,
+    target: Option<&std::fs::File>,
+    missing: &str,
+) -> Result<Answer, Failure> {
     let last = |message: String| Failure::Final(message);
     if held() {
         return Err(Failure::Later(HELD_MESSAGE.into()));
@@ -113,11 +146,12 @@ pub(super) fn ask(
     if !Path::new(program).is_file() {
         return Err(last(missing.into()));
     }
+    let into = match target {
+        Some(target) => Stdio::from(target.try_clone().map_err(|e| last(e.to_string()))?),
+        None => Stdio::piped(),
+    };
     let mut command = detached(program);
-    command
-        .args(arguments)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    command.args(arguments).stdout(into).stderr(Stdio::piped());
     if input.is_some() {
         command.stdin(Stdio::piped());
     }
@@ -166,8 +200,17 @@ pub(super) fn ask(
             return Err(failure);
         }
     };
-    let started = Instant::now();
+    // From its start, or from when its file last grew.
+    let mut since = Instant::now();
+    let mut written = 0;
+    let most = if target.is_some() { STALLED } else { DEADLINE };
     let status = loop {
+        let length = target
+            .and_then(|file| file.metadata().ok())
+            .map_or(0, |m| m.len());
+        if length != written {
+            (written, since) = (length, Instant::now());
+        }
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if held() => {
@@ -175,7 +218,7 @@ pub(super) fn ask(
                 let _ = child.wait();
                 return Err(Failure::Later(HELD_MESSAGE.into()));
             }
-            Ok(None) if started.elapsed() > DEADLINE => {
+            Ok(None) if since.elapsed() > most => {
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(Failure::Later(format!("{program} took too long.")));
@@ -196,20 +239,22 @@ pub(super) fn ask(
         return Err(last(format!("{program} answered more than Medley reads.")));
     }
     // What a program that ended well said is never waited for: a child it left may hold the pipe.
-    let said = if status.success() {
-        None
+    let heard = if status.success() && target.is_none() {
+        String::new()
     } else {
         let said = said.join().ok().and_then(Result::ok).unwrap_or_default();
-        String::from_utf8_lossy(&said)
-            .lines()
-            .map(str::trim)
-            .find(|line| !line.is_empty())
-            .map(|line| line.chars().take(200).collect::<String>())
+        String::from_utf8_lossy(&said).into_owned()
     };
+    let said = heard
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !status.success())
+        .map(|line| line.chars().take(200).collect::<String>());
     Ok(Answer {
         status,
         bytes,
         said,
+        heard,
     })
 }
 

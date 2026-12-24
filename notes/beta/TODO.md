@@ -1069,9 +1069,9 @@ already done in Settings.
   Copy file; a photo keeps Image information… and Copy image.
 - Done (e69d8b0): Properties… of a video stayed at "Reading the file…": its structure reader did not
   answer for video. Show the container's facts there (length, picture, codecs, sound, bitrate, dates).
-- Turn a video by a chosen angle (90°, 180°, 270°, or any): kept for that file, so it shows
-  turned from then on, and Save turned copy… writes a turned copy beside it, the original
-  untouched.
+- Done: Rotate turns a video by 90°, 180° or 270°, kept for that file (`turns.rs`), so it shows
+  turned from then on; Save puts the turn into the file without encoding it again, Save as… into
+  a copy where the person chooses. Still to do: any other angle, which needs encoding.
 - Small: after Other… on a PDF page, Delete takes the signature away only once the page is
   clicked; the last video and rename changes had no independent review or full gates.
 
@@ -1083,7 +1083,8 @@ one photo, Library in place of Browse, Properties' tabs, Save into the file for 
 Clean metadata, a chosen video playing in its thumbnail:
 
 - The name of Then by: the owner chooses (offered: If equal, by; Ties by; Next by; Secondary sort).
-- Turn many videos at once (Batch): portrait and landscape, lossless where FFmpeg allows, as copies.
+- Done: Rotate and Save act on every video marked; Group by Orientation gathers the portrait and
+  landscape ones to mark. Still to do: the same from Batch, over a whole folder.
 - Medical first set: ruler, angle and area in mm, CT windows (every DICOM tag with search is done,
   in Properties).
 - Compare the Dash Desktop Wallet's look with Medley's dark theme; a fourth theme like it.

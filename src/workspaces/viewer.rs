@@ -106,7 +106,9 @@ pub fn run(paths: Vec<PathBuf>) -> Result<(), slint::PlatformError> {
     #[cfg(not(feature = "stegocode"))]
     opened.ui.show()?;
     let _windows = opened.windows;
-    slint::run_event_loop_until_quit()
+    let ran = slint::run_event_loop_until_quit();
+    library::finish_saving();
+    ran
 }
 
 fn names(items: impl Iterator<Item = String>) -> ModelRc<SharedString> {

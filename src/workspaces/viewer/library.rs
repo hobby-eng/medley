@@ -48,6 +48,7 @@ mod split;
 #[cfg(feature = "translate")]
 mod translate;
 mod tree;
+mod turning;
 #[cfg(feature = "ocr")]
 use super::TextRecognition;
 #[cfg(feature = "translate")]
@@ -83,7 +84,13 @@ struct Library {
     rows: Rc<VecModel<PhotoRow>>,
     /// Photos whose tag changes the worker has not reported yet; they are not renamed meanwhile.
     labelling: HashMap<PathBuf, usize>,
+    /// Where threads started for one piece of work send what they did.
+    events: mpsc::Sender<Event>,
+    /// What of the turns of videos this window has taken up.
+    turns_seen: crate::turns::Seen,
     preview_ready: bool,
+    /// It stays upright however the video is turned, as a cover does.
+    preview_upright: bool,
     /// The pixels of the selected photo's preview and the photo's own size, which Pixel info
     /// reads.
     preview_pixels: Option<slint::SharedPixelBuffer<slint::Rgba8Pixel>>,
@@ -330,6 +337,7 @@ impl Library {
         ui.set_edit_zoom(1.0);
         ui.set_edit_peek(false);
         forget_selection(ui);
+        ui.global::<Playback>().set_offered(false);
         ui.global::<Playback>().invoke_chosen();
         if let Some(path) = &self.selected {
             let shown = path.to_string_lossy().into_owned();
@@ -366,6 +374,7 @@ impl Library {
         ui.set_browser_tags(item.map(|i| i.tags.join(", ")).unwrap_or_default().into());
         ui.set_browser_caption(item.map(|i| i.caption.clone()).unwrap_or_default().into());
         ui.set_browser_labels_foreign(item.is_some_and(|i| i.foreign));
+        self.show_turns(ui);
         ui.set_browser_structure(item.map(|i| i.structure.clone()).unwrap_or_default().into());
     }
     /// Redoes the search, the order and the groups. A photo the user selected keeps its place on
@@ -653,6 +662,14 @@ impl Library {
             Event::NoPreview(g) if g == selection => {
                 ui.set_browser_preview_pending(false);
                 ui.set_browser_preview(self.selected_thumbnail());
+            }
+            Event::Tile(g, pixels, upright) if g == selection => {
+                let turn = match self.selected.clone() {
+                    Some(path) if !upright => self.turn_of(&path),
+                    _ => 0,
+                };
+                self.preview_upright = upright;
+                self.event(ui, Event::Preview(g, turning::turned(pixels, turn), true));
             }
             Event::Preview(g, pixels, original) if g == selection => {
                 if original {
@@ -963,6 +980,11 @@ pub(in crate::workspaces) fn hold_all_thumbnails(held: bool) {
     io::thumbnails::hold_all(held);
     crate::platform::hold_tools(held);
 }
+/// Waits for the videos still being saved, as Medley closes: the person asked for them, and one
+/// left half way would stay as a hidden file beside the video.
+pub(in crate::workspaces) fn finish_saving() {
+    io::turning::finish();
+}
 /// Connects a viewer window to its own image worker and thumbnail threads, and to the albums
 /// kept in `store`, when there is a home folder for them.
 pub(super) fn wire(
@@ -985,11 +1007,15 @@ pub(super) fn wire(
         Thumbnails::start(&events, counters.scan.clone()).map_err(|e| e.to_string())?;
     #[cfg(feature = "faces")]
     let face_events = events.clone();
+    let own_events = events.clone();
     let requests = io::start(events, &counters).map_err(|e| e.to_string())?;
     let state = Rc::new(RefCell::new(Library {
         labelling: HashMap::new(),
         rows: Rc::new(VecModel::default()),
+        events: own_events,
+        turns_seen: crate::turns::Seen::now(),
         preview_ready: false,
+        preview_upright: false,
         preview_pixels: None,
         photo_size: None,
         frames: (0, 1),
@@ -1113,15 +1139,23 @@ pub(super) fn wire(
         let Some(ui) = weak.upgrade() else { return };
         // Thumbnails arrive in bursts; a time budget keeps the window responsive meanwhile.
         let started = Instant::now();
+        let turns = crate::turns::Seen::now();
+        let mut all = true;
         for event in incoming.try_iter() {
             state.borrow_mut().event(&ui, event);
             if started.elapsed() > EVENT_BUDGET {
+                all = false;
                 break;
             }
         }
         let mut library = state.borrow_mut();
         library.follow_window(&ui);
         library.side_tick(&ui);
+        // Pictures made of a video before it was saved are taken first, as they still need the
+        // turn that the file says itself now.
+        if all {
+            library.turns_tick(&ui, turns);
+        }
         library.map_tick(&ui);
         #[cfg(feature = "music")]
         library.music_tick(&ui);
@@ -1224,6 +1258,7 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
         (files::kind_of(&path) == Some(files::FileKind::Video)).then_some(path)
     });
     ui.global::<Playback>().set_available(playback::available());
+    turning::wire(ui, state);
     // The video chosen alone plays in its thumbnail.
     let library = state.clone();
     if playback::available() {

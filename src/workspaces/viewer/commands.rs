@@ -296,31 +296,42 @@ enum File {
 }
 
 /// Whether `e` makes sense for the file chosen: the rows that work on a picture are for photos,
-/// Edit metadata also for a video; any other row fits every file.
+/// and turning and saving the turn also for a video; any other row fits every file.
 fn fits(e: &Entry, s: &Situation) -> bool {
     let file = s.file();
     match e.command {
+        // A video turns, and the turn is saved; it has no other step of Image.
+        Command::Rotate
+        | Command::RotateLeft
+        | Command::RotateRight
+        | Command::RotateHalf
+        | Command::SaveOver
+        | Command::SaveCopy => matches!(file, File::Photo | File::Video),
         Command::EditPhoto
-        | Command::Rotate
         | Command::Print
         | Command::SetBackground
         | Command::ConvertOne
         | Command::JoinImages
         | Command::Compare
-        | Command::FindFace
         | Command::Clean
         | Command::CopyImage => file == File::Photo,
-        Command::EditMetadata => matches!(file, File::Photo | File::Video),
         // A PDF is read into a searchable copy; other books, tracks and videos have no text to
         // read here.
         Command::RecognizeText => matches!(file, File::Photo | File::Pdf),
         Command::CompressPdf | Command::PdfPages => file == File::Pdf,
         Command::PhotosPdf => file == File::Photo,
+        // A video's face is looked for in the frame shown.
+        #[cfg(feature = "faces")]
+        Command::FindFace => matches!(file, File::Photo | File::Video),
+        // The person's own signatures, which a PDF takes too.
+        Command::Signature => true,
         // StegoCode hides in JPEG photos only.
         Command::HideInStegocode => {
             file == File::Photo
                 && matches!(s.state.format.to_ascii_uppercase().as_str(), "JPEG" | "JPG")
         }
+        // The rest of Image works on a photo's picture and metadata.
+        _ if image::ENTRIES.iter().any(|i| i.command == e.command) => file == File::Photo,
         _ => true,
     }
 }
@@ -342,6 +353,10 @@ fn in_viewer(s: &Situation) -> bool {
 /// A photo is selected in the viewer or the editor: not in Compare or on Join images' canvas.
 fn with_photo(s: &Situation) -> bool {
     s.photo() && matches!(s.state.workspace, 0 | 1)
+}
+/// A video is selected, whose turn the row makes or saves.
+fn video(s: &Situation) -> bool {
+    s.viewer() && s.photo() && s.file() == File::Video
 }
 fn viewer_photo(s: &Situation) -> bool {
     s.viewer() && s.photo()
@@ -456,6 +471,13 @@ fn title(e: &Entry, row: &Row, s: &Situation) -> SharedString {
     if e.command == Command::RecognizeText && s.file() == File::Pdf {
         return "Make searchable PDF…".into();
     }
+    if s.file() == File::Video {
+        match e.command {
+            Command::Rotate => return "Rotate".into(),
+            Command::SaveCopy => return "Save as…".into(),
+            _ => {}
+        }
+    }
     if s.music
         && let Some(title) = playlist_title(e.command, s)
     {
@@ -499,7 +521,10 @@ fn rows(slot: Slot, s: &Situation) -> Vec<MenuItem> {
     let mut items = Vec::new();
     let mut group = None;
     let showing = |(e, row, _): &(&Entry, &Row, usize)| {
-        shown(e, s) && fits(e, s) && (!row.of_the_moment || can(e, s))
+        shown(e, s)
+            && fits(e, s)
+            && (!row.of_the_moment || can(e, s))
+            && (!row.for_video || s.file() == File::Video)
     };
     for (e, row, number) in rows_of(slot).filter(showing) {
         let rule = group.is_some_and(|g| g != number);

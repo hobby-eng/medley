@@ -23,6 +23,7 @@ mod platform;
 mod recent;
 mod settings;
 mod support;
+mod turns;
 mod workspaces;
 
 use std::error::Error;

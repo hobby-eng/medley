@@ -1,7 +1,9 @@
 //! File: opening, saving, renaming and handing photos to the desktop, with their rows in a
 //! photo's menu.
 use super::keys::{Key, alt, ctrl, ctrl_shift, plain};
-use super::{Command, Entry, Fill, Help, Kind, Needs, System, in_viewer, listed_photo, with_photo};
+use super::{
+    Command, Entry, Fill, Help, Kind, Needs, System, in_viewer, listed_photo, video, with_photo,
+};
 use slint::ComponentHandle;
 
 // The purposes of `Main.show-save`: 0 a copy, 2 converting the list, 3 converting one photo.
@@ -91,8 +93,14 @@ pub(super) const ENTRIES: &[Entry] = &[
     Entry {
         keys: &[ctrl(Key::Letter('s'))],
         needs: Needs::CHOOSER,
-        enabled: with_photo,
-        run: |ui, _| ui.invoke_show_save(0),
+        enabled: |s| with_photo(s) && (!video(s) || s.state.turned),
+        run: |ui, s| {
+            if video(s) {
+                ui.invoke_save_turns(false, false);
+            } else {
+                ui.invoke_show_save(0);
+            }
+        },
         help: Help::Text(
             "File, Save a copy… writes the photo with its edits as a new file in JPEG, PNG, WebP, \
              TIFF, GIF or BMP, with the format's quality, a pixel size and the colour profile \
@@ -114,8 +122,20 @@ pub(super) const ENTRIES: &[Entry] = &[
         },
         // A JPEG or PNG with an edit: with none there is nothing to save, and a JPEG would only
         // lose quality.
-        enabled: |s| with_photo(s) && s.state.save_over,
-        run: |ui, _| ui.invoke_save_over(),
+        enabled: |s| {
+            if video(s) {
+                s.state.turned
+            } else {
+                with_photo(s) && s.state.save_over
+            }
+        },
+        run: |ui, s| {
+            if video(s) {
+                ui.invoke_save_video(false);
+            } else {
+                ui.invoke_save_over();
+            }
+        },
         help: Help::Text(
             "File or the editor, Save puts a JPEG or PNG photo with its edits in place of the \
              original, in the same format, a JPEG at quality 92. The original goes to the \

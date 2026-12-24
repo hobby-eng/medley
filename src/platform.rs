@@ -333,7 +333,9 @@ pub mod books {
 
 /// What a video says about itself and a frame of it, through FFmpeg's tools where installed.
 pub mod video {
-    pub use super::system::video::{can_play, frame, play, probe, shape, snapshot, still};
+    pub use super::system::video::{
+        can_play, frame, has_cover, play, probe, shape, snapshot, still, turned,
+    };
 
     /// A video playing through FFmpeg: its frames on one pipe and its sound on another, each
     /// sent as it falls due. Dropping it stops both.

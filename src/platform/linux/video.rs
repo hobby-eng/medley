@@ -3,7 +3,7 @@
 //! picture. Both run as the other file tools do, by absolute path with a deadline and a limit,
 //! read only the file itself (`-protocol_whitelist file`, whatever the file says it is) and use
 //! one thread each, so tiles drawn side by side do not crowd the computer.
-use super::tools::{Failure, absolute, run};
+use super::tools::{Failure, absolute, run, run_into};
 use crate::media::heif::Transform;
 use crate::platform::video::{Frame, Playing};
 use std::ffi::OsStr;
@@ -186,6 +186,109 @@ pub fn snapshot(path: &Path, at: f64) -> Result<Vec<u8>, String> {
     }
 }
 
+/// Whether the video carries a cover, as FFmpeg finds it.
+pub fn has_cover(path: &Path) -> Result<bool, String> {
+    let said = run(
+        FFPROBE,
+        &[
+            "-v".as_ref(),
+            "error".as_ref(),
+            "-protocol_whitelist".as_ref(),
+            "file".as_ref(),
+            "-select_streams".as_ref(),
+            "v".as_ref(),
+            "-show_entries".as_ref(),
+            "stream_disposition=attached_pic".as_ref(),
+            "-of".as_ref(),
+            "default=noprint_wrappers=1".as_ref(),
+            absolute(path)?,
+        ],
+        NO_FFMPEG,
+    )?;
+    Ok(String::from_utf8_lossy(&said)
+        .lines()
+        .any(|line| line.trim() == "DISPOSITION:attached_pic=1"))
+}
+
+/// Writes the video into the new file `target` as `container` (FFmpeg's name: `matroska` or
+/// `webm`), turned by `quarters` clockwise beyond what the file itself says: its streams go over
+/// as they are, and the turn is noted for whoever plays them. A cover does not go along. Gives
+/// the seconds at which the video's times start, which the copy counts from 0, and whether
+/// FFmpeg read all of it: it ends well also where it passed over what it could not read.
+pub fn turned(
+    path: &Path,
+    quarters: u8,
+    container: &str,
+    target: &std::fs::File,
+) -> Result<(f64, bool), String> {
+    // `-display_rotation` is new in 6.0 and `fd:` in 6.1.
+    if can_play() && !version_at_least(6, 1) {
+        return Err("Saving the turn of this kind of video needs FFmpeg 6.1 or later.".into());
+    }
+    let file = absolute(path)?;
+    let said = run(
+        FFPROBE,
+        &[
+            "-v".as_ref(),
+            "error".as_ref(),
+            "-protocol_whitelist".as_ref(),
+            "file".as_ref(),
+            "-select_streams".as_ref(),
+            "v:0".as_ref(),
+            "-show_entries".as_ref(),
+            "stream_side_data=rotation:format=start_time".as_ref(),
+            "-of".as_ref(),
+            "default=noprint_wrappers=1".as_ref(),
+            file,
+        ],
+        NO_FFMPEG,
+    )?;
+    let said = String::from_utf8_lossy(&said);
+    let start = said_of(&said, "start_time")
+        .and_then(|start| start.parse::<f64>().ok())
+        .filter(|start| start.is_finite())
+        .unwrap_or(0.0);
+    // FFmpeg counts anticlockwise.
+    let before = rotation(&said).unwrap_or(0.0);
+    let turn = format!(
+        "{}",
+        (before - 90.0 * f64::from(quarters)).rem_euclid(360.0)
+    );
+    let arguments: [&OsStr; 24] = [
+        "-v".as_ref(),
+        "error".as_ref(),
+        "-nostdin".as_ref(),
+        "-protocol_whitelist".as_ref(),
+        "file".as_ref(),
+        // MPEG streams leave out times that Matroska needs.
+        "-fflags".as_ref(),
+        "+genpts".as_ref(),
+        "-display_rotation:v:0".as_ref(),
+        turn.as_ref(),
+        "-i".as_ref(),
+        file,
+        "-map".as_ref(),
+        "0:V".as_ref(),
+        "-map".as_ref(),
+        "0:a?".as_ref(),
+        "-map".as_ref(),
+        "0:s?".as_ref(),
+        "-map".as_ref(),
+        "0:t?".as_ref(),
+        "-c".as_ref(),
+        "copy".as_ref(),
+        "-f".as_ref(),
+        container.as_ref(),
+        "fd:".as_ref(),
+    ];
+    let heard = run_into(FFMPEG, &arguments, target, NO_FFMPEG)?;
+    // Its Matroska reader speaks of nothing but damage here; others warn of less.
+    let whole = !heard
+        .lines()
+        .any(|line| line.starts_with("[matroska,webm @"));
+    Ok((start, whole))
+}
+
 /// Whether this FFmpeg takes `-readrate_initial_burst`: 6.1 and later, and builds from its
 /// sources, which name no release.
 fn sends_no_burst() -> bool {
@@ -251,12 +354,23 @@ pub fn shape(path: &Path) -> Option<(u32, u32)> {
     shown_size(&String::from_utf8_lossy(&said))
 }
 
+/// What `ffprobe` says of `key` on a line of its own.
+fn said_of<'a>(said: &'a str, key: &str) -> Option<&'a str> {
+    said.lines()
+        .find_map(|line| line.trim().strip_prefix(key)?.strip_prefix('='))
+}
+
+/// How far a stream is turned when shown, in degrees anticlockwise.
+fn rotation(said: &str) -> Option<f64> {
+    said_of(said, "rotation")?
+        .parse::<f64>()
+        .ok()
+        .filter(|turn| turn.is_finite())
+}
+
 /// The size shown, from what `ffprobe` says of a stream.
 fn shown_size(said: &str) -> Option<(u32, u32)> {
-    let value = |key: &str| {
-        said.lines()
-            .find_map(|line| line.trim().strip_prefix(key)?.strip_prefix('='))
-    };
+    let value = |key: &str| said_of(said, key);
     let width: f64 = value("width")?.parse().ok()?;
     let height: f64 = value("height")?.parse().ok()?;
     let shape = value("sample_aspect_ratio")
@@ -264,9 +378,7 @@ fn shown_size(said: &str) -> Option<(u32, u32)> {
         .and_then(|(a, b)| Some((a.parse::<f64>().ok()?, b.parse::<f64>().ok()?)))
         .filter(|(a, b)| *a > 0.0 && *b > 0.0)
         .map_or(1.0, |(a, b)| (a / b).clamp(0.1, 10.0));
-    let turned = value("rotation")
-        .and_then(|turn| turn.parse::<f64>().ok())
-        .is_some_and(|turn| (turn.abs().round() as i64) % 180 == 90);
+    let turned = rotation(said).is_some_and(|turn| (turn.abs().round() as i64) % 180 == 90);
     let (width, height) = (width * shape, height);
     let (width, height) = if turned {
         (height, width)

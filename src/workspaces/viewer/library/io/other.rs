@@ -11,7 +11,6 @@ use image::{Rgba, RgbaImage};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::SystemTime;
 
 /// The most pixel bytes of tiles kept in memory.
 const TILE_BYTES: usize = 48 * 1024 * 1024;
@@ -20,86 +19,96 @@ const TILE_BYTES: usize = 48 * 1024 * 1024;
 /// again. They stay out of the shared thumbnail cache, which other programs read: a drawn tile is
 /// no picture of the file.
 #[derive(Default)]
-pub(in crate::workspaces::viewer::library) struct Tiles(Mutex<VecDeque<(TileKey, RgbaImage)>>);
+pub(in crate::workspaces::viewer::library) struct Tiles(
+    Mutex<VecDeque<(TileKey, RgbaImage, bool)>>,
+);
 
-/// A tile is the same while its file keeps its path, date and size.
+/// A tile is the same while its file keeps its path and is not written.
 #[derive(PartialEq, Eq)]
 struct TileKey {
     path: PathBuf,
-    modified: Option<SystemTime>,
-    bytes: u64,
+    stamp: Option<super::Stamp>,
     side: u32,
 }
 
 impl Tiles {
-    /// The tile of `path`, kept or drawn now.
+    /// The tile of `path`, kept or drawn now, and whether it is upright however a video is
+    /// turned. One of a file written meanwhile is drawn again, so that it shows the file as the
+    /// list is about to have it.
     pub(in crate::workspaces::viewer::library) fn tile(
         &self,
         path: &Path,
         kind: FileKind,
         side: u32,
-    ) -> RgbaImage {
-        let meta = std::fs::metadata(path).ok();
-        let key = TileKey {
+    ) -> (RgbaImage, bool) {
+        let key = || TileKey {
             path: path.to_path_buf(),
-            modified: meta.as_ref().and_then(|m| m.modified().ok()),
-            bytes: meta.map_or(0, |m| m.len()),
+            stamp: super::stamp_of(path),
             side,
         };
+        let mut before = key();
         let lock = || {
             self.0
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
         };
-        if let Some((_, image)) = lock().iter().find(|(k, _)| *k == key) {
-            return image.clone();
+        if let Some((_, image, upright)) = lock().iter().find(|(k, ..)| *k == before) {
+            return (image.clone(), *upright);
         }
-        let (image, lasting) = drawn(path, kind, side);
+        let (mut image, mut upright, mut lasting) = drawn(path, kind, side);
+        let after = key();
+        if before != after {
+            before = after;
+            (image, upright, lasting) = drawn(path, kind, side);
+        }
         // A plain video tile is drawn again later: FFmpeg may give a frame then.
         if !lasting {
-            return image;
+            return (image, upright);
         }
         let mut kept = lock();
-        kept.push_back((key, image.clone()));
-        let mut total: usize = kept.iter().map(|(_, image)| image.as_raw().len()).sum();
+        kept.push_back((before, image.clone(), upright));
+        let mut total: usize = kept.iter().map(|(_, image, _)| image.as_raw().len()).sum();
         while total > TILE_BYTES {
-            let Some((_, old)) = kept.pop_front() else {
+            let Some((_, old, _)) = kept.pop_front() else {
                 break;
             };
             total -= old.as_raw().len();
         }
-        image
+        (image, upright)
     }
 }
 
 /// The cover of a book, a track or a video, or a video's frame, at most `side` pixels on its
-/// longer side; else a plain picture of the file's kind.
+/// longer side, else a plain picture of the file's kind; and whether it is upright however a
+/// video is turned, as a cover and a plain picture are.
 pub(in crate::workspaces::viewer::library) fn tile(
     path: &Path,
     kind: FileKind,
     side: u32,
-) -> RgbaImage {
-    drawn(path, kind, side).0
+) -> (RgbaImage, bool) {
+    let (image, upright, _) = drawn(path, kind, side);
+    (image, upright)
 }
 
-/// The tile, and whether it lasts: a picture found, or a plain one no later try can replace (no
-/// program was held or ran out of time while it was looked for).
-fn drawn(path: &Path, kind: FileKind, side: u32) -> (RgbaImage, bool) {
-    let (bytes, lasting) = picture(path, kind, side);
+/// The tile, whether it is upright however a video is turned (a cover, or a plain picture), and
+/// whether it lasts: a picture found, or a plain one no later try can replace (no program was held
+/// or ran out of time while it was looked for).
+fn drawn(path: &Path, kind: FileKind, side: u32) -> (RgbaImage, bool, bool) {
+    let (bytes, frame, lasting) = picture(path, kind, side);
     let image = bytes.and_then(|bytes| {
         let image = crate::media::picture::decode(&bytes, 20_000, 256 * 1024 * 1024).ok()?;
         Some(image.thumbnail(side, side).to_rgba8())
     });
     match image {
-        Some(image) => (image, true),
-        None => (plain(kind), lasting && !crate::platform::tools_held()),
+        Some(image) => (image, !frame, true),
+        None => (plain(kind), true, lasting && !crate::platform::tools_held()),
     }
 }
 
 /// The stored picture of a book's cover (a PDF's or DjVu's first page drawn), a track's, or a
-/// video's: the cover it carries, else a frame where FFmpeg is installed; and whether a later
-/// try would give the same.
-fn picture(path: &Path, kind: FileKind, side: u32) -> (Option<Vec<u8>>, bool) {
+/// video's: the cover it carries, else a frame where FFmpeg is installed; whether it is such a
+/// frame; and whether a later try would give the same.
+fn picture(path: &Path, kind: FileKind, side: u32) -> (Option<Vec<u8>>, bool, bool) {
     match kind {
         #[cfg(feature = "books")]
         FileKind::Book => {
@@ -110,21 +119,21 @@ fn picture(path: &Path, kind: FileKind, side: u32) -> (Option<Vec<u8>>, bool) {
                 Some(_) => books::cover(path),
                 None => None,
             };
-            (bytes, true)
+            (bytes, false, true)
         }
         #[cfg(feature = "music")]
-        FileKind::Music => (crate::media::audio::cover(path), true),
+        FileKind::Music => (crate::media::audio::cover(path), false, true),
         FileKind::Video => match crate::media::video::cover(path) {
-            Some(bytes) => (Some(bytes), true),
+            Some(bytes) => (Some(bytes), false, true),
             None => match crate::platform::video::frame(path, side.min(1920)) {
-                crate::platform::video::Frame::Png(png) => (Some(png), true),
-                crate::platform::video::Frame::None => (None, true),
-                crate::platform::video::Frame::Later => (None, false),
+                crate::platform::video::Frame::Png(png) => (Some(png), true, true),
+                crate::platform::video::Frame::None => (None, false, true),
+                crate::platform::video::Frame::Later => (None, false, false),
             },
         },
         _ => {
             let _ = (path, side);
-            (None, true)
+            (None, false, true)
         }
     }
 }
@@ -350,7 +359,7 @@ fn video_facts(facts: &mut Facts, path: &Path) {
         return;
     };
     facts.add("Length", video.seconds.map(files::clock_text));
-    let size = video.width.zip(video.height);
+    let size = video.shown_size();
     facts.add("Picture", size.map(|(w, h)| format!("{w} × {h}")));
     facts.add(
         "Frame rate",

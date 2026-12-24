@@ -599,6 +599,19 @@ pub mod video {
         Err("Medley takes a video's frames through FFmpeg on Linux only, so far.".into())
     }
 
+    pub fn has_cover(_path: &Path) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    pub fn turned(
+        _path: &Path,
+        _quarters: u8,
+        _container: &str,
+        _target: &std::fs::File,
+    ) -> Result<(f64, bool), String> {
+        Err("Medley saves the turn of this kind of video through FFmpeg on Linux only, so far; MP4 and MOV files take it here.".into())
+    }
+
     pub fn still(
         _path: &Path,
         _transforms: &[crate::media::heif::Transform],

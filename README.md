@@ -14,7 +14,8 @@ also includes the [StegoCode](https://github.com/hobby-eng/stegocode) workspace 
 encrypted text or files in JPEG photos, a map of where photos were taken, a music player, a
 reading mode for books and, where FFmpeg is installed, video played in Preview with its sound
 (Play or Space, Pause, a bar to go elsewhere, Stop); chosen alone in the list, it plays without
-sound in its thumbnail after a second. Editing video, documents, the plugins and
+sound in its thumbnail after a second. Rotate shows videos turned, one or many at once, and Save
+puts the turn into the files without encoding them again. Other video editing, documents, the plugins and
 cloud sync follow the [Roadmap](docs/ROADMAP.md).
 
 [Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) ·

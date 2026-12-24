@@ -162,6 +162,8 @@ fn the_file_menu_and_a_photos_menu_keep_their_rows_and_order() {
             "Open with",
             "Open containing folder",
             "Edit photo…",
+            "Rotate and flip",
+            "Save",
             "Copy image",
             "Copy file path",
             "Add to favorites",

@@ -47,6 +47,56 @@ impl Facts {
     }
 }
 
+/// How a video keeps a turn, by its container.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keeps {
+    /// An MP4, MOV, M4V or 3GP: its track header says how it is turned, so only that changes.
+    Header,
+    /// A Matroska or WebM file, by FFmpeg's name for it: it is written again, its streams as
+    /// they are.
+    Rewritten(&'static str),
+    /// Its container has no place for a turn: a Matroska copy keeps its streams and the turn.
+    Nowhere,
+}
+
+/// How the video at `path` keeps a turn, by what the file is, whatever its name says.
+pub fn keeps(path: &Path) -> Keeps {
+    match open(path) {
+        Some((_, _, Container::Mp4)) => Keeps::Header,
+        Some((mut file, length, Container::Matroska)) => {
+            let webm =
+                matroska::facts(&mut file, length).is_some_and(|(f, _)| f.container == "WebM");
+            Keeps::Rewritten(if webm { "webm" } else { "matroska" })
+        }
+        _ => Keeps::Nowhere,
+    }
+}
+
+/// A change to a file's bytes that leaves its length: where, what stands there, and what goes
+/// there.
+pub struct Patch {
+    pub at: u64,
+    pub old: [u8; 36],
+    pub new: [u8; 36],
+}
+
+/// What turns the MP4 or QuickTime video in `file` by `quarters` clockwise: the matrix of each
+/// video track's header; the picture and sound stay byte for byte. An error where the file has
+/// no such header, or shows its tracks through a matrix of the whole movie.
+pub fn turn_patches(file: &mut File, quarters: u8) -> Result<Vec<Patch>, String> {
+    let length = file.metadata().map_err(|e| e.to_string())?.len();
+    mp4::turn_patches(file, length, quarters)
+        .filter(|patches| !patches.is_empty())
+        .ok_or_else(|| "This video's header has no place Medley knows to keep a turn in.".into())
+}
+
+/// The facts of the Matroska or WebM video in `file`; `None` where it is no such video.
+pub fn matroska_facts(file: &mut File) -> Option<Facts> {
+    let length = file.metadata().ok()?.len();
+    let (facts, _) = matroska::facts(file, length)?;
+    facts.video_codec.is_some().then_some(facts)
+}
+
 /// The containers Medley reads itself.
 enum Container {
     Mp4,
@@ -197,7 +247,8 @@ fn ratio(count: u64, per_second: u64) -> Option<f64> {
 
 /// The boxes of MP4, MOV, M4V and 3GP files (ISO base media and QuickTime).
 mod mp4 {
-    use super::{Facts, File, STEPS, part, ratio, u16_be, u32_be, u64_be};
+    use super::{Facts, File, Patch, STEPS, part, ratio, u16_be, u32_be, u64_be};
+    use std::ops::Range;
 
     /// Whether a file's first bytes are an MP4 or QuickTime box.
     pub(super) fn starts(head: &[u8]) -> bool {
@@ -209,6 +260,14 @@ mod mp4 {
 
     /// The boxes in `data`: each type and body; a box whose size does not fit ends the list.
     fn boxes(data: &[u8]) -> Vec<([u8; 4], &[u8])> {
+        places(data)
+            .into_iter()
+            .map(|(kind, body)| (kind, &data[body]))
+            .collect()
+    }
+
+    /// The boxes in `data`, each type and where its body lies.
+    fn places(data: &[u8]) -> Vec<([u8; 4], Range<usize>)> {
         let mut found = Vec::new();
         let mut at = 0_usize;
         while at + 8 <= data.len() && found.len() < STEPS {
@@ -230,7 +289,7 @@ mod mp4 {
             if size < header {
                 break;
             }
-            found.push((kind, &data[at + header..end]));
+            found.push((kind, at + header..end));
             at = end;
         }
         found
@@ -243,9 +302,9 @@ mod mp4 {
             .map(|(_, body)| body)
     }
 
-    /// The `moov` box of the file, found among the top-level boxes by their sizes, with the
-    /// file's brand.
-    fn moov(file: &mut File, length: u64) -> Option<(Vec<u8>, [u8; 4])> {
+    /// The `moov` box of the file, found among the top-level boxes by their sizes, with where
+    /// its body starts and the file's brand.
+    fn moov(file: &mut File, length: u64) -> Option<(Vec<u8>, u64, [u8; 4])> {
         let mut at = 0_u64;
         let mut brand = *b"isom";
         for _ in 0..STEPS {
@@ -268,7 +327,10 @@ mod mp4 {
                         brand.copy_from_slice(&bytes);
                     }
                 }
-                b"moov" => return Some((part(file, at + start, size - start, length)?, brand)),
+                b"moov" => {
+                    let body = part(file, at + start, size - start, length)?;
+                    return Some((body, at + start, brand));
+                }
                 _ => {}
             }
             at = at.checked_add(size)?;
@@ -280,7 +342,7 @@ mod mp4 {
     }
 
     pub(super) fn facts(file: &mut File, length: u64) -> Option<Facts> {
-        let (moov, brand) = moov(file, length)?;
+        let (moov, _, brand) = moov(file, length)?;
         let mut facts = Facts {
             container: match &brand {
                 b"qt  " => "QuickTime",
@@ -302,15 +364,93 @@ mod mp4 {
         Some(facts)
     }
 
-    /// The turn a track header's matrix gives: 90 when it maps across to down, and so on.
+    /// The nine numbers of the matrix at `at` of a header.
+    fn matrix(header: &[u8], at: usize) -> Option<[i32; 9]> {
+        let mut values = [0; 9];
+        for (i, value) in values.iter_mut().enumerate() {
+            *value = u32_be(header, at + i * 4)?.cast_signed();
+        }
+        Some(values)
+    }
+
+    /// Where a track header's matrix lies: after the times, which are twice as long in
+    /// version 1.
+    fn matrix_at(header: &[u8]) -> usize {
+        if header.first() == Some(&1) { 52 } else { 40 }
+    }
+
+    /// The new matrices of the video tracks, each turned by `quarters` clockwise.
+    pub(super) fn turn_patches(file: &mut File, length: u64, quarters: u8) -> Option<Vec<Patch>> {
+        let (moov, start, _) = moov(file, length)?;
+        // The movie's own matrix is applied after a track's; only one that changes nothing
+        // leaves the turn as it is meant.
+        let movie = child(&moov, b"mvhd")?;
+        let at = if movie.first() == Some(&1) { 48 } else { 36 };
+        if let Some([a, b, _, c, d, ..]) = matrix(movie, at)
+            && (b != 0 || c != 0 || a <= 0 || d <= 0)
+        {
+            return None;
+        }
+        let mut patches = Vec::new();
+        for (_, track) in places(&moov).into_iter().filter(|(k, _)| k == b"trak") {
+            let body = &moov[track.clone()];
+            let handler = child(body, b"mdia").and_then(|media| child(media, b"hdlr"));
+            if handler.and_then(|h| h.get(8..12)) != Some(b"vide") {
+                continue;
+            }
+            let (_, header) = places(body).into_iter().find(|(k, _)| k == b"tkhd")?;
+            let place = track.start + header.start;
+            let header = &body[header];
+            let at = matrix_at(header);
+            let side = |at: usize| u32_be(header, at).map(i64::from);
+            let size = (side(at + 36)?, side(at + 40)?);
+            // One that flattens the picture, such as all zeros, takes no turn.
+            let [a, b, _, c, d, ..] = matrix(header, at)?.map(i64::from);
+            if a * d == b * c {
+                return None;
+            }
+            let turned =
+                (0..quarters % 4).try_fold(matrix(header, at)?, |m, _| quarter(m, size))?;
+            let mut new = [0; 36];
+            for (bytes, value) in new.as_chunks_mut::<4>().0.iter_mut().zip(turned) {
+                *bytes = value.to_be_bytes();
+            }
+            patches.push(Patch {
+                at: start + u64::try_from(place + at).ok()?,
+                old: header.get(at..at + 36)?.try_into().ok()?,
+                new,
+            });
+        }
+        Some(patches)
+    }
+
+    /// A track's matrix with a quarter turn clockwise after it, moved so that the picture, of
+    /// this size in the matrix's own 65536ths, starts at the top left corner again.
+    pub(super) fn quarter(
+        [a, b, u, c, d, v, _, _, w]: [i32; 9],
+        size: (i64, i64),
+    ) -> Option<[i32; 9]> {
+        // Across becomes down, and down becomes across, backwards.
+        let (a, b, c, d) = (b.checked_neg()?, a, d.checked_neg()?, c);
+        let least = |across: i32, down: i32| {
+            let (x, y) = (
+                i128::from(across) * i128::from(size.0),
+                i128::from(down) * i128::from(size.1),
+            );
+            i32::try_from(-((x.min(0) + y.min(0)) >> 16)).ok()
+        };
+        Some([a, b, u, c, d, v, least(a, c)?, least(b, d)?, w])
+    }
+
+    /// The turn a track header's matrix gives: 90 when it maps across to down, and so on, of a
+    /// mirrored picture too, whose sides change places the same.
     fn turn(header: &[u8]) -> u16 {
-        // The matrix follows the times, which are twice as long in version 1.
-        let at = if header.first() == Some(&1) { 52 } else { 40 };
+        let at = matrix_at(header);
         let value = |i: usize| u32_be(header, at + i * 4).map(|v| v.cast_signed());
         match (value(0), value(1), value(3), value(4)) {
-            (Some(0), Some(b), Some(c), Some(0)) if b > 0 && c < 0 => 90,
+            (Some(0), Some(b), Some(c), Some(0)) if b > 0 && c != 0 => 90,
             (Some(a), Some(0), Some(0), Some(d)) if a < 0 && d < 0 => 180,
-            (Some(0), Some(b), Some(c), Some(0)) if b < 0 && c > 0 => 270,
+            (Some(0), Some(b), Some(c), Some(0)) if b < 0 && c != 0 => 270,
             _ => 0,
         }
     }
@@ -384,7 +524,7 @@ mod mp4 {
 
     /// The cover in the iTunes list of the movie's user data: `moov/udta/meta/ilst/covr/data`.
     pub(super) fn cover(file: &mut File, length: u64) -> Option<Vec<u8>> {
-        let (moov, _) = moov(file, length)?;
+        let (moov, ..) = moov(file, length)?;
         let meta = child(child(&moov, b"udta")?, b"meta")?;
         // An ISO `meta` box has a version and flags before its children; QuickTime's has not.
         let items = child(meta.get(4..)?, b"ilst").or_else(|| child(meta, b"ilst"))?;
@@ -414,6 +554,8 @@ mod matroska {
     const TRACKS: u64 = 0x1654_AE6B;
     const ATTACHMENTS: u64 = 0x1941_A469;
     const CLUSTER: u64 = 0x1F43_B675;
+    const PROJECTION: u64 = 0x7670;
+    const POSE_ROLL: u64 = 0x7675;
     /// A size of all ones: the element runs to the end of its parent.
     const UNKNOWN: u64 = u64::MAX;
 
@@ -588,6 +730,20 @@ mod matroska {
         Some((facts, cover))
     }
 
+    /// The turn a video's projection gives: its roll counts anticlockwise.
+    fn projected_turn(projection: &[u8]) -> u16 {
+        let roll = elements(projection)
+            .into_iter()
+            .find(|(id, _)| *id == POSE_ROLL)
+            .and_then(|(_, value)| float(value))
+            .unwrap_or(0.0);
+        let near = |degrees: f64| ((-roll).rem_euclid(360.0) - degrees).abs() < 0.5;
+        [90_u16, 180, 270]
+            .into_iter()
+            .find(|degrees| near(f64::from(*degrees)))
+            .unwrap_or(0)
+    }
+
     fn read_tracks(body: &[u8], facts: &mut Facts) {
         for (id, entry) in elements(body) {
             if id != 0xAE {
@@ -614,6 +770,10 @@ mod matroska {
                     facts.frame_rate = rate;
                     if let Some((_, video)) = fields.iter().find(|(id, _)| *id == 0xE0) {
                         for (id, value) in elements(video) {
+                            if id == PROJECTION {
+                                facts.turn = projected_turn(value);
+                                continue;
+                            }
                             let value = unsigned(value).and_then(|v| u32::try_from(v).ok());
                             match id {
                                 0xB0 => facts.width = value,
@@ -915,6 +1075,54 @@ mod tests {
         })();
         std::fs::remove_dir_all(path.parent().ok_or("no folder")?)?;
         result
+    }
+
+    #[test]
+    fn a_turn_changes_the_video_tracks_matrix_alone() -> Result<(), Box<dyn std::error::Error>> {
+        let bytes = mp4_bytes();
+        let (path, mut file) = file_of(&bytes)?;
+        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+            assert_eq!(keeps(&path), Keeps::Header);
+            // The clip says a quarter already.
+            for (quarters, shown) in [(1, 180), (2, 270), (3, 0)] {
+                let patches = turn_patches(&mut file, quarters)?;
+                assert_eq!(patches.len(), 1, "the sound has no turn");
+                let mut turned = bytes.clone();
+                let at = usize::try_from(patches[0].at)?;
+                assert_eq!(turned[at..at + 36], patches[0].old);
+                turned[at..at + 36].copy_from_slice(&patches[0].new);
+                let (copy, _) = file_of(&turned)?;
+                let found = facts(&copy).ok_or("no facts")?.turn;
+                std::fs::remove_dir_all(copy.parent().ok_or("no folder")?)?;
+                assert_eq!(found, shown);
+            }
+            Ok(())
+        })();
+        std::fs::remove_dir_all(path.parent().ok_or("no folder")?)?;
+        result
+    }
+
+    /// The matrices phones and FFmpeg write for a picture of 1920 × 1080: each quarter starts at
+    /// the top left corner again, and four give the first.
+    #[test]
+    fn quarter_turns_keep_the_picture_in_its_corner() {
+        const ONE: i32 = 0x1_0000;
+        const W: i32 = 0x4000_0000;
+        let size = (1920 << 16, 1080 << 16);
+        let upright = [ONE, 0, 0, 0, ONE, 0, 0, 0, W];
+        let mut matrix = upright;
+        for expected in [
+            [0, ONE, 0, -ONE, 0, 0, 1080 << 16, 0, W],
+            [-ONE, 0, 0, 0, -ONE, 0, 1920 << 16, 1080 << 16, W],
+            [0, -ONE, 0, ONE, 0, 0, 0, 1920 << 16, W],
+            upright,
+        ] {
+            matrix = mp4::quarter(matrix, size).unwrap();
+            assert_eq!(matrix, expected);
+        }
+        let most = (i64::from(u32::MAX), i64::from(u32::MAX));
+        assert_eq!(mp4::quarter([i32::MIN; 9], most), None);
+        assert_eq!(mp4::quarter([i32::MAX; 9], most), None, "never a panic");
     }
 
     /// An EBML element of this ID, its size written in one byte.

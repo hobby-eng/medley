@@ -38,6 +38,28 @@ pub(in super::super) fn wire(ui: &Main, chosen: impl Fn(&Main) -> Option<PathBuf
     // Waits for the choice to stay, then looks for frames.
     let timer = Rc::new(Timer::default());
     let chosen = Rc::new(chosen);
+    {
+        let (weak, player) = (ui.as_weak(), player.clone());
+        ui.global::<Playback>().on_peek_turned(move |saved| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut player = player.borrow_mut();
+            if player.path.is_none() {
+                return;
+            }
+            if saved {
+                // It starts again from the file as it is now.
+                player.stop();
+                hide(&ui);
+            } else {
+                let playback = ui.global::<Playback>();
+                let more = player.follow_turn();
+                playback.set_peek_frame(super::turning::turned_image(
+                    &playback.get_peek_frame(),
+                    more,
+                ));
+            }
+        });
+    }
     let weak = ui.as_weak();
     ui.global::<Playback>().on_chosen(move || {
         let Some(ui) = weak.upgrade() else { return };

@@ -707,6 +707,15 @@ pub fn free_name_in(folder: &Path, stem: &str, extension: &str) -> PathBuf {
 /// allows; nobody else may write it; the owner always may, and nobody else when the source
 /// cannot be read.
 pub fn publish_copy(path: &Path, bytes: &[u8], source: &Path) -> Result<(), String> {
+    publish_copy_with(path, source, |file| file.write_all(bytes))
+}
+
+/// `publish_copy` for a file too large to hold: `write` fills the new file.
+pub fn publish_copy_with(
+    path: &Path,
+    source: &Path,
+    write: impl FnOnce(&mut File) -> io::Result<()>,
+) -> Result<(), String> {
     let same = path == source
         || matches!((path.canonicalize(), source.canonicalize()), (Ok(a), Ok(b)) if a == b);
     if same {
@@ -719,7 +728,7 @@ pub fn publish_copy(path: &Path, bytes: &[u8], source: &Path) -> Result<(), Stri
     };
     #[cfg(not(unix))]
     let mode = 0;
-    match fresh::new_file_granting(path, mode, |file| file.write_all(bytes)) {
+    match fresh::new_file_granting(path, mode, write) {
         Ok(()) => Ok(()),
         Err(NewFileError::Taken(_)) => Err(
             "A file with that name already exists. Nothing was saved; choose another name.".into(),
@@ -739,7 +748,12 @@ pub fn replace_via_trash(
     bytes: &[u8],
     trash: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<(), String> {
-    // A link is no photo of its own to replace, and a file kept read-only stays as it is.
+    replace_via_trash_with(path, |file| file.write_all(bytes), trash)
+}
+
+/// The file at `path`, which Save may change: a link is no file of its own to replace, and a
+/// file kept read-only stays as it is.
+pub fn own_writable(path: &Path) -> Result<std::fs::Metadata, String> {
     let info = std::fs::symlink_metadata(path)
         .map_err(|e| format!("{} cannot be read: {e}", label(path)))?;
     if info.file_type().is_symlink() {
@@ -754,6 +768,16 @@ pub fn replace_via_trash(
             label(path)
         ));
     }
+    Ok(info)
+}
+
+/// `replace_via_trash` for a file too large to hold: `write` fills the new file.
+pub fn replace_via_trash_with(
+    path: &Path,
+    write: impl FnOnce(&mut File) -> io::Result<()>,
+    trash: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let info = own_writable(path)?;
     #[cfg(unix)]
     let mode = {
         use std::os::unix::fs::PermissionsExt;
@@ -761,11 +785,14 @@ pub fn replace_via_trash(
     };
     #[cfg(not(unix))]
     let mode = 0;
-    let name = path
+    // The start of the name tells whose it is; the whole of a long one would leave no room.
+    let name: String = path
         .file_name()
         .ok_or("A file name is needed.")?
         .to_string_lossy()
-        .into_owned();
+        .chars()
+        .take(50)
+        .collect();
     let mut nonce = [0_u8; 8];
     getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
     let temporary = path.with_file_name(format!(
@@ -773,12 +800,22 @@ pub fn replace_via_trash(
         u64::from_le_bytes(nonce)
     ));
     if let Err(e) = fresh::new_file_granting(&temporary, mode, |file| {
-        file.write_all(bytes)?;
+        write(file)?;
         file.sync_all()
     }) {
         let _ = std::fs::remove_file(&temporary);
         return Err(format!(
-            "The new photo could not be written beside the original, so it stays as it was: {e}"
+            "The new file could not be written beside the original, so it stays as it was: {e}"
+        ));
+    }
+    // Still being recorded, downloaded or edited: what was written is not all of it.
+    let same = std::fs::symlink_metadata(path)
+        .is_ok_and(|now| now.len() == info.len() && now.modified().ok() == info.modified().ok());
+    if !same {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!(
+            "{} changed while it was being saved, so it stays as it is.",
+            label(path)
         ));
     }
     if let Err(error) = trash(path) {
@@ -809,12 +846,12 @@ pub fn replace_via_trash(
     match moved {
         Ok(()) => Ok(()),
         Err(error) if same_file() => Err(format!(
-            "The photo is saved under its name, but a hidden copy of it stays beside it, {}: \
+            "The file is saved under its name, but a hidden copy of it stays beside it, {}: \
              {error}",
             label(&temporary)
         )),
         Err(error) => Err(format!(
-            "The original is in the trash, but the new photo could not take its name ({error}); \
+            "The original is in the trash, but the new file could not take its name ({error}); \
              it is {} in the same folder.",
             label(&temporary)
         )),

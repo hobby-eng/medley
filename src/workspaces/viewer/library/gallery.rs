@@ -155,9 +155,15 @@ impl Library {
         if !self.residency.keeps(photo, self.selected_photo()) {
             return;
         }
+        let turn = if thumb.upright {
+            0
+        } else {
+            self.turn_of(&thumb.path)
+        };
         let entry = &mut self.items[item];
         if entry.thumb.is_none_or(|held| held <= thumb.size) {
-            entry.row.thumb = Image::from_rgba8(thumb.pixels);
+            entry.row.thumb = Image::from_rgba8(super::turning::turned(thumb.pixels, turn));
+            entry.upright = thumb.upright;
             entry.thumb = Some(thumb.size);
             self.holding.insert(item);
         }
@@ -199,11 +205,14 @@ impl Library {
     pub(super) fn take_facts(&mut self, ui: &Main, facts: Vec<Facts>) {
         let reorders = order::Settings::read(ui).0.uses_facts();
         let mut labelled = false;
+        let mut turned = false;
         for fact in facts {
             let Some(item) = self.items.find(&fact.path) else {
                 continue;
             };
+            self.take_turn(&fact.path, fact.turn);
             let entry = &mut self.items[item];
+            turned |= entry.turn != 0;
             entry.known = true;
             if let Some(bytes) = fact.bytes {
                 entry.size_bytes = bytes;
@@ -225,7 +234,9 @@ impl Library {
                     labelled = true;
                 }
             }
-            if let Some(dims) = fact.dims
+            if let Some(dims) = fact
+                .dims
+                .map(|dims| super::turning::turned_size(dims, entry.turn))
                 && !entry.failed
                 && matches!(entry.kind, files::FileKind::Photo | files::FileKind::Video)
             {
@@ -239,6 +250,10 @@ impl Library {
             if !reorders && let Some(photo) = self.photo_of(item) {
                 self.rows.set_row_data(photo, self.items[item].row.clone());
             }
+        }
+        // The one chosen may be among them, its turn not known before.
+        if turned {
+            self.show_turns(ui);
         }
         // Tags from sidecars change the tag list and what a tag filter shows.
         self.order_due |= reorders || labelled;

@@ -154,7 +154,8 @@ export component Main inherits Window {
     pure callback asks-replace() -> bool;
     property <bool> replace-quiet;
     // What takes the original's place once agreed: 0 the edits, 1 Edit metadata's values, 2 the
-    // file without the metadata Clean metadata ticks.
+    // file without the metadata Clean metadata ticks, 3 the turns of the videos chosen, 4 that
+    // of the video Preview shows.
     property <int> replacement;
     // The photo asked about: another one selected meanwhile is not replaced.
     property <string> replacement-of;
@@ -175,6 +176,7 @@ export component Main inherits Window {
             root.leave-after-save = false;
             root.browser-status = "Another photo was chosen meanwhile, so nothing was saved.";
         }
+        else if root.replacement >= 3 { root.save-turns(true, root.replacement == 4); }
         // The file is read again after these two, which would lose edits not saved yet.
         else if root.replacement != 0 && root.edits-at-risk {
             root.browser-status = "Save or undo the edits first; nothing was saved.";
@@ -183,6 +185,14 @@ export component Main inherits Window {
         else if root.replacement == 2 { root.clean-metadata(true); }
         else { root.edit-save(); }
     }
+    // Rotate on the videos chosen, by quarters clockwise; and Save: their turns into the files,
+    // or into copies. `shown` is for Preview's own buttons, which act on the video it shows alone.
+    callback turn-videos(int, /* shown */ bool);
+    callback save-turns(/* over */ bool, /* shown */ bool);
+    // How many of the videos chosen are turned beyond what their files say, and the first.
+    in property <int> turned-videos;
+    in property <string> turned-video;
+    public function save-video(shown: bool) { if shown || root.turned-videos > 0 { root.replace-original(shown ? 4 : 3); } }
     // Save works on a JPEG or PNG with an edit.
     property <bool> can-save-over: root.has-photo && root.edit-steps > 0
         && (root.browser-rows[root.browser-selected].format == "JPG" || root.browser-rows[root.browser-selected].format == "JPEG"
@@ -557,7 +567,7 @@ export component Main inherits Window {
         album-sort: Organizer.album-sort, starred: Organizer.starred, collections: root.collections-visible,
         descending: root.browser-descending, then: root.browser-then, then-descending: root.browser-then-descending,
         filter-bar: Filters.visible, filtered: Filters.any || root.query != "", folded: root.browser-folded, subfolders: root.browser-subfolders,
-        alpha: root.edit-alpha, save-over: root.can-save-over,
+        alpha: root.edit-alpha, save-over: root.can-save-over, turned: root.turned-videos > 0,
         frame: root.photo-frame, frames: root.photo-frames,
         kind: root.browser-selected >= 0 && root.browser-selected < root.browser-rows.length ? root.browser-rows[root.browser-selected].kind : 0,
         format: root.browser-selected >= 0 && root.browser-selected < root.browser-rows.length ? root.browser-rows[root.browser-selected].format : "",
@@ -1477,8 +1487,12 @@ export component Main inherits Window {
     }
     replace-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(72px, (root.height - 300px) / 2); width: 520px;
         PlanDialog {
-            title: "Save over " + (root.has-photo ? root.browser-rows[root.browser-selected].name : "the photo") + "?";
-            text: root.replacement == 0
+            title: root.replacement == 3 && root.turned-videos != 1 ? "Save the turns into " + root.turned-videos + " videos?"
+                : root.replacement == 3 ? "Save the turn into " + root.turned-video + "?"
+                : "Save over " + (root.has-photo ? root.browser-rows[root.browser-selected].name : "the photo") + "?";
+            text: root.replacement >= 3
+                ? "The turn goes into the file; its picture and sound stay as they are. An MP4 or MOV changes in place, and turning it back undoes that. An MKV or WebM is written again, and the file as it was goes to the desktop's trash. Save as… writes a copy."
+                : root.replacement == 0
                 ? "The edited photo takes the original's name and place, in its own format at the usual quality. The original goes to the desktop's trash first, where you can restore it; its tags stay with the name. Save a copy… keeps the original as it is."
                 : "The file is written again with the metadata changed, its picture byte for byte as it was. The file as it was goes to the desktop's trash first, where you can restore it. Save as… keeps it in its place.";
             confirm-text: "Save";

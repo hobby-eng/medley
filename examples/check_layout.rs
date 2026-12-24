@@ -705,6 +705,21 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        name: "preview-video-turned",
+        setup: |ui| {
+            ui.set_browser_view(3);
+            video_row(ui);
+            let playback = ui.global::<Playback>();
+            playback.set_available(true);
+            playback.set_playing(true);
+            playback.set_frame(picture(720, 1280, 5));
+            playback.set_duration(225.0);
+            playback.set_time("0:00 / 3:45".into());
+            playback.set_turn(270);
+            playback.set_offered(true);
+        },
+    },
+    Screen {
         name: "preview-grid",
         setup: |ui| {
             ui.set_browser_view(3);

@@ -232,7 +232,8 @@ fn give_name(
 /// `AlreadyExists` where something is there, a link included.
 fn fresh_file(path: &Path, mode: u32) -> io::Result<File> {
     let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
+    // Read too, so whoever fills it can check what it holds.
+    options.read(true).write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;

@@ -12,6 +12,8 @@ pub(super) struct Row {
     pub(super) keys: Option<&'static str>,
     /// Shown only while it can run, as a row that belongs to a moment, such as split view's.
     pub(super) of_the_moment: bool,
+    /// Shown only for a video, where a photo has another way to the same.
+    pub(super) for_video: bool,
 }
 
 const fn row(command: C) -> Row {
@@ -20,6 +22,7 @@ const fn row(command: C) -> Row {
         title: None,
         keys: None,
         of_the_moment: false,
+        for_video: false,
     }
 }
 
@@ -39,6 +42,12 @@ impl Row {
     const fn of_the_moment(self) -> Self {
         Self {
             of_the_moment: true,
+            ..self
+        }
+    }
+    const fn for_video(self) -> Self {
+        Self {
+            for_video: true,
             ..self
         }
     }
@@ -206,8 +215,12 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::OpenWith),
                 row(C::ShowInFolder),
             ],
-            // Turning and every other change to the picture is in Edit photo….
-            &[row(C::EditPhoto)],
+            // Turning and every other change to a photo is in Edit photo…; a video only turns.
+            &[
+                row(C::EditPhoto),
+                row(C::Rotate).for_video(),
+                row(C::SaveOver).for_video(),
+            ],
             &[row(C::CopyImage), row(C::CopyPath)],
             &[
                 row(C::ToggleStar),

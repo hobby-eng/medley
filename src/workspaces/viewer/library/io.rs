@@ -13,6 +13,7 @@ pub(super) mod properties;
 pub(super) mod scan;
 mod share;
 pub(super) mod thumbnails;
+pub(super) mod turning;
 use super::session::{Change, SaveRequest, Session, Status};
 use crate::albums;
 use crate::files;
@@ -196,7 +197,7 @@ fn face_frame(video: &std::path::Path, at: f64) -> Result<PathBuf, String> {
     if thumbnails::held() {
         return Err("Close StegoCode first: Medley reads and writes nothing meanwhile.".into());
     }
-    let png = crate::platform::video::snapshot(video, at)?;
+    let png = super::playback::as_shown(video, crate::platform::video::snapshot(video, at)?)?;
     let folder = files::base_folder(files::BaseFolder::Cache)
         .ok_or("No cache folder to keep the frame in.")?
         .join("medley")
@@ -393,6 +394,9 @@ pub(super) enum Event {
     ),
     /// How a move to the trash went.
     Trashed(Trashed),
+    /// The picture of a file that is no photo, for selection `u64`, and whether it is upright
+    /// however a video is turned.
+    Tile(u64, SharedPixelBuffer<Rgba8Pixel>, bool),
     /// The photo at this path was saved over with this many edits, which are now in the file.
     Replaced(PathBuf, usize),
     /// The edits were saved as a copy.
@@ -1117,13 +1121,13 @@ impl Worker {
         }
         // A book, a track or a video shows its cover large, with its kind, size and date.
         if let Some(kind) = files::kind_of(&path).filter(|k| *k != files::FileKind::Photo) {
-            let tile = other::tile(&path, kind, 1600);
+            let (tile, upright) = other::tile(&path, kind, 1600);
             let (w, h) = tile.dimensions();
             let shown = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(tile.as_raw(), w, h);
             if self.selection.load(Ordering::Relaxed) != g {
                 return Ok(());
             }
-            send(&self.events, Event::Preview(g, shown, true))?;
+            send(&self.events, Event::Tile(g, shown, upright))?;
             self.editing = None;
             // The details' Structure shows the same facts, as text.
             let inspection = other::inspection(&path, kind);

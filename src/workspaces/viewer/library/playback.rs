@@ -8,7 +8,7 @@
 //! stops the video.
 pub(super) mod peek;
 
-use super::{Main, Playback};
+use super::{Main, Playback, turning};
 use slint::{ComponentHandle, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
 use std::{
     cell::RefCell,
@@ -17,7 +17,7 @@ use std::{
     rc::{Rc, Weak},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -105,6 +105,8 @@ struct Player {
     path: Option<PathBuf>,
     /// The frames' size and the length, known once asked.
     shape: Option<((u32, u32), f64)>,
+    /// The file changed since: the next start asks again.
+    changed: bool,
     /// Where a paused video stands, or where a start under way begins.
     at: f64,
     running: Option<Running>,
@@ -112,6 +114,8 @@ struct Player {
     /// How fast it plays, 1 the video's own pace, and how loud.
     speed: f64,
     loudness: Loudness,
+    /// How its frames are turned, in quarters clockwise, shared with the thread that reads them.
+    turn: Arc<AtomicU8>,
     /// Its picture alone plays, no sound player started.
     silent: bool,
     /// The largest frame, each way.
@@ -123,11 +127,13 @@ impl Default for Player {
         Self {
             path: None,
             shape: None,
+            changed: false,
             at: 0.0,
             running: None,
             coming: None,
             speed: 1.0,
             loudness: Loudness::default(),
+            turn: Arc::default(),
             silent: false,
             largest: LARGEST,
         }
@@ -148,6 +154,7 @@ impl Player {
     /// before.
     fn new(path: PathBuf, before: &Self) -> Self {
         Self {
+            turn: Arc::new(AtomicU8::new(crate::turns::of(&path))),
             path: Some(path),
             speed: before.speed,
             loudness: before.loudness.clone(),
@@ -185,9 +192,10 @@ impl Player {
         };
         self.running = None;
         self.at = from;
-        let known = self.shape;
+        let known = self.shape.filter(|_| !self.changed);
         let (speed, largest) = (self.speed, self.largest);
         let loudness = (!self.silent).then(|| self.loudness.clone());
+        let turn = self.turn.clone();
         let slot: Slot = Arc::default();
         let given = slot.clone();
         let spawned = std::thread::Builder::new()
@@ -198,10 +206,11 @@ impl Player {
                 if Arc::strong_count(&given) == 1 {
                     return;
                 }
-                let started = begin(&path, from, shape.0, speed, loudness).map(|running| Started {
-                    shape: known.is_none().then_some(shape),
-                    running,
-                });
+                let started =
+                    begin(&path, from, shape.0, speed, loudness, turn).map(|running| Started {
+                        shape: known.is_none().then_some(shape),
+                        running,
+                    });
                 if let Ok(mut given) = given.lock() {
                     *given = Some(started);
                 }
@@ -239,6 +248,7 @@ impl Player {
                 self.coming = None;
                 if let Some(shape) = started.shape {
                     self.shape = Some(shape);
+                    self.changed = false;
                 }
                 self.running = Some(started.running);
                 Ok(())
@@ -262,6 +272,12 @@ impl Player {
         }
         self.running = None;
         self.coming = None;
+    }
+
+    /// Takes up the turn the video has now, and says how far that is from the one before.
+    fn follow_turn(&self) -> u8 {
+        let now = self.path.as_deref().map_or(0, crate::turns::of);
+        (now + 4 - self.turn.swap(now, Ordering::Relaxed) % 4) % 4
     }
 
     /// Stops the video and lets it go, keeping how fast and how loud it played.
@@ -302,6 +318,7 @@ fn begin(
     size: (u32, u32),
     speed: f64,
     loudness: Option<Loudness>,
+    turn: Arc<AtomicU8>,
 ) -> Result<Running, String> {
     let mut speaker = loudness.as_ref().and_then(|_| open_speaker());
     let playing = crate::platform::video::play(path, from, size, speaker.is_some(), speed);
@@ -330,7 +347,7 @@ fn begin(
     let frames = frames.ok_or("FFmpeg gave no frames.")?;
     std::thread::Builder::new()
         .name("viewer-video".into())
-        .spawn(move || read_frames(frames, size, &shared))
+        .spawn(move || read_frames(frames, size, &turn, &shared))
         .map_err(|e| format!("The video could not start: {e}"))?;
     if let (Some(mut sound), Some(mut input), Some(loudness)) = (sound, input, loudness) {
         // Ends when FFmpeg or the sound player is stopped, whichever comes first.
@@ -387,7 +404,7 @@ fn next_speed(now: f64) -> f64 {
 /// Takes the frame at `at` seconds whole and writes it beside the video as a new PNG named for
 /// the video and the time; says where.
 fn snapshot(video: &std::path::Path, at: f64) -> Result<String, String> {
-    let png = crate::platform::video::snapshot(video, at)?;
+    let png = as_shown(video, crate::platform::video::snapshot(video, at)?)?;
     let folder = video.parent().ok_or("The video has no folder.")?;
     let stem = video.file_stem().map_or_else(
         || "video".to_owned(),
@@ -408,6 +425,25 @@ fn snapshot(video: &std::path::Path, at: f64) -> Result<String, String> {
     ))
 }
 
+/// A frame of the video turned as Medley shows the video.
+pub(super) fn as_shown(video: &std::path::Path, png: Vec<u8>) -> Result<Vec<u8>, String> {
+    let turn = crate::turns::of(video);
+    if turn == 0 {
+        return Ok(png);
+    }
+    let frame = image::load_from_memory(&png).map_err(|e| e.to_string())?;
+    let frame = match turn {
+        1 => frame.rotate90(),
+        2 => frame.rotate180(),
+        _ => frame.rotate270(),
+    };
+    let mut out = std::io::Cursor::new(Vec::new());
+    frame
+        .write_to(&mut out, image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok(out.into_inner())
+}
+
 /// The system's sound player, where Medley plays sound; none otherwise, and the video is silent.
 fn open_speaker() -> Option<std::process::Child> {
     #[cfg(feature = "music")]
@@ -416,13 +452,19 @@ fn open_speaker() -> Option<std::process::Child> {
     None
 }
 
-/// Reads frames of `width` × `height` RGBA until the pipe ends, keeping the newest.
-fn read_frames(mut frames: impl Read, (width, height): (u32, u32), shared: &Shared) {
+/// Reads frames of `width` × `height` RGBA until the pipe ends, keeping the newest, turned.
+fn read_frames(
+    mut frames: impl Read,
+    (width, height): (u32, u32),
+    turn: &AtomicU8,
+    shared: &Shared,
+) {
     loop {
         let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
         if buffer.as_bytes().is_empty() || frames.read_exact(buffer.make_mut_bytes()).is_err() {
             break;
         }
+        let buffer = turning::turned(buffer, turn.load(Ordering::Relaxed));
         if let Ok(mut newest) = shared.frame.lock() {
             *newest = Some(buffer);
         }
@@ -665,6 +707,40 @@ pub(super) fn wire(ui: &Main, chosen: impl Fn(&Main) -> Option<PathBuf> + 'stati
         });
     }
     {
+        // The frames to come are turned as they are read; one that stands is turned here.
+        let (weak, player) = (ui.as_weak(), player.clone());
+        playback.on_turned(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let player = player.borrow();
+            let more = player.follow_turn();
+            // A frame read before the turn is not shown after it.
+            if more != 0
+                && let Some(running) = &player.running
+                && let Ok(mut waiting) = running.shared.frame.lock()
+            {
+                *waiting = None;
+            }
+            let playback = ui.global::<Playback>();
+            playback.set_frame(turning::turned_image(&playback.get_frame(), more));
+        });
+    }
+    {
+        // The file itself says the turn now: FFmpeg reads it again where it stood.
+        let (weak, player, after) = (ui.as_weak(), player.clone(), after.clone());
+        playback.on_turn_saved(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut player = player.borrow_mut();
+            player.follow_turn();
+            // The frames come with the turn, which may change their sides.
+            player.changed = true;
+            let at = player.position();
+            if player.going() {
+                player.start(at);
+                after(&ui, &player);
+            }
+        });
+    }
+    {
         let (weak, player, after) = (ui.as_weak(), player, after);
         playback.on_stop(move || {
             let Some(ui) = weak.upgrade() else { return };
@@ -780,7 +856,7 @@ mod tests {
     fn frames_are_read_until_the_pipe_ends() {
         let shared = Shared::default();
         let bytes = [1u8; 2 * 2 * 4 * 2 + 3];
-        read_frames(&bytes[..], (2, 2), &shared);
+        read_frames(&bytes[..], (2, 2), &AtomicU8::new(0), &shared);
         assert!(shared.ended.load(Ordering::Relaxed));
         let frame = shared.frame.lock().unwrap().take().unwrap();
         assert_eq!(frame.as_bytes(), [1u8; 16]);

@@ -30,9 +30,35 @@ export global Playback {
     // bar for a while.
     callback snapshot();
     in-out property <string> note;
+    // How far Medley shows the video turned beyond what its file says, in degrees clockwise;
+    // whether to offer to save that, as after a turn; and Rust's news to the player: the turn
+    // changed, and it went into the file.
+    in property <int> turn;
+    in-out property <bool> offered;
+    callback turned();
+    callback turn-saved();
+    // The same to the player in the thumbnail: true once the turn is in the file.
+    callback peek-turned(bool);
+    // A quarter turn clockwise more; the turn into the file, or into a copy.
+    callback rotate();
+    callback save-turn(bool);
     // A place to go to, as a share of the length from 0 to 1.
     callback seek(float);
     callback stop();
+}
+
+// A button with a word on a bar over the video.
+component Word inherits Rectangle {
+    in property <string> text;
+    in property <string> says: root.text;
+    callback clicked();
+    border-radius: 4px;
+    background: area.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.says;
+    accessible-action-default => { root.clicked(); }
+    Text { text: root.text; color: Theme.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 export component VideoLayer inherits Rectangle {
@@ -57,10 +83,34 @@ export component VideoLayer inherits Rectangle {
         Text { x: 28px; text: "▶"; color: #ffffff; font-size: 28px; vertical-alignment: center; height: parent.height; }
         TouchArea { mouse-cursor: pointer; clicked => { Playback.toggle(); } }
     }
+    // After a turn: what it is, and Save, until another file is chosen.
+    if Playback.offered && Playback.turn != 0: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 24px;
+        width: Math.min(parent.width - 48px, 430px);
+        height: 40px;
+        border-radius: 8px;
+        background: Theme.raise;
+        border-width: 1px;
+        border-color: Theme.accent;
+        // The bar keeps its clicks from the photo below.
+        TouchArea { }
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 6px;
+            padding-top: 5px;
+            padding-bottom: 5px;
+            spacing: 4px;
+            Text { horizontal-stretch: 1; text: "Turned " + Playback.turn + "°, not in the file yet"; color: Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide; }
+            Word { width: 48px; text: "Save"; says: "Save the turn into the file"; clicked => { Playback.save-turn(true); } }
+            Word { width: 70px; text: "Save as…"; says: "Save a turned copy"; clicked => { Playback.save-turn(false); } }
+            Word { width: 28px; text: "×"; says: "Hide"; clicked => { Playback.offered = false; } }
+        }
+    }
     // What became of a frame kept, over the bar, for a few seconds.
     if Playback.playing && Playback.note != "": Rectangle {
         x: 24px;
-        y: parent.height - 108px;
+        y: parent.height - 128px;
         width: parent.width - 48px;
         height: 36px;
         border-radius: 8px;
@@ -74,12 +124,42 @@ export component VideoLayer inherits Rectangle {
         x: 24px;
         y: parent.height - self.height - 20px;
         width: parent.width - 48px;
-        height: 40px;
+        height: 60px;
         border-radius: 8px;
         background: Theme.raise;
         border-width: 1px;
         border-color: Theme.edge;
+        // Where it is, over the buttons, as wide as the video in any window.
+        bar := Rectangle {
+            x: 12px;
+            y: 4px;
+            width: parent.width - 24px;
+            height: 18px;
+            accessible-role: slider;
+            accessible-label: "Position";
+            accessible-value: Playback.time;
+            Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; background: Theme.line; }
+            Rectangle {
+                x: 0px;
+                y: (parent.height - 4px) / 2;
+                height: 4px;
+                width: Playback.duration > 0 ? parent.width * Math.min(1, Playback.position / Playback.duration) : 0px;
+                border-radius: 2px;
+                background: Theme.accent;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                // A click seeks; a drag seeks where it is let go.
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.up && bar.width > 0 {
+                        Playback.seek(Math.max(0, Math.min(1, self.mouse-x / bar.width)));
+                    }
+                }
+            }
+        }
         HorizontalLayout {
+            y: 22px;
+            height: 36px;
             padding-left: 8px;
             padding-right: 8px;
             spacing: 8px;
@@ -107,31 +187,7 @@ export component VideoLayer inherits Rectangle {
                 Text { text: "10↻"; color: Theme.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
                 TouchArea { mouse-cursor: pointer; clicked => { Playback.skip(10); } }
             }
-            bar := Rectangle {
-                horizontal-stretch: 1;
-                accessible-role: slider;
-                accessible-label: "Position";
-                accessible-value: Playback.time;
-                Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; background: Theme.line; }
-                Rectangle {
-                    x: 0px;
-                    y: (parent.height - 4px) / 2;
-                    height: 4px;
-                    width: Playback.duration > 0 ? parent.width * Math.min(1, Playback.position / Playback.duration) : 0px;
-                    border-radius: 2px;
-                    background: Theme.accent;
-                }
-                TouchArea {
-                    mouse-cursor: pointer;
-                    // A click seeks; a drag seeks where it is let go.
-                    pointer-event(event) => {
-                        if event.kind == PointerEventKind.up && bar.width > 0 {
-                            Playback.seek(Math.max(0, Math.min(1, self.mouse-x / bar.width)));
-                        }
-                    }
-                }
-            }
-            Text { text: Playback.time; color: Theme.soft; font-size: 12px; vertical-alignment: center; }
+            Text { horizontal-stretch: 1; text: Playback.time; color: Theme.soft; font-size: 12px; vertical-alignment: center; overflow: elide; }
             Rectangle {
                 width: 40px;
                 accessible-role: button;
@@ -171,16 +227,8 @@ export component VideoLayer inherits Rectangle {
                     moved => { if self.pressed { Playback.volume-changed(Math.max(0, Math.min(1, self.mouse-x / loud.width))); } }
                 }
             }
-            Rectangle {
-                width: 46px;
-                border-radius: 4px;
-                background: frame-area.has-hover ? Theme.hover : transparent;
-                accessible-role: button;
-                accessible-label: "Keep this frame";
-                accessible-action-default => { Playback.snapshot(); }
-                Text { text: "Frame"; color: Theme.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
-                frame-area := TouchArea { mouse-cursor: pointer; clicked => { Playback.note = "Taking the frame…"; Playback.snapshot(); } }
-            }
+            Word { width: 46px; text: "Rotate"; says: "Rotate right"; clicked => { Playback.rotate(); } }
+            Word { width: 46px; text: "Frame"; says: "Keep this frame"; clicked => { Playback.note = "Taking the frame…"; Playback.snapshot(); } }
             Rectangle {
                 width: 28px;
                 accessible-role: button;

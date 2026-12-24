@@ -23,7 +23,10 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
     Library {
         labelling: HashMap::new(),
         rows: Rc::new(VecModel::default()),
+        events: events.clone(),
+        turns_seen: crate::turns::Seen::now(),
         preview_ready: false,
+        preview_upright: false,
         preview_pixels: None,
         photo_size: None,
         frames: (0, 1),
@@ -120,6 +123,7 @@ fn thumbnail(number: u64, path: &str) -> Event {
         size: Size::Large,
         pixels: SharedPixelBuffer::new(4, 3),
         dims: Some((4, 3)),
+        upright: false,
     }))
 }
 
@@ -134,6 +138,7 @@ fn facts(g: u64, path: &str, date: &str, bytes: u64) -> Event {
             dims: Some((9, 9)),
             position: None,
             labels: None,
+            turn: 0,
         }],
     )
 }

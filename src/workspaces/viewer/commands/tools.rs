@@ -101,9 +101,9 @@ pub(super) const ENTRIES: &[Entry] = &[
         enabled: viewer_photo,
         run: |ui, _| ui.invoke_face_act(Command::FindFace),
         help: Help::Text(
-            "A photo's menu, Find photos with this face shows the listed photos in which the \
-             photo's largest face appears, found on this computer by the face models; Show all \
-             photos returns to the whole list.",
+            "A photo's or a video's menu, Find photos with this face shows the listed photos in \
+             which the largest face of the photo, or of the video's frame shown, appears, found \
+             on this computer by the face models; Show all photos returns to the whole list.",
         ),
         ..Entry::new(Command::FindFace, "Find photos with this face")
     },

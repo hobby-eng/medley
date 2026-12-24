@@ -1,7 +1,7 @@
 //! Image: turns and flips, the editor's tools, colour adjustments and filters, and the desktop
 //! background. A quick step opens the editor with that step done.
 use super::keys::{Key, ctrl, ctrl_shift};
-use super::{Command, Entry, Help, Needs, System, viewer_photo, with_photo};
+use super::{Command, Entry, Help, Needs, System, video, viewer_photo, with_photo};
 use slint::ComponentHandle;
 
 // The editor's tools as `Main.edit-tool` numbers them.
@@ -37,6 +37,25 @@ macro_rules! quick {
     };
 }
 
+/// Quarter turns clockwise: a step of the editor on a photo, or how the videos chosen show.
+macro_rules! turn {
+    ($command:ident, $title:literal, $quarters:literal, $keys:expr, $help:expr) => {
+        Entry {
+            keys: $keys,
+            enabled: with_photo,
+            run: |ui, s| {
+                if video(s) {
+                    ui.invoke_turn_videos($quarters, false);
+                } else {
+                    ui.invoke_quick_edit(0, $quarters);
+                }
+            },
+            help: $help,
+            ..Entry::new(Command::$command, $title)
+        }
+    };
+}
+
 /// A tool of the editor, opened on the photo.
 macro_rules! tool {
     ($command:ident, $title:literal, $tool:expr, $keys:expr, $help:expr) => {
@@ -52,7 +71,14 @@ macro_rules! tool {
 
 const TURNS: Help = Help::Text(
     "Image or a photo's menu, Rotate and flip turns the photo left, right or by 180° or \
-     mirrors it (Ctrl+L, Ctrl+R) in the editor; the original changes only through Save a copy.",
+     mirrors it (Ctrl+L, Ctrl+R) in the editor; the photo changes only through Save. On a video, \
+     or several marked ones, Rotate shows them turned at once, in the list and as they play, and \
+     from then on, also after they are renamed or moved. Save then puts the turn into the files \
+     without encoding them again, so nothing is lost: an MP4 or MOV changes only in the lines \
+     that say how it is turned, and turning it back undoes it; an MKV or WebM is written again, \
+     the file as it was going to the trash. Save as… writes turned copies; a kind that cannot \
+     keep a turn, such as AVI or MPEG, becomes an MKV with the same picture and sound. MKV, \
+     WebM and those copies need FFmpeg 6.1 or later, and some older players show them unturned.",
 );
 const ADJUSTS: Help = Help::Text(
     "Image, Adjust opens the editor's colours with a live preview: exposure in stops, which \
@@ -369,18 +395,16 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::With(Command::Channels),
         ..Entry::new(Command::RemoveAlpha, "Remove alpha channel…")
     },
-    quick!(
+    turn!(
         RotateLeft,
         "Rotate left",
-        0,
         3,
         &[ctrl(Key::Letter('l'))],
         TURNS
     ),
-    quick!(
+    turn!(
         RotateRight,
         "Rotate right",
-        0,
         1,
         &[ctrl(Key::Letter('r'))],
         Help::With(Command::RotateLeft)
@@ -396,10 +420,9 @@ pub(super) const ENTRIES: &[Entry] = &[
         ),
         ..Entry::new(Command::RotateAuto, "Auto by content")
     },
-    quick!(
+    turn!(
         RotateHalf,
         "Rotate 180°",
-        0,
         2,
         &[],
         Help::With(Command::RotateLeft)

@@ -81,6 +81,8 @@ pub(in super::super) struct Thumb {
     pub pixels: SharedPixelBuffer<Rgba8Pixel>,
     /// The photo's upright pixel size when it was decoded; `None` when the cache answered.
     pub dims: Option<(u32, u32)>,
+    /// It stays upright however a video is turned: a cover, or a plain picture of its kind.
+    pub upright: bool,
 }
 
 #[derive(Default)]
@@ -310,6 +312,7 @@ struct Made {
     dims: Option<(u32, u32)>,
     /// What went wrong when the cache would not keep the thumbnail.
     unkept: Option<String>,
+    upright: bool,
 }
 
 /// Sends a finished thumbnail or its failure with the next result number. Numbering and
@@ -326,9 +329,9 @@ fn finish(
             made.image.width(),
             made.image.height(),
         );
-        (pixels, made.dims, made.unkept)
+        (pixels, made.dims, made.unkept, made.upright)
     });
-    if let Ok((_, _, Some(error))) = &made
+    if let Ok((_, _, Some(error), _)) = &made
         && !shared.warned.swap(true, Ordering::Relaxed)
     {
         send(
@@ -344,7 +347,7 @@ fn finish(
     let number = queue.next;
     queue.sent.push_back((number, job.clone()));
     match made {
-        Ok((pixels, dims, _)) => send(
+        Ok((pixels, dims, _, upright)) => send(
             events,
             Event::Thumbnail(Box::new(Thumb {
                 number,
@@ -352,6 +355,7 @@ fn finish(
                 size: job.size,
                 pixels,
                 dims,
+                upright,
             })),
         ),
         Err(error) => send(events, Event::Unreadable(number, job.path, error)),
@@ -365,10 +369,12 @@ fn make(path: &Path, size: Size, shared: &Shared) -> Result<Made, String> {
     // A book, a track or a video shows its cover, or a plain picture of its kind, kept in memory
     // and never in the shared cache, which other programs read.
     if let Some(kind) = files::kind_of(path).filter(|k| *k != files::FileKind::Photo) {
+        let (image, upright) = shared.tiles.tile(path, kind, size.pixels());
         return Ok(Made {
-            image: shared.tiles.tile(path, kind, size.pixels()),
+            image,
             dims: None,
             unkept: None,
+            upright,
         });
     }
     // The photo is identified before it is read, so a change meanwhile makes the entry stale.
@@ -380,6 +386,7 @@ fn make(path: &Path, size: Size, shared: &Shared) -> Result<Made, String> {
             image,
             dims: None,
             unkept: None,
+            upright: false,
         });
     }
     let image = decode_bytes(&crate::media::picture::read(path)?)?;
@@ -402,6 +409,7 @@ fn make(path: &Path, size: Size, shared: &Shared) -> Result<Made, String> {
         image,
         dims: Some(dims),
         unkept,
+        upright: false,
     })
 }
 

@@ -41,6 +41,12 @@ pub(super) struct Item {
     pub failed: bool,
     /// Where it was taken, from its GPS data: latitude and longitude in degrees.
     pub position: Option<(f64, f64)>,
+    /// How a video is shown turned beyond what its file says, in quarters clockwise, and
+    /// whether that is known; `pixels` and the thumbnail have it already.
+    pub turn: u8,
+    pub turn_settled: bool,
+    /// The thumbnail stays upright however the video is turned, as a cover does.
+    pub upright: bool,
 }
 
 impl Item {
@@ -87,6 +93,9 @@ impl Item {
             thumb: None,
             failed: false,
             position: None,
+            turn: 0,
+            turn_settled: false,
+            upright: false,
         }
     }
 

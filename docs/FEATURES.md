@@ -44,7 +44,7 @@ Also shown as: Clear list.
 
 ### Save
 
-File menu · Linux, with the trash
+File menu, a photo's menu · Linux, with the trash
 
 File or the editor, Save puts a JPEG or PNG photo with its edits in place of the original, in the same format, a JPEG at quality 92. The original goes to the desktop's trash first, where it can be restored, and the new file takes its name in one step. The camera data, author, copyright, place, an RGB colour profile and the file's own XMP stay (not XMP describing a motion photo, an HDR gain map or Camera Raw settings, which the save drops), and the tags kept beside it stay with the name; IPTC data, JPEG comments, PNG text and the camera maker's own notes do not. It is there once the photo has an edit, and it refuses, saying why, an animated or 16-bit PNG, a JPEG made partly see-through, a link, a read-only file, or a file changed on disk since it was opened. It asks first, unless Do not ask again was ticked; Settings, Saving over the original makes it ask again. Save a copy… keeps the original as it is.
 
@@ -392,7 +392,7 @@ Image, Edit photo… opens the editor: crop, turns and flips, resize, colours, f
 
 Rotate and flip submenu · keys `Ctrl+L`
 
-Image or a photo's menu, Rotate and flip turns the photo left, right or by 180° or mirrors it (Ctrl+L, Ctrl+R) in the editor; the original changes only through Save a copy.
+Image or a photo's menu, Rotate and flip turns the photo left, right or by 180° or mirrors it (Ctrl+L, Ctrl+R) in the editor; the photo changes only through Save. On a video, or several marked ones, Rotate shows them turned at once, in the list and as they play, and from then on, also after they are renamed or moved. Save then puts the turn into the files without encoding them again, so nothing is lost: an MP4 or MOV changes only in the lines that say how it is turned, and turning it back undoes it; an MKV or WebM is written again, the file as it was going to the trash. Save as… writes turned copies; a kind that cannot keep a turn, such as AVI or MPEG, becomes an MKV with the same picture and sound. MKV, WebM and those copies need FFmpeg 6.1 or later, and some older players show them unturned.
 
 Also shown as: Rotate right, Rotate 180°, Flip horizontal, Flip vertical, Rotate and flip.
 
@@ -738,7 +738,7 @@ A photo's menu, Make PDF from photos… puts the photo, or the photos marked, in
 
 A photo's menu
 
-A photo's menu, Find photos with this face shows the listed photos in which the photo's largest face appears, found on this computer by the face models; Show all photos returns to the whole list.
+A photo's or a video's menu, Find photos with this face shows the listed photos in which the largest face of the photo, or of the video's frame shown, appears, found on this computer by the face models; Show all photos returns to the whole list.
 
 ### Hide in StegoCode…
 

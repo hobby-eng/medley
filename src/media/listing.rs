@@ -24,6 +24,8 @@ pub struct Facts {
     pub position: Option<(f64, f64)>,
     /// What its sidecar, `photo.jpg.xmp`, holds, when it has one.
     pub labels: Option<crate::media::xmp::Found>,
+    /// How Medley shows a video turned beyond what the file says, in quarters clockwise.
+    pub turn: u8,
 }
 
 impl Facts {
@@ -37,6 +39,7 @@ impl Facts {
             dims: None,
             position: None,
             labels: None,
+            turn: 0,
         }
     }
 }
@@ -64,7 +67,8 @@ pub fn read(path: PathBuf) -> Facts {
     let bytes = file.metadata().ok().map(|info| info.len());
     let mut reader = BufReader::new(file);
     // A camera raw file's or a HEIF picture's facts come from the file itself.
-    let (camera, size) = if crate::files::kind_of(&path) == Some(crate::files::FileKind::Video) {
+    let video = crate::files::kind_of(&path) == Some(crate::files::FileKind::Video);
+    let (camera, size) = if video {
         // A video's picture as it is shown, from its container, so it sorts and groups by
         // pixel size, orientation and shape as photos do.
         (
@@ -94,6 +98,7 @@ pub fn read(path: PathBuf) -> Facts {
         dims: size.map(|(w, h)| if turned { (h, w) } else { (w, h) }),
         bytes,
         labels: crate::media::xmp::read_found(&path),
+        turn: if video { crate::turns::of(&path) } else { 0 },
         path,
     }
 }
