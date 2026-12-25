@@ -50,6 +50,13 @@ pub(super) fn offer_associations(ui: &Main) {
 static ASK_TRASH: AtomicBool = AtomicBool::new(true);
 static ASK_REPLACE: AtomicBool = AtomicBool::new(true);
 
+/// Whether an animation moves as soon as it shows large, for every window.
+static PLAY_ANIMATIONS: AtomicBool = AtomicBool::new(true);
+
+pub(super) fn play_animations() -> bool {
+    PLAY_ANIMATIONS.load(Ordering::Relaxed)
+}
+
 pub(super) fn ask_trash() -> bool {
     ASK_TRASH.load(Ordering::Relaxed)
 }
@@ -136,6 +143,8 @@ pub(super) fn load(ui: &Main) {
     ASK_REPLACE.store(settings.ask_replace, Ordering::Relaxed);
     ui.set_ask_trash(settings.ask_trash);
     ui.set_ask_replace(settings.ask_replace);
+    PLAY_ANIMATIONS.store(settings.play_animations, Ordering::Relaxed);
+    ui.set_play_animations(settings.play_animations);
     let grid = ui.global::<PhotoGrid>();
     grid.set_shown(settings.grid);
     grid.set_size(settings.grid_size);
@@ -219,6 +228,7 @@ fn current(ui: &Main) -> Settings {
         remember_recent: super::recent::remembered(),
         ask_trash: ask_trash(),
         ask_replace: ask_replace(),
+        play_animations: play_animations(),
         grid: ui.global::<PhotoGrid>().get_shown(),
         grid_size: ui.global::<PhotoGrid>().get_size(),
         compare: ui.get_edit_compare(),
@@ -270,6 +280,12 @@ pub(super) fn wire(ui: &Main) {
     });
     ui.on_asks_replace(ask_replace);
     let weak = ui.as_weak();
+    ui.on_play_animations_switched(move || {
+        if let Some(ui) = weak.upgrade() {
+            PLAY_ANIMATIONS.store(ui.get_play_animations(), Ordering::Relaxed);
+        }
+    });
+    let weak = ui.as_weak();
     ui.on_map_switched(move || {
         if let Some(ui) = weak.upgrade() {
             allow_map(ui.global::<MapView>().get_online());
@@ -320,6 +336,7 @@ pub(super) fn wire_recent(ui: &Main) {
             ui.set_remember_recent(super::recent::remembered());
             ui.set_ask_trash(ask_trash());
             ui.set_ask_replace(ask_replace());
+            ui.set_play_animations(play_animations());
         }
     });
 }

@@ -508,7 +508,11 @@ already done in Settings.
      outlines with the mean, spread, smallest and largest value (HU for CT), in mm, cm or
      inches from the file's own scale (DICOM pixel spacing, enhanced frames, ultrasound
      regions; NIfTI, NRRD, MetaImage) or a scale set by hand; copied as text or saved as a new
-     picture. Next: window presets, playback, MPR and MIP, annotations, anonymise, DICOMDIR.
+     picture.
+     Done (2026-12-25): View → Scan contrast (the file's, whole range, bone, lung, brain, soft
+     tissue, by dragging); frames and slices play (Space) and step with the wheel; View → Three
+     planes for volumes and DICOM series, with MIP, darkest and mean of a thickness and the scan
+     seen through from any side. Next: annotations, anonymise, DICOMDIR, before/after alignment.
 118. decided (owner): everything medical from 115, 116 and 117 lives in one module, `medical`,
      planned for a later edition, not now, and it is a build option (Cargo feature, like 113)
      that removes it entirely. Exception: reading DICOM (.dcm) belongs to the ordinary program:

@@ -1,5 +1,6 @@
 //! MetaImage volumes, as ITK writes them: a text header, `.mha` with the values after it or
 //! `.mhd` naming the file that holds them beside it; raw or zlib-compressed values.
+use super::axes::{Axes, unit as unit_of};
 use super::scale::{Scale, Source, millimetres_in};
 use super::volume::{Packing, Volume, Voxel};
 use std::path::Path;
@@ -102,15 +103,29 @@ fn parse(
         "" | "?" => Some((1.0, Source::Unnamed)),
         name => millimetres_in(name).map(|by| (by, Source::File)),
     };
-    let scale = field("elementspacing")
+    let numbers = |text: &str| -> Vec<f64> {
+        text.split_whitespace()
+            .map_while(|n| n.parse().ok())
+            .collect()
+    };
+    let steps = field("elementspacing")
         .or_else(|| field("elementsize"))
-        .zip(unit)
-        .and_then(|(sizes, (by, source))| {
-            let mut sizes = sizes.split_whitespace().map(str::parse::<f64>);
-            let (x, y) = (sizes.next()?.ok()?, sizes.next()?.ok()?);
-            Scale::whole((x.abs() * by, y.abs() * by), source)
-        })
+        .map(numbers)
         .unwrap_or_default();
+    let (by, source) = unit.unwrap_or((0.0, Source::Nowhere));
+    let step = |axis: usize| steps.get(axis).map_or(0.0, |step| step.abs() * by);
+    let scale = Scale::whole((step(0), step(1)), source).unwrap_or_default();
+    // The way each axis goes, one row of the matrix for each, towards the left, back and head.
+    let towards = ["transformmatrix", "rotation", "orientation"]
+        .into_iter()
+        .find_map(field)
+        .map(numbers)
+        .filter(|matrix| dims >= 3 && matrix.len() == dims * dims)
+        .and_then(|matrix| {
+            let way = |axis: usize| unit_of([0, 1, 2].map(|n| matrix[axis * dims + n]));
+            Some([way(0)?, way(1)?, way(2)?])
+        });
+    let axes = Axes::sized([step(0), step(1), step(2)], towards);
     let yes = |key: &str| field(key).is_some_and(|value| value.eq_ignore_ascii_case("true"));
     let big_endian = yes("binarydatabyteordermsb") || yes("elementbyteordermsb");
     let packing = if yes("compresseddata") {
@@ -159,6 +174,7 @@ fn parse(
         packing,
         upward: false,
         scale,
+        axes,
     })
 }
 
@@ -177,6 +193,13 @@ mod tests {
         assert_eq!(volume.packing, Packing::Zlib);
         assert_eq!(volume.offset, local.len() as u64 - 4);
         assert_eq!(volume.scale, Scale::default());
+        let turned = b"NDims = 3\nDimSize = 4 3 2\nTransformMatrix = 0 1 0 0 0 -1 -1 0 0\n\
+            ElementSpacing = 1 2 3\nElementType = MET_UCHAR\nElementDataFile = LOCAL\n";
+        let axes = parse(turned, Path::new("/s/a.mha"), |_| Ok(0))
+            .unwrap()
+            .axes;
+        assert_eq!(axes.steps, [1.0, 2.0, 3.0]);
+        assert_eq!(axes.laid(false), [(2, true), (0, false), (1, true)]);
         let apart = b"NDims = 2\nDimSize = 5 4\nElementType = MET_UCHAR\n\
             ElementSpacing = 0.5 0.75\n\
             ElementNumberOfChannels = 3\nHeaderSize = -1\nElementDataFile = a.raw\n";

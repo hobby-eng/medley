@@ -2,14 +2,18 @@
 //! each pixel's value with its unit. A frame's own numbers, in a file of many, come before those
 //! all its frames share, and those before the file's.
 use super::{
-    BITS_ALLOCATED, Element, Elements, Header, ITEM, Items, MODALITY, MOST_ELEMENTS,
-    RESCALE_INTERCEPT, RESCALE_SLOPE, Reader, SAMPLES, Syntax, Tag, item, stored_frame, text,
-    values, walk,
+    BITS_ALLOCATED, Element, Elements, Header, ITEM, Items, MODALITY, Meant, RESCALE_INTERCEPT,
+    RESCALE_SLOPE, Reader, SAMPLES, Syntax, Tag, item, stored_frame, text, values, walk,
 };
+use crate::media::contrast::Units;
 use crate::medical::scale::{Part, Scale, Source, plausible};
 use crate::medical::values::Values;
 
 const IMAGE_TYPE: Tag = (0x0008, 0x0008);
+/// The kind of file, and those of a CT's own slices.
+const KIND: Tag = (0x0008, 0x0016);
+const CT_IMAGE: &str = "1.2.840.10008.5.1.4.1.1.2";
+const ENHANCED_CT: &str = "1.2.840.10008.5.1.4.1.1.2.1";
 const MAGNIFICATION: Tag = (0x0018, 0x1114);
 const DETECTOR_SPACING: Tag = (0x0018, 0x1164);
 const FILM_SPACING: Tag = (0x0018, 0x2010);
@@ -25,38 +29,55 @@ const REGION_EDGES: [Tag; 4] = [
 /// What a region counts across and down, and how much of it one pixel is.
 const REGION_UNITS: [Tag; 2] = [(0x0018, 0x6024), (0x0018, 0x6026)];
 const REGION_STEPS: [Tag; 2] = [(0x0018, 0x602C), (0x0018, 0x602E)];
-const SPACING: Tag = (0x0028, 0x0030);
+pub(super) const SPACING: Tag = (0x0028, 0x0030);
 const ASPECT: Tag = (0x0028, 0x0034);
 const CALIBRATION: Tag = (0x0028, 0x0A02);
 const RESCALE_TYPE: Tag = (0x0028, 0x1054);
 const PET_UNITS: Tag = (0x0054, 0x1001);
-const SHARED_GROUPS: Tag = (0x5200, 0x9229);
-const FRAME_GROUPS: Tag = (0x5200, 0x9230);
-const PIXEL_MEASURES: Tag = (0x0028, 0x9110);
+pub(super) const SHARED_GROUPS: Tag = (0x5200, 0x9229);
+pub(super) const FRAME_GROUPS: Tag = (0x5200, 0x9230);
+pub(super) const PIXEL_MEASURES: Tag = (0x0028, 0x9110);
 const TRANSFORMATION: Tag = (0x0028, 0x9145);
+const FRAME_WINDOW: Tag = (0x0028, 0x9132);
+/// What says how stored values become the ones the file means.
+const RESCALE: [Tag; 3] = [RESCALE_INTERCEPT, RESCALE_SLOPE, RESCALE_TYPE];
+
+/// The most elements of one item of a sequence kept: a frame's has a few dozen.
+const MOST_OF_ITEM: usize = 4096;
 
 /// The most pictures within one ultrasound screen looked at.
 const MOST_REGIONS: usize = 64;
 
 impl<'a> Elements<'a> {
     /// Item `n` of the sequence `tag`, from 0.
-    fn item(&self, tag: Tag, n: usize) -> Option<Elements<'a>> {
+    pub(super) fn item(&self, tag: Tag, n: usize) -> Option<Elements<'a>> {
         self.some_items(tag, n, 1).pop()
     }
 
-    /// Up to `most` items of the sequence `tag` after the first `passed`, read in one pass; of
-    /// all their elements no more than `MOST_ELEMENTS` are kept.
+    /// Up to `most` items of the sequence `tag` after the first `passed`.
     fn some_items(&self, tag: Tag, passed: usize, most: usize) -> Vec<Elements<'a>> {
         let mut found = Vec::new();
+        self.each_item(tag, passed, most, &mut |item| found.push(item));
+        found
+    }
+
+    /// Calls `each` for up to `most` items of the sequence `tag` after the first `passed`, read
+    /// in one pass; of the elements of each no more than `MOST_OF_ITEM` are kept.
+    pub(super) fn each_item(
+        &self,
+        tag: Tag,
+        passed: usize,
+        most: usize,
+        each: &mut dyn FnMut(Elements<'a>),
+    ) {
         let Some(inside) = self.items(tag) else {
-            return found;
+            return;
         };
         let mut reader = Reader {
             data: inside.data,
             at: 0,
             little: inside.little,
         };
-        let mut left = MOST_ELEMENTS;
         for n in 0..passed.saturating_add(most) {
             let mut list = Vec::new();
             let read = item(&mut reader).and_then(|length| {
@@ -66,8 +87,7 @@ impl<'a> Elements<'a> {
                     inside.explicit,
                     1,
                     &mut |element: &Element<'a>| {
-                        if n >= passed && left > 0 {
-                            left -= 1;
+                        if n >= passed && list.len() < MOST_OF_ITEM {
                             list.push(*element);
                         }
                     },
@@ -77,13 +97,12 @@ impl<'a> Elements<'a> {
                 break;
             }
             if n >= passed {
-                found.push(Elements {
+                each(Elements {
                     list,
                     little: inside.little,
                 });
             }
         }
-        found
     }
 
     /// The items of the sequence `tag`; where the file writes no types out, one of a stated
@@ -106,14 +125,23 @@ impl<'a> Elements<'a> {
     }
 
     /// Two numbers written as text: the first is down, the second across.
-    fn pair(&self, tag: Tag) -> Option<(f64, f64)> {
+    pub(super) fn pair(&self, tag: Tag) -> Option<(f64, f64)> {
         let written = text(self.value(tag)?);
         let mut numbers = written.split('\\').map(|n| n.trim().parse::<f64>());
         let (down, across) = (numbers.next()?.ok()?, numbers.next()?.ok()?);
         (plausible(down) && plausible(across)).then_some((across, down))
     }
 
-    fn four(&self, tag: Tag) -> Option<u32> {
+    pub(super) fn two(&self, tag: Tag) -> Option<u16> {
+        let two: [u8; 2] = self.value(tag)?.get(..2)?.try_into().ok()?;
+        Some(if self.little {
+            u16::from_le_bytes(two)
+        } else {
+            u16::from_be_bytes(two)
+        })
+    }
+
+    pub(super) fn four(&self, tag: Tag) -> Option<u32> {
         let four: [u8; 4] = self.value(tag)?.get(..4)?.try_into().ok()?;
         Some(if self.little {
             u32::from_le_bytes(four)
@@ -122,7 +150,7 @@ impl<'a> Elements<'a> {
         })
     }
 
-    fn eight(&self, tag: Tag) -> Option<f64> {
+    pub(super) fn eight(&self, tag: Tag) -> Option<f64> {
         let eight: [u8; 8] = self.value(tag)?.get(..8)?.try_into().ok()?;
         Some(if self.little {
             f64::from_le_bytes(eight)
@@ -141,14 +169,78 @@ impl<'a> Header<'a> {
             .or_else(|| self.values.item(SHARED_GROUPS, 0)?.item(tag, 0))
     }
 
+    /// What the file says of the values of frame `frame`: its own facts, else those of the file.
+    pub(super) fn meant(&self, frame: usize) -> Meant {
+        let own = self.group(TRANSFORMATION, frame);
+        let rescaled = own.as_ref().unwrap_or(&self.values);
+        let shown = self.group(FRAME_WINDOW, frame);
+        let shown = shown
+            .as_ref()
+            .filter(|shown| shown.window().is_some())
+            .unwrap_or(&self.values);
+        Meant {
+            rescale: rescaled.rescale(),
+            window: shown.window(),
+            curve: shown.curve(),
+            units: if self.unit(rescaled) == "HU" {
+                Units::Hounsfield
+            } else {
+                Units::Other
+            },
+        }
+    }
+
+    /// The values of a grey frame, rescaled as `own` says, else as the file does.
+    fn grey(&self, frame: usize, own: Option<&Elements<'_>>) -> Option<Values> {
+        let area = usize::from(self.rows?) * usize::from(self.columns?);
+        let samples = self.number_u16(SAMPLES).unwrap_or(1);
+        let bits = usize::from(self.number_u16(BITS_ALLOCATED).unwrap_or(8));
+        if samples != 1 || !matches!(bits, 8 | 16) || self.syntax == Syntax::Jpeg {
+            return None;
+        }
+        let (stored, _) = stored_frame(self, self.pixels.as_ref()?, frame, (area, 1, bits)).ok()?;
+        let rescaled = own.unwrap_or(&self.values);
+        let value = values(&stored, self, bits, rescaled.rescale());
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "values of 16 bits, scaled; seven digits are kept"
+        )]
+        let wide = (0..area).map(|at| value(at) as f32).collect();
+        Some(Values::wide(
+            usize::from(self.columns?),
+            wide,
+            self.unit(rescaled).into(),
+        ))
+    }
+
+    /// What the values count, rescaled as `rescaled` says; empty where the file does not say.
+    fn unit(&self, rescaled: &Elements<'_>) -> &'static str {
+        let modality = self.text(MODALITY);
+        match rescaled.text(RESCALE_TYPE).as_deref() {
+            Some("HU") => "HU",
+            // "US" stands for unspecified.
+            None | Some("US") if modality.as_deref() == Some("PT") => {
+                match self.text(PET_UNITS).as_deref() {
+                    Some("BQML") => "Bq/ml",
+                    Some("GML") => "g/ml",
+                    _ => "",
+                }
+            }
+            None if self.scanned_by_ct() => "HU",
+            _ => "",
+        }
+    }
+
     /// Whether the values are a CT scan's own, which the standard has in Hounsfield units though
     /// the file names none: not a localizer's, nor a report's or a capture's filed with a CT.
+    /// A file of the CT kind itself must name any other unit, also one made from other slices.
     fn scanned_by_ct(&self) -> bool {
         let kind = self.values.value(IMAGE_TYPE).map(text).unwrap_or_default();
         let mut kind = kind.split('\\').map(str::trim);
         let (first, third) = (kind.next(), kind.nth(1));
         self.text(MODALITY).as_deref() == Some("CT")
-            && first == Some("ORIGINAL")
+            && (first == Some("ORIGINAL")
+                || matches!(self.text(KIND).as_deref(), Some(CT_IMAGE | ENHANCED_CT)))
             && third != Some("LOCALIZER")
             && [RESCALE_SLOPE, RESCALE_INTERCEPT]
                 .iter()
@@ -253,40 +345,49 @@ pub fn scale(bytes: &[u8], frame: usize) -> Scale {
 /// where the file keeps none, as in colour or in a JPEG, whose picture is all there is.
 pub fn grey_values(bytes: &[u8], frame: usize) -> Option<Values> {
     let header = Header::read(bytes).ok()?;
-    let area = usize::from(header.rows?) * usize::from(header.columns?);
-    let samples = header.number_u16(SAMPLES).unwrap_or(1);
-    let bits = usize::from(header.number_u16(BITS_ALLOCATED).unwrap_or(8));
-    if samples != 1 || !matches!(bits, 8 | 16) || header.syntax == Syntax::Jpeg {
-        return None;
-    }
-    let (stored, _) =
-        stored_frame(&header, header.pixels.as_ref()?, frame, (area, 1, bits)).ok()?;
     let own = header.group(TRANSFORMATION, frame);
-    let rescaled = own.as_ref().unwrap_or(&header.values);
-    let value = values(&stored, &header, bits, rescaled.rescale());
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "values of 16 bits, scaled; seven digits are kept"
-    )]
-    let wide = (0..area).map(|at| value(at) as f32).collect();
-    let unit = match rescaled.text(RESCALE_TYPE).as_deref() {
-        Some("HU") => "HU",
-        // "US" stands for unspecified.
-        None | Some("US") if header.text(MODALITY).as_deref() == Some("PT") => {
-            match header.text(PET_UNITS).as_deref() {
-                Some("BQML") => "Bq/ml",
-                Some("GML") => "g/ml",
-                _ => "",
-            }
-        }
-        None if header.scanned_by_ct() => "HU",
-        _ => "",
-    };
-    Some(Values::wide(
-        usize::from(header.columns?),
-        wide,
-        unit.into(),
-    ))
+    header.grey(frame, own.as_ref())
+}
+
+/// The grey values of many frames of a file, whose header is read once for all of them.
+pub struct GreyFrames<'a> {
+    header: Header<'a>,
+    /// What each frame says of its values, and what all of them share.
+    own: Vec<Option<Elements<'a>>>,
+    shared: Option<Elements<'a>>,
+}
+
+impl<'a> GreyFrames<'a> {
+    pub fn of(bytes: &'a [u8]) -> Option<Self> {
+        let header = Header::read(bytes).ok()?;
+        let mut own = Vec::new();
+        let most = crate::media::frames::MOST;
+        header
+            .values
+            .each_item(FRAME_GROUPS, 0, most, &mut |group| {
+                // Only what tells the values, since that of every frame is kept.
+                own.push(group.item(TRANSFORMATION, 0).map(|mut own| {
+                    own.list.retain(|own| RESCALE.contains(&own.tag));
+                    own.list.truncate(2 * RESCALE.len());
+                    own.list.shrink_to_fit();
+                    own
+                }));
+            });
+        let shared = header
+            .values
+            .item(SHARED_GROUPS, 0)
+            .and_then(|group| group.item(TRANSFORMATION, 0));
+        Some(Self {
+            header,
+            own,
+            shared,
+        })
+    }
+
+    pub fn values(&self, frame: usize) -> Option<Values> {
+        let own = self.own.get(frame).and_then(Option::as_ref);
+        self.header.grey(frame, own.or(self.shared.as_ref()))
+    }
 }
 
 #[cfg(test)]
@@ -414,6 +515,59 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_shows_in_its_own_window_and_scale() {
+        use crate::media::contrast::{Contrast, Window};
+        let facts = |centre: &str, slope: &str| {
+            let mut item = sequence(
+                0x0028,
+                0x9132,
+                &[[ds(0x0028, 0x1050, centre), ds(0x0028, 0x1051, "100")].concat()],
+            );
+            item.extend(sequence(
+                0x0028,
+                0x9145,
+                &[[
+                    ds(0x0028, 0x1052, "-1000"),
+                    ds(0x0028, 0x1053, slope),
+                    element(0x0028, 0x1054, b"LO", b"HU"),
+                ]
+                .concat()],
+            ));
+            item
+        };
+        let shared = sequence(0x5200, 0x9229, &[facts("40", "1")]);
+        let own = sequence(0x5200, 0x9230, &[facts("60", "10")]);
+        let shown = |elements: &[Vec<u8>], contrast: &Contrast| {
+            let bytes = grey(elements, "MONOCHROME2");
+            super::super::decode_frame(&bytes, 0, (100, 1 << 20), contrast)
+                .unwrap()
+                .1
+                .unwrap()
+        };
+        let greys = shown(std::slice::from_ref(&shared), &Contrast::File);
+        assert_eq!(
+            (greys.window.centre, greys.range),
+            (40.0, (-1000.0, -700.0))
+        );
+        assert_eq!((greys.units, greys.named), (Units::Hounsfield, true));
+        let greys = shown(&[shared, own], &Contrast::File);
+        assert_eq!(
+            (greys.window.centre, greys.range),
+            (60.0, (-1000.0, 2000.0))
+        );
+        // A tissue's window shows a CT and no other scan.
+        let brain = Window {
+            centre: 40.0,
+            width: 80.0,
+        };
+        let tissue = Contrast::Tissue(brain);
+        let ct = shown(&[sequence(0x5200, 0x9229, &[facts("40", "1")])], &tissue);
+        assert_eq!((ct.window, ct.named), (brain, false));
+        let mri = shown(&[ds(0x0028, 0x1050, "9"), ds(0x0028, 0x1051, "7")], &tissue);
+        assert_eq!(mri.window.centre, 9.0);
+    }
+
+    #[test]
     fn an_ultrasound_measures_within_its_pictures() {
         let region = |kind: u16, unit: u16| {
             let mut item = us(0x0018, 0x6012, kind);
@@ -443,6 +597,24 @@ mod tests {
 
     #[test]
     fn values_are_given_in_the_unit_the_file_means() {
+        let made = |class: &[u8]| {
+            let bytes = grey(
+                &[
+                    element(0x0008, 0x0016, b"UI", class),
+                    element(0x0008, 0x0008, b"CS", b"DERIVED\\SECONDARY\\MPR"),
+                    ds(0x0028, 0x1052, "-1024"),
+                    ds(0x0028, 0x1053, "1"),
+                ],
+                "MONOCHROME2",
+            );
+            grey_values(&bytes, 0).unwrap().unit
+        };
+        assert_eq!(
+            made(b"1.2.840.10008.5.1.4.1.1.2\0"),
+            "HU",
+            "slices made anew"
+        );
+        assert_eq!(made(b"1.2.840.10008.5.1.4.1.1.7\0"), "", "a capture");
         let of_kind = |kind: &[u8]| {
             grey(
                 &[
@@ -477,6 +649,39 @@ mod tests {
         assert!(grey_values(&bytes, 1).is_none(), "no such frame");
         for end in 0..bytes.len() {
             let _ = grey_values(&bytes[..end], 0);
+        }
+    }
+
+    #[test]
+    fn each_of_thousands_of_frames_has_its_own_values() {
+        // Every frame says much more than its values, and doubles those of the one before it.
+        const MANY: usize = 9_000;
+        let frame = |n: usize| {
+            let own = [
+                ds(0x0028, 0x1052, "0"),
+                ds(0x0028, 0x1053, if n.is_multiple_of(2) { "1" } else { "2" }),
+                element(0x0028, 0x1054, b"LO", b"US"),
+            ]
+            .concat();
+            let more = (0..25).map(|other| us(0x0021, other, 0));
+            more.chain([sequence(0x0028, 0x9145, &[own])])
+                .collect::<Vec<_>>()
+                .concat()
+        };
+        let frames: Vec<Vec<u8>> = (0..MANY).map(frame).collect();
+        let elements = [
+            us(0x0028, 0x0002, 1),
+            element(0x0028, 0x0008, b"IS", MANY.to_string().as_bytes()),
+            us(0x0028, 0x0010, 1),
+            us(0x0028, 0x0011, 1),
+            us(0x0028, 0x0100, 16),
+            sequence(0x5200, 0x9230, &frames),
+        ];
+        let pixels = element(0x7FE0, 0x0010, b"OW", &7_u16.to_le_bytes().repeat(MANY));
+        let bytes = file("1.2.840.10008.1.2.1", &elements, pixels);
+        let all = GreyFrames::of(&bytes).unwrap();
+        for (n, wanted) in [(0, 7.0), (1, 14.0), (MANY - 2, 7.0), (MANY - 1, 14.0)] {
+            assert_eq!(all.values(n).unwrap().into_numbers(), [wanted], "frame {n}");
         }
     }
 }

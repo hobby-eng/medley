@@ -5,7 +5,7 @@ import { Theme } from "common/theme.slint";
 import { Picker, Cell } from "common/widgets.slint";
 import { Action, IconButton, Caption, Heading, Rule, Fact } from "common/browser.slint";
 import { Gallery, Filmstrip, PhotoRow, PhotoLine, LineMetrics, FolderRow } from "common/gallery.slint";
-import { MenuPanel, MenuList, MenuRows, MenuState, Choices, Command, ScrollingMenu } from "common/menus.slint";
+import { MenuButton, MenuPanel, MenuList, MenuRows, MenuState, Choices, Command, ScrollingMenu } from "common/menus.slint";
 import { Filters, FilterBar } from "filters.slint";
 import { Panels } from "common/panels.slint";
 import { Organizer } from "common/organize.slint";
@@ -215,42 +215,6 @@ component Details inherits Rectangle {
                 }
             }
         }
-    }
-}
-
-// The Sort button of the search row: it names the order, its direction and the second order, and
-// opens the Sort by menu.
-// A choice above the photos that opens its menu: Sort and Group, alike.
-component MenuButton inherits Rectangle {
-    in property <string> label;
-    in property <string> shown;
-    // The menu's number for `MenuRows.open-menu`.
-    in property <int> menu-number;
-    height: Theme.control-height;
-    min-width: Math.min(260px, choice-label.preferred-width + choice-value.preferred-width + 52px);
-    accessible-role: button;
-    accessible-label: root.label + " " + root.shown;
-    Rectangle {
-        border-radius: Theme.radius-sm;
-        background: area.pressed ? Theme.button-down : area.has-hover ? Theme.button-hover : Theme.panel2;
-        border-width: 1px;
-        border-color: Theme.edge;
-        HorizontalLayout {
-            padding-left: 10px;
-            padding-right: 8px;
-            spacing: 6px;
-            choice-label := Text { text: root.label; color: Theme.muted; font-size: 11px; vertical-alignment: center; }
-            choice-value := Text { text: root.shown; color: Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-            VerticalLayout { alignment: center; Image { width: 14px; height: 14px; source: @image-url("assets/imgIconChevronDown.svg"); } }
-        }
-        area := TouchArea { mouse-cursor: pointer; clicked => { MenuRows.open-menu(root.menu-number); menu.show(); } }
-    }
-    menu := PopupWindow {
-        x: 0;
-        y: root.height + 4px;
-        width: 240px;
-        close-policy: close-on-click-outside;
-        MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { menu.close(); MenuRows.chosen(r); } } }
     }
 }
 
@@ -528,6 +492,7 @@ export component Viewer inherits Rectangle {
                     private property <length> gap: 8px;
                     gallery := Gallery {
                         folded: root.state.folded;
+                        slideshow: root.slideshow;
                         x: 0px;
                         y: 0px;
                         width: split-area.split && Split.mode == 1 ? (split-area.width - split-area.gap) / 2 : split-area.width;
@@ -545,6 +510,7 @@ export component Viewer inherits Rectangle {
                         photo-width: root.photo-width;
                         frame: root.state.frame;
                         frames: root.state.frames;
+                        planes => { root.command(Command.three-planes); }
                         frame-step(step) => { root.command(step < 0 ? Command.previous-frame : Command.next-frame); }
                         sort: root.sort;
                         descending: root.state.descending;

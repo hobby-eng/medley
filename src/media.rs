@@ -13,6 +13,7 @@ pub mod coding;
 pub mod colour;
 pub mod compare;
 pub mod container;
+pub mod contrast;
 pub mod curves;
 pub mod dicom;
 pub mod draw;

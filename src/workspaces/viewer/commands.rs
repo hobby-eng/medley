@@ -11,8 +11,8 @@ use super::TextRecognition;
 #[cfg(feature = "translate")]
 use super::Translation;
 use super::{
-    Choices, Command, KeyRow, Main, ManualRow, Measure, MenuItem, MenuRows, MenuState, Organizer,
-    Panels, PhotoGrid, PixelInfo, Split, System, Theme,
+    Choices, Command, Frames, KeyRow, Main, ManualRow, Measure, MenuItem, MenuRows, MenuState,
+    Organizer, Panels, PhotoGrid, PixelInfo, ScanContrast, Split, System, Theme,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -206,6 +206,19 @@ struct Situation {
     pixel_info: bool,
     /// Measure's tools are over the photo.
     measure: bool,
+    /// The photo's frames play when asked to, and whether they do now.
+    plays: bool,
+    playing: bool,
+    /// The photo is a grey scan, whether its values are Hounsfield units, which choice of
+    /// contrast shows it, and whether dragging turns that.
+    scan: bool,
+    /// It is of a body that can be cut in three planes.
+    body: bool,
+    hounsfield: bool,
+    #[cfg(feature = "medical")]
+    contrast: i32,
+    #[cfg(feature = "medical")]
+    contrast_drag: bool,
     /// Split view: 0 one gallery, 1 side by side, 2 top and bottom; and whether its second side
     /// shows another folder than the main side, which photos can go to.
     split: i32,
@@ -216,6 +229,7 @@ impl Situation {
     fn read(ui: &Main) -> Self {
         let panels = ui.global::<Panels>();
         let system = ui.global::<System>();
+        let contrast = ui.global::<ScanContrast>();
         Self {
             state: ui.get_menu_state(),
             music: ui.global::<Organizer>().get_music_shelf(),
@@ -242,6 +256,15 @@ impl Situation {
             grid_size: ui.global::<PhotoGrid>().get_size(),
             pixel_info: ui.global::<PixelInfo>().get_on(),
             measure: ui.global::<Measure>().get_on(),
+            plays: ui.global::<Frames>().get_motion() > 0,
+            playing: ui.global::<Frames>().get_playing(),
+            scan: contrast.get_available(),
+            body: contrast.get_body(),
+            hounsfield: contrast.get_hounsfield(),
+            #[cfg(feature = "medical")]
+            contrast: contrast.get_chosen(),
+            #[cfg(feature = "medical")]
+            contrast_drag: contrast.get_dragging(),
             split: ui.global::<Split>().get_mode(),
             split_take: ui.global::<Split>().get_can_take(),
             grid_range: (
@@ -323,6 +346,16 @@ fn fits(e: &Entry, s: &Situation) -> bool {
         Command::RecognizeText => matches!(file, File::Photo | File::Pdf),
         Command::CompressPdf | Command::PdfPages => file == File::Pdf,
         Command::PhotosPdf | Command::Measure => file == File::Photo,
+        // Only a grey scan has values to bring into view, and only a CT's mean tissues.
+        Command::ScanContrast
+        | Command::ContrastFile
+        | Command::ContrastWhole
+        | Command::ContrastDrag => file == File::Photo && s.scan,
+        Command::ContrastBone
+        | Command::ContrastLung
+        | Command::ContrastBrain
+        | Command::ContrastSoft => file == File::Photo && s.scan && s.hounsfield,
+        Command::ThreePlanes => file == File::Photo && s.body,
         // A video's face is looked for in the frame shown.
         #[cfg(feature = "faces")]
         Command::FindFace => matches!(file, File::Photo | File::Video),
@@ -875,7 +908,7 @@ fn key(ui: &Main, text: &str, mods: keys::Mods) -> bool {
 
 /// The slots the window opens by number: 1 to 7 the menus of the menu bar, 8 a photo's menu,
 /// 9 an album's, 10 a collection's, 11 the sort choices beside the search field, 12 the title's
-/// menu. The numbers are written once more in `MenuRows` (ui/common/menus.slint).
+/// menu, 13 the group choices, 14 a scan's contrast. The numbers are written once more in `MenuRows` (ui/common/menus.slint).
 fn slot(number: i32) -> Option<Slot> {
     Some(match number {
         1 => Slot::Menu(Menu::File),
@@ -891,6 +924,7 @@ fn slot(number: i32) -> Option<Slot> {
         11 => Slot::Sub(Command::SortBy),
         12 => Slot::Title,
         13 => Slot::Sub(Command::GroupBy),
+        14 => Slot::Sub(Command::ScanContrast),
         _ => return None,
     })
 }

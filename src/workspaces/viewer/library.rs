@@ -7,7 +7,10 @@ mod books;
 mod browse;
 mod canvas;
 mod catalogue;
+mod cine;
 mod commands;
+#[cfg(feature = "medical")]
+mod contrast;
 pub(super) use commands::offer_fonts;
 #[cfg(test)]
 pub(super) use commands::{adjust_of, levels_of};
@@ -37,6 +40,8 @@ mod order;
 mod organize;
 mod pdf_pictures;
 mod pixels;
+#[cfg(feature = "medical")]
+mod planes;
 mod printing;
 mod relocate;
 mod residency;
@@ -99,6 +104,16 @@ struct Library {
     photo_size: Option<(u32, u32)>,
     /// The frame or page of the selected photo shown, from 0, and how many it has.
     frames: (usize, usize),
+    /// The frames that play now.
+    cine: Option<cine::Cine>,
+    /// The person stopped the frames of the photo that shows: they do not start by themselves.
+    stopped: bool,
+    /// How scans show their greys.
+    #[cfg(feature = "medical")]
+    contrast: contrast::State,
+    /// View → Three planes, while they show.
+    #[cfg(feature = "medical")]
+    planes: Option<planes::Open>,
     items: Catalogue,
     /// The shown photos in order, as positions in `items`.
     visible: Vec<usize>,
@@ -216,6 +231,10 @@ struct Library {
 impl Library {
     /// Hands a request to the image worker; false, and said, when the worker has stopped.
     fn send(&self, ui: &Main, request: Request) -> bool {
+        // What works on the frame that shows has the worker read that one first.
+        if request.of_the_frame() {
+            self.settle_frames(ui);
+        }
         let sent = self.requests.send(request).is_ok();
         if !sent {
             ui.set_browser_status("The image worker stopped.".into());
@@ -314,9 +333,7 @@ impl Library {
         }
         self.selected = path;
         // Another file starts at its first frame; its own count comes with its picture.
-        self.frames = (0, 1);
-        ui.set_photo_frame(0);
-        ui.set_photo_frames(1);
+        self.no_frames(ui);
         self.chosen = interactive;
         self.preview_ready = false;
         self.preview_pixels = None;
@@ -648,20 +665,13 @@ impl Library {
             Event::Facts(g, facts) if g == self.scan_id() => self.take_facts(ui, facts),
             Event::Thumbnail(thumb) => self.take_thumbnail(ui, *thumb),
             Event::Unreadable(number, path, error) => self.unreadable(ui, number, &path, error),
-            Event::Frames(g, frame, frames, content) if g == selection => {
-                self.frames = (frame, frames);
-                ui.set_photo_frame(i32::try_from(frame).unwrap_or(0));
-                ui.set_photo_frames(i32::try_from(frames).unwrap_or(1));
-                #[cfg(feature = "medical")]
-                self.measure_frame(ui, frame, content);
-                #[cfg(not(feature = "medical"))]
-                let _ = content;
-            }
+            Event::Frames(g, frames) if g == selection => self.show_frames(ui, *frames),
             #[cfg(feature = "medical")]
             Event::Gauge(g, frame, gauge) if g == selection => self.gauged(ui, frame, gauge),
             Event::FrameFailed(g) if g == selection => {
                 self.frames.0 = usize::try_from(ui.get_photo_frame()).unwrap_or(0);
             }
+            Event::FrameKept(g, frame) if g == selection => self.frame_kept(ui, frame),
             Event::Native(g, native, (width, height)) if g == selection => {
                 ui.set_browser_native_preview(native);
                 ui.set_photo_width(i32::try_from(width).unwrap_or(i32::MAX));
@@ -691,6 +701,8 @@ impl Library {
                 self.event(ui, Event::Preview(g, turning::turned(pixels, turn), true));
             }
             Event::Preview(g, pixels, original) if g == selection => {
+                // A frame that plays by now is newer than one the worker was given before.
+                let original = original && !self.cine.as_ref().is_some_and(cine::Cine::shows);
                 if original {
                     self.preview_pixels = Some(pixels.clone());
                     pixels::forget(ui);
@@ -709,6 +721,7 @@ impl Library {
                     let text = session::Change::Text(commands::text_mark(ui));
                     self.send(ui, Request::Edit(selection, text));
                 }
+                self.frame_edited(ui);
             }
             Event::Looks(g, looks) if g == selection => commands::show_looks(ui, looks),
             Event::Picked(g, rgb) if g == selection => commands::picked(ui, self, rgb),
@@ -1038,6 +1051,12 @@ pub(super) fn wire(
         preview_pixels: None,
         photo_size: None,
         frames: (0, 1),
+        cine: None,
+        stopped: false,
+        #[cfg(feature = "medical")]
+        contrast: contrast::State::default(),
+        #[cfg(feature = "medical")]
+        planes: None,
         items: Catalogue::default(),
         visible: Vec::new(),
         position: Vec::new(),
@@ -1110,6 +1129,11 @@ pub(super) fn wire(
     commands::wire(ui, &state);
     actions::wire(ui, &state);
     selection::wire(ui, &state);
+    cine::wire(ui, &state);
+    #[cfg(feature = "medical")]
+    contrast::wire(ui, &state);
+    #[cfg(feature = "medical")]
+    planes::wire(ui, &state);
     info::wire(ui);
     share::wire(ui, &state);
     printing::wire(ui, &state);
@@ -1370,10 +1394,12 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_preview_place_changed(move || {
         if let Some(ui) = weak.upgrade()
-            && let Ok(s) = library.try_borrow()
-            && !s.preview_ready
+            && let Ok(mut s) = library.try_borrow_mut()
         {
-            s.show_stand_in(&ui);
+            if !s.preview_ready {
+                s.show_stand_in(&ui);
+            }
+            s.move_at_once(&ui);
         }
     });
     let (weak, library) = (ui.as_weak(), state.clone());

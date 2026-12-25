@@ -1,8 +1,11 @@
 //! View: how the photos show (view, sort, groups, zoom), full screen and the slideshow, the bars
 //! and panels, the filters and the theme.
+#[cfg(feature = "medical")]
+use super::ScanContrast;
 use super::keys::{Key, ctrl, ctrl_shift, plain};
 use super::{
-    Command, Entry, Help, Main, Organizer, PhotoGrid, Situation, Theme, in_viewer, viewer_photo,
+    Command, Entry, Frames, Help, Main, Organizer, PhotoGrid, Situation, Theme, in_viewer,
+    viewer_photo,
 };
 use slint::ComponentHandle;
 
@@ -188,6 +191,26 @@ macro_rules! theme {
             checked: |s| s.state.theme == $v,
             run: |ui, _| ui.global::<Theme>().set_v($v),
             help: Help::With(Command::Theme),
+            ..Entry::new(Command::$command, $title)
+        }
+    };
+}
+
+/// A grey scan shows large, or in three planes.
+#[cfg(feature = "medical")]
+fn scan_shows(s: &super::Situation) -> bool {
+    s.scan && (viewer_photo(s) && s.large() || s.state.workspace == 4)
+}
+
+/// One contrast of a grey scan, as `ScanContrast.chosen` numbers it.
+#[cfg(feature = "medical")]
+macro_rules! contrast {
+    ($command:ident, $title:literal, $number:literal) => {
+        Entry {
+            enabled: scan_shows,
+            checked: |s| s.contrast == $number,
+            run: |ui, _| ui.global::<ScanContrast>().invoke_choose($number),
+            help: Help::With(Command::ScanContrast),
             ..Entry::new(Command::$command, $title)
         }
     };
@@ -762,7 +785,9 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         keys: &[plain(Key::PageUp)],
-        enabled: |s| viewer_photo(s) && s.large() && s.state.frames > 1 && s.state.frame > 0,
+        enabled: |s| {
+            viewer_photo(s) && s.large() && s.state.frames > 1 && (s.state.frame > 0 || s.playing)
+        },
         run: |ui, _| ui.invoke_frame_step(-1),
         help: Help::Text(
             "View, Previous frame (Page Up) and Next frame (Page Down) step through a picture \
@@ -776,10 +801,90 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         keys: &[plain(Key::PageDown)],
-        enabled: |s| viewer_photo(s) && s.large() && s.state.frame + 1 < s.state.frames,
+        enabled: |s| {
+            viewer_photo(s) && s.large() && (s.state.frame + 1 < s.state.frames || s.playing)
+        },
         run: |ui, _| ui.invoke_frame_step(1),
         help: Help::With(Command::PreviousFrame),
         ..Entry::new(Command::NextFrame, "Next frame")
+    },
+    Entry {
+        enabled: |s| viewer_photo(s) && s.large() && s.plays && !s.measure,
+        checked: |s| s.playing,
+        run: |ui, _| ui.global::<Frames>().invoke_toggle(),
+        help: Help::Text(
+            "View, Play frames (Space, or the button over the photo) plays an animated GIF, PNG \
+             or WebP at its own pace, and the frames of a DICOM file or the slices of a medical \
+             volume round and round; again it stops at the frame that shows. The wheel over a \
+             fitted photo of many frames steps through them. An animation moves as soon as it \
+             shows large, unless Settings, Animated GIF, PNG and WebP says to wait for Play. A \
+             frame with edits that are not saved stays until they are saved or undone.",
+        ),
+        ..Entry::new(Command::PlayFrames, "Play frames")
+    },
+    #[cfg(feature = "medical")]
+    Entry {
+        enabled: scan_shows,
+        help: Help::Text(
+            "View, Scan contrast (and Contrast over the photo) sets which values of a grey scan \
+             show as black and which as white: a DICOM file's, NIfTI, NRRD or MetaImage. As the \
+             file says uses the file's own window, or, where it names none, the values it holds; \
+             Whole range goes from the lowest value of the frame to the highest. A CT, whose \
+             values are Hounsfield units, also has the usual windows by centre and width: Bone \
+             400 / 1800, Lung -600 / 1500, Brain 40 / 80 and Soft tissue 50 / 400; the one \
+             chosen stays for every CT looked at next. Turn by dragging sets the contrast by \
+             hand for the scans of one series: down is brighter, to the right softer, and a \
+             double click goes back to the file's. The file and its values stay as they are; \
+             Save a copy… keeps the picture as it shows. Medley is a viewer, not a medical \
+             device: do not use it for diagnosis.",
+        ),
+        ..Entry::submenu(Command::ScanContrast, "Scan contrast")
+    },
+    #[cfg(feature = "medical")]
+    contrast!(ContrastFile, "As the file says", 0),
+    #[cfg(feature = "medical")]
+    contrast!(ContrastWhole, "Whole range", 1),
+    #[cfg(feature = "medical")]
+    contrast!(ContrastBone, "Bone", 2),
+    #[cfg(feature = "medical")]
+    contrast!(ContrastLung, "Lung", 3),
+    #[cfg(feature = "medical")]
+    contrast!(ContrastBrain, "Brain", 4),
+    #[cfg(feature = "medical")]
+    contrast!(ContrastSoft, "Soft tissue", 5),
+    #[cfg(feature = "medical")]
+    Entry {
+        enabled: scan_shows,
+        checked: |s| s.contrast_drag,
+        run: |ui, s| ui.global::<ScanContrast>().set_dragging(!s.contrast_drag),
+        help: Help::With(Command::ScanContrast),
+        ..Entry::new(Command::ContrastDrag, "Turn by dragging")
+    },
+    #[cfg(feature = "medical")]
+    Entry {
+        enabled: |s| viewer_photo(s) && s.body,
+        run: |ui, _| ui.global::<super::super::Planes>().invoke_open(),
+        help: Help::Text(
+            "View, Three planes (and the cube over the photo) cuts a scan of many slices from \
+             below, from the front and from the side: a NIfTI, NRRD or MetaImage volume, a \
+             DICOM file whose frames lie in the body, or the files of a DICOM series in the \
+             folder of the one chosen, put in order by the places they name. The planes meet at \
+             one place: click or drag in a view to move it, and turn the wheel, or press the \
+             arrow up or down or Page Up or Page Down, to go through the slices of a view. One \
+             slice shows a single one; Brightest (MIP), Darkest and Average bring together what \
+             lies within the thickness set beside them. Seen through looks at the whole scan \
+             the same way from any side: drag it, or press Space to turn it round and round. \
+             The letters are the patient's sides: R and L right and left, A and P front and \
+             back, S and I head and feet; they show only where the file says them. The value \
+             where the planes meet stands above, and Scan contrast works as over the photo. A \
+             double click, or 1 to 4, shows one view alone, X hides the lines, and Esc goes \
+             back. Save this picture… and Save all… ask where a PNG goes. A volume that needs \
+             more than 512 MB is shown smaller across its slices. Of several slices at one place, \
+             as in a series in time, those that belong with the one chosen show. What is odd \
+             about a scan, such as slices missing or at uneven steps, is said below. \
+             Medley is a viewer, not a medical device: do not use it for diagnosis.",
+        ),
+        ..Entry::new(Command::ThreePlanes, "Three planes")
     },
     Entry {
         enabled: |s| s.viewer() && s.state.filtered,

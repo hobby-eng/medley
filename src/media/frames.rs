@@ -2,9 +2,13 @@
 //! an animated WebP, and a DICOM file's frames. `count` says how many from the file's own
 //! structure, decoding nothing; `decode` gives one of them as Medley shows it, the first as any
 //! other picture. A frame of an animation is shown whole, as the animation draws it by then.
+pub mod play;
+
+use super::contrast::{Contrast, Greys};
 use image::codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder};
 use image::{AnimationDecoder, DynamicImage, ImageDecoder};
 use std::io::Cursor;
+use std::sync::Arc;
 
 /// The most frames Medley counts and steps through in one file.
 pub const MOST: usize = 10_000;
@@ -71,24 +75,83 @@ pub fn layout(path: &std::path::Path, bytes: &[u8]) -> (usize, usize) {
     (0, count(bytes))
 }
 
-/// Frame `frame` of the file at `path`, from 0, with the bytes it was decoded from: a medical
-/// volume's slice as PNG, else the file's frame within `side` and `memory`.
+/// Whether the file is named as a scan, whose greys a window sets.
+pub fn is_scan(path: &std::path::Path) -> bool {
+    is_volume(path)
+        || crate::files::extension_of(path)
+            .is_some_and(|extension| super::dicom::EXTENSIONS.contains(&extension.as_str()))
+}
+
+/// A frame of a file as it is shown.
+pub struct Frame {
+    /// What it was decoded from: a medical volume's slice as PNG, else the file's own bytes.
+    pub bytes: Arc<Vec<u8>>,
+    pub image: DynamicImage,
+    /// What a grey scan's window came to.
+    pub greys: Option<Greys>,
+}
+
+/// Frame `frame` of the file at `path`, from 0, within `side` and `memory`, a scan's greys in
+/// the window `contrast` asks for; `known` are the file's bytes where they were read before.
 pub fn read(
     path: &std::path::Path,
     frame: usize,
-    side: u32,
-    memory: u64,
+    known: Option<Arc<Vec<u8>>>,
+    limits: (u32, u64),
+    contrast: &Contrast,
     still: &dyn Fn() -> bool,
-) -> Result<(Vec<u8>, DynamicImage), String> {
+) -> Result<Frame, String> {
     #[cfg(feature = "medical")]
     if crate::medical::is_volume(path) {
-        let bytes = crate::medical::slice(path, frame, still)?;
-        let image = super::picture::decode(&bytes, side, memory)?;
-        return Ok((bytes, image));
+        let (image, greys) = crate::medical::slice(path, frame, contrast, still)?;
+        return Ok(Frame {
+            bytes: png_of(&image)?,
+            image,
+            greys,
+        });
     }
-    let bytes = super::picture::read(path)?;
-    let image = decode(&bytes, frame, side, memory, still)?;
-    Ok((bytes, image))
+    let bytes = match known {
+        Some(bytes) => bytes,
+        None => Arc::new(super::picture::read_frames(path)?),
+    };
+    let (image, greys) = decode(&bytes, frame, limits, contrast, still)?;
+    Ok(Frame {
+        bytes,
+        image,
+        greys,
+    })
+}
+
+/// A frame drawn already, `image` upright as it shows, for work on that very one; `known` are the
+/// file's bytes where they were read before.
+pub fn drawn_before(
+    path: &std::path::Path,
+    known: Option<Arc<Vec<u8>>>,
+    image: DynamicImage,
+    greys: Option<Greys>,
+) -> Result<Frame, String> {
+    let bytes = if is_volume(path) {
+        png_of(&image)?
+    } else {
+        match known {
+            Some(bytes) => bytes,
+            None => Arc::new(super::picture::read_frames(path)?),
+        }
+    };
+    Ok(Frame {
+        bytes,
+        image,
+        greys,
+    })
+}
+
+/// A medical volume's slice as the bytes of a picture, for all that looks at a photo's.
+fn png_of(image: &DynamicImage) -> Result<Arc<Vec<u8>>, String> {
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok(Arc::new(png))
 }
 
 /// The most pixels the frames before one may cost to draw, so that a crafted animation of
@@ -96,8 +159,23 @@ pub fn read(
 const MOST_WORK: u64 = 1 << 31;
 
 /// Frame `frame` of the picture, from 0, at most `side` pixels each way and `memory` bytes while
-/// decoding; `still` is asked before each frame drawn and stops the drawing when it says no.
+/// decoding, a DICOM file's in the window `contrast` asks for; `still` is asked before each frame
+/// drawn and stops the drawing when it says no.
 pub fn decode(
+    bytes: &[u8],
+    frame: usize,
+    (side, memory): (u32, u64),
+    contrast: &Contrast,
+    still: &dyn Fn() -> bool,
+) -> Result<(DynamicImage, Option<Greys>), String> {
+    if super::dicom::is_dicom(bytes) {
+        return super::dicom::decode_frame(bytes, frame, (side, memory), contrast);
+    }
+    drawn(bytes, frame, side, memory, still).map(|image| (image, None))
+}
+
+/// Frame `frame` of an animation or a page of a document.
+fn drawn(
     bytes: &[u8],
     frame: usize,
     side: u32,
@@ -172,9 +250,6 @@ pub fn decode(
     if matches!(bytes.get(..4), Some(b"II*\0" | b"MM\0*")) {
         return tiff_page(bytes, frame, side, memory);
     }
-    if super::dicom::is_dicom(bytes) {
-        return super::dicom::decode_frame(bytes, frame, side, memory);
-    }
     Err("The picture has one frame.".into())
 }
 
@@ -248,6 +323,13 @@ fn apng_layout(bytes: &[u8]) -> (usize, usize) {
 
 /// The frames an animated WebP holds: its ANMF chunks.
 fn webp_frames(bytes: &[u8]) -> usize {
+    // What follows the length the file states for itself is no part of the picture.
+    let stated = bytes
+        .get(4..8)
+        .and_then(|length| length.try_into().ok())
+        .and_then(|length| usize::try_from(u32::from_le_bytes(length)).ok())
+        .map_or(bytes.len(), |length| length.saturating_add(8));
+    let bytes = &bytes[..stated.min(bytes.len())];
     let mut at = 12;
     let mut frames = 0;
     while let Some(header) = bytes.get(at..at + 8) {
@@ -410,15 +492,15 @@ mod tests {
             }
         }
         assert_eq!(count(&bytes), 3);
-        let third = decode(&bytes, 2, 100, 1 << 20, &|| true)?.to_rgba8();
+        let third = drawn(&bytes, 2, 100, 1 << 20, &|| true)?.to_rgba8();
         assert!(
             third.get_pixel(0, 0).0[0] > 200,
             "{:?}",
             third.get_pixel(0, 0)
         );
-        assert!(decode(&bytes, 5, 100, 1 << 20, &|| true).is_err());
+        assert!(drawn(&bytes, 5, 100, 1 << 20, &|| true).is_err());
         assert!(
-            decode(&bytes, 1, 100, 1 << 20, &|| false).is_err(),
+            drawn(&bytes, 1, 100, 1 << 20, &|| false).is_err(),
             "stopped"
         );
         Ok(())
@@ -439,14 +521,14 @@ mod tests {
         }
         assert_eq!(count(&bytes), 2);
         assert_eq!(
-            decode(&bytes, 1, 100, 1 << 20, &|| true)?
+            drawn(&bytes, 1, 100, 1 << 20, &|| true)?
                 .to_rgb8()
                 .get_pixel(0, 0)
                 .0,
             [200; 3]
         );
         assert_eq!(
-            decode(&bytes, 0, 100, 1 << 20, &|| true)?
+            drawn(&bytes, 0, 100, 1 << 20, &|| true)?
                 .to_rgb8()
                 .get_pixel(0, 0)
                 .0,
@@ -508,12 +590,12 @@ mod tests {
     fn a_fax_page_shows_black_on_white() -> Result<(), String> {
         let bytes = fax_pages();
         assert_eq!(count(&bytes), 2);
-        let second = decode(&bytes, 1, 100, 1 << 20, &|| true)?.to_luma8();
+        let second = drawn(&bytes, 1, 100, 1 << 20, &|| true)?.to_luma8();
         assert_eq!(
             (second.get_pixel(0, 0).0, second.get_pixel(1, 0).0),
             ([0], [255])
         );
-        let first = decode(&bytes, 0, 100, 1 << 20, &|| true)?.to_luma8();
+        let first = drawn(&bytes, 0, 100, 1 << 20, &|| true)?.to_luma8();
         assert_eq!(first.as_raw(), second.as_raw(), "every page alike");
         Ok(())
     }
@@ -527,6 +609,18 @@ mod tests {
         assert_eq!(count(&png), 1);
         assert_eq!(count(b"GIF89a"), 1);
         assert_eq!(count(b"nothing"), 1);
+        // Frames past the end a WebP states are none of its own.
+        let frame = [&b"ANMF"[..], &2_u32.to_le_bytes(), &[0; 2]].concat();
+        let animated = [
+            &b"RIFF"[..],
+            &24_u32.to_le_bytes(),
+            b"WEBP",
+            &frame,
+            &frame,
+            &frame,
+        ]
+        .concat();
+        assert_eq!(count(&animated), 2);
         Ok(())
     }
 }

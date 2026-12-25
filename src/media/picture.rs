@@ -67,6 +67,18 @@ pub fn read(path: &std::path::Path) -> Result<Vec<u8>, String> {
     crate::files::read_preview(path)
 }
 
+/// How much of a DICOM file of many frames is read for all of them.
+pub const MOST_OF_FRAMES: u64 = 512 * 1024 * 1024;
+
+/// The bytes `read` gives, and of a DICOM file those of all its frames, where it is looked at
+/// closer than for the first of them.
+pub fn read_frames(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    if is_dicom_name(path) {
+        return crate::files::read_head(path, MOST_OF_FRAMES);
+    }
+    read(path)
+}
+
 /// Whether the path names a DICOM file.
 fn is_dicom_name(path: &std::path::Path) -> bool {
     crate::files::extension_of(path)

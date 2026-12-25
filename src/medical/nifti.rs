@@ -1,5 +1,6 @@
 //! NIfTI-1 and NIfTI-2 volumes in one file, `.nii`, or gzipped, `.nii.gz`: the header at the
 //! start, the values from `vox_offset`.
+use super::axes::{Axes, Direction, unit};
 use super::scale::{Scale, Source};
 use super::volume::{Packing, Volume, Voxel};
 use std::io::Read;
@@ -155,7 +156,41 @@ fn parse(bytes: &[u8], path: &Path, packing: Packing) -> Result<Volume, String> 
         _ => (1.0, Source::Unnamed),
     };
     let size_of = |axis: usize| float(sizes + wide * axis, wide).map(|size| size.abs() * by);
-    let scale = Scale::whole((size_of(1)?, size_of(2)?), source).unwrap_or_default();
+    let steps = [size_of(1)?, size_of(2)?, size_of(3)?];
+    let scale = Scale::whole((steps[0], steps[1]), source).unwrap_or_default();
+    // Where the axes go: by three rows of a matrix, else by a turn given as a quaternion.
+    let (codes, code_width, turn, rows) = if two {
+        (344, 4, 352, 400)
+    } else {
+        (252, 2, 256, 280)
+    };
+    let (turned, mapped) = (int(codes, code_width), int(codes + code_width, code_width));
+    let row = |n: usize| -> Option<[f64; 3]> {
+        let at = rows + 4 * wide * n;
+        let mut row = [0.0; 3];
+        for (axis, value) in row.iter_mut().enumerate() {
+            *value = float(at + wide * axis, wide).ok()? * by;
+        }
+        Some(row)
+    };
+    let by_matrix = || {
+        let (x, y, z) = (row(0)?, row(1)?, row(2)?);
+        Axes::of_steps(std::array::from_fn(|axis| [-x[axis], -y[axis], z[axis]]))
+    };
+    let by_turn = || {
+        let part = |n: usize| float(turn + wide * n, wide).ok();
+        let mirrored = float(sizes, wide).ok()? < 0.0;
+        Some(Axes::sized(
+            steps,
+            Some(ways([part(0)?, part(1)?, part(2)?], mirrored)?),
+        ))
+    };
+    let axes = mapped
+        .is_ok_and(|code| code > 0)
+        .then(by_matrix)
+        .flatten()
+        .or_else(|| turned.is_ok_and(|code| code > 0).then(by_turn).flatten())
+        .unwrap_or_else(|| Axes::sized(steps, None));
     Ok(Volume {
         size,
         voxel,
@@ -174,7 +209,40 @@ fn parse(bytes: &[u8], path: &Path, packing: Packing) -> Result<Volume, String> 
         packing,
         upward: true,
         scale,
+        axes,
     })
+}
+
+/// Where the axes go by the turn NIfTI keeps as the last three parts of a quaternion, the third
+/// axis the other way where `mirrored`. NIfTI counts towards the right and the front.
+fn ways([b, c, d]: [f64; 3], mirrored: bool) -> Option<[Direction; 3]> {
+    let rest = 1.0 - (b * b + c * c + d * d);
+    // A little below nothing is how the numbers are rounded.
+    let a = if rest > -1e-4 {
+        rest.max(0.0).sqrt()
+    } else {
+        return None;
+    };
+    let z = if mirrored { -1.0 } else { 1.0 };
+    let ways = [
+        [
+            a * a + b * b - c * c - d * d,
+            2.0 * (b * c + a * d),
+            2.0 * (b * d - a * c),
+        ],
+        [
+            2.0 * (b * c - a * d),
+            a * a + c * c - b * b - d * d,
+            2.0 * (c * d + a * b),
+        ],
+        [
+            2.0 * (b * d + a * c) * z,
+            2.0 * (c * d - a * b) * z,
+            (a * a + d * d - c * c - b * b) * z,
+        ],
+    ];
+    let [x, y, z] = ways.map(|[right, front, head]| unit([-right, -front, head]));
+    Some([x?, y?, z?])
 }
 
 #[cfg(test)]
@@ -220,6 +288,13 @@ pub(super) mod tests {
         sized[123] = 1 | 8;
         assert_eq!(scale(&sized).pixel, Some((250.0, 500.0)));
         assert_eq!(scale(&sized).source, Source::File);
+        assert_eq!(
+            parse(&sized, Path::new("a.nii"), Packing::Raw)
+                .unwrap()
+                .axes,
+            Axes::default(),
+            "no size of a slice"
+        );
         let mut scaled = bytes.clone();
         scaled[112..116].copy_from_slice(&2f32.to_le_bytes());
         scaled[116..120].copy_from_slice(&(-1024f32).to_le_bytes());
@@ -235,6 +310,50 @@ pub(super) mod tests {
         complex[70..72].copy_from_slice(&32i16.to_le_bytes());
         assert!(parse(&complex, Path::new("a.nii"), Packing::Raw).is_err());
         assert!(parse(b"not a header", Path::new("a.nii"), Packing::Raw).is_err());
+    }
+
+    #[test]
+    fn a_nifti_file_says_where_its_axes_go() {
+        let put = |bytes: &mut [u8], at: usize, value: f32| {
+            bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        };
+        let axes = |bytes: &[u8]| parse(bytes, Path::new("a.nii"), Packing::Raw).unwrap().axes;
+        let mut bytes = header([4, 3, 5]);
+        for (n, size) in [1.0, 1.0, 2.0, 3.0].into_iter().enumerate() {
+            put(&mut bytes, 76 + 4 * n, size);
+        }
+        let plain = axes(&bytes);
+        assert_eq!((plain.steps, plain.towards), ([1.0, 2.0, 3.0], None));
+        // No turn at all: to the right, the front and the head.
+        let mut turned = bytes.clone();
+        turned[252] = 1;
+        assert_eq!(axes(&turned).laid(true), [(0, true), (1, true), (2, false)]);
+        put(&mut turned, 76, -1.0);
+        assert_eq!(axes(&turned).laid(true), [(0, true), (1, true), (2, true)]);
+        // Half a turn about the head: to the left and the back.
+        put(&mut turned, 76, 1.0);
+        put(&mut turned, 264, 1.0);
+        assert_eq!(
+            axes(&turned).laid(true),
+            [(0, false), (1, false), (2, false)]
+        );
+        // The matrix comes first: rows to the back, columns to the head, slices to the right.
+        turned[254] = 1;
+        for (n, value) in [
+            0.0, 0.0, 3.0, 9.0, //
+            -1.0, 0.0, 0.0, 9.0, //
+            0.0, 2.0, 0.0, 9.0,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            put(&mut turned, 280 + 4 * n, value);
+        }
+        let mapped = axes(&turned);
+        assert_eq!(mapped.steps, [1.0, 2.0, 3.0]);
+        assert_eq!(mapped.laid(true), [(2, true), (0, false), (1, false)]);
+        // A quaternion longer than one is none.
+        assert_eq!(ways([1.0, 1.0, 0.0], false), None);
     }
 
     #[test]

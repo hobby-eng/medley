@@ -464,7 +464,6 @@ impl Session {
         self
     }
 
-    #[cfg(feature = "medical")]
     pub fn frame(&self) -> usize {
         self.frame
     }
@@ -565,6 +564,16 @@ impl Session {
     /// The file being edited.
     pub fn path(&self) -> &std::path::Path {
         &self.path
+    }
+
+    /// The file's bytes as they were read.
+    pub fn bytes(&self) -> Arc<Vec<u8>> {
+        self.bytes.clone()
+    }
+
+    /// Whether it is of the file at `path` as that is now, by its stamp.
+    pub fn is_of(&self, path: &std::path::Path, stamp: Option<&super::io::Stamp>) -> bool {
+        self.path == path && stamp.is_some() && self.stamp.as_ref() == stamp
     }
 
     fn full(&self) -> (u32, u32) {

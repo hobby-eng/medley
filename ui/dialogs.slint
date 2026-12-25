@@ -547,6 +547,8 @@ export component SettingsDialog inherits DialogFrame {
     in-out property <bool> ask-replace;
     callback trash-switched();
     callback replace-switched();
+    in-out property <bool> play-animations;
+    callback animations-switched();
     // Browse → Map's background from OpenStreetMap; shown when this Medley can go online.
     in-out property <bool> map-tiles;
     in property <bool> map-online-built;
@@ -634,6 +636,14 @@ export component SettingsDialog inherits DialogFrame {
             changed => { root.ask-replace = self.current == 0; root.replace-switched(); }
             accessible-role: list;
             accessible-label: "Save over the original";
+        }
+        Caption { text: "Animated GIF, PNG and WebP"; height: 16px; font-size: 11px; }
+        Seg {
+            items: ["Move at once", "Wait for Play"];
+            current: root.play-animations ? 0 : 1;
+            changed => { root.play-animations = self.current == 0; root.animations-switched(); }
+            accessible-role: list;
+            accessible-label: "Animated GIF, PNG and WebP";
         }
         if root.map-online-built: Caption { text: "Map"; height: 16px; font-size: 11px; }
         if root.map-online-built: Seg {

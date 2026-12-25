@@ -1,8 +1,10 @@
 //! A volume of slices as the medical formats hold one: its size, the type of its values and where
 //! they lie, and one slice of it as a picture, its values brought into view by a window shared by
 //! every slice of the volume.
+use super::axes::Axes;
 use super::scale::Scale;
 use super::values::Values;
+use crate::media::contrast::{Contrast, Greys, Units, Window};
 use image::{DynamicImage, GrayImage, RgbImage};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -98,6 +100,8 @@ pub struct Volume {
     pub upward: bool,
     /// How large a value of a slice is in the body.
     pub scale: Scale,
+    /// How its rows, columns and slices lie in the body.
+    pub axes: Axes,
 }
 
 /// The largest volume Medley reads slices of: its values, as many bytes as they take; a packed
@@ -183,35 +187,53 @@ impl Volume {
                 Err("The file ends before that slice.".into())
             };
         }
-        let label = crate::files::label(&self.data);
-        let error = |e: std::io::Error| format!("{label}: {e}");
+        let mut unpacked = self.unpacked()?;
+        self.pass(&mut unpacked, skip, still)?;
+        let mut bytes = vec![0; length];
+        unpacked
+            .read_exact(&mut bytes)
+            .map_err(|_| "The file ends before that slice.".to_owned())?;
+        Ok(bytes)
+    }
+
+    /// The stream of a packed volume, unpacked, from its start.
+    fn unpacked(&self) -> Result<Box<dyn Read + Send>, String> {
         let (mut file, _) = crate::files::open_regular(&self.data)?;
-        std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(self.offset)).map_err(error)?;
+        std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(self.offset))
+            .map_err(|e| self.failed(&e))?;
         let file = std::io::BufReader::new(file);
-        let mut unpacked: Box<dyn Read> = match self.packing {
+        Ok(match self.packing {
             Packing::Gzip => Box::new(flate2::bufread::MultiGzDecoder::new(file)),
             _ => Box::new(flate2::bufread::ZlibDecoder::new(file)),
-        };
-        // Passed over in steps, so another photo or slice asked for stops it.
-        let mut left = skip;
+        })
+    }
+
+    fn failed(&self, error: &std::io::Error) -> String {
+        format!("{}: {error}", crate::files::label(&self.data))
+    }
+
+    /// Passes over `left` bytes of the stream, in steps, so another photo or slice asked for
+    /// stops it.
+    fn pass(
+        &self,
+        unpacked: &mut dyn Read,
+        mut left: u64,
+        still: &dyn Fn() -> bool,
+    ) -> Result<(), String> {
         let step = 16u64 << 20;
         while left > 0 {
             if !still() {
                 return Err("Another photo was chosen.".into());
             }
             let now = left.min(step);
-            let passed = std::io::copy(&mut (&mut unpacked).take(now), &mut std::io::sink())
-                .map_err(error)?;
+            let passed = std::io::copy(&mut (&mut *unpacked).take(now), &mut std::io::sink())
+                .map_err(|e| self.failed(&e))?;
             if passed < now {
                 return Err("The file ends before that slice.".into());
             }
             left -= now;
         }
-        let mut bytes = vec![0; length];
-        unpacked
-            .read_exact(&mut bytes)
-            .map_err(|_| "The file ends before that slice.".to_owned())?;
-        Ok(bytes)
+        Ok(())
     }
 
     /// The value at place `at` of a slice as shown, scaled.
@@ -220,15 +242,29 @@ impl Volume {
         self.slope * self.voxel.value(&bytes[at * size..], self.big_endian) + self.intercept
     }
 
-    /// The values of slice `n`, from 0, row after row as it is shown; `None` for colours.
-    pub fn values(&self, n: usize, still: &dyn Fn() -> bool) -> Result<Option<Values>, String> {
-        if n >= self.slices() {
-            return Err("No such slice.".into());
-        }
+    /// Whether every value is a whole number that two bytes may well hold.
+    pub fn whole(&self) -> bool {
+        matches!(self.voxel, Voxel::U8 | Voxel::I8 | Voxel::U16 | Voxel::I16)
+            && self.slope.fract() == 0.0
+            && self.intercept.fract() == 0.0
+    }
+
+    /// The values of a slice's bytes in the order they are stored.
+    pub fn numbers(&self, bytes: &[u8]) -> Vec<f32> {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "seven digits of a value are enough to show it"
+        )]
+        (0..bytes.len() / self.voxel.size())
+            .map(|at| self.value(bytes, at) as f32)
+            .collect()
+    }
+
+    /// The values of a slice's bytes, row after row as it is shown; `None` for colours.
+    fn values(&self, bytes: &[u8]) -> Option<Values> {
         if self.voxel == Voxel::Rgb {
-            return Ok(None);
+            return None;
         }
-        let bytes = self.read_slice(n, still)?;
         let (width, height) = (self.size[0], self.size[1]);
         #[expect(
             clippy::cast_possible_truncation,
@@ -239,17 +275,16 @@ impl Volume {
                 let kept = if self.upward { height - 1 - row } else { row };
                 kept * width..(kept + 1) * width
             })
-            .map(|at| self.value(&bytes, at) as f32)
+            .map(|at| self.value(bytes, at) as f32)
             .collect();
-        Ok(Some(Values::wide(width, numbers, String::new())))
+        Some(Values::wide(width, numbers, String::new()))
     }
 
-    /// The window for every slice: the file's own, else the values of `middle` from its
-    /// 0.5th to its 99.5th percentile, so a few bright or dark values do not grey the rest.
-    fn window(&self, middle: &[u8]) -> (f64, f64) {
-        if let Some((low, high)) = self.window.filter(|(low, high)| low < high) {
-            return (low, high);
-        }
+    /// What every slice is shown by: the file's own window, else the values of `middle` from
+    /// its 0.5th to its 99.5th percentile, so a few bright or dark values do not grey the rest;
+    /// and whether the values may be a CT's.
+    fn shown_by(&self, middle: &[u8]) -> Found {
+        let own = self.window.filter(|(low, high)| low < high);
         let count = middle.len() / self.voxel.size();
         let step = count.div_ceil(SAMPLE).max(1);
         let mut values: Vec<f64> = (0..count)
@@ -258,8 +293,12 @@ impl Volume {
             .filter(|value| value.is_finite())
             .collect();
         if values.is_empty() {
-            return (0.0, 1.0);
+            return Found {
+                window: own.unwrap_or((0.0, 1.0)),
+                units: Units::Other,
+            };
         }
+        let least = values.iter().copied().fold(f64::MAX, f64::min);
         let mut at = |share: f64| {
             #[expect(
                 clippy::cast_possible_truncation,
@@ -271,11 +310,56 @@ impl Volume {
             *values.select_nth_unstable_by(place, f64::total_cmp).1
         };
         let (low, high) = (at(0.005), at(0.995));
-        if low < high {
-            (low, high)
-        } else {
-            (low, low + 1.0)
+        Found {
+            window: own.unwrap_or(if low < high {
+                (low, high)
+            } else {
+                (low, low + 1.0)
+            }),
+            // These formats name no unit. A CT holds values below water's 0, which an MRI, the
+            // strength of a signal, does not.
+            units: if self.voxel != Voxel::Rgb && least < 0.0 {
+                Units::Unsaid
+            } else {
+                Units::Other
+            },
         }
+    }
+
+    /// The lowest and the highest value of a slice.
+    fn range(&self, bytes: &[u8]) -> (f64, f64) {
+        let (low, high) = (0..bytes.len() / self.voxel.size())
+            .map(|at| self.value(bytes, at))
+            .filter(|value| value.is_finite())
+            .fold((f64::MAX, f64::MIN), |(low, high), value| {
+                (low.min(value), high.max(value))
+            });
+        if low <= high { (low, high) } else { (0.0, 0.0) }
+    }
+
+    /// A slice as a picture in the window `contrast` asks for, else in the one `found` for all
+    /// of them, with what that came to; colours have none.
+    fn shown(
+        &self,
+        bytes: &[u8],
+        found: Found,
+        contrast: &Contrast,
+        series: &str,
+    ) -> (DynamicImage, Option<Greys>) {
+        if self.voxel == Voxel::Rgb {
+            return (self.picture(bytes, found.window), None);
+        }
+        let range = self.range(bytes);
+        let asked = contrast.window(found.units, series, range);
+        let window = asked.unwrap_or_else(|| Window::between(found.window.0, found.window.1));
+        let greys = Greys {
+            window,
+            range,
+            units: found.units,
+            series: series.to_owned(),
+            named: asked.is_none() && self.window.is_some(),
+        };
+        (self.picture(bytes, window.ends()), Some(greys))
     }
 
     /// Slice `n` as a picture, its values within `window` shown from black to white.
@@ -315,7 +399,14 @@ impl Volume {
     }
 }
 
-/// The window found for a volume, and its header and data files as they were then.
+/// What a volume's middle slice says of all of them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Found {
+    window: (f64, f64),
+    units: Units,
+}
+
+/// A volume's header and data files as they were when something of it was read.
 #[derive(Clone, PartialEq)]
 struct Stamp {
     path: PathBuf,
@@ -325,31 +416,40 @@ struct Stamp {
 
 /// The windows last found, the newest last, so stepping through a volume's slices keeps the
 /// brightness its middle one set while thumbnails of others are made.
-static WINDOWS: std::sync::Mutex<Vec<(Stamp, (f64, f64))>> = std::sync::Mutex::new(Vec::new());
+static WINDOWS: std::sync::Mutex<Vec<(Stamp, Found)>> = std::sync::Mutex::new(Vec::new());
+
+/// The slice of a packed volume last read, so that its window can be turned and its values
+/// measured without unpacking everything before it again.
+static LAST: std::sync::Mutex<Option<Unpacked>> = std::sync::Mutex::new(None);
+
+/// A slice's stored bytes, of the volume with this stamp, by its number.
+struct Unpacked {
+    stamp: Stamp,
+    slice: usize,
+    bytes: std::sync::Arc<Vec<u8>>,
+}
 
 /// How many windows are kept.
 const KEPT: usize = 8;
 
-/// Slice `n` of the volume at `path`, from 0, as a picture.
-pub fn slice(
-    path: &Path,
-    volume: &Volume,
-    n: usize,
-    still: &dyn Fn() -> bool,
-) -> Result<DynamicImage, String> {
-    if n >= volume.slices() {
-        return Err("No such slice.".into());
+impl Stamp {
+    fn of(path: &Path, volume: &Volume) -> Self {
+        let stamp_of = |file: &Path| {
+            std::fs::metadata(file)
+                .and_then(|meta| Ok((meta.len(), meta.modified()?)))
+                .ok()
+        };
+        Self {
+            path: path.to_path_buf(),
+            header: stamp_of(path),
+            data: stamp_of(&volume.data),
+        }
     }
-    let stamp_of = |file: &Path| {
-        std::fs::metadata(file)
-            .and_then(|meta| Ok((meta.len(), meta.modified()?)))
-            .ok()
-    };
-    let stamp = Stamp {
-        path: path.to_path_buf(),
-        header: stamp_of(path),
-        data: stamp_of(&volume.data),
-    };
+}
+
+/// What the volume at `path` is shown by, found once from its middle slice.
+fn found(path: &Path, volume: &Volume, still: &dyn Fn() -> bool) -> Result<Found, String> {
+    let stamp = Stamp::of(path, volume);
     // A window used moves to the end, so the volume being stepped through keeps its own while
     // thumbnails of others are made.
     let kept = WINDOWS.lock().ok().and_then(|mut kept| {
@@ -359,28 +459,141 @@ pub fn slice(
         kept.push(found);
         Some(window)
     });
-    let middle = volume.middle();
-    // The middle slice is read for the window and let go before the slice shown is read.
-    let (window, bytes) = match kept {
-        Some(window) => (window, None),
-        None => {
-            let read = volume.read_slice(middle, still)?;
-            let window = volume.window(&read);
-            if let Ok(mut kept) = WINDOWS.lock() {
-                kept.retain(|(known, _)| known.path != path);
-                if kept.len() >= KEPT {
-                    kept.remove(0);
-                }
-                kept.push((stamp, window));
-            }
-            (window, (n == middle).then_some(read))
+    if let Some(found) = kept {
+        return Ok(found);
+    }
+    let found = volume.shown_by(&slice_bytes(path, volume, volume.middle(), still)?);
+    if let Ok(mut kept) = WINDOWS.lock() {
+        kept.retain(|(known, _)| known.path != path);
+        if kept.len() >= KEPT {
+            kept.remove(0);
         }
-    };
-    let bytes = match bytes {
-        Some(bytes) => bytes,
-        None => volume.read_slice(n, still)?,
-    };
-    Ok(volume.picture(&bytes, window))
+        kept.push((stamp, found));
+    }
+    Ok(found)
+}
+
+/// Lets go of the slice kept, once another file shows or nothing of the person's may stay.
+pub fn forget() {
+    if let Ok(mut last) = LAST.lock() {
+        *last = None;
+    }
+}
+
+/// The stored bytes of slice `n`; those of a packed volume's slice last read are kept.
+fn slice_bytes(
+    path: &Path,
+    volume: &Volume,
+    n: usize,
+    still: &dyn Fn() -> bool,
+) -> Result<std::sync::Arc<Vec<u8>>, String> {
+    if volume.packing == Packing::Raw {
+        return volume.read_slice(n, still).map(std::sync::Arc::new);
+    }
+    let stamp = Stamp::of(path, volume);
+    if let Ok(last) = LAST.lock()
+        && let Some(last) = last.as_ref()
+        && last.slice == n
+        && last.stamp == stamp
+    {
+        return Ok(last.bytes.clone());
+    }
+    let bytes = std::sync::Arc::new(volume.read_slice(n, still)?);
+    if let Ok(mut last) = LAST.lock() {
+        *last = Some(Unpacked {
+            stamp,
+            slice: n,
+            bytes: bytes.clone(),
+        });
+    }
+    Ok(bytes)
+}
+
+/// Slice `n` of the volume at `path`, from 0, as a picture in the window `contrast` asks for,
+/// with what that came to.
+pub fn slice(
+    path: &Path,
+    volume: &Volume,
+    n: usize,
+    contrast: &Contrast,
+    still: &dyn Fn() -> bool,
+) -> Result<(DynamicImage, Option<Greys>), String> {
+    if n >= volume.slices() {
+        return Err("No such slice.".into());
+    }
+    let found = found(path, volume, still)?;
+    let bytes = slice_bytes(path, volume, n, still)?;
+    Ok(volume.shown(&bytes, found, contrast, &path.to_string_lossy()))
+}
+
+/// The values of slice `n`, from 0, row after row as it is shown; `None` for colours.
+pub fn values(
+    path: &Path,
+    volume: &Volume,
+    n: usize,
+    still: &dyn Fn() -> bool,
+) -> Result<Option<Values>, String> {
+    if n >= volume.slices() {
+        return Err("No such slice.".into());
+    }
+    Ok(volume.values(&slice_bytes(path, volume, n, still)?))
+}
+
+/// The slices of a volume one after another, as they play: a packed one is unpacked on from the
+/// slice before, not from its start each time.
+pub struct Slices {
+    path: PathBuf,
+    volume: Volume,
+    contrast: Contrast,
+    /// The unpacked stream of a packed volume, and the slice it stands before.
+    stream: Option<(Box<dyn Read + Send>, usize)>,
+}
+
+impl Slices {
+    pub fn new(path: &Path, volume: Volume, contrast: Contrast) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            volume,
+            contrast,
+            stream: None,
+        }
+    }
+
+    /// Slice `n` as a picture.
+    pub fn picture(
+        &mut self,
+        n: usize,
+        still: &dyn Fn() -> bool,
+    ) -> Result<(DynamicImage, Option<Greys>), String> {
+        let found = found(&self.path, &self.volume, still)?;
+        let bytes = self.bytes(n, still)?;
+        let series = self.path.to_string_lossy();
+        Ok(self.volume.shown(&bytes, found, &self.contrast, &series))
+    }
+
+    /// The stored bytes of slice `n`.
+    pub fn bytes(&mut self, n: usize, still: &dyn Fn() -> bool) -> Result<Vec<u8>, String> {
+        let volume = &self.volume;
+        if volume.packing == Packing::Raw {
+            return volume.read_slice(n, still);
+        }
+        let length = volume.slice_bytes();
+        let (mut stream, at) = match self.stream.take() {
+            Some((stream, at)) if at <= n => (stream, at),
+            _ => {
+                let mut stream = volume.unpacked()?;
+                volume.pass(&mut stream, volume.inner, still)?;
+                (stream, 0)
+            }
+        };
+        volume.pass(&mut stream, ((n - at) * length) as u64, still)?;
+        let mut bytes = vec![0; length];
+        stream
+            .read_exact(&mut bytes)
+            .map_err(|_| "The file ends before that slice.".to_owned())?;
+        self.stream = Some((stream, n + 1));
+        Ok(bytes)
+    }
 }
 
 /// The file a header names for its values: a plain name in the header's own folder, never one
@@ -422,6 +635,7 @@ mod tests {
             packing,
             upward: false,
             scale: Scale::default(),
+            axes: Axes::default(),
         }
     }
 
@@ -473,7 +687,7 @@ mod tests {
             .collect();
         let values: Vec<f64> = (0..4).map(|at| v.value(&bytes, at)).collect();
         assert_eq!(values, vec![0.0, 10.0, 20.0, 30.0]);
-        let window = v.window(&bytes);
+        let window = v.shown_by(&bytes).window;
         assert_eq!(window, (0.0, 30.0));
         let picture = v.picture(&bytes, window).to_luma8();
         assert_eq!(picture.as_raw(), &vec![0, 85, 170, 255]);
@@ -485,7 +699,76 @@ mod tests {
             "the first row at the bottom"
         );
         v.window = Some((10.0, 20.0));
-        assert_eq!(v.window(&bytes), (10.0, 20.0), "the file's own window");
+        assert_eq!(
+            v.shown_by(&bytes).window,
+            (10.0, 20.0),
+            "the file's own window"
+        );
+    }
+
+    #[test]
+    fn a_volume_that_may_be_a_ct_shows_in_a_tissue_s_window_only_by_choice() {
+        let dir = crate::files::scratch_folder("medical-ct");
+        let path = dir.join("ct.raw");
+        // Three slices of air, water, 100 and 200 more for each slice.
+        let mut bytes = vec![0; 4];
+        for slice in 0..3_i16 {
+            for value in [-1000, 0, 100, 200 + slice] {
+                bytes.extend(value.to_le_bytes());
+            }
+        }
+        std::fs::write(&path, &bytes).unwrap();
+        let ct = volume(path.clone(), Voxel::I16, Packing::Raw);
+        let shown = |volume: &Volume, contrast| {
+            let (picture, greys) = slice(&path, volume, 2, &contrast, &|| true).unwrap();
+            (picture.to_luma8().into_raw(), greys.unwrap())
+        };
+        let window = Window::between(0.0, 200.0);
+        let (_, greys) = shown(&ct, Contrast::Tissue(window));
+        assert_eq!(greys.units, Units::Unsaid);
+        assert_ne!(greys.window, window, "chosen for another scan");
+        let (picture, greys) = shown(&ct, Contrast::Own(window, greys.series));
+        assert_eq!(picture, [0, 0, 128, 255]);
+        assert!(!greys.named);
+        assert_eq!(greys.range, (-1000.0, 202.0));
+        // An MRI holds nothing below nothing.
+        let mut other = ct;
+        other.intercept = 1000.0;
+        std::fs::write(&path, [&bytes[..], &[0]].concat()).unwrap();
+        let (_, greys) = shown(&other, Contrast::File);
+        assert_eq!(greys.units, Units::Other);
+        assert_eq!(greys.window, Window::between(0.0, 1201.0));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn slices_play_on_from_one_another_and_round() {
+        let dir = crate::files::scratch_folder("medical-play");
+        let values: Vec<u8> = (0..12).map(|v| v * 20).collect();
+        for packing in [Packing::Raw, Packing::Gzip] {
+            let path = dir.join(format!("{packing:?}"));
+            let mut bytes = vec![9; 4];
+            if packing == Packing::Raw {
+                bytes.extend(&values);
+            } else {
+                let mut encoder =
+                    flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+                std::io::Write::write_all(&mut encoder, &values).unwrap();
+                bytes.extend(encoder.finish().unwrap());
+            }
+            std::fs::write(&path, bytes).unwrap();
+            let volume = volume(path.clone(), Voxel::U8, packing);
+            let mut slices = Slices::new(&path, volume.clone(), Contrast::File);
+            for n in [1, 2, 0, 1] {
+                let played = slices.picture(n, &|| true).unwrap().0;
+                let stepped = slice(&path, &volume, n, &Contrast::File, &|| true)
+                    .unwrap()
+                    .0;
+                assert_eq!(played.as_bytes(), stepped.as_bytes(), "{packing:?} {n}");
+            }
+            assert!(slices.picture(3, &|| true).is_err(), "past the last");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

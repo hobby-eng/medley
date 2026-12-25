@@ -1,5 +1,6 @@
 //! NRRD volumes: a text header, `.nrrd` with the values after it or `.nhdr` naming the file that
 //! holds them beside it; raw or gzipped values.
+use super::axes::{Axes, Direction, unit};
 use super::scale::{Scale, Source, millimetres_in};
 use super::volume::{Packing, Volume, Voxel};
 use std::path::Path;
@@ -59,9 +60,58 @@ fn millimetres(name: Option<&&str>) -> Option<(f64, bool)> {
     }
 }
 
-/// The scale of the two axes from `first`: the length of a step along each, from the
-/// directions in space or the plain spacings, in the unit named for each axis.
-fn scale<'a>(field: impl Fn(&str) -> Option<&'a str>, first: usize) -> Scale {
+/// The vectors of the directions in space, one text for each axis.
+fn vectors(text: &str) -> Vec<String> {
+    text.replace(") (", ")\n(")
+        .replace("none", "\nnone\n")
+        .lines()
+        .map(|vector| vector.trim().to_owned())
+        .filter(|vector| !vector.is_empty())
+        .collect()
+}
+
+/// The numbers of a vector, `None` for an axis that has none.
+fn numbers(vector: &str) -> Option<Vec<f64>> {
+    vector
+        .strip_prefix('(')?
+        .strip_suffix(')')?
+        .split(',')
+        .map(|n| n.trim().parse().ok())
+        .collect()
+}
+
+/// How the three axes from `first` lie in the body: by their directions in the space the file
+/// names, else their sizes alone.
+fn axes<'a>(field: impl Fn(&str) -> Option<&'a str> + Copy, first: usize) -> Axes {
+    let sizes = sizes(field);
+    let size = |axis: usize| Some(sizes.as_ref()?.get(first + axis).copied()??.0);
+    let steps = [0, 1, 2].map(|axis| size(axis).unwrap_or_default());
+    // What the space counts towards, turned to the left, the back and the head.
+    let signs = match field("space")
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "right-anterior-superior" | "ras" => Some([-1.0, -1.0, 1.0]),
+        "left-anterior-superior" | "las" => Some([1.0, -1.0, 1.0]),
+        "left-posterior-superior" | "lps" => Some([1.0, 1.0, 1.0]),
+        _ => None,
+    };
+    let towards = signs.and_then(|signs| {
+        let vectors = vectors(field("space directions")?);
+        let way = |axis: usize| -> Option<Direction> {
+            let numbers = numbers(vectors.get(first + axis)?)?;
+            let three: Direction = numbers.try_into().ok()?;
+            unit(std::array::from_fn(|n| three[n] * signs[n]))
+        };
+        Some([way(0)?, way(1)?, way(2)?])
+    });
+    Axes::sized(steps, towards)
+}
+
+/// The length of a step along every axis, and whether its unit is named: from the directions in
+/// space or the plain spacings, in the unit named for each axis.
+fn sizes<'a>(field: impl Fn(&str) -> Option<&'a str>) -> Option<Vec<Option<(f64, bool)>>> {
     // A step in time or along a list is no length, whatever its number.
     let kinds = names(field("kinds"));
     let length = |axis: usize| {
@@ -72,28 +122,18 @@ fn scale<'a>(field: impl Fn(&str) -> Option<&'a str>, first: usize) -> Scale {
             )
         })
     };
-    if !(length(first) && length(first + 1)) {
-        return Scale::default();
-    }
     let spaces = names(field("space units"));
     let units = names(field("units"));
-    // The size of a step along each axis and whether its unit is named.
-    let sizes: Option<Vec<Option<(f64, bool)>>> = field("space directions")
+    let sizes: Vec<Option<(f64, bool)>> = field("space directions")
         .map(|text| {
-            text.replace(") (", ")\n(")
-                .replace("none", "\nnone\n")
-                .lines()
-                .map(str::trim)
-                .filter(|vector| !vector.is_empty())
+            vectors(text)
+                .iter()
                 .map(|vector| {
                     // Each number of a direction goes along one axis of the space, in its unit.
-                    vector
-                        .strip_prefix('(')?
-                        .strip_suffix(')')?
-                        .split(',')
+                    numbers(vector)?
+                        .into_iter()
                         .enumerate()
                         .try_fold((0.0, true), |(squares, named), (axis, n)| {
-                            let n: f64 = n.trim().parse().ok()?;
                             if n == 0.0 {
                                 return Some((squares, named));
                             }
@@ -119,7 +159,19 @@ fn scale<'a>(field: impl Fn(&str) -> Option<&'a str>, first: usize) -> Scale {
                     })
                     .collect(),
             )
-        });
+        })?;
+    Some(
+        sizes
+            .into_iter()
+            .enumerate()
+            .map(|(axis, size)| size.filter(|_| length(axis)))
+            .collect(),
+    )
+}
+
+/// The scale of the two axes from `first`.
+fn scale<'a>(field: impl Fn(&str) -> Option<&'a str>, first: usize) -> Scale {
+    let sizes = sizes(field);
     let size = |axis: usize| sizes.as_ref()?.get(axis).copied().flatten();
     size(first)
         .zip(size(first + 1))
@@ -188,7 +240,7 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Volume, String> {
         return Err("NRRD volumes of that dimension are not shown.".into());
     }
     // Colour of three bytes along the first axis.
-    let mut axes = sizes.as_slice();
+    let mut parts = sizes.as_slice();
     // The first axis may hold the parts of one value, colour or a vector: only RGB of bytes is
     // shown; the others would show as slices a few values wide.
     let first = field("kinds")
@@ -196,18 +248,18 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Volume, String> {
         .map(str::to_ascii_lowercase)
         .unwrap_or_default();
     match first.as_str() {
-        "rgb-color" | "3-color" if voxel == Voxel::U8 && axes[0] == 3 => {
+        "rgb-color" | "3-color" if voxel == Voxel::U8 && parts[0] == 3 => {
             voxel = Voxel::Rgb;
-            axes = &axes[1..];
+            parts = &parts[1..];
         }
         "" | "domain" | "space" | "time" | "none" | "???" | "scalar" | "stub" | "list" => {}
         _ => return Err("NRRD values of many parts are not shown.".into()),
     }
     let mut size = [1usize; 4];
-    if axes.len() < 2 {
+    if parts.len() < 2 {
         return Err("NRRD volumes of that dimension are not shown.".into());
     }
-    size[..axes.len()].copy_from_slice(axes);
+    size[..parts.len()].copy_from_slice(parts);
     let packing = match field("encoding").map(str::to_ascii_lowercase).as_deref() {
         Some("raw") => Packing::Raw,
         Some("gzip" | "gz") => Packing::Gzip,
@@ -256,7 +308,8 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Volume, String> {
         inner: 0,
         packing,
         upward: false,
-        scale: scale(field, dimension - axes.len()),
+        scale: scale(field, dimension - parts.len()),
+        axes: axes(field, dimension - parts.len()),
     })
 }
 
@@ -326,6 +379,23 @@ mod tests {
             (None, Source::Nowhere)
         );
         assert_eq!(scale("spacings: x y"), (None, Source::Nowhere));
+        let axes = |header: &str| {
+            let text = format!(
+                "NRRD0004\ntype: uchar\ndimension: 3\nsizes: 4 3 2\nencoding: raw\n{header}\n\n"
+            );
+            parse(text.as_bytes(), Path::new("/s/a.nrrd")).unwrap().axes
+        };
+        let ways = "space directions: (0.5,0,0) (0,0.5,0) (0,0,3)";
+        let left = axes(&format!("space: left-posterior-superior\n{ways}"));
+        assert_eq!(left.steps, [0.5, 0.5, 3.0]);
+        assert_eq!(left.laid(false), [(0, false), (1, false), (2, false)]);
+        let right = axes(&format!("space: RAS\n{ways}"));
+        assert_eq!(right.laid(false), [(0, true), (1, true), (2, false)]);
+        // A space of no known meaning keeps the sizes and says nothing of the body.
+        let scanner = axes(&format!("space: scanner-xyz\n{ways}"));
+        assert_eq!((scanner.steps, scanner.towards), ([0.5, 0.5, 3.0], None));
+        assert_eq!(axes("spacings: 1 2 3").steps, [1.0, 2.0, 3.0]);
+        assert_eq!(axes("spacings: 1 2 nan"), Axes::default());
         let detached = b"NRRD0004\ntype: uchar\ndimension: 4\nsizes: 3 5 4 2\nkinds: RGB-color \
             domain domain domain\nspace directions: none (2,0,0) (0,3,0) (0,0,4)\n\
             space units: \"cm\" \"cm\" \"cm\"\nencoding: raw\nbyte skip: 10\ndata file: a.raw\n";

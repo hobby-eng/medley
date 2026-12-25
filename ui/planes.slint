@@ -1,0 +1,340 @@
+// A scan cut in three planes through one place, and seen through as a whole.
+import { Slider } from "std-widgets.slint";
+import { Theme } from "common/theme.slint";
+import { Seg } from "common/widgets.slint";
+import { Action, Caption, Heading, IconButton, Rule } from "common/browser.slint";
+import { MenuButton } from "common/menus.slint";
+import { ContrastLayer, ScanContrast } from "common/frames.slint";
+
+// One of the four views: a plane, or the scan seen through.
+export struct PlaneView {
+    name: string,
+    // Which slice shows, of how many; or how far the view is turned.
+    says: string,
+    picture: image,
+    // Where the other two planes cut it, in shares of the picture.
+    across: float,
+    down: float,
+    // The sides of the body at its edges; empty where the file does not say.
+    left: string, right: string, top: string, bottom: string,
+}
+
+export global Planes {
+    in property <[PlaneView]> views;
+    in property <string> title;
+    // The scan is read; until then, how much of it is.
+    in property <bool> ready;
+    in property <float> progress;
+    // Why it cannot be shown.
+    in property <string> problem;
+    // Its size, what is odd about it, and the value where the planes meet.
+    in property <string> facts;
+    in property <string> notes;
+    in property <string> value;
+    // The sizes are in millimetres.
+    in property <bool> real;
+    // 0 one slice, else what lies within the thickness: 1 its brightest, 2 its darkest, 3 the
+    // mean.
+    in-out property <int> how;
+    in-out property <float> thickness: 10;
+    // The view seen through turns by itself.
+    in-out property <bool> turning;
+    // The lines where the planes cut each other show.
+    in-out property <bool> cross: true;
+    // The view that shows alone, or -1.
+    in-out property <int> alone: -1;
+    callback open();
+    callback left();
+    callback tick();
+    // How much is brought together, and how, changed.
+    callback changed();
+    // The planes meet under this point of a view's picture, in shares of it.
+    callback pointed(int, float, float);
+    // Goes this many slices on in a view.
+    callback step(int, int);
+    // Turns the view seen through by these degrees.
+    callback turned(float);
+    // Asks where a view's picture goes, or one of all four, at -1.
+    callback save(int);
+    // The Latin letter of the key that writes this, on any keyboard layout, in lower case.
+    pure callback letter(string) -> string;
+    // The colour of a plane, which its frame and its lines in the others have.
+    public pure function colour(plane: int) -> color {
+        return plane == 0 ? #ff6b6b : plane == 1 ? #51cf66 : plane == 2 ? #fcc419 : Theme.muted;
+    }
+}
+
+// A button on the black of a view.
+component Tool inherits TouchArea {
+    in property <image> icon;
+    in property <string> tip;
+    width: Theme.control-height;
+    mouse-cursor: pointer;
+    accessible-role: button;
+    accessible-label: root.tip;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        width: 28px;
+        height: 28px;
+        border-radius: 6px;
+        background: root.has-hover ? #ffffff30 : transparent;
+        Image { width: 16px; height: 16px; source: root.icon; colorize: #ffffff; }
+    }
+    Timer { interval: 500ms; running: root.has-hover; triggered => { tip-popup.show(); } }
+    changed has-hover => { if !self.has-hover { tip-popup.close(); } }
+    tip-popup := PopupWindow {
+        x: root.width - 190px;
+        y: root.height;
+        width: 190px;
+        close-policy: no-auto-close;
+        Rectangle {
+            background: Theme.raise; border-radius: 4px; border-width: 1px; border-color: Theme.edge;
+            HorizontalLayout { padding: 6px; Text { text: root.tip; color: Theme.text; font-size: 12px; horizontal-alignment: center; } }
+        }
+    }
+}
+
+// A letter on the side of the body it names, readable over the picture.
+component Side inherits Rectangle {
+    in property <string> text;
+    visible: root.text != "";
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    background: #00000090;
+    Text { text: root.text; color: #ffffffd0; font-size: 13px; font-weight: 600; }
+}
+
+component View inherits Rectangle {
+    in property <int> index;
+    in property <PlaneView> view;
+    // The keys go to the view last used.
+    callback used();
+    callback alone();
+    property <bool> through: root.index == 3;
+    property <length> wide: root.view.picture.width * 1px;
+    property <length> high: root.view.picture.height * 1px;
+    property <float> scale: root.wide > 0px && root.high > 0px ? Math.min(field.width / root.wide, field.height / root.high) : 0;
+    background: #000000;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.edge;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: root.view.name + " " + root.view.says;
+    head := HorizontalLayout {
+        y: 0px;
+        height: Theme.control-height;
+        padding-left: 10px;
+        padding-right: 4px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle { width: 10px; height: 10px; border-radius: 5px; background: Planes.colour(root.index); }
+        }
+        Text { text: root.view.name; color: #ffffff; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        Text { text: root.view.says; color: #ffffffb0; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        if root.through && Planes.ready: Tool {
+            icon: Planes.turning ? @image-url("assets/icons/pause.svg") : @image-url("assets/icons/play.svg");
+            tip: Planes.turning ? "Stop turning (Space)" : "Turn round and round (Space)";
+            clicked => { Planes.turning = !Planes.turning; }
+        }
+        if Planes.ready: Tool {
+            icon: @image-url("assets/icons/save.svg");
+            tip: "Save this picture…";
+            clicked => { Planes.save(root.index); }
+        }
+        if Planes.ready: Tool {
+            icon: Planes.alone >= 0 ? @image-url("assets/icons/minimize.svg") : @image-url("assets/icons/maximize.svg");
+            tip: Planes.alone >= 0 ? "Show all four (double click)" : "Show it alone (double click)";
+            clicked => { root.alone(); }
+        }
+    }
+    field := Rectangle {
+        x: 8px;
+        y: Theme.control-height;
+        width: root.width - 16px;
+        height: root.height - Theme.control-height - 8px;
+        picture := Rectangle {
+            width: root.wide * root.scale;
+            height: root.high * root.scale;
+            Image { width: 100%; height: 100%; source: root.view.picture; image-fit: fill; image-rendering: smooth; }
+            // On whole pixels of the window, so a line keeps its colour.
+            if !root.through && Planes.cross && Planes.ready: Rectangle {
+                x: Math.floor((picture.absolute-position.x + picture.width * root.view.across) / 1px) * 1px - picture.absolute-position.x;
+                width: 1px;
+                height: parent.height;
+                background: Planes.colour(root.index == 2 ? 1 : 2);
+            }
+            if !root.through && Planes.cross && Planes.ready: Rectangle {
+                y: Math.floor((picture.absolute-position.y + picture.height * root.view.down) / 1px) * 1px - picture.absolute-position.y;
+                width: parent.width;
+                height: 1px;
+                background: Planes.colour(root.index == 0 ? 1 : 0);
+            }
+        }
+        Side { x: 4px; text: root.view.left; }
+        Side { x: parent.width - self.width - 4px; text: root.view.right; }
+        Side { y: 2px; text: root.view.top; }
+        Side { y: parent.height - self.height - 2px; text: root.view.bottom; }
+        area := TouchArea {
+            property <length> from;
+            mouse-cursor: root.through ? grab : crosshair;
+            enabled: Planes.ready;
+            function point() {
+                if !root.through && picture.width > 0px && picture.height > 0px {
+                    Planes.pointed(root.index, (self.mouse-x - picture.x) / picture.width, (self.mouse-y - picture.y) / picture.height);
+                }
+            }
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                    root.used();
+                    self.from = self.mouse-x;
+                    self.point();
+                }
+            }
+            moved => {
+                if self.pressed && root.through {
+                    Planes.turning = false;
+                    // Across the whole view is half way round.
+                    Planes.turned((self.mouse-x - self.from) / self.width * 180);
+                    self.from = self.mouse-x;
+                } else if self.pressed {
+                    self.point();
+                }
+            }
+            double-clicked => { root.alone(); }
+            scroll-event(e) => {
+                if e.delta-y == 0 { return reject; }
+                root.used();
+                if root.through { Planes.turned(e.delta-y > 0 ? -5 : 5); } else { Planes.step(root.index, e.delta-y > 0 ? 1 : -1); }
+                return accept;
+            }
+        }
+        if ScanContrast.dragging && Planes.ready: ContrastLayer { width: 100%; height: 100%; }
+    }
+}
+
+export component ThreePlanes inherits Rectangle {
+    // Changes whenever the planes should take the keys back.
+    in property <int> focus-request;
+    callback back();
+    background: Theme.panel2;
+    property <int> used;
+    property <length> gap: 8px;
+    function alone(index: int) {
+        root.used = index;
+        Planes.alone = Planes.alone >= 0 ? -1 : index;
+    }
+    function key(e: KeyEvent) -> bool {
+        if e.modifiers.control || e.modifiers.alt || e.modifiers.meta { return false; }
+        if e.text == Key.Escape {
+            if Planes.alone >= 0 { Planes.alone = -1; } else { root.back(); }
+            return true;
+        }
+        if !Planes.ready { return false; }
+        if e.text == Key.UpArrow || e.text == Key.PageUp || e.text == Key.DownArrow || e.text == Key.PageDown {
+            if root.used < 3 { Planes.step(root.used, e.text == Key.UpArrow ? 1 : e.text == Key.DownArrow ? -1 : e.text == Key.PageUp ? 10 : -10); }
+            return true;
+        }
+        if e.text == Key.LeftArrow || e.text == Key.RightArrow { Planes.turned(e.text == Key.LeftArrow ? -5 : 5); return true; }
+        if e.text == " " { Planes.turning = !Planes.turning; return true; }
+        if Planes.letter(e.text) == "x" { Planes.cross = !Planes.cross; return true; }
+        if e.text == "0" { Planes.alone = -1; return true; }
+        // The views as they lie: 1 axial, 2 through, 3 coronal, 4 sagittal.
+        if e.text == "1" { root.used = 0; Planes.alone = 0; return true; }
+        if e.text == "2" { root.used = 3; Planes.alone = 3; return true; }
+        if e.text == "3" { root.used = 1; Planes.alone = 1; return true; }
+        if e.text == "4" { root.used = 2; Planes.alone = 2; return true; }
+        return false;
+    }
+    Timer { interval: 33ms; running: Planes.problem == ""; triggered => { Planes.tick(); } }
+    keys := FocusScope {
+        property <int> request: root.focus-request;
+        changed request => { self.focus(); }
+        init => { self.focus(); }
+        key-pressed(e) => { return root.key(e) ? accept : reject; }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            HorizontalLayout {
+                height: Theme.control-height;
+                spacing: 8px;
+                Action { text: "Back"; width: 76px; focus-on-click: false; clicked => { root.back(); } }
+                Heading { text: "Three planes"; horizontal-stretch: 0; }
+                Caption { text: Planes.title; horizontal-stretch: 1; }
+                if ScanContrast.available: MenuButton { width: 248px; label: "Contrast"; shown: ScanContrast.shown; menu-number: 14; }
+                if ScanContrast.available: IconButton { icon: @image-url("assets/icons/contrast.svg"); tip: "Turn the contrast by dragging"; active: ScanContrast.dragging; clicked => { ScanContrast.dragging = !ScanContrast.dragging; root.refocus(); } }
+                IconButton { icon: @image-url("assets/icons/crosshair.svg"); tip: "Lines of the planes (X)"; active: Planes.cross; clicked => { Planes.cross = !Planes.cross; root.refocus(); } }
+                Action { text: "Save all…"; width: 100px; focus-on-click: false; available: Planes.ready; clicked => { Planes.save(-1); } }
+            }
+            HorizontalLayout {
+                height: Theme.control-height;
+                spacing: 8px;
+                Seg {
+                    width: 400px;
+                    items: ["One slice", "Brightest", "Darkest", "Average"];
+                    current <=> Planes.how;
+                    changed => { Planes.changed(); root.refocus(); }
+                }
+                if Planes.how > 0: Caption { text: "within"; width: 40px; horizontal-alignment: right; }
+                if Planes.how > 0: Slider { width: 160px; minimum: 1; maximum: 100; value <=> Planes.thickness; changed(v) => { Planes.changed(); } released(v) => { root.refocus(); } }
+                if Planes.how > 0: Caption { text: Math.round(Planes.thickness) + (Planes.real ? " mm" : " steps"); width: 60px; }
+                Rectangle { horizontal-stretch: 1; }
+                if Planes.ready && Planes.value != "": Caption { text: "Where the planes meet: " + Planes.value; color: Theme.text; }
+            }
+            Rule {}
+            room := Rectangle {
+                vertical-stretch: 1;
+                if !Planes.ready: VerticalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    Text {
+                        text: Planes.problem != "" ? Planes.problem : "Reading the slices… " + Math.round(Planes.progress * 100) + " %";
+                        color: Theme.text;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    if Planes.problem == "": HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 320px;
+                            height: 6px;
+                            border-radius: 3px;
+                            background: Theme.line;
+                            Rectangle { x: 0px; width: parent.width * Planes.progress; border-radius: 3px; background: Theme.accent; }
+                        }
+                    }
+                }
+                if Planes.ready: Rectangle {
+                    property <length> half: (self.width - root.gap) / 2;
+                    property <length> low: (self.height - root.gap) / 2;
+                    // Axial over coronal, which share their width; coronal beside sagittal,
+                    // which share their height.
+                    for view[i] in Planes.views: View {
+                        property <bool> single: Planes.alone >= 0;
+                        visible: !self.single || Planes.alone == i;
+                        x: self.single || i == 0 || i == 1 ? 0px : parent.half + root.gap;
+                        y: self.single || i == 0 || i == 3 ? 0px : parent.low + root.gap;
+                        width: self.single ? parent.width : parent.half;
+                        height: self.single ? parent.height : parent.low;
+                        index: i;
+                        view: view;
+                        used => { root.used = i; root.refocus(); }
+                        alone => { root.alone(i); }
+                    }
+                }
+            }
+            // What is odd about the scan shows whole: without it the planes would mislead.
+            if Planes.ready && Planes.notes != "": Text { text: Planes.notes; color: Theme.text; font-size: 12px; wrap: word-wrap; }
+            HorizontalLayout {
+                height: 18px;
+                spacing: 16px;
+                Caption { text: Planes.facts; horizontal-stretch: 1; }
+                Caption { text: "A viewer, not a medical device: not for diagnosis."; }
+            }
+        }
+    }
+    function refocus() { keys.focus(); }
+}

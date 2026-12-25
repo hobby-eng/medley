@@ -11,6 +11,8 @@ import { System } from "common/system.slint";
 import { PhotoGrid } from "common/grid.slint";
 import { PixelInfo, PickedColour } from "common/pixels.slint";
 import { Measure, MeasureFigure, MeasureHandle } from "common/measure.slint";
+import { Frames, ScanContrast } from "common/frames.slint";
+import { Planes, PlaneView, ThreePlanes } from "planes.slint";
 import { Playback } from "common/playback.slint";
 import { Assistant, AssistantDialog, ChatLine } from "assistant.slint";
 import { Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, ShelfCount } from "common/organize.slint";
@@ -29,7 +31,7 @@ import { Compare, ComparePhoto, CompareView } from "compare.slint";
 import { JoinCanvas, CanvasLayer, CanvasShape } from "canvas.slint";
 import { SaveDialog, RenameDialog, TagsDialog, PersonDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, MetaTag, FaceModelsDialog, PrintDialog, SignatureDialog, SignatureTile, CompressPdfDialog, PdfShrink, PdfPagesDialog, PdfPages, PhotosPdfDialog, PhotosPdf } from "dialogs.slint";
 import { InkRun } from "common/ink.slint";
-export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf }
+export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, Frames, ScanContrast, Planes, PlaneView }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -51,9 +53,13 @@ export component Main inherits Window {
         // So do the canvas's photos, however it closes.
         if root.on-canvas && root.workspace != 3 { root.canvas-left(); }
         root.on-canvas = root.workspace == 3;
+        // And the volume the three planes are cut from.
+        if root.on-planes && root.workspace != 4 { Planes.left(); }
+        root.on-planes = root.workspace == 4;
         root.comparing = root.workspace == 2;
     }
     property <bool> comparing;
+    property <bool> on-planes;
     changed browser-native-preview => { if !self.browser-native-preview { root.photo-zoom = 0; } }
     preferred-width: 1060px;
     min-width: 960px;
@@ -97,9 +103,13 @@ export component Main inherits Window {
     }
     // Gives the keys back to the window, or to Compare while it is open, as a dialog closes.
     property <int> compare-focus;
+    // The same for the three planes.
+    property <int> planes-focus;
     function refocus() {
         if root.workspace == 2 {
             root.compare-focus += 1;
+        } else if root.workspace == 4 {
+            root.planes-focus += 1;
         } else {
             shortcuts.focus();
         }
@@ -152,6 +162,9 @@ export component Main inherits Window {
     // Rust keeps: each switch says so, and Save asks Rust whether to ask.
     in-out property <bool> ask-replace: true;
     callback ask-replace-switched();
+    // An animation moves as soon as it shows large, in every window.
+    in-out property <bool> play-animations: true;
+    callback play-animations-switched();
     pure callback asks-replace() -> bool;
     property <bool> replace-quiet;
     // What takes the original's place once agreed: 0 the edits, 1 Edit metadata's values, 2 the
@@ -1001,12 +1014,14 @@ export component Main inherits Window {
         if e.text == Key.Home && root.browser-rows.length > 0 { root.browser-select(0); return true; }
         if e.text == Key.End && root.browser-rows.length > 0 { root.browser-select(root.browser-rows.length - 1); return true; }
         if e.text == " " && root.slideshow { root.slide-toggle(); return true; }
+        if e.text == " " && Frames.motion > 0 && (root.browser-view == 3 || root.full-photo) { Frames.toggle(); return true; }
         if e.text == "\n" && root.has-photo && root.browser-view != 3 && !root.full-photo {
             if root.browser-rows[root.browser-selected].kind == 0 { root.run(Command.view-preview); } else { root.browser-open-file(root.browser-selected); }
             return true;
         }
         return false;
     }
+    Timer { interval: 16ms; running: Frames.playing; triggered => { Frames.tick(); } }
     forward-focus: shortcuts;
     shortcuts := FocusScope {
         width: root.width;
@@ -1132,6 +1147,11 @@ export component Main inherits Window {
                 fit-sheet => { root.canvas-fit-sheet(); }
                 save => { root.canvas-save(); }
                 back => { root.workspace = 0; }
+            }
+            if root.workspace == 4: ThreePlanes {
+                vertical-stretch: 1;
+                focus-request: root.planes-focus;
+                back => { root.workspace = 0; root.refocus(); }
             }
             if root.workspace == 2: Compare {
                 vertical-stretch: 1;
@@ -1469,6 +1489,8 @@ export component Main inherits Window {
             ask-replace <=> root.ask-replace;
             trash-switched => { root.ask-trash-switched(); root.preferences-changed(); }
             replace-switched => { root.ask-replace-switched(); root.preferences-changed(); }
+            play-animations <=> root.play-animations;
+            animations-switched => { root.play-animations-switched(); root.preferences-changed(); }
             recent-switched => { root.remember-recent-switched(); root.preferences-changed(); }
             map-tiles <=> MapView.online;
             map-online-built: MapView.can-go-online;

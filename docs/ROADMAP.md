@@ -477,11 +477,11 @@ metadata fields for sorting and filtering, overlay tools and tool windows with p
       import; the selection, an album or a collection laid out by names, dates or original
       folders; standing rules per album; every deletion only after a preview; albums, tags and
       favorites shared between computers; nothing from StegoCode is ever synced.
-- [ ] Medical module (`medical`): NIfTI, NRRD and MetaImage, slices with window presets,
-      measurements in millimetres, three planes and a maximum intensity projection, series
-      playback, annotations kept apart, DICOMDIR import from hospital discs, anonymised export
-      to JPEG, PNG or MP4, every DICOM tag with search, and patient, study, series and body part
-      as optional sort fields. A viewer and organizer, not a medical device.
+- [ ] Medical module (`medical`): annotations kept apart, DICOMDIR import from hospital discs,
+      anonymised export to JPEG, PNG or MP4, and patient, study, series and body part as optional
+      sort fields. A viewer and organizer, not a medical device. Done: NIfTI, NRRD and MetaImage,
+      window presets, measurements in millimetres, playback, three planes and a maximum intensity
+      projection, every DICOM tag with search.
 
 ## 10. Interface languages and accessibility
 

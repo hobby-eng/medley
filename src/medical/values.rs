@@ -37,6 +37,14 @@ impl Values {
         }
     }
 
+    /// The numbers alone.
+    pub fn into_numbers(self) -> Vec<f32> {
+        match self.numbers {
+            Numbers::Bytes(bytes) => bytes.into_iter().map(f32::from).collect(),
+            Numbers::Wide(wide) => wide,
+        }
+    }
+
     /// How bright an ordinary picture is, 0 black to 255 white.
     pub fn brightness(picture: &image::DynamicImage) -> Self {
         let grey = picture.to_luma8();

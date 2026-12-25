@@ -27,7 +27,7 @@ pub fn read(
         if width.zip(height) != Some(size) {
             return Err("The file changed since its slice was shown.".into());
         }
-        let values = volume.values(frame, still)?;
+        let values = super::volume::values(path, &volume, frame, still)?;
         (volume.scale, values)
     } else if crate::media::dicom::size(bytes) == Some(size) {
         (

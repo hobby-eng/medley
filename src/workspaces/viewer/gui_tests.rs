@@ -15,6 +15,8 @@ mod menus;
 mod music;
 #[cfg(feature = "ocr")]
 mod ocr;
+#[cfg(feature = "medical")]
+mod planes;
 mod playing;
 #[cfg(all(feature = "music", feature = "books"))]
 mod shelves;

@@ -1,15 +1,19 @@
 //! DICOM files, as hospitals keep scans and X-rays, shown as an ordinary picture: a frame of it,
-//! the first unless another is asked for, its grey levels set by the window the file names (else by its own darkest and lightest
-//! values), MONOCHROME1 shown light on dark as it is meant. Pixel data stored as it is, packed
+//! the first unless another is asked for, its grey levels set by the window asked for or the one
+//! the file names (else by its own darkest and lightest values), MONOCHROME1 shown light on dark as it is meant. Pixel data stored as it is, packed
 //! with DICOM's RLE, or as a baseline JPEG is read; other compressions are named and refused.
 //! Medley is not a medical device: this is a viewer and an organizer, never for diagnosis.
 //! Every length a file states is checked against the bytes there, and the memory the picture
 //! needs against the limit.
 #[cfg(feature = "medical")]
 pub mod gauge;
+#[cfg(feature = "medical")]
+pub mod place;
 pub mod tags;
 
+use super::contrast::{Contrast, Greys, Units, Window};
 use image::{DynamicImage, GrayImage, RgbImage};
+use std::time::Duration;
 
 /// File name extensions of DICOM files, in lowercase.
 pub const EXTENSIONS: &[&str] = &["dcm", "dicom"];
@@ -103,10 +107,12 @@ pub fn details(bytes: &[u8]) -> Vec<(String, String)> {
 
 /// How many frames the file says it holds, as far as the bytes read hold them.
 pub fn frames(bytes: &[u8]) -> usize {
-    let Ok(header) = Header::read(bytes) else {
-        return 1;
-    };
-    let said = header
+    Header::read(bytes).map_or(1, |header| held_frames(&header))
+}
+
+/// How many frames the file says it holds.
+fn said_frames(header: &Header<'_>) -> usize {
+    header
         .number(FRAMES)
         .filter(|frames| *frames >= 1.0)
         .map_or(1, |frames| {
@@ -117,7 +123,12 @@ pub fn frames(bytes: &[u8]) -> usize {
             )]
             let frames = frames.min(1e6) as usize;
             frames
-        });
+        })
+}
+
+/// Those of them that are there.
+fn held_frames(header: &Header<'_>) -> usize {
+    let said = said_frames(header);
     let Some(pixels) = header.pixels.as_ref() else {
         return 1;
     };
@@ -149,16 +160,45 @@ pub fn frames(bytes: &[u8]) -> usize {
 /// The first frame of a DICOM file as a picture, at most `side` pixels each way and `memory`
 /// bytes while decoding.
 pub fn decode(bytes: &[u8], side: u32, memory: u64) -> Result<DynamicImage, String> {
-    decode_frame(bytes, 0, side, memory)
+    decode_frame(bytes, 0, (side, memory), &Contrast::File).map(|(picture, _)| picture)
 }
 
-/// Frame `number` of a DICOM file, from 0, as a picture.
+/// How long the file has each of its frames show, where it says.
+pub fn pace(bytes: &[u8]) -> Option<Duration> {
+    let header = Header::read(bytes).ok()?;
+    let positive = |tag| header.number(tag).filter(|number| *number > 0.0);
+    // Each frame's own time after the one before it, the mean of them.
+    let mean = || {
+        let times = text(header.values.value(FRAME_TIMES)?);
+        let times: Vec<f64> = times
+            .split('\\')
+            .filter_map(|time| time.trim().parse().ok())
+            .filter(|time: &f64| time.is_finite() && *time > 0.0)
+            .collect();
+        #[expect(clippy::cast_precision_loss, reason = "a count of frames")]
+        let count = times.len() as f64;
+        (count > 0.0).then(|| times.iter().sum::<f64>() / count)
+    };
+    let seconds = positive(FRAME_TIME)
+        .or_else(mean)
+        .map(|milliseconds| milliseconds / 1000.0)
+        .or_else(|| {
+            [CINE_RATE, SHOWN_RATE]
+                .into_iter()
+                .find_map(positive)
+                .map(|rate| 1.0 / rate)
+        })?;
+    Duration::try_from_secs_f64(seconds).ok()
+}
+
+/// Frame `number` of a DICOM file, from 0, as a picture of at most `side` pixels each way made
+/// within `memory` bytes; a grey one in the window `contrast` asks for, with what that came to.
 pub fn decode_frame(
     bytes: &[u8],
     number: usize,
-    side: u32,
-    memory: u64,
-) -> Result<DynamicImage, String> {
+    (side, memory): (u32, u64),
+    contrast: &Contrast,
+) -> Result<(DynamicImage, Option<Greys>), String> {
     let header = Header::read(bytes)?;
     let (rows, columns) = header
         .rows
@@ -207,7 +247,7 @@ pub fn decode_frame(
         if photometric == "MONOCHROME1" {
             picture.invert();
         }
-        return Ok(picture);
+        return Ok((picture, None));
     }
     let (stored, planar) = stored_frame(&header, pixels, number, (area, samples, bits))?;
     if samples == 3 {
@@ -226,16 +266,70 @@ pub fn decode_frame(
             })
             .collect();
         return RgbImage::from_raw(width, height, rgb)
-            .map(Into::into)
+            .map(|picture| (picture.into(), None))
             .ok_or_else(|| "The DICOM picture could not be made.".to_owned());
     }
-    grey(
-        &stored,
+    let meant = header.meant(number);
+    let (picture, greys) = grey(
+        &values(&stored, &header, bits, meant.rescale),
         &header,
-        bits,
+        &meant,
         (width, height),
+        contrast,
         photometric == "MONOCHROME1",
-    )
+    )?;
+    Ok((picture, Some(greys)))
+}
+
+/// What the file says of the values of one frame.
+struct Meant {
+    /// The slope and the intercept that make a stored value the one meant.
+    rescale: (f64, f64),
+    window: Option<Window>,
+    curve: Curve,
+    units: Units,
+}
+
+/// How the values of a window go from black to white.
+#[derive(Clone, Copy)]
+enum Curve {
+    /// In a line, as DICOM counts it: from half a value below the centre.
+    Linear,
+    /// In a line around the centre itself.
+    Exact,
+    /// In an S around it, which reaches beyond the window.
+    Sigmoid,
+}
+
+impl Elements<'_> {
+    /// The window these elements name, the first of several.
+    fn window(&self) -> Option<Window> {
+        Some(Window {
+            centre: self.number(WINDOW_CENTRE)?,
+            width: self.number(WINDOW_WIDTH).filter(|width| *width > 0.0)?,
+        })
+    }
+
+    fn curve(&self) -> Curve {
+        match self.text(WINDOW_CURVE).as_deref() {
+            Some("SIGMOID") => Curve::Sigmoid,
+            Some("LINEAR_EXACT") => Curve::Exact,
+            _ => Curve::Linear,
+        }
+    }
+}
+
+#[cfg(not(feature = "medical"))]
+impl Header<'_> {
+    /// What the file says of the values of every frame.
+    fn meant(&self, _frame: usize) -> Meant {
+        Meant {
+            rescale: self.values.rescale(),
+            window: self.values.window(),
+            curve: self.values.curve(),
+            units: Units::Other,
+        }
+    }
 }
 
 /// Frame `number` as its values are stored, `area` pixels of so many samples of so many bits,
@@ -281,33 +375,55 @@ fn stored_frame(
     Ok((stored, planar))
 }
 
-/// A grey picture of the stored values, windowed as the file says, else from its darkest value
-/// to its lightest; `inverted` light on dark.
+/// A grey picture of the values, in the window `contrast` asks for, else the file's own, else
+/// from the darkest to the lightest; `inverted` light on dark.
 fn grey(
-    stored: &[u8],
+    value: &dyn Fn(usize) -> f64,
     header: &Header<'_>,
-    bits: usize,
+    meant: &Meant,
     (width, height): (u32, u32),
+    contrast: &Contrast,
     inverted: bool,
-) -> Result<DynamicImage, String> {
+) -> Result<(DynamicImage, Greys), String> {
     let area = width as usize * height as usize;
-    let value = values(stored, header, bits, header.values.rescale());
-    let (centre, window) = match (header.number(WINDOW_CENTRE), header.number(WINDOW_WIDTH)) {
-        (Some(centre), Some(window)) if window >= 1.0 => (centre, window),
-        _ => {
-            let (low, high) = (0..area)
-                .map(&value)
-                .fold((f64::MAX, f64::MIN), |(low, high), v| {
-                    (low.min(v), high.max(v))
-                });
-            ((low + high) / 2.0 + 0.5, (high - low).max(1.0) + 1.0)
+    let range = (0..area)
+        .map(value)
+        .filter(|value| value.is_finite())
+        .fold((f64::MAX, f64::MIN), |(low, high), v| {
+            (low.min(v), high.max(v))
+        });
+    let range = if range.0 <= range.1 {
+        range
+    } else {
+        (0.0, 0.0)
+    };
+    let series = header.series();
+    let asked = contrast.window(meant.units, &series, range);
+    let named = asked.is_none() && meant.window.is_some();
+    let (window, curve) = match (asked, meant.window) {
+        (Some(window), _) => (window, Curve::Exact),
+        // The line DICOM counts by whole values has no meaning within less than one of them.
+        (None, Some(window)) if window.width < 1.0 && matches!(meant.curve, Curve::Linear) => {
+            (window, Curve::Exact)
         }
+        (None, Some(window)) => (window, meant.curve),
+        (None, None) => (Window::over(range), Curve::Exact),
+    };
+    let Window {
+        centre,
+        width: wide,
+    } = window;
+    let share = |value: f64| match curve {
+        // One value wide, there is no line, only black up to the centre and white from it.
+        Curve::Linear if value <= centre - 0.5 - (wide - 1.0) / 2.0 => 0.0,
+        Curve::Linear if value > centre - 0.5 + (wide - 1.0) / 2.0 => 1.0,
+        Curve::Linear => (value - (centre - 0.5)) / (wide - 1.0) + 0.5,
+        Curve::Exact => (value - centre) / wide.max(f64::MIN_POSITIVE) + 0.5,
+        Curve::Sigmoid => 1.0 / (1.0 + (-4.0 * (value - centre) / wide).exp()),
     };
     let grey: Vec<u8> = (0..area)
         .map(|i| {
-            // The window as DICOM sets it: a linear ramp from centre - width / 2.
-            let share =
-                ((value(i) - (centre - 0.5)) / (window - 1.0).max(1.0) + 0.5).clamp(0.0, 1.0);
+            let share = share(value(i)).clamp(0.0, 1.0);
             let level = if inverted { 1.0 - share } else { share };
             #[expect(
                 clippy::cast_possible_truncation,
@@ -318,9 +434,16 @@ fn grey(
             byte
         })
         .collect();
-    GrayImage::from_raw(width, height, grey)
-        .map(Into::into)
-        .ok_or_else(|| "The DICOM picture could not be made.".to_owned())
+    let picture = GrayImage::from_raw(width, height, grey)
+        .ok_or_else(|| "The DICOM picture could not be made.".to_owned())?;
+    let greys = Greys {
+        window,
+        range,
+        units: meant.units,
+        series,
+        named,
+    };
+    Ok((picture.into(), greys))
 }
 
 /// Each pixel's value as the file means it, by its number: its stored bits, signed where it
@@ -499,7 +622,9 @@ const ITEM_END: Tag = (0xFFFE, 0xE00D);
 const SEQUENCE_END: Tag = (0xFFFE, 0xE0DD);
 const SYNTAX: Tag = (0x0002, 0x0010);
 const PIXEL_DATA: Tag = (0x7FE0, 0x0010);
+const INSTANCE: Tag = (0x0008, 0x0018);
 const STUDY_DATE: Tag = (0x0008, 0x0020);
+const SHOWN_RATE: Tag = (0x0008, 0x2144);
 const CONTENT_DATE: Tag = (0x0008, 0x0023);
 const STUDY_TIME: Tag = (0x0008, 0x0030);
 const CONTENT_TIME: Tag = (0x0008, 0x0033);
@@ -514,6 +639,10 @@ const PATIENT_ID: Tag = (0x0010, 0x0020);
 const BIRTH_DATE: Tag = (0x0010, 0x0030);
 const SEX: Tag = (0x0010, 0x0040);
 const BODY_PART: Tag = (0x0018, 0x0015);
+const CINE_RATE: Tag = (0x0018, 0x0040);
+const FRAME_TIME: Tag = (0x0018, 0x1063);
+const FRAME_TIMES: Tag = (0x0018, 0x1065);
+const SERIES: Tag = (0x0020, 0x000E);
 const SAMPLES: Tag = (0x0028, 0x0002);
 const PHOTOMETRIC: Tag = (0x0028, 0x0004);
 const PLANAR: Tag = (0x0028, 0x0006);
@@ -528,6 +657,7 @@ const WINDOW_CENTRE: Tag = (0x0028, 0x1050);
 const WINDOW_WIDTH: Tag = (0x0028, 0x1051);
 const RESCALE_INTERCEPT: Tag = (0x0028, 0x1052);
 const RESCALE_SLOPE: Tag = (0x0028, 0x1053);
+const WINDOW_CURVE: Tag = (0x0028, 0x1056);
 
 /// How the file's data set is coded.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -649,6 +779,21 @@ impl<'a> Header<'a> {
 
     fn text(&self, tag: Tag) -> Option<String> {
         self.values.text(tag)
+    }
+
+    /// The series the file belongs to; a file that names none is one of its own.
+    fn series(&self) -> String {
+        use std::hash::Hasher;
+        self.text(SERIES)
+            .or_else(|| self.text(INSTANCE))
+            .unwrap_or_else(|| {
+                let mut all = std::hash::DefaultHasher::new();
+                for element in &self.values.list {
+                    all.write(element.value.unwrap_or_default());
+                }
+                all.write(self.pixels.as_ref().map_or(&[], |pixels| pixels.data));
+                format!("{:016x}", all.finish())
+            })
     }
 
     fn number(&self, tag: Tag) -> Option<f64> {
@@ -960,7 +1105,7 @@ fn walk<'a>(
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// An element as an explicit little-endian data set writes it.
@@ -1059,6 +1204,101 @@ pub(super) mod tests {
         let usual = grey(&[us(0x0028, 0x0102, 11)], "MONOCHROME2");
         let shown = decode(&usual, 100, 1 << 20).unwrap().to_luma8();
         assert_eq!(shown.as_raw(), &[0, 85, 170, 255]);
+    }
+
+    #[test]
+    fn a_frame_shows_in_the_window_asked_for() {
+        let bytes = grey(
+            &[
+                element(0x0020, 0x000E, b"UI", b"1.2.3 "),
+                ds(0x0028, 0x1050, "150"),
+                ds(0x0028, 0x1051, "201"),
+            ],
+            "MONOCHROME1",
+        );
+        let shown = |contrast: &Contrast| {
+            let (picture, greys) = decode_frame(&bytes, 0, (100, 1 << 20), contrast).unwrap();
+            (picture.to_luma8().into_raw(), greys.unwrap())
+        };
+        let (_, own) = shown(&Contrast::File);
+        assert_eq!(
+            own.window,
+            Window {
+                centre: 150.0,
+                width: 201.0
+            }
+        );
+        assert_eq!(own.range, (0.0, 300.0));
+        assert_eq!((own.named, own.units), (true, Units::Other));
+        assert_eq!(own.series, "1.2.3");
+        // MONOCHROME1 is light on dark, whatever the window.
+        let (whole, greys) = shown(&Contrast::Whole);
+        assert_eq!(whole, [255, 170, 85, 0]);
+        assert!(!greys.named);
+        let window = Window::between(100.0, 200.0);
+        let (by_hand, _) = shown(&Contrast::Own(window, "1.2.3".into()));
+        assert_eq!(by_hand, [255, 255, 0, 0]);
+        let (other, _) = shown(&Contrast::Own(window, "9".into()));
+        assert_eq!(other, shown(&Contrast::File).0, "another series'");
+        // Files that name no series are each one of their own.
+        let series = |bytes: &[u8]| {
+            let (_, greys) = decode_frame(bytes, 0, (100, 1 << 20), &Contrast::File).unwrap();
+            greys.unwrap().series
+        };
+        let (one, two) = (
+            grey(&[], "MONOCHROME1"),
+            grey(&[us(0x0028, 0x0102, 11)], "MONOCHROME2"),
+        );
+        assert_eq!(series(&one), series(&one));
+        assert_ne!(series(&one), series(&two));
+        // A slope no scan has leaves no value, and the window can still be turned.
+        let wild = grey(&[ds(0x0028, 0x1053, "1e308")], "MONOCHROME2");
+        let (_, greys) = decode_frame(&wild, 0, (100, 1 << 20), &Contrast::File).unwrap();
+        assert_eq!(greys.unwrap().range, (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_window_runs_in_the_curve_the_file_names() {
+        let shown = |curve: &[u8], width: &str| {
+            let bytes = grey(
+                &[
+                    ds(0x0028, 0x1050, "100"),
+                    ds(0x0028, 0x1051, width),
+                    element(0x0028, 0x1056, b"CS", curve),
+                ],
+                "MONOCHROME2",
+            );
+            decode(&bytes, 100, 1 << 20).unwrap().to_luma8().into_raw()
+        };
+        assert_eq!(shown(b"LINEAR_EXACT", "200"), [0, 128, 255, 255]);
+        // 1 / (1 + e^2), a half, 1 / (1 + e^-2) and 1 / (1 + e^-4) of 255.
+        assert_eq!(shown(b"SIGMOID ", "200"), [30, 128, 225, 250]);
+        // Less than one value wide, where a line by whole values means nothing.
+        assert_eq!(shown(b"LINEAR", "0.5 "), [0, 128, 255, 255]);
+        assert_eq!(shown(b"LINEAR", "0 "), [0, 85, 170, 255], "no window");
+        assert_eq!(shown(b"LINEAR", "1 "), [0, 255, 255, 255], "no line at all");
+    }
+
+    #[test]
+    fn frames_are_paced_as_the_file_says() {
+        let paced = |elements: &[Vec<u8>]| pace(&grey(elements, "MONOCHROME2"));
+        assert_eq!(
+            paced(&[ds(0x0018, 0x1063, "40")]),
+            Some(Duration::from_millis(40))
+        );
+        assert_eq!(
+            paced(&[ds(0x0018, 0x0040, "20")]),
+            Some(Duration::from_millis(50))
+        );
+        assert_eq!(
+            paced(&[ds(0x0018, 0x1065, "0\\30\\50")]),
+            Some(Duration::from_millis(40))
+        );
+        for broken in ["0", "-5", "x", "1e-300"] {
+            let found = paced(&[ds(0x0018, 0x0040, broken)]);
+            assert_eq!(found, None, "{broken}");
+        }
+        assert_eq!(paced(&[]), None);
     }
 
     #[test]

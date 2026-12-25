@@ -30,6 +30,12 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         preview_pixels: None,
         photo_size: None,
         frames: (0, 1),
+        cine: None,
+        stopped: false,
+        #[cfg(feature = "medical")]
+        contrast: super::contrast::State::default(),
+        #[cfg(feature = "medical")]
+        planes: None,
         items,
         visible: vec![0],
         position: vec![Some(0)],

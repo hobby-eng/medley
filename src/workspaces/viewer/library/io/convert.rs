@@ -324,33 +324,32 @@ fn publish(target: &Path, bytes: &[u8], source: &Path) -> Result<(), String> {
     files::publish_copy(target, bytes, source)
 }
 
-/// Asks where the picture with the measurements drawn on it goes and writes it there as a PNG,
-/// on a thread of its own, so the photos keep showing meanwhile.
+/// Asks where a picture made of the file `source` goes, suggesting a name beside it that ends
+/// in `suffix`, and writes it there as a PNG, on a thread of its own, so the photos keep
+/// showing meanwhile.
 #[cfg(feature = "medical")]
-pub(super) fn save_measured(
+pub(super) fn save_picture(
     events: &std::sync::mpsc::Sender<super::Event>,
     source: PathBuf,
+    suffix: &'static str,
     picture: image::DynamicImage,
 ) -> Result<(), String> {
     let events = events.clone();
     std::thread::Builder::new()
-        .name("viewer-save-measured".into())
+        .name("viewer-save-picture".into())
         .spawn(move || {
             let saved = || -> Result<String, String> {
                 super::thumbnails::wait_while_held();
-                let suggested = files::free_name(&source, "measured", "png");
+                let suggested = files::free_name(&source, suffix, "png");
                 let Some(target) = files::choose_new("png", &suggested)? else {
-                    return Ok("The measurements were not saved.".into());
+                    return Ok("The picture was not saved.".into());
                 };
                 let mut bytes = std::io::Cursor::new(Vec::new());
                 picture
                     .write_to(&mut bytes, image::ImageFormat::Png)
                     .map_err(|e| e.to_string())?;
                 publish(&target, bytes.get_ref(), &source)?;
-                Ok(format!(
-                    "Saved the picture with its measurements as {}.",
-                    target.display()
-                ))
+                Ok(format!("Saved the picture as {}.", target.display()))
             };
             let _ = super::send(
                 &events,

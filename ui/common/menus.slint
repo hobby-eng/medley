@@ -217,6 +217,42 @@ export component MenuList inherits VerticalLayout {
     }
 }
 
+// A choice that opens its menu: Sort and Group above the photos and a scan's contrast, alike.
+export component MenuButton inherits Rectangle {
+    in property <string> label;
+    in property <string> shown;
+    // The menu's number for `MenuRows.open-menu`.
+    in property <int> menu-number;
+    // The menu opens above it, where the window ends below.
+    in property <bool> upward;
+    height: Theme.control-height;
+    min-width: Math.min(260px, choice-label.preferred-width + choice-value.preferred-width + 52px);
+    accessible-role: button;
+    accessible-label: root.label + " " + root.shown;
+    Rectangle {
+        border-radius: Theme.radius-sm;
+        background: area.pressed ? Theme.button-down : area.has-hover ? Theme.button-hover : Theme.panel2;
+        border-width: 1px;
+        border-color: Theme.edge;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 8px;
+            spacing: 6px;
+            choice-label := Text { text: root.label; color: Theme.muted; font-size: 11px; vertical-alignment: center; }
+            choice-value := Text { text: root.shown; color: Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Image { width: 14px; height: 14px; source: @image-url("../assets/imgIconChevronDown.svg"); } }
+        }
+        area := TouchArea { mouse-cursor: pointer; clicked => { MenuRows.open-menu(root.menu-number); menu.show(); } }
+    }
+    menu := PopupWindow {
+        x: 0;
+        y: root.upward ? -4px - MenuRows.top-height : root.height + 4px;
+        width: 240px;
+        close-policy: close-on-click-outside;
+        MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { menu.close(); MenuRows.chosen(r); } } }
+    }
+}
+
 // A menu that may be taller than the room it has: it scrolls with the wheel, and an arrow at an
 // end that hides rows says so and, clicked, shows the next of them.
 export component ScrollingMenu inherits MenuPanel {

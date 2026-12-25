@@ -60,6 +60,24 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(Translate, "Translate…", 144),
     #[cfg(not(feature = "medical"))]
     planned!(Measure, "Measure", 117),
+    #[cfg(not(feature = "medical"))]
+    planned_menu!(ScanContrast, "Scan contrast", 117),
+    #[cfg(not(feature = "medical"))]
+    planned!(ContrastFile, "As the file says", 117),
+    #[cfg(not(feature = "medical"))]
+    planned!(ContrastWhole, "Whole range", 117),
+    #[cfg(not(feature = "medical"))]
+    planned!(ContrastBone, "Bone", 117),
+    #[cfg(not(feature = "medical"))]
+    planned!(ContrastLung, "Lung", 117),
+    #[cfg(not(feature = "medical"))]
+    planned!(ContrastBrain, "Brain", 117),
+    #[cfg(not(feature = "medical"))]
+    planned!(ContrastSoft, "Soft tissue", 117),
+    #[cfg(not(feature = "medical"))]
+    planned!(ContrastDrag, "Turn by dragging", 117),
+    #[cfg(not(feature = "medical"))]
+    planned!(ThreePlanes, "Three planes", 117),
     #[cfg(not(feature = "ai-chat"))]
     planned!(Assistant, "Assistant…", 113),
     planned!(Plugins, "Plugins…", 108),

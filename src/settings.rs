@@ -34,6 +34,8 @@ pub struct Settings {
     /// ticked.
     pub ask_trash: bool,
     pub ask_replace: bool,
+    /// An animated GIF, PNG or WebP moves as soon as it shows large.
+    pub play_animations: bool,
     /// View → Grid: shown or not, and its spacing in photo pixels, 2 to 1024.
     pub grid: bool,
     pub grid_size: i32,
@@ -185,6 +187,7 @@ impl Settings {
             remember_recent: true,
             ask_trash: true,
             ask_replace: true,
+            play_animations: true,
             grid: false,
             grid_size: 32,
             compare: true,
@@ -244,6 +247,7 @@ impl Settings {
                 "recent" => settings.remember_recent = value != "off",
                 "ask-before-trash" => settings.ask_trash = value != "off",
                 "ask-before-replace" => settings.ask_replace = value != "off",
+                "play-animations" => settings.play_animations = value != "off",
                 "grid" => settings.grid = value == "shown",
                 "shelves-panel" => settings.bars.shelves = value != "hidden",
                 "map-tiles" => settings.map_tiles = value == "openstreetmap",
@@ -337,7 +341,7 @@ impl Settings {
             format!("toolbar-buttons = {}\n", self.toolbar_buttons)
         };
         format!(
-            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\nask-before-trash = {}\nask-before-replace = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\nmeasure-unit = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\nfolders = {}\nassociations-offered = {}\nreader-font-size = {}\nreader-theme = {}\nreader-voice = {}\nreader-rate = {}\n{}",
+            "# Medley preferences; edit while Medley is closed.\ntheme = {}\nmore-details = {}\nsidebar-width = {}\nmenu = {}\nslide-seconds = {}\nslide-order = {}\nslide-end = {}\nslide-names = {}\n{keys}thumbnail-cache = {}\nrecent = {}\nask-before-trash = {}\nask-before-replace = {}\nplay-animations = {}\ngrid = {}\ngrid-size = {}\neditor-view = {}\nmeasure-unit = {}\n{buttons}{bars}shelves-panel = {}\nmap-tiles = {}\nfolders = {}\nassociations-offered = {}\nreader-font-size = {}\nreader-theme = {}\nreader-voice = {}\nreader-rate = {}\n{}",
             self.theme,
             shown(self.more_details),
             self.sidebar_width,
@@ -358,6 +362,7 @@ impl Settings {
             if self.remember_recent { "on" } else { "off" },
             if self.ask_trash { "on" } else { "off" },
             if self.ask_replace { "on" } else { "off" },
+            if self.play_animations { "on" } else { "off" },
             shown(self.grid),
             self.grid_size,
             if self.compare {
@@ -452,6 +457,7 @@ mod tests {
         settings.remember_recent = false;
         settings.ask_trash = false;
         settings.ask_replace = false;
+        settings.play_animations = false;
         settings.grid = true;
         settings.grid_size = 48;
         settings.compare = false;
@@ -520,6 +526,8 @@ mod tests {
             !read.ask_trash && !read.ask_replace,
             "Do not ask again holds"
         );
+        assert!(!read.play_animations, "animations stay still");
+        assert!(Settings::new("").play_animations);
         let earlier = Settings::parse("detail = advanced\ntheme = 4\n", Settings::new(""));
         assert!(
             earlier.more_details && earlier.theme == 4,

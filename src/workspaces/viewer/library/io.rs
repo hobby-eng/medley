@@ -18,6 +18,8 @@ use super::session::{Change, SaveRequest, Session, Status};
 use crate::albums;
 use crate::files;
 use crate::media::clean::{Choice, Survey};
+use crate::media::contrast::{Contrast, Greys};
+use crate::media::frames::{Frame, play::Motion};
 use image::{DynamicImage, metadata::Orientation};
 pub(super) use share::PrintJob;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
@@ -76,7 +78,10 @@ pub(super) enum Request {
     Select(u64, PathBuf),
     /// Frame or page `n`, from 0, of the photo selected as selection `g`, asked as frame
     /// request `f`.
-    Frame(u64, PathBuf, usize, u64),
+    Frame(u64, PathBuf, usize, u64, Option<Box<Drawn>>),
+    /// Scans read from now on show in this window.
+    #[cfg(feature = "medical")]
+    Contrast(Contrast),
     BackgroundSelect(u64, PathBuf),
     /// Decode this photo ahead, once nothing else waits: the next one Preview will show.
     Ahead(u64, PathBuf),
@@ -122,6 +127,10 @@ pub(super) enum Request {
         Vec<crate::medical::drawing::Drawn>,
         Option<String>,
     ),
+    /// Save a picture made of the file at this path, its name ending in this word, where the
+    /// person chooses.
+    #[cfg(feature = "medical")]
+    SavePicture(PathBuf, &'static str, Box<image::DynamicImage>),
     /// Look for the programs, phones and folders Send to offers.
     FindTargets,
     /// Hand these photos to a target of Send to.
@@ -371,6 +380,48 @@ pub(super) struct Inspection {
     /// Every fact of the file for Properties.
     pub properties: Vec<properties::Line>,
 }
+impl Request {
+    /// Whether it works on the frame shown, as the worker read it.
+    pub fn of_the_frame(&self) -> bool {
+        match self {
+            Self::Edit(..)
+            | Self::Save(..)
+            | Self::SaveOver(..)
+            | Self::Clean(..)
+            | Self::Plain(_)
+            | Self::CopyImage(_)
+            | Self::CopySelection(..)
+            | Self::Print(_)
+            | Self::SplitScans(_) => true,
+            #[cfg(feature = "medical")]
+            Self::SaveMeasured(..) => true,
+            _ => false,
+        }
+    }
+}
+
+/// A frame as it was drawn while the frames played, upright, with what a grey scan's window came
+/// to: the worker goes on with it as it is, so nothing is ever done to another than the one shown.
+pub(super) struct Drawn {
+    pub image: image::DynamicImage,
+    pub greys: Option<Greys>,
+}
+
+/// The frame or page of a photo that shows.
+pub(super) struct Frames {
+    /// Its number, from 0, and how many there are.
+    pub frame: usize,
+    pub count: usize,
+    pub motion: Motion,
+    /// The number of the step that asked for it; `None` where its photo was chosen.
+    pub asked: Option<u64>,
+    /// What the file held as it was read.
+    pub content: Option<Content>,
+    /// What a grey scan's window came to.
+    pub greys: Option<Greys>,
+    /// The scan is of a body that can be cut in three planes.
+    pub body: bool,
+}
 pub(super) enum Event {
     /// A video's frame kept for Find photos with this face, or why not.
     #[cfg(feature = "faces")]
@@ -431,11 +482,12 @@ pub(super) enum Event {
     /// Result number, photo and reason when its thumbnail could not be made.
     Unreadable(u64, PathBuf, String),
     Native(u64, bool, (u32, u32)),
-    /// The frame or page of selection `g` shown, from 0, how many its photo has, and what the
-    /// file held as it was read.
-    Frames(u64, usize, usize, Option<Content>),
+    /// The frame or page of selection `g` that shows now.
+    Frames(u64, Box<Frames>),
     /// The frame asked for in selection `g` could not be shown; the one before stays.
     FrameFailed(u64),
+    /// The frame of selection `g` that has edits, which stays though another was asked for.
+    FrameKept(u64, usize),
     /// The scale and the values of frame `n` of selection `g`, or why they could not be read.
     #[cfg(feature = "medical")]
     Gauge(
@@ -571,23 +623,27 @@ pub(super) fn stamp_of(path: &std::path::Path) -> Option<Stamp> {
     ))
 }
 
-/// A photo's bytes and frame or page `frame` of it, read and decoded now, upright as the first;
-/// `still` stops a long drawing.
-fn read_frame(
-    path: &std::path::Path,
-    frame: usize,
-    still: &dyn Fn() -> bool,
-) -> Result<(Arc<Vec<u8>>, image::DynamicImage), String> {
-    let (bytes, image) = crate::media::frames::read(path, frame, SIDE, MEMORY, still)?;
-    let image = upright(image, &bytes);
-    Ok((Arc::new(bytes), image))
+/// A photo's bytes and pixels, read and decoded now.
+fn read_decoded(path: &std::path::Path) -> Result<Frame, String> {
+    let bytes = Arc::new(crate::media::picture::read_frames(path)?);
+    let image = decode_bytes(&bytes)?;
+    Ok(Frame {
+        bytes,
+        image,
+        greys: None,
+    })
 }
 
-/// A photo's bytes and pixels, read and decoded now.
-fn read_decoded(path: &std::path::Path) -> Result<(Arc<Vec<u8>>, image::DynamicImage), String> {
-    let bytes = Arc::new(crate::media::picture::read(path)?);
-    let image = decode_bytes(&bytes)?;
-    Ok((bytes, image))
+/// A picture as the window shows it, and whether that is every pixel: photos up to 40
+/// megapixels show all of theirs, larger ones as many as a 4K screen.
+pub(super) fn shown(image: &DynamicImage) -> (SharedPixelBuffer<Rgba8Pixel>, bool) {
+    let native = u64::from(image.width()) * u64::from(image.height()) <= 40_000_000;
+    let picture = if native {
+        pixels(image, image.width(), image.height())
+    } else {
+        pixels(image, 3840, 2160)
+    };
+    (picture, native)
 }
 /// The next request; an automatic preview waits until no request does.
 fn next_work(receive: &mpsc::Receiver<Request>, deferred: &mut Deferred) -> Option<Request> {
@@ -618,6 +674,8 @@ struct Worker {
     deferred: Deferred,
     /// The photo decoded ahead, kept until it is chosen or another takes its place.
     ahead: Option<Ahead>,
+    /// The window the person asked scans to show in.
+    contrast: Contrast,
 }
 
 impl Worker {
@@ -632,6 +690,7 @@ impl Worker {
             editing: None,
             deferred: Deferred::default(),
             ahead: None,
+            contrast: Contrast::File,
         }
     }
 
@@ -764,11 +823,16 @@ impl Worker {
             Request::Ahead(g, path) => self.deferred.ahead = Some((g, path)),
             Request::DecodeAhead(g, path) => self.decode_ahead(g, path),
             Request::Select(g, path) => self.select(g, path, 0, None)?,
+            #[cfg(feature = "medical")]
+            Request::Contrast(contrast) => self.contrast = contrast,
             // Only the newest frame asked for is drawn.
-            Request::Frame(g, path, frame, f) if self.frame.load(Ordering::Relaxed) == f => {
-                self.select(g, path, frame, Some(f))?;
+            Request::Frame(g, path, frame, f, drawn) => {
+                thumbnails::wait_while_held();
+                // One that played is what the requests after it are meant for.
+                if drawn.is_some() || self.frame.load(Ordering::Relaxed) == f {
+                    self.select(g, path, frame, Some((f, drawn)))?;
+                }
             }
-            Request::Frame(..) => {}
             Request::Edit(g, change) => {
                 let tone = self.tone.clone();
                 let events = self.events.clone();
@@ -804,7 +868,11 @@ impl Worker {
                     return Err("Another frame shows by now; save the measurements again.".into());
                 }
                 let picture = session.measured(&figures, note.as_deref())?;
-                convert::save_measured(&events, session.path().to_path_buf(), picture)?;
+                convert::save_picture(&events, session.path().to_path_buf(), "measured", picture)?;
+            }
+            #[cfg(feature = "medical")]
+            Request::SavePicture(source, suffix, picture) => {
+                convert::save_picture(&self.events, source, suffix, *picture)?;
             }
             Request::FindTargets => share::find_targets(&self.events)?,
             Request::Send(target, photos) => share::to_target(&self.events, target, photos)?,
@@ -1100,15 +1168,16 @@ impl Worker {
 
     /// A photo's bytes and pixels: those decoded ahead, `ahead`, when they are of this file as
     /// it still is, else read now.
-    fn decoded(
-        path: &std::path::Path,
-        ahead: Option<Ahead>,
-    ) -> Result<(Arc<Vec<u8>>, image::DynamicImage), String> {
+    fn decoded(path: &std::path::Path, ahead: Option<Ahead>) -> Result<Frame, String> {
         if let Some(ahead) = ahead
             && ahead.path == path
             && stamp_of(path).as_ref() == Some(&ahead.stamp)
         {
-            return Ok((ahead.bytes, ahead.image));
+            return Ok(Frame {
+                bytes: ahead.bytes,
+                image: ahead.image,
+                greys: None,
+            });
         }
         read_decoded(path)
     }
@@ -1144,8 +1213,9 @@ impl Worker {
             |worker: &Self| worker.selection.load(Ordering::Relaxed) == g && !thumbnails::held();
         if !wanted(self)
             || files::kind_of(&path).is_some_and(|k| k != files::FileKind::Photo)
-            // A volume is unpacked up to its middle slice, too long to do for a maybe.
-            || crate::media::frames::is_volume(&path)
+            // A volume is unpacked up to its middle slice, too long to do for a maybe; and a
+            // scan shows in the window asked for by then.
+            || crate::media::frames::is_scan(&path)
             || self.ahead.as_ref().is_some_and(|a| a.path == path)
             || self.editing.as_ref().is_some_and(|s| s.path() == path)
         {
@@ -1156,7 +1226,7 @@ impl Worker {
         };
         // Once read it is kept even when another photo was chosen meanwhile, which is most
         // often this one; the next selection uses it or frees it.
-        if let Ok((bytes, image)) = read_decoded(&path)
+        if let Ok(Frame { bytes, image, .. }) = read_decoded(&path)
             && !thumbnails::held()
         {
             self.ahead = Some(Ahead {
@@ -1173,14 +1243,31 @@ impl Worker {
         g: u64,
         path: PathBuf,
         frame: usize,
-        asked: Option<u64>,
+        asked: Option<(u64, Option<Box<Drawn>>)>,
     ) -> Result<(), String> {
+        let (asked, drawn) = asked.map_or((None, None), |(asked, drawn)| (Some(asked), drawn));
         self.deferred.preview = None;
         self.deferred.details = None;
         // A photo decoded ahead serves this selection or none: it is freed either way.
         let ahead = self.ahead.take();
         if self.selection.load(Ordering::Relaxed) != g {
             return Ok(());
+        }
+        // Edits belong to the frame they were made on, which stays until they are saved or gone.
+        if let Some(session) = &self.editing
+            && asked.is_some()
+            && session.path() == path
+            && session.status().steps > 0
+        {
+            return send(&self.events, Event::FrameKept(g, session.frame()));
+        }
+        #[cfg(feature = "medical")]
+        if self
+            .editing
+            .as_ref()
+            .is_none_or(|session| session.path() != path)
+        {
+            crate::medical::forget();
         }
         // A book, a track or a video shows its cover large, with its kind, size and date.
         if let Some(kind) = files::kind_of(&path).filter(|k| *k != files::FileKind::Photo) {
@@ -1210,10 +1297,11 @@ impl Worker {
             (data, stamp)
         });
         // A photo chosen shows its first frame, or a volume's middle slice; a frame asked for
-        // is read on its own.
-        // A volume's middle slice is read as a frame, so choosing another photo stops it.
+        // is read on its own. A scan is always read as a frame, in the window asked for, so
+        // choosing another photo stops it.
         let start = if asked.is_none() {
             crate::media::frames::first(&path)
+                .or_else(|| crate::media::frames::is_scan(&path).then_some(0))
         } else {
             None
         };
@@ -1221,12 +1309,38 @@ impl Worker {
             Self::decoded(&path, ahead)
         } else {
             let (selection, newest) = (self.selection.clone(), self.frame.clone());
-            read_frame(&path, start.unwrap_or(frame), &|| {
-                selection.load(Ordering::Relaxed) == g
-                    && asked.is_none_or(|f| newest.load(Ordering::Relaxed) == f)
-            })
+            // Another frame of the file shown needs no reading of the file, as long as it is
+            // the same.
+            let known = self
+                .editing
+                .as_ref()
+                .filter(|session| asked.is_some() && session.is_of(&path, stamp.as_ref()))
+                .map(Session::bytes);
+            if let Some(drawn) = drawn {
+                crate::media::frames::drawn_before(&path, known, drawn.image, drawn.greys)
+            } else {
+                crate::media::frames::read(
+                    &path,
+                    start.unwrap_or(frame),
+                    known,
+                    (SIDE, MEMORY),
+                    &self.contrast,
+                    &|| {
+                        selection.load(Ordering::Relaxed) == g
+                            && asked.is_none_or(|f| newest.load(Ordering::Relaxed) == f)
+                    },
+                )
+                .map(|read| Frame {
+                    image: upright(read.image, &read.bytes),
+                    ..read
+                })
+            }
         };
-        let (bytes, image) = match decoded {
+        let Frame {
+            bytes,
+            image,
+            greys,
+        } = match decoded {
             Ok(decoded) => decoded,
             // A frame that cannot be shown leaves the one shown and says why, unless another
             // photo or frame was asked for meanwhile.
@@ -1245,13 +1359,7 @@ impl Worker {
                 return Err(error);
             }
         };
-        // Photos up to 40 megapixels show every pixel; larger ones show at 4K screen size.
-        let native = u64::from(image.width()) * u64::from(image.height()) <= 40_000_000;
-        let shown = if native {
-            pixels(&image, image.width(), image.height())
-        } else {
-            pixels(&image, 3840, 2160)
-        };
+        let (shown, native) = shown(&image);
         if self.selection.load(Ordering::Relaxed) != g {
             return Ok(());
         }
@@ -1262,14 +1370,29 @@ impl Worker {
             Event::Native(g, native, (image.width(), image.height())),
         )?;
         let pixels = (image.width(), image.height());
-        let (first, frames) = crate::media::frames::layout(&path, &bytes);
+        let (first, count) = crate::media::frames::layout(&path, &bytes);
+        let motion = if count > 1 {
+            crate::media::frames::play::motion(&path, &bytes)
+        } else {
+            Motion::Still
+        };
+        #[cfg(feature = "medical")]
+        let body = greys.is_some() && crate::medical::body::may_be(&path, &bytes, count);
+        #[cfg(not(feature = "medical"))]
+        let body = false;
         send(
             &self.events,
             Event::Frames(
                 g,
-                if asked.is_some() { frame } else { first },
-                frames,
-                stamp.as_ref().map(Stamp::content),
+                Box::new(Frames {
+                    frame: if asked.is_some() { frame } else { first },
+                    count,
+                    motion,
+                    asked,
+                    content: stamp.as_ref().map(Stamp::content),
+                    greys,
+                    body,
+                }),
             ),
         )?;
         let session = Session::new(g, path.clone(), bytes.clone(), image)
@@ -1480,8 +1603,8 @@ pub(super) fn read_upright(path: &std::path::Path, side: u32) -> Result<image::R
 }
 
 /// The largest side and the memory a photo the viewer shows may have.
-const SIDE: u32 = 32768;
-const MEMORY: u64 = 256 * 1024 * 1024;
+pub(super) const SIDE: u32 = 32768;
+pub(super) const MEMORY: u64 = 256 * 1024 * 1024;
 
 /// Decodes within memory limits and turns the photo upright as its EXIF orientation says.
 fn decode_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
@@ -1501,8 +1624,12 @@ pub(super) fn orientation(bytes: &[u8]) -> u16 {
         .unwrap_or(1)
 }
 /// A picture of `bytes` turned upright as their EXIF orientation says.
-fn upright(mut image: DynamicImage, bytes: &[u8]) -> DynamicImage {
-    if let Some(orientation) = u8::try_from(orientation(bytes))
+fn upright(image: DynamicImage, bytes: &[u8]) -> DynamicImage {
+    oriented(image, orientation(bytes))
+}
+/// A picture turned upright from this EXIF orientation.
+pub(super) fn oriented(mut image: DynamicImage, orientation: u16) -> DynamicImage {
+    if let Some(orientation) = u8::try_from(orientation)
         .ok()
         .and_then(Orientation::from_exif)
     {
@@ -1785,7 +1912,8 @@ mod tests {
         assert!(matches!(receive.try_recv(), Ok(Event::Native(1, true, _))));
         assert!(matches!(
             receive.try_recv(),
-            Ok(Event::Frames(1, 0, 1, Some(_)))
+            Ok(Event::Frames(1, frames))
+                if frames.frame == 0 && frames.count == 1 && frames.content.is_some()
         ));
         assert!(matches!(receive.try_recv(), Ok(Event::Edited(1, s)) if s.width == 24));
         assert!(matches!(receive.try_recv(), Ok(Event::Inspected(1, _))));

@@ -171,6 +171,10 @@ fn hold(held: bool) {
     hold_all_thumbnails(held);
     #[cfg(feature = "network")]
     crate::network::hold(held);
+    #[cfg(feature = "medical")]
+    if held {
+        crate::medical::forget();
+    }
 }
 
 fn enter(ui: &Main, running: &Rc<Running>, windows: &Windows) -> Result<(), String> {

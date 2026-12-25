@@ -1,17 +1,25 @@
 //! Medical volumes, NIfTI, NRRD and MetaImage, shown slice by slice as a picture of many
 //! frames: the middle slice first, each slice in the brightness the middle one sets. Built only
 //! with the `medical` option; DICOM belongs to the ordinary viewer.
+pub mod axes;
+pub mod body;
 pub mod drawing;
 pub mod figures;
 pub mod gauge;
 mod metaimage;
 mod nifti;
 mod nrrd;
+pub mod planes;
 pub mod scale;
+mod series;
+mod sets;
 pub mod values;
 mod volume;
+pub mod windows;
 
+use crate::media::contrast::{Contrast, Greys};
 use std::path::Path;
+pub use volume::{Slices, forget};
 
 pub const NIFTI: &[&str] = &["nii", "nii.gz"];
 pub const NRRD: &[&str] = &["nrrd", "nhdr"];
@@ -57,21 +65,31 @@ pub fn layout(path: &Path) -> Result<(usize, usize), String> {
     ))
 }
 
-/// Slice `n` of the volume at `path`, from 0, as PNG; `still` stops the reading when it says no.
-pub fn slice(path: &Path, n: usize, still: &dyn Fn() -> bool) -> Result<Vec<u8>, String> {
-    let volume = header(path)?;
-    let picture = volume::slice(path, &volume, n, still)?;
-    let mut png = Vec::new();
-    picture
-        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-        .map_err(|e| e.to_string())?;
-    Ok(png)
+/// Slice `n` of the volume at `path`, from 0, in the window `contrast` asks for, with what that
+/// came to; `still` stops the reading when it says no.
+pub fn slice(
+    path: &Path,
+    n: usize,
+    contrast: &Contrast,
+    still: &dyn Fn() -> bool,
+) -> Result<(image::DynamicImage, Option<Greys>), String> {
+    volume::slice(path, &header(path)?, n, contrast, still)
+}
+
+/// The slices of the volume at `path`, to play in the window `contrast` asks for.
+pub fn slices(path: &Path, contrast: Contrast) -> Result<Slices, String> {
+    Ok(Slices::new(path, header(path)?, contrast))
 }
 
 /// The middle slice, as the volume's picture.
 pub fn preview(path: &Path) -> Result<Vec<u8>, String> {
     let (middle, _) = layout(path)?;
-    slice(path, middle, &|| true)
+    let (picture, _) = slice(path, middle, &Contrast::File, &|| true)?;
+    let mut png = Vec::new();
+    picture
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok(png)
 }
 
 /// The slice a volume shows first, when the path names one.
@@ -110,18 +128,20 @@ mod tests {
         // The window spans the middle slice; its last row, shown at the top, is the brightest.
         assert_eq!(middle.get_pixel(3, 0).0, [255]);
         assert_eq!(middle.get_pixel(0, 2).0, [0]);
-        let first = image::load_from_memory(&slice(&path, 0, &|| true).unwrap())
-            .unwrap()
-            .to_luma8();
+        let shown = |n| {
+            slice(&path, n, &Contrast::File, &|| true)
+                .unwrap()
+                .0
+                .to_luma8()
+        };
+        let first = shown(0);
         assert!(
             first.pixels().all(|p| p.0 == [0]),
             "darker than the middle's window"
         );
-        let last = image::load_from_memory(&slice(&path, 4, &|| true).unwrap())
-            .unwrap()
-            .to_luma8();
+        let last = shown(4);
         assert!(last.pixels().all(|p| p.0 == [255]));
-        assert!(slice(&path, 5, &|| true).is_err());
+        assert!(slice(&path, 5, &Contrast::File, &|| true).is_err());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -95,7 +95,13 @@ written. Medical volumes, NIfTI (`.nii`, `.nii.gz`), NRRD (`.nrrd`, `.nhdr`) and
 (`.mha`, `.mhd`), show their middle slice first, every slice in the brightness the middle one
 sets; a build without the `medical` option leaves them out. A TIFF of many pages, an animated GIF,
 PNG or WebP, a DICOM file of many frames and a medical volume step through them with Page Down
-and Page Up, the photo saying which shows, of how many. Tools, Measure draws lengths, angles and
+and Page Up, the wheel or the buttons over the photo, which also play them (Space): an animation
+as soon as it shows large, a scan when asked. View, Scan contrast shows a grey scan as its file
+says, over its whole range, in the window of bone, lung, brain or soft tissue for a CT, or as you
+drag it. View, Three planes cuts a volume, or the files of a DICOM series beside the one chosen,
+from below, from the front and from the side through one place, one slice or a thickness by its
+brightest (MIP), darkest or mean values, and shows the whole scan seen through from any side.
+Tools, Measure draws lengths, angles and
 areas over the photo, in millimetres, centimetres or inches where a scan or a volume says how large
 its pixels are, and otherwise in pixels or in a scale you set; it is no tool for diagnosis. A folder may hold any number of photos: only
 the photos in view are drawn, their thumbnails are made first on several threads, and thumbnails

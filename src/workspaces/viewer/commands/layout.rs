@@ -121,6 +121,9 @@ pub(super) const LAYOUT: &[Layout] = &[
             &[
                 row(C::PreviousFrame).of_the_moment(),
                 row(C::NextFrame).of_the_moment(),
+                row(C::PlayFrames).of_the_moment().keyed("Space"),
+                row(C::ScanContrast),
+                row(C::ThreePlanes),
             ],
             &[row(C::GridSize), row(C::SplitView)],
             &[row(C::ToolbarsPanels), row(C::ClearFilters)],
@@ -322,6 +325,19 @@ pub(super) const LAYOUT: &[Layout] = &[
             ],
             &[row(C::SortAscending), row(C::SortDescending)],
             &[row(C::ThenBy)],
+        ],
+    ),
+    list(
+        Slot::Sub(C::ScanContrast),
+        &[
+            &[row(C::ContrastFile), row(C::ContrastWhole)],
+            &[
+                row(C::ContrastBone),
+                row(C::ContrastLung),
+                row(C::ContrastBrain),
+                row(C::ContrastSoft),
+            ],
+            &[row(C::ContrastDrag)],
         ],
     ),
     list(

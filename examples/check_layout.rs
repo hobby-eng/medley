@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf } from "../ui/app.slint";
-    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf }
+    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Frames, ScanContrast, Planes, PlaneView, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf } from "../ui/app.slint";
+    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Frames, ScanContrast, Planes, PlaneView, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -49,6 +49,67 @@ mod replace;
 #[allow(dead_code, reason = "moves and reveals of the viewer go unused here")]
 #[path = "../src/workspaces/viewer/library/lines.rs"]
 mod lines;
+
+/// The three planes of a body made of rings.
+fn planes(ui: &Main) {
+    let picture = |width: u32, height: u32| {
+        let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+        for (at, pixel) in (0_u32..).zip(pixels.make_mut_slice()) {
+            let part = |at: u32, of: u32| f64::from(at) / f64::from(of) * 2.0 - 1.0;
+            let far = part(at % width, width).hypot(part(at / width, height));
+            let shade = match far {
+                far if far > 0.95 => 0,
+                far if far > 0.85 => 235,
+                far if far < 0.2 => 60,
+                _ => 130,
+            };
+            *pixel = Rgba8Pixel::new(shade, shade, shade, 255);
+        }
+        Image::from_rgba8(pixels)
+    };
+    let view = |name: &str, says: &str, picture, sides: [&str; 4]| PlaneView {
+        name: name.into(),
+        says: says.into(),
+        picture,
+        across: 0.4,
+        down: 0.6,
+        left: sides[0].into(),
+        right: sides[1].into(),
+        top: sides[2].into(),
+        bottom: sides[3].into(),
+    };
+    let views = vec![
+        view("Axial", "97 / 240", picture(400, 320), ["R", "L", "A", "P"]),
+        view(
+            "Coronal",
+            "205 / 512",
+            picture(400, 480),
+            ["R", "L", "S", "I"],
+        ),
+        view(
+            "Sagittal",
+            "180 / 512",
+            picture(320, 480),
+            ["A", "P", "S", "I"],
+        ),
+        view("Seen through", "35°", picture(520, 480), [""; 4]),
+    ];
+    let planes = ui.global::<Planes>();
+    planes.set_views(ModelRc::new(VecModel::from(views)));
+    planes.set_title("CT chest 0001.dcm".into());
+    planes.set_facts("512 × 512 × 240, 0.7 × 0.7 × 1 mm each".into());
+    planes.set_notes(
+        "The scanner was tilted by 11°: the planes across the slices lean as much.".into(),
+    );
+    planes.set_value("43 HU".into());
+    planes.set_real(true);
+    planes.set_how(0);
+    planes.set_alone(-1);
+    planes.set_ready(true);
+    let contrast = ui.global::<ScanContrast>();
+    contrast.set_available(true);
+    contrast.set_shown("Soft tissue  50 / 400".into());
+}
 
 /// Measure's tools with a figure of each kind over the photo, the ellipse chosen.
 fn measuring(ui: &Main) {
@@ -808,6 +869,48 @@ const SCREENS: &[Screen] = &[
         setup: |ui| {
             ui.set_browser_view(3);
             measuring(ui);
+        },
+    },
+    Screen {
+        name: "preview-scan",
+        setup: |ui| {
+            ui.set_browser_view(3);
+            ui.set_photo_frame(117);
+            ui.set_photo_frames(240);
+            ui.global::<Frames>().set_motion(1);
+            let contrast = ui.global::<ScanContrast>();
+            contrast.set_available(true);
+            contrast.set_hounsfield(true);
+            contrast.set_chosen(5);
+            contrast.set_shown("Soft tissue  50 / 400".into());
+            contrast.set_body(true);
+        },
+    },
+    Screen {
+        name: "planes-reading",
+        setup: |ui| {
+            ui.set_workspace(4);
+            planes(ui);
+            let planes = ui.global::<Planes>();
+            planes.set_ready(false);
+            planes.set_progress(0.4);
+        },
+    },
+    Screen {
+        name: "planes",
+        setup: |ui| {
+            ui.set_workspace(4);
+            planes(ui);
+        },
+    },
+    Screen {
+        name: "planes-one",
+        setup: |ui| {
+            ui.set_workspace(4);
+            planes(ui);
+            let planes = ui.global::<Planes>();
+            planes.set_how(1);
+            planes.set_alone(1);
         },
     },
     Screen {

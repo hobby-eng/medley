@@ -240,6 +240,26 @@ View, Previous frame (Page Up) and Next frame (Page Down) step through a picture
 
 Also shown as: Next frame.
 
+### Play frames
+
+View menu
+
+View, Play frames (Space, or the button over the photo) plays an animated GIF, PNG or WebP at its own pace, and the frames of a DICOM file or the slices of a medical volume round and round; again it stops at the frame that shows. The wheel over a fitted photo of many frames steps through them. An animation moves as soon as it shows large, unless Settings, Animated GIF, PNG and WebP says to wait for Play. A frame with edits that are not saved stays until they are saved or undone.
+
+### Scan contrast
+
+View menu
+
+View, Scan contrast (and Contrast over the photo) sets which values of a grey scan show as black and which as white: a DICOM file's, NIfTI, NRRD or MetaImage. As the file says uses the file's own window, or, where it names none, the values it holds; Whole range goes from the lowest value of the frame to the highest. A CT, whose values are Hounsfield units, also has the usual windows by centre and width: Bone 400 / 1800, Lung -600 / 1500, Brain 40 / 80 and Soft tissue 50 / 400; the one chosen stays for every CT looked at next. Turn by dragging sets the contrast by hand for the scans of one series: down is brighter, to the right softer, and a double click goes back to the file's. The file and its values stay as they are; Save a copy… keeps the picture as it shows. Medley is a viewer, not a medical device: do not use it for diagnosis.
+
+Also shown as: As the file says; Whole range; Bone; Lung; Brain; Soft tissue; Turn by dragging.
+
+### Three planes
+
+View menu
+
+View, Three planes (and the cube over the photo) cuts a scan of many slices from below, from the front and from the side: a NIfTI, NRRD or MetaImage volume, a DICOM file whose frames lie in the body, or the files of a DICOM series in the folder of the one chosen, put in order by the places they name. The planes meet at one place: click or drag in a view to move it, and turn the wheel, or press the arrow up or down or Page Up or Page Down, to go through the slices of a view. One slice shows a single one; Brightest (MIP), Darkest and Average bring together what lies within the thickness set beside them. Seen through looks at the whole scan the same way from any side: drag it, or press Space to turn it round and round. The letters are the patient's sides: R and L right and left, A and P front and back, S and I head and feet; they show only where the file says them. The value where the planes meet stands above, and Scan contrast works as over the photo. A double click, or 1 to 4, shows one view alone, X hides the lines, and Esc goes back. Save this picture… and Save all… ask where a PNG goes. A volume that needs more than 512 MB is shown smaller across its slices. Of several slices at one place, as in a series in time, those that belong with the one chosen show. What is odd about a scan, such as slices missing or at uneven steps, is said below. Medley is a viewer, not a medical device: do not use it for diagnosis.
+
 ### Grid
 
 View menu

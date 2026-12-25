@@ -8,6 +8,7 @@ import { GridLines, PhotoGrid } from "grid.slint";
 import { PixelInfo, PixelProbe } from "pixels.slint";
 import { Measure, MeasureBar, MeasureLayer } from "measure.slint";
 import { Organizer } from "organize.slint";
+import { ContrastLayer, FramesBar, ScanContrast } from "frames.slint";
 import { Playback, VideoLayer } from "playback.slint";
 
 // One listed photo. `date` is when it was taken, else when the file last changed. `thumb` is
@@ -36,19 +37,23 @@ component PhotoArea inherits TouchArea {
     callback context(length, length);
     callback zoom-wheel(bool);
     callback grid-wheel(bool);
+    // The plain wheel steps through the frames of the photo, up to the one before.
+    in property <bool> frames;
+    callback frame-wheel(bool);
     // The wheel turned so far: a step each notch, 60 px, so the many small turns of a touchpad
     // or a fine wheel make one step, not one each.
     property <length> turned;
     scroll-event(e) => {
         let zoom = e.modifiers.control && !e.modifiers.alt;
         let grid = e.modifiers.alt && !e.modifiers.control && PhotoGrid.shown;
-        if e.delta-y == 0 || !(zoom || grid) { return reject; }
+        let frame = root.frames && !e.modifiers.control && !e.modifiers.alt;
+        if e.delta-y == 0 || !(zoom || grid || frame) { return reject; }
         if (self.turned > 0px && e.delta-y < 0px) || (self.turned < 0px && e.delta-y > 0px) { self.turned = 0px; }
         self.turned += e.delta-y;
         if Math.abs(self.turned) >= 60px {
             let up = self.turned > 0px;
             self.turned = 0px;
-            if zoom { root.zoom-wheel(up); } else { root.grid-wheel(up); }
+            if zoom { root.zoom-wheel(up); } else if grid { root.grid-wheel(up); } else { root.frame-wheel(up); }
         }
         return accept;
     }
@@ -244,6 +249,8 @@ export component Gallery inherits FocusScope {
     in-out property <length> scroll;
     in property <int> selected;
     in property <int> view: 2;
+    // The photos show alone, one after another.
+    in property <bool> slideshow;
     in property <int> sort;
     in property <bool> descending;
     // 0 fits the photo into the window; otherwise screen pixels per photo pixel.
@@ -257,6 +264,7 @@ export component Gallery inherits FocusScope {
     in property <int> frame;
     in property <int> frames: 1;
     callback frame-step(int);
+    callback planes();
     // Keys choose a photo with `select`; clicks with `choose`, which also gets Ctrl and Shift.
     callback select(int);
     callback choose(int, bool, bool);
@@ -332,6 +340,8 @@ export component Gallery inherits FocusScope {
             // Measure's tools lie over the top; the photo fits below them.
             property <length> top: Measure.over ? 80px : 0px;
             PhotoArea {
+                frames: root.zoom == 0 && root.frames > 1;
+                frame-wheel(up) => { root.frame-step(up ? -1 : 1); }
                 clicked => { root.focus(); }
                 context(x, y) => { root.context(root.selected, x, y); }
                 zoom-wheel(up) => { root.zoom-wheel(up); }
@@ -349,6 +359,7 @@ export component Gallery inherits FocusScope {
                 y: parent.top + (parent.height - parent.top - self.height) / 2;
                 GridLines { width: parent.width; height: parent.height; photo-width: root.photo-width; }
                 PixelProbe { width: parent.width; height: parent.height; context(x, y) => { root.context(root.selected, x, y); } }
+                if ScanContrast.available && ScanContrast.dragging: ContrastLayer { width: parent.width; height: parent.height; context(x, y) => { root.context(root.selected, x, y); } }
                 MeasureLayer { width: parent.width; height: parent.height; context(x, y) => { root.context(root.selected, x, y); } }
             }
             if root.zoom > 0: zoomed := ScrollView {
@@ -385,44 +396,18 @@ export component Gallery inherits FocusScope {
                         view-h: zoomed.visible-height;
                     }
                     PixelProbe { width: parent.width; height: parent.height; context(x, y) => { root.context(root.selected, x, y); } }
+                    if ScanContrast.available && ScanContrast.dragging: ContrastLayer { width: parent.width; height: parent.height; context(x, y) => { root.context(root.selected, x, y); } }
                     MeasureLayer { width: parent.width; height: parent.height; context(x, y) => { root.context(root.selected, x, y); } }
                 }
             }
-            // Which frame or page shows, with a step back and on.
-            if root.frames > 1: Rectangle {
+            // Which frame or page shows, with a step back and on and Play, and a scan's contrast.
+            if !root.slideshow && (root.frames > 1 || ScanContrast.available): FramesBar {
                 x: (parent.width - self.width) / 2;
                 y: parent.height - self.height - 16px;
-                width: 168px;
-                height: 32px;
-                border-radius: 16px;
-                background: Theme.raise;
-                border-width: 1px;
-                border-color: Theme.edge;
-                HorizontalLayout {
-                    padding-left: 6px;
-                    padding-right: 6px;
-                    Rectangle {
-                        width: 32px;
-                        accessible-role: button;
-                        accessible-label: "Previous frame";
-                        Text { text: "‹"; color: root.frame > 0 ? Theme.text : Theme.muted; font-size: 18px; }
-                        TouchArea { mouse-cursor: pointer; clicked => { root.frame-step(-1); } }
-                    }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: (root.frame + 1) + " / " + root.frames;
-                        color: Theme.text;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                    Rectangle {
-                        width: 32px;
-                        accessible-role: button;
-                        accessible-label: "Next frame";
-                        Text { text: "›"; color: root.frame + 1 < root.frames ? Theme.text : Theme.muted; font-size: 18px; }
-                        TouchArea { mouse-cursor: pointer; clicked => { root.frame-step(1); } }
-                    }
-                }
+                frame: root.frame;
+                frames: root.frames;
+                step(by) => { root.frame-step(by); }
+                planes => { root.planes(); }
             }
             // A video plays over its poster.
             if root.selected >= 0 && root.selected < root.rows.length && root.rows[root.selected].kind == 3 && Playback.available: VideoLayer {

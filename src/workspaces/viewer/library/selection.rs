@@ -8,10 +8,9 @@
 //! selection. Commands for many photos (convert, rename, duplicates, tags) act on the selection
 //! when there is one, else on every shown photo; commands for "these photos" act on the
 //! selection, else on the current photo.
-use super::{Library, Main, Request};
+use super::{Library, Main};
 use crate::files::{self, FileKind};
 use slint::{ComponentHandle, Model};
-use std::sync::atomic::Ordering;
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 impl Library {
@@ -201,35 +200,7 @@ impl Library {
     }
 }
 
-impl Library {
-    /// Shows the frame or page `step` from the one shown of the selected photo, as far as it goes.
-    fn frame_step(&mut self, ui: &Main, step: i32) {
-        let (frame, frames) = self.frames;
-        let wanted = i64::try_from(frame).unwrap_or(0) + i64::from(step);
-        let Ok(wanted) = usize::try_from(wanted) else {
-            return;
-        };
-        if wanted >= frames || wanted == frame {
-            return;
-        }
-        let Some(path) = self.selected.clone() else {
-            return;
-        };
-        // The same selection: its photo stays chosen, and a quick second step goes on from here.
-        self.frames.0 = wanted;
-        let id = self.counters.selection.load(Ordering::Relaxed);
-        let asked = self.counters.frame.fetch_add(1, Ordering::Relaxed) + 1;
-        self.send(ui, Request::Frame(id, path, wanted, asked));
-    }
-}
-
 pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
-    let (weak, library) = (ui.as_weak(), state.clone());
-    ui.on_frame_step(move |step| {
-        if let Some(ui) = weak.upgrade() {
-            library.borrow_mut().frame_step(&ui, step);
-        }
-    });
     let (weak, library) = (ui.as_weak(), state.clone());
     ui.on_browser_pick(move |index, add, range| {
         if let Some(ui) = weak.upgrade() {
