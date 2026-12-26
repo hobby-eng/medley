@@ -26,6 +26,17 @@ pub struct Facts {
     pub labels: Option<crate::media::xmp::Found>,
     /// How Medley shows a video turned beyond what the file says, in quarters clockwise.
     pub turn: u8,
+    /// The patient, study and series a DICOM file names.
+    #[cfg(feature = "medical")]
+    pub scan: Option<Box<crate::media::dicom::disc::Belongs>>,
+}
+
+#[cfg(feature = "medical")]
+fn scan(path: &Path) -> Option<Box<crate::media::dicom::disc::Belongs>> {
+    if !crate::media::picture::is_dicom_name(path) {
+        return None;
+    }
+    crate::media::dicom::disc::Belongs::at(path).map(Box::new)
 }
 
 impl Facts {
@@ -40,6 +51,8 @@ impl Facts {
             position: None,
             labels: None,
             turn: 0,
+            #[cfg(feature = "medical")]
+            scan: None,
         }
     }
 }
@@ -99,6 +112,8 @@ pub fn read(path: PathBuf) -> Facts {
         bytes,
         labels: crate::media::xmp::read_found(&path),
         turn: if video { crate::turns::of(&path) } else { 0 },
+        #[cfg(feature = "medical")]
+        scan: scan(&path),
         path,
     }
 }

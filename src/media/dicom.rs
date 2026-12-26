@@ -6,6 +6,10 @@
 //! Every length a file states is checked against the bytes there, and the memory the picture
 //! needs against the limit.
 #[cfg(feature = "medical")]
+pub mod anonymous;
+#[cfg(feature = "medical")]
+pub mod disc;
+#[cfg(feature = "medical")]
 pub mod gauge;
 #[cfg(feature = "medical")]
 pub mod place;
@@ -703,6 +707,12 @@ impl Syntax {
 struct Pixels<'a> {
     data: &'a [u8],
     words: bool,
+    /// The length the file states; `None` for pictures packed in pieces.
+    #[cfg_attr(
+        not(feature = "medical"),
+        allow(dead_code, reason = "only a copy without patient data asks")
+    )]
+    stated: Option<u32>,
 }
 
 /// The file's top-level elements up to its pixels.
@@ -882,6 +892,26 @@ struct Element<'a> {
     inside: Option<Items<'a>>,
 }
 
+/// Whether the length of a value of this type takes four bytes.
+fn long(kind: &[u8; 2]) -> bool {
+    matches!(
+        kind,
+        b"OB"
+            | b"OD"
+            | b"OF"
+            | b"OL"
+            | b"OV"
+            | b"OW"
+            | b"SQ"
+            | b"UC"
+            | b"UN"
+            | b"UR"
+            | b"UT"
+            | b"SV"
+            | b"UV"
+    )
+}
+
 /// The bytes of a sequence's items and how they are coded.
 #[derive(Clone, Copy)]
 struct Items<'a> {
@@ -941,23 +971,7 @@ impl<'a> Reader<'a> {
         };
         let (kind, length) = if explicit && tag.0 != 0xFFFE {
             let kind: [u8; 2] = self.take(2).ok_or(SHORT)?.try_into().map_err(|_| SHORT)?;
-            let long = matches!(
-                &kind,
-                b"OB"
-                    | b"OD"
-                    | b"OF"
-                    | b"OL"
-                    | b"OV"
-                    | b"OW"
-                    | b"SQ"
-                    | b"UC"
-                    | b"UN"
-                    | b"UR"
-                    | b"UT"
-                    | b"SV"
-                    | b"UV"
-            );
-            let length = if long {
+            let length = if long(&kind) {
                 self.take(2).ok_or(SHORT)?;
                 self.u32().ok_or(SHORT)?
             } else {
@@ -1067,7 +1081,11 @@ impl<'a> Reader<'a> {
             let length = usize::try_from(length).unwrap_or(usize::MAX);
             &rest[..rest.len().min(length)]
         };
-        Ok(Pixels { data: held, words })
+        Ok(Pixels {
+            data: held,
+            words,
+            stated: (length != u32::MAX).then_some(length),
+        })
     }
 }
 

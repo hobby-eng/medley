@@ -71,6 +71,17 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
                 "--title=Choose the folder for the scanned pages",
             ]);
         }
+        #[cfg(feature = "medical")]
+        role::DISC => {
+            command.args(["--directory", "--title=Choose the folder the scans go into"]);
+        }
+        #[cfg(feature = "medical")]
+        role::DISC_FROM => {
+            command.args([
+                "--directory",
+                "--title=Choose the disc or the folder with the scans",
+            ]);
+        }
         role::ARRANGE => {
             command.args([
                 "--directory",

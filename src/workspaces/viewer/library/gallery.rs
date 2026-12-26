@@ -222,6 +222,12 @@ impl Library {
             entry.date = fact.date;
             entry.modified = fact.modified;
             entry.position = fact.position;
+            // A search may be for a patient, whose files were not known by name before.
+            #[cfg(feature = "medical")]
+            {
+                labelled |= fact.scan.is_some();
+                entry.scan = fact.scan;
+            }
             // The sidecar's labels; a photo is not tagged before its sidecar is read.
             if let Some(found) = fact.labels
                 && !entry.labels_settled

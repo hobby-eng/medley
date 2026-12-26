@@ -1,11 +1,13 @@
-//! Tools → Measure: lengths, angles and areas drawn over the large photo. The figures are kept
-//! for each photo and each of its frames until Medley closes, apart from the file, which stays as
-//! it is; the worker gives the scale and the values of the frame shown.
+//! Tools → Measure and mark: lengths, angles and areas drawn over the large photo, arrows and
+//! notes. They are kept for each photo and each of its frames, apart from the file, which stays
+//! as it is; the worker gives the scale and the values of the frame shown.
+mod kept;
 use super::{Library, Main, Request, copy_text, io::Content};
 use crate::files;
 use crate::medical::drawing::Drawn;
 use crate::medical::figures::{Figure, Kind, MOST_POINTS, Point, held_within, straight};
 use crate::medical::gauge::Gauge;
+use crate::medical::marks::{MOST_FIGURES, one_line};
 use crate::medical::scale::{Scale, Unit, parse_length};
 use crate::workspaces::viewer::{Measure, MeasureFigure, MeasureHandle, PixelInfo};
 use slint::{ComponentHandle, VecModel};
@@ -15,9 +17,6 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
 };
-
-/// The most figures one frame keeps.
-const MOST_FIGURES: usize = 200;
 
 /// A frame of a photo, from 0.
 type Place = (PathBuf, usize);
@@ -40,6 +39,10 @@ pub(super) struct Measuring {
     draft: Option<Draft>,
     held: Option<Held>,
     chosen: Option<usize>,
+    /// A figure was drawn that the frame has no room for.
+    full: bool,
+    /// What is kept between runs.
+    kept: kept::Kept,
 }
 
 /// A figure being drawn.
@@ -148,11 +151,59 @@ impl Measuring {
         self.gauge = Some(Ok(gauge));
     }
 
+    /// Works out what the pixels within each figure that lacks it come to.
+    fn sum_missing(&mut self) {
+        for n in 0..self.list().len() {
+            if self.list()[n].stats.is_none() {
+                self.sum_up(n);
+            }
+        }
+    }
+
     /// Lets go of the figure being drawn and of what is held or chosen.
     fn let_go(&mut self) {
         self.draft = None;
         self.held = None;
         self.chosen = None;
+        self.drop_unsaid();
+    }
+
+    /// A note nothing was written in goes.
+    fn drop_unsaid(&mut self) {
+        let unsaid = |figure: &Figure| figure.kind == Kind::Note && figure.words.is_empty();
+        if self.list().iter().any(unsaid) {
+            self.chosen = None;
+            if let Some(list) = self.list_mut() {
+                list.retain(|figure| !unsaid(figure));
+            }
+        }
+    }
+
+    /// Writes `words` beside the figure chosen; a note without any goes.
+    fn write(&mut self, words: &str) {
+        let Some(n) = self.chosen else {
+            return;
+        };
+        if let Some(figure) = self.list_mut().and_then(|list| list.get_mut(n)) {
+            figure.words = one_line(words);
+            self.kept.changed = true;
+        }
+        self.drop_unsaid();
+    }
+
+    /// The frames of the photo shown that have figures, in their order.
+    fn marked(&self) -> Vec<(usize, usize)> {
+        let Some(((path, _), _)) = self.at.as_ref() else {
+            return Vec::new();
+        };
+        let mut frames: Vec<(usize, usize)> = self
+            .figures
+            .iter()
+            .filter(|((of, _), list)| of == path && !list.is_empty())
+            .map(|((_, frame), list)| (*frame, list.len()))
+            .collect();
+        frames.sort_unstable();
+        frames
     }
 
     /// The pointer went down at `at`, `slack` being how near counts as touching.
@@ -205,7 +256,7 @@ impl Measuring {
             self.chosen = Some(n);
         } else {
             self.chosen = None;
-            let points = if kind == Kind::Outline {
+            let points = if matches!(kind, Kind::Outline | Kind::Note) {
                 vec![at]
             } else {
                 vec![at, at]
@@ -283,11 +334,20 @@ impl Measuring {
         }
     }
 
+    /// Lets go of a figure held where it is, which changed it; whether there was one.
+    fn put_down(&mut self) -> bool {
+        let Some(Held::Handle(n, ..) | Held::Whole(n, _)) = self.held.take() else {
+            return false;
+        };
+        self.sum_up(n);
+        self.kept.changed = true;
+        true
+    }
+
     /// Lets go of a figure held, or of an outline being drawn, where it is; whether there was
     /// one.
     fn let_drop(&mut self) -> bool {
-        if let Some(Held::Handle(n, ..) | Held::Whole(n, _)) = self.held.take() {
-            self.sum_up(n);
+        if self.put_down() {
             return true;
         }
         let drawn = self
@@ -321,6 +381,11 @@ impl Measuring {
             self.draft = Some(draft);
             return;
         }
+        if draft.figure.kind == Kind::Note {
+            draft.lead(at, false, size);
+            self.finish(draft.figure);
+            return;
+        }
         // A click only starts the line: its end hangs on the pointer until the next one.
         if draft
             .pressed
@@ -350,13 +415,16 @@ impl Measuring {
         if !figure.whole() {
             return;
         }
-        let Some(list) = self.list_mut().filter(|list| list.len() < MOST_FIGURES) else {
+        let full = self.list().len() >= MOST_FIGURES;
+        let Some(list) = self.list_mut().filter(|_| !full) else {
+            self.full = full;
             return;
         };
         list.push(figure);
         let n = list.len() - 1;
         self.chosen = Some(n);
         self.sum_up(n);
+        self.kept.changed = true;
     }
 
     fn remove(&mut self) -> bool {
@@ -368,6 +436,7 @@ impl Measuring {
             return false;
         };
         list.remove(n);
+        self.kept.changed = true;
         true
     }
 
@@ -394,6 +463,7 @@ impl Measuring {
             .into_iter()
             .map(|((path, frame), list)| ((now(path), frame), list))
             .collect();
+        self.kept.follow(now);
         if let Some(((path, _), _)) = self.at.as_mut() {
             *path = now(std::mem::take(path));
         }
@@ -403,6 +473,7 @@ impl Measuring {
     pub(super) fn forget(&mut self, path: &Path) {
         self.figures.retain(|(kept, _), _| kept != path);
         self.own.remove(path);
+        self.kept.forget(path);
         if self
             .at
             .as_ref()
@@ -436,13 +507,31 @@ fn within((x, y): Point, (width, height): (f64, f64)) -> Point {
 }
 
 impl Library {
+    /// Lets go of what was being drawn, as another picture shows or the tools close; what was
+    /// typed so far beside a mark is meant.
+    fn leave_marks(&mut self, ui: &Main) {
+        self.take_words(ui);
+        self.measuring.put_down();
+        self.keep_marks(ui);
+        self.measuring.let_go();
+    }
+
+    /// Lets go of the picture that shows, as another is chosen or the window closes: what was
+    /// drawn on it is kept.
+    fn leave_picture(&mut self, ui: &Main) {
+        self.leave_marks(ui);
+        if let Some(((path, _), _)) = self.measuring.at.clone() {
+            self.keep_unkept(ui, Some(&path));
+        }
+    }
+
     /// The frame that now shows, of a file that held this as it was read: its figures show, and
     /// its scale is asked for.
     pub(super) fn measure_frame(&mut self, ui: &Main, frame: usize, content: Option<Content>) {
         let Some((path, (width, height))) = self.selected.clone().zip(self.photo_size) else {
             return;
         };
-        self.measuring.let_go();
+        self.leave_marks(ui);
         self.measuring.waiting = false;
         // Another picture was put there since: what was measured was on the one before.
         if let Some(content) = content
@@ -454,15 +543,26 @@ impl Library {
         {
             self.measuring.forget(&path);
         }
+        // The marks of another frame of the same photo are there already.
+        let anew = self
+            .measuring
+            .at
+            .as_ref()
+            .is_none_or(|((before, _), _)| *before != path);
         self.measuring.at = Some(((path, frame), (f64::from(width), f64::from(height))));
         self.measuring.gauge = None;
+        if anew {
+            self.ask_marks(ui);
+        } else {
+            self.ask_unread_marks(ui);
+        }
         self.ask_gauge(ui);
         self.show_figures(ui);
     }
 
     /// Another file is chosen: nothing can be measured until its picture shows.
     pub(super) fn measure_nothing(&mut self, ui: &Main) {
-        self.measuring.let_go();
+        self.leave_picture(ui);
         self.measuring.at = None;
         self.measuring.gauge = None;
         self.measuring.waiting = self
@@ -487,7 +587,12 @@ impl Library {
             self.measuring.forget(path);
             self.show_figures(ui);
         } else {
-            self.measuring.held_then.remove(path);
+            // It holds other metadata now, and its marks went along.
+            let held_then = &mut self.measuring.held_then;
+            if held_then.get(path) != Some(&kept::ELSEWHERE) {
+                held_then.remove(path);
+            }
+            self.marks_moved(path);
         }
     }
 
@@ -508,21 +613,18 @@ impl Library {
             return;
         }
         measuring.gauge = Some(gauge);
-        for n in 0..measuring.list().len() {
-            if measuring.list()[n].stats.is_none() {
-                measuring.sum_up(n);
-            }
-        }
+        measuring.sum_missing();
         self.show_figures(ui);
     }
 
     /// Measure was turned on or off.
     fn measure_switched(&mut self, ui: &Main) {
-        self.measuring.let_go();
+        self.leave_marks(ui);
         if ui.global::<Measure>().get_on() {
             // One tool at a time takes the pointer over the photo.
             ui.global::<PixelInfo>().set_on(false);
             self.ask_gauge(ui);
+            self.say_refused(ui);
         } else {
             // The values of a large photo are let go with the tools.
             self.measuring.gauge = None;
@@ -586,6 +688,10 @@ impl Library {
             .and_then(|n| measuring.list().get(n))
             .map(|figure| figure.kind);
         window.set_chosen(kind.is_some());
+        if kind.is_none() {
+            window.set_writing(false);
+        }
+        window.set_marks(self.said_marks().into());
         window.set_length_chosen(kind == Some(Kind::Length));
         if kind != Some(Kind::Length) {
             window.set_asking(false);
@@ -607,6 +713,74 @@ impl Library {
         );
     }
 
+    /// How many marks the photo has and where, for the button that shows them.
+    fn said_marks(&self) -> String {
+        let marked = self.measuring.marked();
+        let count: usize = marked.iter().map(|(_, count)| count).sum();
+        let mut said = match count {
+            0 => return String::new(),
+            1 => "1 mark".to_owned(),
+            _ => format!("{count} marks"),
+        };
+        if self.frames.1 > 1 {
+            const NAMED: usize = 4;
+            let named: Vec<String> = marked
+                .iter()
+                .take(NAMED)
+                .map(|(frame, _)| (frame + 1).to_string())
+                .collect();
+            let more = if marked.len() > NAMED { "…" } else { "" };
+            said.push_str(&format!(" on {}{more}", named.join(", ")));
+        }
+        said
+    }
+
+    /// Shows the marks of the photo: with the tools, on this frame or the next that has some.
+    fn switch_marks(&mut self, ui: &Main) {
+        ui.global::<Measure>().set_on(true);
+        self.measure_switched(ui);
+        let marked = self.measuring.marked();
+        let here = self.frames.0;
+        if let Some((next, _)) = marked
+            .iter()
+            .find(|(frame, _)| *frame >= here)
+            .or(marked.first())
+            && *next != here
+        {
+            self.go_to_frame(ui, *next);
+        }
+    }
+
+    /// Asks for the words beside the figure chosen.
+    fn ask_words(&self, ui: &Main) {
+        let window = ui.global::<Measure>();
+        let measuring = &self.measuring;
+        if let Some(figure) = measuring.chosen.and_then(|n| measuring.list().get(n)) {
+            window.set_words(figure.words.as_str().into());
+            window.set_asking(false);
+            window.set_writing(true);
+        }
+    }
+
+    /// Takes what was written beside the figure chosen, while it is asked for.
+    fn take_words(&mut self, ui: &Main) {
+        let window = ui.global::<Measure>();
+        if window.get_writing() {
+            window.set_writing(false);
+            self.measuring.write(&window.get_words());
+        }
+    }
+
+    /// What the lengths drawn rest on, where that would mislead unsaid.
+    fn caution(&self) -> Option<String> {
+        self.measuring
+            .list()
+            .iter()
+            .any(|figure| figure.kind.measures())
+            .then(|| self.measuring.scale().caution())
+            .flatten()
+    }
+
     /// Takes the length typed for the line chosen as the photo's scale.
     fn set_measure_scale(&mut self, ui: &Main) {
         let window = ui.global::<Measure>();
@@ -625,6 +799,7 @@ impl Library {
         match (set, measuring.at.as_ref()) {
             (Some(scale), Some(((path, _), _))) => {
                 measuring.own.insert(path.clone(), scale);
+                measuring.kept.changed = true;
                 window.set_asking(false);
                 self.show_figures(ui);
             }
@@ -637,11 +812,20 @@ impl Library {
         let unit = Unit::from_index(ui.global::<Measure>().get_unit());
         let scale = self.measuring.scale();
         let values = self.measuring.unit_of_values();
+        let (width, height) = self.measuring.size().unwrap_or((1.0, 1.0));
+        let ring = width.min(height) * 0.006;
         self.measuring
             .list()
             .iter()
             .map(|figure| Drawn {
-                lines: figure.lines(),
+                lines: match figure.points[..] {
+                    // The window shows a note's place by a round point.
+                    [(x, y)] => {
+                        let corners = [(x - ring, y - ring), (x + ring, y + ring)];
+                        Figure::new(Kind::Ellipse, corners.to_vec()).lines()
+                    }
+                    _ => figure.lines(),
+                },
                 label: figure.label(&scale, unit, values),
                 place: figure.label_place().unwrap_or_default(),
             })
@@ -664,6 +848,11 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             if changed {
                 library.show_figures(&ui);
             }
+            library.keep_marks(&ui);
+            if std::mem::take(&mut library.measuring.full) {
+                let said = format!("One photo or frame keeps up to {MOST_FIGURES} marks.");
+                ui.set_browser_status(said.into());
+            }
             changed
         }
     };
@@ -681,6 +870,9 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             let Some(((point, slack), kind)) = at(library, x, y, near).zip(kind) else {
                 return false;
             };
+            // What was typed so far is meant.
+            library.take_words(ui);
+            library.measuring.drop_unsaid();
             library.measuring.press(kind, point, slack, shift);
             true
         });
@@ -694,11 +886,17 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     });
     let act = acting.clone();
     window.on_released(move |x, y, near, shift| {
-        act(&|library, _| {
+        act(&|library, ui| {
             let Some((point, slack)) = at(library, x, y, near) else {
                 return false;
             };
+            let before = library.measuring.list().len();
             library.measuring.release(point, slack, shift);
+            // A note is nothing without its words, and an arrow is there for them.
+            let drawn = library.measuring.list().len() > before;
+            if drawn && !library.measuring.list()[before].kind.measures() {
+                library.ask_words(ui);
+            }
             true
         });
     });
@@ -727,6 +925,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             if let Some(list) = library.measuring.list_mut() {
                 list.clear();
             }
+            library.measuring.kept.changed = true;
             true
         });
     });
@@ -743,6 +942,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             let path = library.measuring.at.as_ref().map(|((path, _), _)| path);
             if let Some(path) = path.cloned() {
                 library.measuring.own.remove(&path);
+                library.measuring.kept.changed = true;
             }
             true
         });
@@ -758,15 +958,52 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                 .list()
                 .iter()
                 .map(|figure| figure.sentence(&scale, unit, values) + "\n")
-                .chain(scale.caution())
+                .chain(library.caution())
                 .collect();
             let count = library.measuring.list().len();
             let done = if count == 1 {
-                "Copied the measurement.".to_owned()
+                "Copied the text of the mark.".to_owned()
             } else {
-                format!("Copied {count} measurements.")
+                format!("Copied the text of {count} marks.")
             };
             copy_text(ui, text.trim_end(), &done);
+            false
+        });
+    });
+    let act = acting.clone();
+    window.on_write(move || {
+        act(&|library, ui| {
+            library.ask_words(ui);
+            false
+        });
+    });
+    let act = acting.clone();
+    window.on_written(move || {
+        act(&|library, ui| {
+            library.take_words(ui);
+            true
+        });
+    });
+    let act = acting.clone();
+    window.on_leave(move || {
+        act(&|library, ui| {
+            library.leave_picture(ui);
+            library.keep_unkept(ui, None);
+            false
+        });
+    });
+    let act = acting.clone();
+    window.on_unwritten(move || {
+        act(&|library, ui| {
+            ui.global::<Measure>().set_writing(false);
+            library.measuring.drop_unsaid();
+            true
+        });
+    });
+    let act = acting.clone();
+    window.on_show_marks(move || {
+        act(&|library, ui| {
+            library.switch_marks(ui);
             false
         });
     });
@@ -778,7 +1015,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                     library.selection_id(),
                     *frame,
                     library.drawn(ui),
-                    library.measuring.scale().caution(),
+                    library.caution(),
                 );
                 library.send(ui, request);
             }
@@ -811,15 +1048,18 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
         // Esc goes back one step at a time: the figure being drawn, the one chosen, the tools.
         acting(&|library, ui| {
             let window = ui.global::<Measure>();
+            library.measuring.put_down();
             if window.get_asking() {
                 window.set_asking(false);
+            } else if window.get_writing() {
+                window.set_writing(false);
+                library.measuring.drop_unsaid();
             } else if library.measuring.draft.take().is_none()
                 && library.measuring.chosen.take().is_none()
             {
                 window.set_on(false);
                 library.measure_switched(ui);
             }
-            library.measuring.held = None;
             true
         })
     });

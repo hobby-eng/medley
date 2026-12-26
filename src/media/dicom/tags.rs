@@ -77,6 +77,7 @@ const NAMES: &[(Tag, &[u8; 2], &str)] = &[
     ((0x0008, 0x1155), b"UI", "Referenced SOP instance"),
     ((0x0008, 0x2111), b"ST", "Derivation description"),
     ((0x0008, 0x2112), b"SQ", "Source image"),
+    ((0x0008, 0x2144), b"IS", "Recommended display rate, frames a second"),
     ((0x0008, 0x2218), b"SQ", "Anatomic region"),
     ((0x0010, 0x0010), b"PN", "Patient's name"),
     ((0x0010, 0x0020), b"LO", "Patient ID"),
@@ -135,10 +136,13 @@ const NAMES: &[(Tag, &[u8; 2], &str)] = &[
     ((0x0018, 0x1050), b"DS", "Spatial resolution, mm"),
     ((0x0018, 0x1060), b"DS", "Trigger time, ms"),
     ((0x0018, 0x1063), b"DS", "Frame time, ms"),
+    ((0x0018, 0x1065), b"DS", "Frame times, ms"),
+    ((0x0018, 0x1066), b"DS", "Frame delay, ms"),
     ((0x0018, 0x1088), b"IS", "Heart rate"),
     ((0x0018, 0x1100), b"DS", "Reconstruction diameter, mm"),
     ((0x0018, 0x1110), b"DS", "Source to detector, mm"),
     ((0x0018, 0x1111), b"DS", "Source to patient, mm"),
+    ((0x0018, 0x1114), b"DS", "Estimated magnification"),
     ((0x0018, 0x1120), b"DS", "Gantry tilt, degrees"),
     ((0x0018, 0x1130), b"DS", "Table height, mm"),
     ((0x0018, 0x1140), b"CS", "Rotation direction"),
@@ -158,8 +162,26 @@ const NAMES: &[(Tag, &[u8; 2], &str)] = &[
     ((0x0018, 0x1314), b"DS", "Flip angle, degrees"),
     ((0x0018, 0x1316), b"DS", "SAR, W/kg"),
     ((0x0018, 0x1400), b"LO", "Processing description"),
+    ((0x0018, 0x2010), b"DS", "Scanned pixel spacing, mm"),
     ((0x0018, 0x5100), b"CS", "Patient position"),
     ((0x0018, 0x5101), b"CS", "View position"),
+    ((0x0018, 0x6011), b"SQ", "Ultrasound regions"),
+    ((0x0018, 0x6012), b"US", "Region format"),
+    ((0x0018, 0x6014), b"US", "Region data"),
+    ((0x0018, 0x6016), b"UL", "Region flags"),
+    ((0x0018, 0x6018), b"UL", "Region left"),
+    ((0x0018, 0x601A), b"UL", "Region top"),
+    ((0x0018, 0x601C), b"UL", "Region right"),
+    ((0x0018, 0x601E), b"UL", "Region bottom"),
+    ((0x0018, 0x6020), b"SL", "Reference pixel across"),
+    ((0x0018, 0x6022), b"SL", "Reference pixel down"),
+    ((0x0018, 0x6024), b"US", "Units across"),
+    ((0x0018, 0x6026), b"US", "Units down"),
+    ((0x0018, 0x6028), b"FD", "Value at the reference across"),
+    ((0x0018, 0x602A), b"FD", "Value at the reference down"),
+    ((0x0018, 0x602C), b"FD", "Size of a pixel across"),
+    ((0x0018, 0x602E), b"FD", "Size of a pixel down"),
+    ((0x0018, 0x9087), b"FD", "Diffusion weighting, s/mm²"),
     ((0x0020, 0x000D), b"UI", "Study instance"),
     ((0x0020, 0x000E), b"UI", "Series instance"),
     ((0x0020, 0x0010), b"SH", "Study ID"),
@@ -178,6 +200,12 @@ const NAMES: &[(Tag, &[u8; 2], &str)] = &[
     ((0x0020, 0x1040), b"LO", "Position reference"),
     ((0x0020, 0x1041), b"DS", "Slice location, mm"),
     ((0x0020, 0x4000), b"LT", "Image comments"),
+    ((0x0020, 0x9057), b"UL", "Position in the stack"),
+    ((0x0020, 0x9111), b"SQ", "Frame content"),
+    ((0x0020, 0x9113), b"SQ", "Plane position"),
+    ((0x0020, 0x9116), b"SQ", "Plane orientation"),
+    ((0x0020, 0x9128), b"UL", "Temporal position of the frame"),
+    ((0x0020, 0x9157), b"UL", "Dimension indexes"),
     ((0x0028, 0x0002), b"US", "Samples per pixel"),
     ((0x0028, 0x0004), b"CS", "Photometric interpretation"),
     ((0x0028, 0x0006), b"US", "Planar configuration"),
@@ -195,6 +223,8 @@ const NAMES: &[(Tag, &[u8; 2], &str)] = &[
     ((0x0028, 0x0107), b"US", "Largest pixel value"),
     ((0x0028, 0x0120), b"US", "Pixel padding value"),
     ((0x0028, 0x0301), b"CS", "Burned-in annotation"),
+    ((0x0028, 0x0303), b"CS", "Dates and times"),
+    ((0x0028, 0x0A02), b"CS", "Pixel spacing calibration"),
     ((0x0028, 0x1040), b"CS", "Pixel intensity relationship"),
     ((0x0028, 0x1050), b"DS", "Window centre"),
     ((0x0028, 0x1051), b"DS", "Window width"),
@@ -202,6 +232,7 @@ const NAMES: &[(Tag, &[u8; 2], &str)] = &[
     ((0x0028, 0x1053), b"DS", "Rescale slope"),
     ((0x0028, 0x1054), b"LO", "Rescale type"),
     ((0x0028, 0x1055), b"LO", "Window explanation"),
+    ((0x0028, 0x1056), b"CS", "Window curve"),
     ((0x0028, 0x1101), b"US", "Red palette descriptor"),
     ((0x0028, 0x1102), b"US", "Green palette descriptor"),
     ((0x0028, 0x1103), b"US", "Blue palette descriptor"),
@@ -210,7 +241,12 @@ const NAMES: &[(Tag, &[u8; 2], &str)] = &[
     ((0x0028, 0x1203), b"OW", "Blue palette"),
     ((0x0028, 0x2110), b"CS", "Lossy compression"),
     ((0x0028, 0x2112), b"DS", "Lossy compression ratio"),
+    ((0x0028, 0x3002), b"US", "Lookup table descriptor"),
+    ((0x0028, 0x3006), b"OW", "Lookup table"),
     ((0x0028, 0x3010), b"SQ", "VOI lookup table"),
+    ((0x0028, 0x9110), b"SQ", "Pixel measures"),
+    ((0x0028, 0x9132), b"SQ", "Frame window"),
+    ((0x0028, 0x9145), b"SQ", "Pixel value transformation"),
     ((0x0032, 0x1032), b"PN", "Requesting physician"),
     ((0x0032, 0x1033), b"LO", "Requesting service"),
     ((0x0032, 0x1060), b"LO", "Requested procedure"),
@@ -220,9 +256,24 @@ const NAMES: &[(Tag, &[u8; 2], &str)] = &[
     ((0x0040, 0x0254), b"LO", "Procedure step description"),
     ((0x0040, 0x0275), b"SQ", "Request attributes"),
     ((0x0040, 0x1001), b"SH", "Requested procedure ID"),
+    ((0x0054, 0x1001), b"CS", "Units"),
     ((0x0088, 0x0140), b"UI", "Storage media file set"),
     ((0x2050, 0x0020), b"CS", "Presentation shape"),
+    ((0x3004, 0x0002), b"CS", "Dose units"),
+    ((0x3004, 0x000C), b"DS", "Offsets of the frames, mm"),
+    ((0x3004, 0x000E), b"DS", "Dose of a value"),
+    ((0x5200, 0x9229), b"SQ", "Shared by all frames"),
+    ((0x5200, 0x9230), b"SQ", "Of each frame"),
 ];
+
+/// The type of the element of this number, for files that write none out.
+#[cfg(feature = "medical")]
+pub(super) fn kind(tag: Tag) -> Option<[u8; 2]> {
+    NAMES
+        .iter()
+        .find(|(known, _, _)| *known == tag)
+        .map(|(_, kind, _)| **kind)
+}
 
 /// The elements of the file in its order, up to the pixels, whose size the last row gives.
 pub fn list(bytes: &[u8]) -> Vec<Row> {
@@ -243,6 +294,17 @@ pub fn list(bytes: &[u8]) -> Vec<Row> {
     rows
 }
 
+/// What an element of this number is.
+pub(super) fn name(tag: Tag) -> &'static str {
+    match NAMES.iter().find(|(known, _, _)| *known == tag) {
+        Some((_, _, name)) => name,
+        None if tag.1 == 0 => "Group length",
+        None if tag.0 % 2 == 1 && (0x10..=0xFF).contains(&tag.1) => "Private creator",
+        None if tag.0 % 2 == 1 => "Private",
+        None => "Element",
+    }
+}
+
 /// Adds an element, and after a sequence the elements of its items, all under `group`.
 fn add(rows: &mut Vec<Row>, element: &Element<'_>, little: bool, group: &str, depth: usize) {
     if rows.len() > MOST_ROWS {
@@ -259,15 +321,7 @@ fn add(rows: &mut Vec<Row>, element: &Element<'_>, little: bool, group: &str, de
     // The meta group is little-endian whatever the rest is.
     let little = little || element.tag.0 == 0x0002;
     let known = NAMES.iter().find(|(tag, _, _)| *tag == element.tag);
-    let name = match known {
-        Some((_, _, name)) => name,
-        None if element.tag.1 == 0 => "Group length",
-        None if element.tag.0 % 2 == 1 && (0x10..=0xFF).contains(&element.tag.1) => {
-            "Private creator"
-        }
-        None if element.tag.0 % 2 == 1 => "Private",
-        None => "Element",
-    };
+    let name = name(element.tag);
     let kind = element.kind.or(known.map(|(_, kind, _)| **kind));
     // Where the file writes no types out, a sequence of a stated length is known by its name,
     // or by starting with an item's own mark.
@@ -369,7 +423,7 @@ fn group((group, _): Tag) -> String {
 }
 
 /// A value as text: numbers by their type, text as it is, anything else by its size.
-fn shown(value: &[u8], kind: Option<[u8; 2]>, little: bool) -> String {
+pub(super) fn shown(value: &[u8], kind: Option<[u8; 2]>, little: bool) -> String {
     /// The numbers of `N` bytes each, as `one` reads them from little-endian bytes.
     fn numbers<const N: usize, T: ToString>(
         value: &[u8],

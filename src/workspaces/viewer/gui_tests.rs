@@ -1357,8 +1357,42 @@ fn check_measure(ui: &Main, base: &Path) -> Outcome {
         "Delete never means the file"
     );
     measure.invoke_reset_scale();
+    // An arrow asks for its words at once; a note without any goes.
+    let drag = |from: f32, to: f32| {
+        window.dispatch_event(WindowEvent::PointerPressed {
+            position: at(from),
+            button,
+        });
+        window.dispatch_event(WindowEvent::PointerMoved { position: at(to) });
+        window.dispatch_event(WindowEvent::PointerReleased {
+            position: at(to),
+            button,
+        });
+    };
+    measure.invoke_pick(5);
+    drag(-40.0, 40.0);
+    assert!(measure.get_writing(), "an arrow is there for its words");
+    measure.set_words("a gull".into());
+    measure.invoke_written();
+    assert_eq!((label().as_str(), measure.get_writing()), ("a gull", false));
+    measure.invoke_pick(6);
+    drag(90.0, 90.0);
+    assert!(measure.get_writing() && measure.get_figures().row_count() == 2);
+    // Drawn, the line for the words has the keys, and Esc there leaves only it.
+    ui.window().take_snapshot()?;
+    press(ui, &[], Key::Escape);
+    assert!(!measure.get_writing() && measure.get_on());
+    assert_eq!(measure.get_figures().row_count(), 1);
+    press(ui, &[], Key::Escape);
     press(ui, &[], Key::Escape);
     assert!(!measure.get_on(), "Esc closes the tools");
+    assert_eq!(measure.get_marks(), "1 mark");
+    measure.invoke_show_marks();
+    assert!(measure.get_on());
+    measure.invoke_clear();
+    measure.invoke_pick(0);
+    press(ui, &[], Key::Escape);
+    assert!(!measure.get_on() && measure.get_marks().is_empty());
     ui.set_browser_view(view);
     Ok(())
 }

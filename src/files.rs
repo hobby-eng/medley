@@ -5,6 +5,7 @@ use fresh::{NewFileError, new_file};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const MAX_PHOTO_BYTES: u64 = 64 * 1024 * 1024;
 #[cfg(unix)]
@@ -178,7 +179,7 @@ fn read_photo(path: &Path, reserved: &mut u64, budget: u64) -> Result<Vec<u8>, S
 }
 
 /// A document's bytes, read as a photo's are, up to `limit` bytes.
-#[cfg(feature = "books")]
+#[cfg(any(feature = "books", feature = "medical"))]
 pub fn read_document(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     read_within(path, limit, &mut 0, limit)
 }
@@ -243,6 +244,12 @@ pub mod role {
     pub const ARRANGE: i32 = 13;
     /// The folder scanned pages go into.
     pub const SCANS: i32 = 14;
+    /// The folder the scans of a hospital's disc go into.
+    #[cfg(feature = "medical")]
+    pub const DISC: i32 = 16;
+    /// A hospital's disc, or a folder of scans, to take them from.
+    #[cfg(feature = "medical")]
+    pub const DISC_FROM: i32 = 17;
     /// A playlist to open in Browse → Music.
     #[cfg_attr(not(feature = "music"), allow(dead_code))]
     pub const PLAYLIST: i32 = 15;
@@ -650,7 +657,35 @@ pub fn free_name(source: &Path, suffix: &str, extension: &str) -> PathBuf {
         .unwrap_or_else(|| name(1))
 }
 
-/// A name in `folder` that is free now: `stem.extension`, else `stem-2.extension` and on.
+/// The folder of the drafts, which only this account reads.
+fn drafts() -> Option<PathBuf> {
+    Some(
+        base_folder(BaseFolder::Cache)?
+            .join("medley")
+            .join("drafts"),
+    )
+}
+
+/// How the names of what a film is made of start, which nobody asked to keep.
+pub const MAKING: &str = "making-";
+
+/// Drops the drafts a day old or more whose names `start` so: those of a Medley that was ended
+/// before it could.
+pub fn drop_old_drafts(start: &str) {
+    const DAY: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+    let Some(entries) = drafts().and_then(|folder| std::fs::read_dir(folder).ok()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let changed = entry.metadata().and_then(|meta| meta.modified());
+        let age = changed.ok().and_then(|time| time.elapsed().ok());
+        let named = entry.file_name().to_string_lossy().starts_with(start);
+        if named && age.is_some_and(|age| age > DAY) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// Keeps `bytes` as a draft: a file Medley made that the person has not saved yet, in Medley's
 /// own cache folder, which only this account reads; drafts a day old or more go first.
 #[cfg_attr(
@@ -658,24 +693,9 @@ pub fn free_name(source: &Path, suffix: &str, extension: &str) -> PathBuf {
     allow(dead_code, reason = "drafts open in the reader of books")
 )]
 pub fn write_draft(stem: &str, extension: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-    let folder = base_folder(BaseFolder::Cache)
-        .ok_or("There is no cache folder to keep the draft in.")?
-        .join("medley")
-        .join("drafts");
+    let folder = drafts().ok_or("There is no cache folder to keep the draft in.")?;
     owner::folder(&folder)?;
-    if let Ok(entries) = std::fs::read_dir(&folder) {
-        for entry in entries.flatten() {
-            let old = entry
-                .metadata()
-                .ok()
-                .and_then(|meta| meta.modified().ok())
-                .and_then(|time| std::time::SystemTime::now().duration_since(time).ok())
-                .is_some_and(|age| age > std::time::Duration::from_secs(24 * 3600));
-            if old {
-                let _ = std::fs::remove_file(entry.path());
-            }
-        }
-    }
+    drop_old_drafts("");
     let path = free_name_in(&folder, stem, extension);
     owner::replace(&path, bytes, owner::Flush::Synced)?;
     Ok(path)
@@ -688,6 +708,7 @@ pub fn is_draft(path: &Path) -> bool {
         .is_some_and(|folder| folder.ends_with("medley/drafts"))
 }
 
+/// A name in `folder` that is free now: `stem.extension`, else `stem-2.extension` and on.
 pub fn free_name_in(folder: &Path, stem: &str, extension: &str) -> PathBuf {
     let name = |n: u32| {
         if n == 1 {
@@ -710,6 +731,31 @@ pub fn publish_copy(path: &Path, bytes: &[u8], source: &Path) -> Result<(), Stri
     publish_copy_with(path, source, |file| file.write_all(bytes))
 }
 
+/// How many files are being written.
+static WRITING: AtomicUsize = AtomicUsize::new(0);
+
+/// As long as it is there, a file the person asked for is being written, which Medley waits for
+/// before it closes.
+pub struct Writing(());
+
+impl Writing {
+    pub fn begin() -> Self {
+        WRITING.fetch_add(1, Ordering::SeqCst);
+        Self(())
+    }
+
+    /// Whether any file is being written.
+    pub fn any() -> bool {
+        WRITING.load(Ordering::SeqCst) > 0
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        WRITING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// `publish_copy` for a file too large to hold: `write` fills the new file.
 pub fn publish_copy_with(
     path: &Path,
@@ -721,6 +767,7 @@ pub fn publish_copy_with(
     if same {
         return Err("Medley never overwrites the original. Choose another name.".into());
     }
+    let _writing = Writing::begin();
     #[cfg(unix)]
     let mode = {
         use std::os::unix::fs::PermissionsExt;
@@ -778,6 +825,7 @@ pub fn replace_via_trash_with(
     trash: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<(), String> {
     let info = own_writable(path)?;
+    let _writing = Writing::begin();
     #[cfg(unix)]
     let mode = {
         use std::os::unix::fs::PermissionsExt;
@@ -1025,6 +1073,30 @@ fn copy_across(from: &Path, to: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_under_way_is_known_until_it_is_written_or_refused() {
+        let folder = scratch_folder("under-way");
+        let (new, source) = (folder.join("new.bin"), folder.join("source.bin"));
+        std::fs::write(&source, "it").unwrap();
+        publish_copy_with(&new, &source, |file| {
+            assert!(Writing::any());
+            file.write_all(b"copy")
+        })
+        .unwrap();
+        replace_via_trash_with(
+            &new,
+            |file| file.write_all(b"other"),
+            |path| {
+                assert!(Writing::any());
+                std::fs::remove_file(path).map_err(|e| e.to_string())
+            },
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(&new).unwrap(), b"other");
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn sidecars_follow_their_photos_even_in_a_swap() -> Result<(), Box<dyn std::error::Error>> {
@@ -1061,8 +1133,6 @@ mod tests {
         std::fs::remove_dir_all(&base)?;
         result
     }
-
-    use super::*;
 
     #[test]
     fn saving_over_the_original_trashes_it_first_and_takes_its_name() {

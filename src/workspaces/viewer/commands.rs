@@ -6,6 +6,8 @@
 //! The window's own state is read once per menu opening or key press (`Situation`); a command's
 //! action calls the window's public functions and callbacks, so this module needs nothing of the
 //! photo library and the layout check of `examples/check_layout.rs` builds the same menus.
+#[cfg(feature = "medical")]
+use super::Filters;
 #[cfg(feature = "ocr")]
 use super::TextRecognition;
 #[cfg(feature = "translate")]
@@ -219,6 +221,9 @@ struct Situation {
     contrast: i32,
     #[cfg(feature = "medical")]
     contrast_drag: bool,
+    /// Settings shows the orders and groupings of scans.
+    #[cfg(feature = "medical")]
+    scan_fields: bool,
     /// Split view: 0 one gallery, 1 side by side, 2 top and bottom; and whether its second side
     /// shows another folder than the main side, which photos can go to.
     split: i32,
@@ -265,6 +270,8 @@ impl Situation {
             contrast: contrast.get_chosen(),
             #[cfg(feature = "medical")]
             contrast_drag: contrast.get_dragging(),
+            #[cfg(feature = "medical")]
+            scan_fields: ui.global::<Filters>().get_scans(),
             split: ui.global::<Split>().get_mode(),
             split_take: ui.global::<Split>().get_can_take(),
             grid_range: (
@@ -294,6 +301,13 @@ impl Situation {
     fn large(&self) -> bool {
         self.state.view == 3 || self.state.full
     }
+    /// The file chosen is a DICOM file.
+    fn dicom(&self) -> bool {
+        DICOM
+            .iter()
+            .any(|extension| self.state.format.eq_ignore_ascii_case(extension))
+    }
+
     /// Every feature `needs` names is offered here.
     fn offers(&self, needs: Needs) -> bool {
         let s = self.system;
@@ -310,6 +324,9 @@ impl Situation {
             && (!needs.associations || s.associations)
     }
 }
+
+/// The endings of DICOM files; `media::dicom::EXTENSIONS`, which a test compares, reads them.
+const DICOM: [&str; 2] = ["dcm", "dicom"];
 
 /// The kinds of file a menu tells apart.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -356,6 +373,8 @@ fn fits(e: &Entry, s: &Situation) -> bool {
         | Command::ContrastBrain
         | Command::ContrastSoft => file == File::Photo && s.scan && s.hounsfield,
         Command::ThreePlanes => file == File::Photo && s.body,
+        // Only a DICOM file names a patient.
+        Command::WithoutPatient | Command::BatchWithoutPatient => file == File::Photo && s.dicom(),
         // A video's face is looked for in the frame shown.
         #[cfg(feature = "faces")]
         Command::FindFace => matches!(file, File::Photo | File::Video),

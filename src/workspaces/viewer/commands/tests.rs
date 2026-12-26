@@ -150,6 +150,7 @@ fn the_file_menu_and_a_photos_menu_keep_their_rows_and_order() {
             "Open containing folder",
             "Move files to folder…",
             "Import from scanner…",
+            "Import from hospital disc…",
             "Properties…",
             "Exit",
         ]
@@ -188,6 +189,7 @@ fn the_file_menu_and_a_photos_menu_keep_their_rows_and_order() {
             "Find photos with this face",
             "Hide in StegoCode…",
             "Clean metadata…",
+            "Copy without patient data…",
             "Edit metadata…",
             "Properties…",
         ]
@@ -211,6 +213,11 @@ fn a_row_shows_its_own_keys_else_its_first_chord() {
 }
 
 #[test]
+fn the_menus_know_a_dicom_file_by_every_ending_it_has() {
+    assert_eq!(DICOM, crate::media::dicom::EXTENSIONS);
+}
+
+#[test]
 fn the_sort_orders_and_groupings_keep_the_numbers_the_library_uses() {
     // The numbers of `library::order::keys` and `groupings`, written out independently.
     let sort = |c| SORTS.iter().position(|s| *s == c);
@@ -224,6 +231,8 @@ fn the_sort_orders_and_groupings_keep_the_numbers_the_library_uses() {
     assert_eq!(sort(Command::SortOrientation), Some(7));
     assert_eq!(sort(Command::SortAspect), Some(8));
     assert_eq!(sort(Command::SortKind), Some(9));
+    assert_eq!(sort(Command::SortPatient), Some(10));
+    assert_eq!(sort(Command::SortBodyPart), Some(13));
     let group = |c| GROUPS.iter().position(|g| *g == c);
     assert_eq!(group(Command::GroupNone), Some(0));
     assert_eq!(group(Command::GroupYear), Some(1));
@@ -232,6 +241,8 @@ fn the_sort_orders_and_groupings_keep_the_numbers_the_library_uses() {
     assert_eq!(group(Command::GroupFolder), Some(4));
     assert_eq!(group(Command::GroupModifiedYear), Some(5));
     assert_eq!(group(Command::GroupKind), Some(14));
+    assert_eq!(group(Command::GroupPatient), Some(15));
+    assert_eq!(group(Command::GroupBodyPart), Some(19));
     assert_eq!(ALBUM_SORTS.first(), Some(&Command::AlbumSortName));
     assert_eq!(
         titles(Slot::Choice(Command::GroupBy)),
@@ -250,7 +261,12 @@ fn the_sort_orders_and_groupings_keep_the_numbers_the_library_uses() {
             "Orientation",
             "Aspect ratio",
             "Name",
-            "Kind"
+            "Kind",
+            "Patient",
+            "Study",
+            "Series",
+            "Scan type",
+            "Body part"
         ],
         "the Group choice lists the groupings at their numbers"
     );

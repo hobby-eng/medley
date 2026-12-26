@@ -1,7 +1,7 @@
 //! Measurements drawn on a picture for good, as the window shows them: the lines light over
 //! dark, beside each figure what it measures, and below what the scale rests on where a length
 //! read without that would mislead.
-use super::figures::Point;
+use super::figures::{Point, wrapped};
 use crate::media::draw::{Fill, Look, Shape, Stroke, Tip};
 use crate::media::text::{FontFace, Style, TextMark, bounds, draw_onto};
 use image::{DynamicImage, GenericImageView};
@@ -23,23 +23,6 @@ const READABLE: u32 = 900;
 /// How many times larger a picture of this size is drawn.
 fn times((width, height): (u32, u32)) -> u32 {
     READABLE.div_ceil(width.min(height).max(1)).clamp(1, 8)
-}
-
-/// `text` in lines of at most `most` letters, broken between words.
-fn wrapped(text: &str, most: usize) -> String {
-    let mut out = String::new();
-    let mut line = 0;
-    for word in text.split_whitespace() {
-        let long = word.chars().count();
-        if line > 0 {
-            let fits = line + 1 + long <= most;
-            out.push(if fits { ' ' } else { '\n' });
-            line = if fits { line + 1 } else { 0 };
-        }
-        out.push_str(word);
-        line += long;
-    }
-    out
 }
 
 /// `picture` with the figures and `note`, what their scale rests on, drawn on it, made larger
@@ -177,7 +160,6 @@ mod tests {
             (0..300).any(|x| (1150..1200).any(|y| drawn.get_pixel(x, y).0[0] > 200)),
             "what the scale rests on shows below"
         );
-        assert_eq!(wrapped("one two three", 7), "one two\nthree");
         // What is clear stays clear.
         let clear = image::RgbaImage::from_pixel(1000, 900, image::Rgba([200, 0, 0, 0]));
         let kept = draw(&clear.into(), &[], None, &font).to_rgba8();

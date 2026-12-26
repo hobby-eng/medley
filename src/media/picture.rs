@@ -80,7 +80,7 @@ pub fn read_frames(path: &std::path::Path) -> Result<Vec<u8>, String> {
 }
 
 /// Whether the path names a DICOM file.
-fn is_dicom_name(path: &std::path::Path) -> bool {
+pub fn is_dicom_name(path: &std::path::Path) -> bool {
     crate::files::extension_of(path)
         .is_some_and(|extension| super::dicom::EXTENSIONS.contains(&extension.as_str()))
 }

@@ -12,7 +12,7 @@ use slint::ComponentHandle;
 /// The sort orders as `Main.browser-sort` numbers them, and the Sort button's label reads their
 /// titles from here. Deliberate copy of the numbers of `library::order::keys`: the layout check
 /// compiles this registry without the library; a test of each side pins the numbers.
-pub(super) const SORTS: [Command; 10] = [
+pub(super) const SORTS: [Command; 14] = [
     Command::SortName,
     Command::SortDate,
     Command::SortSize,
@@ -23,9 +23,13 @@ pub(super) const SORTS: [Command; 10] = [
     Command::SortOrientation,
     Command::SortAspect,
     Command::SortKind,
+    Command::SortPatient,
+    Command::SortSeries,
+    Command::SortModality,
+    Command::SortBodyPart,
 ];
 /// The second orders of If equal, by, numbered as `SORTS`; Nothing is -1.
-const THENS: [Command; 10] = [
+const THENS: [Command; 14] = [
     Command::ThenName,
     Command::ThenDate,
     Command::ThenSize,
@@ -36,10 +40,14 @@ const THENS: [Command; 10] = [
     Command::ThenOrientation,
     Command::ThenAspect,
     Command::ThenKind,
+    Command::ThenPatient,
+    Command::ThenSeries,
+    Command::ThenModality,
+    Command::ThenBodyPart,
 ];
 /// The groupings as `Main.browser-group` numbers them. Deliberate copy of the numbers of
 /// `library::order::groupings`, pinned by tests as `SORTS` is.
-pub(super) const GROUPS: [Command; 15] = [
+pub(super) const GROUPS: [Command; 20] = [
     Command::GroupNone,
     Command::GroupYear,
     Command::GroupMonth,
@@ -55,6 +63,11 @@ pub(super) const GROUPS: [Command; 15] = [
     Command::GroupAspect,
     Command::GroupLetter,
     Command::GroupKind,
+    Command::GroupPatient,
+    Command::GroupStudy,
+    Command::GroupSeries,
+    Command::GroupModality,
+    Command::GroupBodyPart,
 ];
 /// The orders of the Albums list as `Organizer.album-sort` numbers them.
 pub(super) const ALBUM_SORTS: [Command; 4] = [
@@ -69,7 +82,7 @@ const fn number(list: &[Command], command: Command) -> i32 {
     let mut i = 0;
     while i < list.len() {
         if list[i] as i32 == command as i32 {
-            // The lists hold at most nine commands.
+            // The lists hold a few commands each.
             return i as i32;
         }
         i += 1;
@@ -132,11 +145,20 @@ macro_rules! view {
     };
 }
 
+/// The orders and groupings of scans are switched on in Settings.
+#[cfg(feature = "medical")]
+fn scans_ordered(s: &Situation) -> bool {
+    s.viewer() && s.scan_fields
+}
+
 /// One order of Sort by, numbered by `SORTS`, and its row there.
 macro_rules! sort {
     ($command:ident, $title:literal) => {
+        sort!($command, $title, in_viewer)
+    };
+    ($command:ident, $title:literal, $enabled:ident) => {
         Entry {
-            enabled: in_viewer,
+            enabled: $enabled,
             checked: |s| s.state.sort == number(&SORTS, Command::$command),
             run: |ui, _| set_sort(ui, number(&SORTS, Command::$command)),
             help: Help::With(Command::SortBy),
@@ -148,8 +170,11 @@ macro_rules! sort {
 /// One order of If equal, by, numbered by `THENS`.
 macro_rules! then {
     ($command:ident, $title:literal) => {
+        then!($command, $title, in_viewer)
+    };
+    ($command:ident, $title:literal, $enabled:ident) => {
         Entry {
-            enabled: in_viewer,
+            enabled: $enabled,
             checked: |s| s.state.then == number(&THENS, Command::$command),
             run: |ui, _| set_then(ui, number(&THENS, Command::$command)),
             help: Help::With(Command::SortBy),
@@ -161,8 +186,11 @@ macro_rules! then {
 /// One grouping of Group by, numbered by `GROUPS`.
 macro_rules! group {
     ($command:ident, $title:literal) => {
+        group!($command, $title, in_viewer)
+    };
+    ($command:ident, $title:literal, $enabled:ident) => {
         Entry {
-            enabled: in_viewer,
+            enabled: $enabled,
             checked: |s| s.state.group == number(&GROUPS, Command::$command),
             run: |ui, _| set_group(ui, number(&GROUPS, Command::$command)),
             help: Help::With(Command::GroupBy),
@@ -355,6 +383,14 @@ pub(super) const ENTRIES: &[Entry] = &[
     sort!(SortPixels, "Resolution"),
     sort!(SortOrientation, "Orientation"),
     sort!(SortAspect, "Aspect ratio"),
+    #[cfg(feature = "medical")]
+    sort!(SortPatient, "Patient", scans_ordered),
+    #[cfg(feature = "medical")]
+    sort!(SortSeries, "Study and series", scans_ordered),
+    #[cfg(feature = "medical")]
+    sort!(SortModality, "Scan type", scans_ordered),
+    #[cfg(feature = "medical")]
+    sort!(SortBodyPart, "Body part", scans_ordered),
     Entry {
         enabled: in_viewer,
         checked: |s| !s.state.descending,
@@ -396,6 +432,14 @@ pub(super) const ENTRIES: &[Entry] = &[
     then!(ThenPixels, "Resolution"),
     then!(ThenOrientation, "Orientation"),
     then!(ThenAspect, "Aspect ratio"),
+    #[cfg(feature = "medical")]
+    then!(ThenPatient, "Patient", scans_ordered),
+    #[cfg(feature = "medical")]
+    then!(ThenSeries, "Study and series", scans_ordered),
+    #[cfg(feature = "medical")]
+    then!(ThenModality, "Scan type", scans_ordered),
+    #[cfg(feature = "medical")]
+    then!(ThenBodyPart, "Body part", scans_ordered),
     Entry {
         enabled: |s| s.viewer() && s.state.then >= 0,
         checked: |s| s.state.then >= 0 && !s.state.then_descending,
@@ -453,6 +497,16 @@ pub(super) const ENTRIES: &[Entry] = &[
     group!(GroupAspect, "Aspect ratio"),
     group!(GroupLetter, "Name"),
     group!(GroupKind, "Kind"),
+    #[cfg(feature = "medical")]
+    group!(GroupPatient, "Patient", scans_ordered),
+    #[cfg(feature = "medical")]
+    group!(GroupStudy, "Study", scans_ordered),
+    #[cfg(feature = "medical")]
+    group!(GroupSeries, "Series", scans_ordered),
+    #[cfg(feature = "medical")]
+    group!(GroupModality, "Scan type", scans_ordered),
+    #[cfg(feature = "medical")]
+    group!(GroupBodyPart, "Body part", scans_ordered),
     Entry {
         enabled: grouped,
         run: |ui, _| ui.invoke_browser_fold(-1),
@@ -568,7 +622,13 @@ pub(super) const ENTRIES: &[Entry] = &[
              never below the screen's, within 40 megapixels. Difference shows where the second photo \
              differs from the first, brightened, and how much of it changed; a smaller or \
              recompressed copy is scaled to the first photo's size, and a photo of another \
-             shape is stretched to it, which the line below says. Compare works on previews up \
+             shape is stretched to it, which the line below says. Align lays the other photos \
+             over the first, turned, sized and moved so that what they show meets, whatever the \
+             light: two photos of one place, or two scans of one body. Where Medley finds no \
+             way, By 3 points asks for the same three spots in both, clicked in the same order; \
+             a click on a spot takes it away. Save aligned… then writes the second photo as it \
+             lies, of the first one's size, into a new PNG where you choose, and Undo align \
+             goes back; the files stay as they are. Compare works on previews up \
              to 2560 pixels a side. Keys 1 to 4 choose the layout, + and − zoom, 0 fits, ← and \
              → move the slider, Esc goes back.",
         ),

@@ -23,7 +23,7 @@ export component DialogFrame inherits Rectangle {
 }
 
 // A one-line text field with the shared frame.
-component LineField inherits Rectangle {
+export component LineField inherits Rectangle {
     in-out property <string> text <=> input.text;
     // What the field is for, as a screen reader says it.
     in property <string> label;
@@ -47,7 +47,7 @@ component LineField inherits Rectangle {
 }
 
 // Two buttons at the bottom right: cancel and the main action.
-component Buttons inherits HorizontalLayout {
+export component Buttons inherits HorizontalLayout {
     in property <string> cancel-text: "Cancel";
     in property <string> confirm-text;
     in property <bool> available: true;
@@ -549,6 +549,10 @@ export component SettingsDialog inherits DialogFrame {
     callback replace-switched();
     in-out property <bool> play-animations;
     callback animations-switched();
+    // Scans sorted, grouped and filtered by patient, study and series, in a build that can.
+    in-out property <bool> scan-fields;
+    in property <bool> scan-fields-built;
+    callback scan-fields-switched();
     // Browse → Map's background from OpenStreetMap; shown when this Medley can go online.
     in-out property <bool> map-tiles;
     in property <bool> map-online-built;
@@ -645,6 +649,15 @@ export component SettingsDialog inherits DialogFrame {
             accessible-role: list;
             accessible-label: "Animated GIF, PNG and WebP";
         }
+        if root.scan-fields-built: Caption { text: "Medical scans in the list"; height: 16px; font-size: 11px; }
+        if root.scan-fields-built: Seg {
+            items: ["As any photo", "By patient and study too"];
+            current: root.scan-fields ? 1 : 0;
+            changed => { root.scan-fields = self.current == 1; root.scan-fields-switched(); }
+            accessible-role: list;
+            accessible-label: "Medical scans in the list";
+        }
+        if root.scan-fields-built: Text { text: "Sort by, Group by and the filter bar then offer the patient, study, series, scan type and body part that DICOM files name."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         if root.map-online-built: Caption { text: "Map"; height: 16px; font-size: 11px; }
         if root.map-online-built: Seg {
             items: ["OpenStreetMap", "Plain grid"];

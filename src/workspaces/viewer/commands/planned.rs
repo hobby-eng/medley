@@ -59,7 +59,7 @@ pub(super) const ENTRIES: &[Entry] = &[
     #[cfg(not(feature = "translate"))]
     planned!(Translate, "Translate…", 144),
     #[cfg(not(feature = "medical"))]
-    planned!(Measure, "Measure", 117),
+    planned!(Measure, "Measure and mark", 117),
     #[cfg(not(feature = "medical"))]
     planned_menu!(ScanContrast, "Scan contrast", 117),
     #[cfg(not(feature = "medical"))]
@@ -78,6 +78,12 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(ContrastDrag, "Turn by dragging", 117),
     #[cfg(not(feature = "medical"))]
     planned!(ThreePlanes, "Three planes", 117),
+    #[cfg(not(feature = "medical"))]
+    planned!(WithoutPatient, "Copy without patient data…", 117),
+    #[cfg(not(feature = "medical"))]
+    planned!(BatchWithoutPatient, "Without patient data…", 117),
+    #[cfg(not(feature = "medical"))]
+    planned!(ImportDisc, "Import from hospital disc…", 117),
     #[cfg(not(feature = "ai-chat"))]
     planned!(Assistant, "Assistant…", 113),
     planned!(Plugins, "Plugins…", 108),
@@ -88,4 +94,32 @@ pub(super) const ENTRIES: &[Entry] = &[
     planned!(FindFace, "Find photos with this face", 23),
     #[cfg(not(feature = "faces"))]
     planned!(FaceModels, "Face models…", 70),
+    #[cfg(not(feature = "medical"))]
+    planned!(SortPatient, "Patient", 116),
+    #[cfg(not(feature = "medical"))]
+    planned!(SortSeries, "Study and series", 116),
+    #[cfg(not(feature = "medical"))]
+    planned!(SortModality, "Scan type", 116),
+    #[cfg(not(feature = "medical"))]
+    planned!(SortBodyPart, "Body part", 116),
+    #[cfg(not(feature = "medical"))]
+    planned!(ThenPatient, "Patient", 116),
+    #[cfg(not(feature = "medical"))]
+    planned!(ThenSeries, "Study and series", 116),
+    #[cfg(not(feature = "medical"))]
+    planned!(ThenModality, "Scan type", 116),
+    #[cfg(not(feature = "medical"))]
+    planned!(ThenBodyPart, "Body part", 116),
+    #[cfg(not(feature = "medical"))]
+    planned!(GroupPatient, "Patient", 116),
+    #[cfg(not(feature = "medical"))]
+    planned!(GroupStudy, "Study", 116),
+    #[cfg(not(feature = "medical"))]
+    planned!(GroupSeries, "Series", 116),
+    #[cfg(not(feature = "medical"))]
+    planned!(GroupModality, "Scan type", 116),
+    #[cfg(not(feature = "medical"))]
+    planned!(GroupBodyPart, "Body part", 116),
+    #[cfg(not(feature = "medical"))]
+    planned!(AlbumsByPatient, "Albums by patient", 116),
 ];

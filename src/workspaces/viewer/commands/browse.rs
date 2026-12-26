@@ -293,6 +293,18 @@ pub(super) const ENTRIES: &[Entry] = &[
         ),
         ..Entry::new(Command::NewAlbum, "New album…")
     },
+    #[cfg(feature = "medical")]
+    Entry {
+        enabled: |s| s.viewer() && s.photo() && s.dicom(),
+        run: |ui, _| organize(ui, Command::AlbumsByPatient),
+        help: Help::Text(
+            "Library, Albums by patient, shown while a DICOM file is chosen, puts the listed scans, \
+             or the marked ones, into an album for each patient they name, all in the \
+             collection Patients. Done again with more files it adds what is new. The files stay \
+             where they are.",
+        ),
+        ..Entry::new(Command::AlbumsByPatient, "Albums by patient")
+    },
     Entry {
         enabled: in_viewer,
         run: |ui, _| organize(ui, Command::OpenAlbum),

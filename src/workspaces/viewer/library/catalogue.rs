@@ -47,6 +47,9 @@ pub(super) struct Item {
     pub turn_settled: bool,
     /// The thumbnail stays upright however the video is turned, as a cover does.
     pub upright: bool,
+    /// The patient, study and series a DICOM file names.
+    #[cfg(feature = "medical")]
+    pub scan: Option<Box<crate::media::dicom::disc::Belongs>>,
 }
 
 impl Item {
@@ -96,6 +99,8 @@ impl Item {
             turn: 0,
             turn_settled: false,
             upright: false,
+            #[cfg(feature = "medical")]
+            scan: None,
         }
     }
 

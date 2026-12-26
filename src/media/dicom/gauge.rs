@@ -37,8 +37,8 @@ const PET_UNITS: Tag = (0x0054, 0x1001);
 pub(super) const SHARED_GROUPS: Tag = (0x5200, 0x9229);
 pub(super) const FRAME_GROUPS: Tag = (0x5200, 0x9230);
 pub(super) const PIXEL_MEASURES: Tag = (0x0028, 0x9110);
-const TRANSFORMATION: Tag = (0x0028, 0x9145);
-const FRAME_WINDOW: Tag = (0x0028, 0x9132);
+pub(super) const TRANSFORMATION: Tag = (0x0028, 0x9145);
+pub(super) const FRAME_WINDOW: Tag = (0x0028, 0x9132);
 /// What says how stored values become the ones the file means.
 const RESCALE: [Tag; 3] = [RESCALE_INTERCEPT, RESCALE_SLOPE, RESCALE_TYPE];
 
@@ -47,6 +47,28 @@ const MOST_OF_ITEM: usize = 4096;
 
 /// The most pictures within one ultrasound screen looked at.
 const MOST_REGIONS: usize = 64;
+
+/// What the values of a file count where they name no unit themselves.
+#[derive(Clone, Copy)]
+pub(super) enum Unnamed {
+    Pet(&'static str),
+    Ct,
+    Unknown,
+}
+
+impl Unnamed {
+    /// What the values count, rescaled as `rescaled` says; empty where nothing says it.
+    pub fn unit(self, rescaled: &Elements<'_>) -> &'static str {
+        match (rescaled.text(RESCALE_TYPE).as_deref(), self) {
+            (Some("HU"), _) | (None, Self::Ct) => "HU",
+            (Some("BQML"), _) => "Bq/ml",
+            (Some("GML"), _) => "g/ml",
+            // "US" stands for unspecified.
+            (None | Some("US"), Self::Pet(unit)) => unit,
+            _ => "",
+        }
+    }
+}
 
 impl<'a> Elements<'a> {
     /// Item `n` of the sequence `tag`, from 0.
@@ -105,12 +127,13 @@ impl<'a> Elements<'a> {
         }
     }
 
-    /// The items of the sequence `tag`; where the file writes no types out, one of a stated
-    /// length was read as a plain value that starts with an item.
+    /// The items of the sequence `tag`; where the file writes no types out, or this one as
+    /// unknown, one of a stated length was read as a plain value that starts with an item.
     fn items(&self, tag: Tag) -> Option<Items<'a>> {
         let element = self.list.iter().find(|element| element.tag == tag)?;
         element.inside.or_else(|| {
-            let data = element.value.filter(|_| element.kind.is_none())?;
+            let unknown = element.kind.is_none() || (self.little && element.kind == Some(*b"UN"));
+            let data = element.value.filter(|_| unknown)?;
             let look = Reader {
                 data,
                 at: 0,
@@ -215,19 +238,21 @@ impl<'a> Header<'a> {
 
     /// What the values count, rescaled as `rescaled` says; empty where the file does not say.
     fn unit(&self, rescaled: &Elements<'_>) -> &'static str {
-        let modality = self.text(MODALITY);
-        match rescaled.text(RESCALE_TYPE).as_deref() {
-            Some("HU") => "HU",
-            // "US" stands for unspecified.
-            None | Some("US") if modality.as_deref() == Some("PT") => {
-                match self.text(PET_UNITS).as_deref() {
-                    Some("BQML") => "Bq/ml",
-                    Some("GML") => "g/ml",
-                    _ => "",
-                }
-            }
-            None if self.scanned_by_ct() => "HU",
-            _ => "",
+        self.unnamed().unit(rescaled)
+    }
+
+    /// What values count that name no unit themselves.
+    pub(super) fn unnamed(&self) -> Unnamed {
+        if self.text(MODALITY).as_deref() == Some("PT") {
+            Unnamed::Pet(match self.text(PET_UNITS).as_deref() {
+                Some("BQML") => "Bq/ml",
+                Some("GML") => "g/ml",
+                _ => "",
+            })
+        } else if self.scanned_by_ct() {
+            Unnamed::Ct
+        } else {
+            Unnamed::Unknown
         }
     }
 

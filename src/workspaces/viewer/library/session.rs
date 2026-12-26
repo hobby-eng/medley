@@ -1290,7 +1290,10 @@ impl Session {
     ) -> Result<(), String> {
         let cleaned = clean::clean(&self.bytes, choice)?;
         if over {
-            self.replace_original(&cleaned, selection)?;
+            let both = (self.bytes.as_slice(), cleaned.as_slice());
+            let stands = super::io::with_metadata(events, &self.path, both, || {
+                self.replace_original(&cleaned, selection)
+            })?;
             send(
                 events,
                 Event::Message(format!(
@@ -1298,7 +1301,6 @@ impl Session {
                     files::label(&self.path)
                 )),
             )?;
-            let stands = super::io::orientation(&self.bytes) == super::io::orientation(&cleaned);
             return send(events, Event::Replaced(self.path.clone(), 0, stands));
         }
         self.publish_rewrite(

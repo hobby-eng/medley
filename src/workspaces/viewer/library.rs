@@ -14,8 +14,11 @@ mod contrast;
 pub(super) use commands::offer_fonts;
 #[cfg(test)]
 pub(super) use commands::{adjust_of, levels_of};
+mod aligning;
 #[cfg(feature = "ai-chat")]
 mod assistant;
+#[cfg(feature = "medical")]
+mod discs;
 mod export;
 #[cfg(feature = "faces")]
 mod faces;
@@ -25,6 +28,8 @@ mod info;
 mod io;
 #[cfg(all(feature = "network", any(feature = "translate", feature = "ai-chat")))]
 mod keyring;
+#[cfg(feature = "medical")]
+mod scans;
 #[cfg(feature = "ai-chat")]
 use super::{Assistant, ChatLine};
 mod jobs;
@@ -38,6 +43,8 @@ mod music;
 mod ocr;
 mod order;
 mod organize;
+#[cfg(feature = "medical")]
+mod patient;
 mod pdf_pictures;
 mod pixels;
 #[cfg(feature = "medical")]
@@ -222,6 +229,8 @@ struct Library {
     compared: std::cell::RefCell<Vec<PathBuf>>,
     /// The photos asked for in Compare, which are read into `compared`.
     comparing: std::cell::RefCell<Vec<PathBuf>>,
+    /// How those after the first are laid over it.
+    aligning: std::cell::RefCell<aligning::State>,
     /// Files dropped on the window, gathered until the drop is over.
     dropped: Vec<PathBuf>,
     /// The photos Move to trash asks about, while it asks, and those on their way to the trash.
@@ -668,6 +677,12 @@ impl Library {
             Event::Frames(g, frames) if g == selection => self.show_frames(ui, *frames),
             #[cfg(feature = "medical")]
             Event::Gauge(g, frame, gauge) if g == selection => self.gauged(ui, frame, gauge),
+            #[cfg(feature = "medical")]
+            Event::Marks(picture, read) => self.marks_read(ui, picture, read),
+            #[cfg(feature = "medical")]
+            Event::MarksElsewhere(picture) => self.marks_elsewhere(ui, picture),
+            #[cfg(feature = "medical")]
+            Event::MarksNotKept(picture, known) => self.measuring.not_kept(picture, known),
             Event::FrameFailed(g) if g == selection => {
                 self.frames.0 = usize::try_from(ui.get_photo_frame()).unwrap_or(0);
             }
@@ -1012,9 +1027,15 @@ pub(in crate::workspaces) fn hold_all_thumbnails(held: bool) {
     io::thumbnails::hold_all(held);
     crate::platform::hold_tools(held);
 }
-/// Waits for the videos still being saved, as Medley closes: the person asked for them, and one
-/// left half way would stay as a hidden file beside the video.
+/// Waits for the files, the marks and the videos still being saved, as Medley closes: the person
+/// asked for them, and a file left half way would stay as a hidden one beside the original.
 pub(in crate::workspaces) fn finish_saving() {
+    io::finish_writing();
+    #[cfg(feature = "medical")]
+    {
+        patient::finish();
+        io::keeping::finish();
+    }
     io::turning::finish();
 }
 /// Connects a viewer window to its own image worker and thumbnail threads, and to the albums
@@ -1117,6 +1138,7 @@ pub(super) fn wire(
         canvases: 0,
         compared: std::cell::RefCell::default(),
         comparing: std::cell::RefCell::default(),
+        aligning: std::cell::RefCell::default(),
         dropped: Vec::new(),
         to_trash: Vec::new(),
         trashing: HashSet::new(),
@@ -1156,6 +1178,11 @@ pub(super) fn wire(
     #[cfg(feature = "books")]
     shrink::wire(ui, &state);
     pdf_pictures::wire(ui, &state);
+    aligning::wire(ui, &state);
+    #[cfg(feature = "medical")]
+    patient::wire(ui, &state);
+    #[cfg(feature = "medical")]
+    discs::wire(ui, &state);
     #[cfg(feature = "translate")]
     translate::wire(ui, &state);
     #[cfg(feature = "ai-chat")]

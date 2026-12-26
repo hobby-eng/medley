@@ -1,5 +1,7 @@
 //! Tools: StegoCode, metadata and file structure, the commands for many photos, duplicates and
 //! Settings.
+#[cfg(feature = "medical")]
+use super::super::WithoutPatient;
 use super::image::TOOL_CLEAN;
 use super::keys::{Key, ctrl, plain};
 use super::{
@@ -66,6 +68,31 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::Text(CLEAN_HELP),
         ..Entry::new(Command::Clean, "Clean metadata…")
     },
+    #[cfg(feature = "medical")]
+    Entry {
+        needs: Needs::CHOOSER,
+        enabled: with_photo,
+        run: |ui, _| ui.global::<WithoutPatient>().invoke_open(false),
+        help: Help::Text(
+            "Tools, Copy without patient data… makes a copy of a DICOM file, or of the files \
+             marked, that does not say whose it is. The window lists what goes: the patient's \
+             name, number, birthday and address, the dates and times, the hospital, the doctors, \
+             the devices, remarks and everything a maker added in a way of its own; what the \
+             picture needs stays, as its size, depth, distances and contrast. What you type \
+             stands in the place of the name, and the numbers that tie a study's files together \
+             are changed alike in all the copies made at once, so that they still belong \
+             together. Names written in the picture itself are not found by themselves: drag \
+             over them to paint them black, and click a box to take it away; around an \
+             ultrasound's own picture, where names mostly are, boxes stand already. DICOM keeps \
+             the values of the pixels, which needs a file whose pictures are not compressed \
+             where a box is painted; PNG and JPEG keep the picture as it shows, and a file of \
+             more than one frame, or a series, also becomes a moving GIF or, where FFmpeg is \
+             installed, an MP4 film. Save as… then asks where the copy goes; several go into a \
+             folder, numbered, as their own names may tell the patient's. Look at a copy before \
+             you give it away: no program finds every name. The files themselves do not change.",
+        ),
+        ..Entry::new(Command::WithoutPatient, "Copy without patient data…")
+    },
     Entry {
         enabled: with_photo,
         run: |ui, _| ui.invoke_show_structure(),
@@ -117,8 +144,9 @@ pub(super) const ENTRIES: &[Entry] = &[
             }
         },
         help: Help::Text(
-            "Tools, Measure (M) measures on the large photo and in full screen: a length, an \
-             angle, the angle between two lines (Cobb), an ellipse and an outline. Drag a line \
+            "Tools, Measure and mark (M) measures on the large photo and in full screen: a \
+             length, an angle, the angle between two lines (Cobb), an ellipse and an outline; \
+             an arrow shows something and a note says it. Drag a line \
              or click its ends; Shift keeps it straight; drag a line or a round point to move \
              it, and Delete removes the one chosen. Lengths and areas are in mm, cm or inches \
              where the file says how large a pixel is, as DICOM scans, ultrasound and medical \
@@ -127,11 +155,14 @@ pub(super) const ENTRIES: &[Entry] = &[
              reads. Any other photo is measured in pixels until Set scale… is told how long \
              the chosen line is, such as a coin's 23 mm. An area gives its size and the \
              average, spread, smallest and largest of its pixels, in Hounsfield units for a \
-             CT. The measurements stay until Medley closes and never change the file; Copy \
-             gives them as text, and Save as… draws them on a new picture. Medley is a viewer, \
+             CT. The pencil writes beside any of them. They are kept on this computer, apart \
+             from the file, and come back with the picture even after it was renamed, moved or \
+             copied: it is known by what it holds. A button over the photo says that it has \
+             marks, and on which frames. Copy gives them as text, and Save as… draws them on a \
+             new picture. Medley is a viewer, \
              not a medical device: do not use its measurements for diagnosis.",
         ),
-        ..Entry::new(Command::Measure, "Measure")
+        ..Entry::new(Command::Measure, "Measure and mark")
     },
     #[cfg(feature = "faces")]
     Entry {
@@ -375,6 +406,18 @@ pub(super) const ENTRIES: &[Entry] = &[
              originals never change.",
         ),
         ..Entry::new(Command::BatchClean, "Clean metadata…")
+    },
+    #[cfg(feature = "medical")]
+    Entry {
+        needs: Needs::CHOOSER,
+        enabled: some_photos,
+        run: |ui, _| ui.global::<WithoutPatient>().invoke_open(true),
+        help: Help::Text(
+            "Tools, Batch actions, Without patient data… does the same for the DICOM files \
+             marked, else for every one listed: the same boxes over each, and one folder for \
+             the copies.",
+        ),
+        ..Entry::new(Command::BatchWithoutPatient, "Without patient data…")
     },
     Entry {
         keys: &[ctrl(Key::Letter('b'))],

@@ -381,7 +381,7 @@ impl Library {
     }
 
     /// Links to these files, with their sizes; also how many could not be read.
-    fn links_of(&self, paths: Vec<PathBuf>) -> (Vec<Link>, usize) {
+    pub(super) fn links_of(&self, paths: Vec<PathBuf>) -> (Vec<Link>, usize) {
         let mut unreadable = 0;
         let links = paths
             .into_iter()
@@ -405,7 +405,7 @@ impl Library {
     }
 
     /// The note for things that could not be read and were left out.
-    fn left_out(unreadable: usize, (one, many): (&str, &str)) -> String {
+    pub(super) fn left_out(unreadable: usize, (one, many): (&str, &str)) -> String {
         match unreadable {
             0 => String::new(),
             n => format!(" {} could not be read and stayed out.", count(n, one, many)),
@@ -1163,6 +1163,8 @@ impl Library {
                 }
             }
             Command::NewCollection => self.ask_names(ui, 3, None),
+            #[cfg(feature = "medical")]
+            Command::AlbumsByPatient => self.albums_by_patient(ui),
             Command::RenameCollection => {
                 let collection = self.organizing.menu_collection.clone();
                 self.ask_names(ui, 4, collection);

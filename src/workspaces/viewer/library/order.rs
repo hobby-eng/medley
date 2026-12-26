@@ -23,6 +23,15 @@ pub(super) mod keys {
     pub const ORIENTATION: i32 = 7;
     pub const ASPECT: i32 = 8;
     pub const KIND: i32 = 9;
+    #[cfg(feature = "medical")]
+    pub const PATIENT: i32 = 10;
+    /// The order of studies and their series, which `scans::compare` falls back to.
+    #[cfg(all(test, feature = "medical"))]
+    pub const SERIES: i32 = 11;
+    #[cfg(feature = "medical")]
+    pub const MODALITY: i32 = 12;
+    #[cfg(feature = "medical")]
+    pub const BODY_PART: i32 = 13;
 }
 
 /// The groupings, as `Main.browser-group` numbers them; the command registry lists them in the
@@ -42,6 +51,36 @@ pub(super) mod groupings {
     pub const ASPECT: i32 = 12;
     pub const LETTER: i32 = 13;
     pub const KIND: i32 = 14;
+    #[cfg(feature = "medical")]
+    pub const PATIENT: i32 = 15;
+    #[cfg(feature = "medical")]
+    pub const STUDY: i32 = 16;
+    #[cfg(feature = "medical")]
+    pub const SERIES: i32 = 17;
+    #[cfg(feature = "medical")]
+    pub const MODALITY: i32 = 18;
+    #[cfg(feature = "medical")]
+    pub const BODY_PART: i32 = 19;
+}
+
+/// Whether a sort order compares what scans belong to.
+#[cfg(feature = "medical")]
+fn by_scan(key: i32) -> bool {
+    (keys::PATIENT..=keys::BODY_PART).contains(&key)
+}
+#[cfg(not(feature = "medical"))]
+fn by_scan(_: i32) -> bool {
+    false
+}
+
+/// Whether a grouping groups scans by what they belong to.
+#[cfg(feature = "medical")]
+fn scan_grouping(grouping: i32) -> bool {
+    super::scans::grouping(grouping)
+}
+#[cfg(not(feature = "medical"))]
+fn scan_grouping(_: i32) -> bool {
+    false
 }
 
 /// Whether a sort order compares pixel sizes.
@@ -137,9 +176,13 @@ impl Settings {
     /// Whether the order, the groups or the filters depend on facts that arrive after the
     /// listing (dates, file sizes, pixel sizes), so that the list is redone as they come.
     pub fn uses_facts(&self) -> bool {
-        self.sorts()
-            .any(|sort| by_date(sort.key) || by_size(sort.key) || sort.key == keys::FILE_SIZE)
-            || date_grouping(self.grouping)
+        self.sorts().any(|sort| {
+            by_date(sort.key)
+                || by_size(sort.key)
+                || by_scan(sort.key)
+                || sort.key == keys::FILE_SIZE
+        }) || date_grouping(self.grouping)
+            || scan_grouping(self.grouping)
             || pixel_grouping(self.grouping)
             || self.grouping == groupings::FILE_SIZE
             || self.filter.uses_facts()
@@ -316,8 +359,12 @@ fn named(item: &Item, text: &str, names: Option<&HashMap<PathBuf, String>>) -> b
             .is_some_and(|names| names.contains(text))
 }
 
-/// Whether the name or a tag contains the lowercase search text.
+/// Whether the name, a tag or what a scan belongs to contains the lowercase search text.
 pub(super) fn matches(item: &Item, text: &str) -> bool {
+    #[cfg(feature = "medical")]
+    if !text.is_empty() && super::scans::says(item, text) {
+        return true;
+    }
     item.key.contains(text) || item.tags.iter().any(|t| t.to_lowercase().contains(text))
 }
 
@@ -351,12 +398,15 @@ fn group(item: &Item, query: &Query<'_>, sets: &HashMap<&Path, usize>) -> Option
         groupings::FORMAT => item.row.format.to_uppercase(),
         groupings::LETTER => letter(&item.key),
         groupings::KIND => kind_group(item.kind).0.into(),
+        #[cfg(feature = "medical")]
+        grouping if scan_grouping(grouping) => super::scans::group(item, grouping),
         grouping => band(item, grouping).map_or_else(|| UNKNOWN.into(), |band| band.to_string()),
     })
 }
 
-/// The key of a group whose fact is not known yet; it sorts after every other key.
-const UNKNOWN: &str = "~";
+/// The key of a group whose fact is not known yet; it sorts after every other key, of names in
+/// any language.
+pub(super) const UNKNOWN: &str = "\u{10ffff}";
 
 /// The band of a photo's file size or pixel size, for the groupings by them: its place in
 /// `BANDS`. `None` while the fact is not known, and for a grouping without bands.
@@ -459,6 +509,8 @@ fn title(first: &Item, key: &str, query: &Query<'_>) -> String {
             letter => letter.get(1..).unwrap_or_default().to_owned(),
         },
         groupings::KIND => kind_group(first.kind).1.into(),
+        #[cfg(feature = "medical")]
+        grouping if scan_grouping(grouping) => super::scans::title(first, key, grouping),
         groupings::FILE_SIZE if key == UNKNOWN => "Size not read yet".into(),
         grouping if key == UNKNOWN && pixel_grouping(grouping) => "Pixel size not known".into(),
         grouping => key
@@ -527,6 +579,8 @@ fn by(a: &Item, b: &Item, sort: Sort) -> Ordering {
         // The folder, then the name, so that the reverse order reverses both.
         keys::PATH => (a.path().parent(), &a.key).cmp(&(b.path().parent(), &b.key)),
         keys::DATE_MODIFIED => a.modified.cmp(&b.modified),
+        #[cfg(feature = "medical")]
+        key if by_scan(key) => return super::scans::compare(a, b, key, sort.descending),
         key if by_size(key) => {
             return match (pixels(a), pixels(b)) {
                 (Some(first), Some(second)) => {

@@ -27,11 +27,12 @@ import { Viewer } from "viewer.slint";
 import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, EffectSettings, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings, SelectSettings, StrokeBox } from "editor.slint";
 import { Colours } from "common/colour.slint";
 import { Typing } from "common/typing.slint";
-import { Compare, ComparePhoto, CompareView } from "compare.slint";
+import { Compare, ComparePhoto, CompareView, Aligning, AlignMark } from "compare.slint";
 import { JoinCanvas, CanvasLayer, CanvasShape } from "canvas.slint";
 import { SaveDialog, RenameDialog, TagsDialog, PersonDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, MetaTag, FaceModelsDialog, PrintDialog, SignatureDialog, SignatureTile, CompressPdfDialog, PdfShrink, PdfPagesDialog, PdfPages, PhotosPdfDialog, PhotosPdf } from "dialogs.slint";
+import { WithoutPatientDialog, WithoutPatient, CoverBox, GoingRow, HospitalDiscDialog, HospitalDisc, StudyRow } from "scans.slint";
 import { InkRun } from "common/ink.slint";
-export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, Frames, ScanContrast, Planes, PlaneView }
+export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, Frames, ScanContrast, Planes, PlaneView, WithoutPatient, CoverBox, GoingRow, HospitalDisc, StudyRow, Aligning, AlignMark }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -165,6 +166,8 @@ export component Main inherits Window {
     // An animation moves as soon as it shows large, in every window.
     in-out property <bool> play-animations: true;
     callback play-animations-switched();
+    // The orders, groupings and filter of scans were shown or taken away.
+    callback scan-fields-switched();
     pure callback asks-replace() -> bool;
     property <bool> replace-quiet;
     // What takes the original's place once agreed: 0 the edits, 1 Edit metadata's values, 2 the
@@ -797,6 +800,8 @@ export component Main inherits Window {
     callback open-draft(string, string, string);
     public function close-tools() { compress-pdf-popup.close(); pdf-pages-popup.close(); photos-pdf-popup.close(); }
     public function show-pdf-pages() { pdf-pages-popup.show(); }
+    public function show-without-patient() { without-patient-popup.show(); }
+    public function show-disc() { disc-popup.show(); }
     public function show-photos-pdf() { photos-pdf-popup.show(); }
     public function show-rename-all() { if root.browser-rows.length > 0 { rename-all-popup.show(); } }
     public function reset-edits() { root.edit-reset(); root.reset-live(); }
@@ -1341,6 +1346,18 @@ export component Main inherits Window {
     photos-pdf-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(48px, (root.height - 420px) / 2); width: 520px;
         PhotosPdfDialog { close => { photos-pdf-popup.close(); root.refocus(); } }
     }
+    disc-popup := PopupWindow { close-policy: no-auto-close; x: (root.width - self.width) / 2; y: Math.max(16px, (root.height - 560px) / 2); width: Math.min(600px, root.width - 32px);
+        HospitalDiscDialog {
+            room: root.height - 2 * Math.max(16px, (root.height - 560px) / 2);
+            done => { disc-popup.close(); root.refocus(); }
+        }
+    }
+    without-patient-popup := PopupWindow { close-policy: no-auto-close; x: (root.width - self.width) / 2; y: Math.max(16px, (root.height - 750px) / 2); width: Math.min(820px, root.width - 32px);
+        WithoutPatientDialog {
+            room: root.height - 2 * Math.max(16px, (root.height - 750px) / 2);
+            done => { without-patient-popup.close(); root.refocus(); }
+        }
+    }
     batch-clean-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 460px) / 2; y: Math.max(16px, (root.height - 600px) / 2); width: 460px;
         BatchCleanDialog {
             photos: root.batch-photos;
@@ -1491,6 +1508,9 @@ export component Main inherits Window {
             replace-switched => { root.ask-replace-switched(); root.preferences-changed(); }
             play-animations <=> root.play-animations;
             animations-switched => { root.play-animations-switched(); root.preferences-changed(); }
+            scan-fields <=> Filters.scans;
+            scan-fields-built: Filters.scans-built;
+            scan-fields-switched => { root.scan-fields-switched(); root.preferences-changed(); }
             recent-switched => { root.remember-recent-switched(); root.preferences-changed(); }
             map-tiles <=> MapView.online;
             map-online-built: MapView.can-go-online;

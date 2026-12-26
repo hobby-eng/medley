@@ -856,7 +856,7 @@ pub fn parse_categories(text: &str) -> Result<Vec<String>, Error> {
 /// become `-`, no leading dot, no trailing dot or space, at most 200 bytes, a name Windows
 /// keeps for a device (`con`, `nul`, `com1` …) gets a `-` after it, and an empty one a name of
 /// its own.
-fn folder_name(name: &str) -> String {
+pub fn folder_name(name: &str) -> String {
     let mut clean = String::new();
     for c in name.chars() {
         let c = if c.is_control() || "/\\:*?\"<>|".contains(c) {

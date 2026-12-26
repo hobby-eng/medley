@@ -396,6 +396,7 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
                     return;
                 }
                 library.compared.borrow_mut().clear();
+                library.align_anew(&ui, true);
                 // A new comparison starts fitted, the room shared half and half.
                 ui.set_compare_zoom(1.0);
                 ui.set_compare_cx(0.5);
@@ -432,7 +433,19 @@ impl Library {
             n => format!("{n} photos"),
         };
         ui.set_compare_note(format!("Reading {what}…").into());
-        self.send(ui, Request::Compare(g, photos, self.comparison.clone()));
+        let how = self.aligning.borrow().how.clone();
+        self.send(
+            ui,
+            Request::Compare(g, photos, how, self.comparison.clone()),
+        );
+    }
+
+    /// Reads the photos Compare has once more, to lay them another way.
+    pub(super) fn compare_again(&self, ui: &Main) {
+        let photos = self.comparing.borrow().clone();
+        if ui.get_workspace() == 2 && !photos.is_empty() {
+            self.compare(ui, photos);
+        }
     }
 
     /// Adds photos to the ones Compare shows, up to four in all.
@@ -455,6 +468,7 @@ impl Library {
         if photos.len() == before {
             ui.set_compare_note(why.into());
         } else {
+            self.align_anew(ui, false);
             self.compare(ui, photos);
         }
     }
@@ -467,6 +481,7 @@ impl Library {
         let mut photos = self.comparing.borrow().clone();
         photos.retain(|path| Some(path) != gone.as_ref());
         if !photos.is_empty() {
+            self.align_anew(ui, false);
             self.compare(ui, photos);
         }
     }
@@ -481,11 +496,12 @@ impl Library {
             return;
         }
         match result {
-            Ok(compared) => {
+            Ok(mut compared) => {
                 self.compared
                     .borrow_mut()
                     .clone_from(&self.comparing.borrow());
-                ui.set_compare_note("".into());
+                self.show_aligned(ui, std::mem::take(&mut compared.fits));
+                ui.set_compare_note(compared.note.unwrap_or_default().into());
                 show_compared(ui, *compared);
             }
             // The photos shown before stay, without the one that could not be read.
@@ -623,7 +639,8 @@ fn wire_views(ui: &Main, state: &Rc<RefCell<Library>>) {
             _ => paths,
         };
         ui.set_browser_status("Choose where the view goes…".into());
-        library.send(&ui, Request::SaveView(paths, panes, layout));
+        let fits = library.aligning.borrow().fits.clone();
+        library.send(&ui, Request::SaveView(paths, fits, panes, layout));
     });
 }
 

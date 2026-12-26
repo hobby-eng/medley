@@ -248,11 +248,16 @@ impl Library {
 
     /// Shows the frame `step` from the one that shows, as far as there are any.
     fn frame_step(&mut self, ui: &Main, step: i32) {
+        let wanted = i64::try_from(self.frames.0).unwrap_or(0) + i64::from(step);
+        self.go_to_frame(ui, usize::try_from(wanted).unwrap_or(0));
+    }
+
+    /// Shows this frame, or the last one there is.
+    pub(super) fn go_to_frame(&mut self, ui: &Main, wanted: usize) {
         self.stop_frames(ui);
         self.stopped = true;
         let (frame, count) = self.frames;
-        let wanted = i64::try_from(frame).unwrap_or(0) + i64::from(step);
-        let wanted = usize::try_from(wanted).unwrap_or(0).min(count - 1);
+        let wanted = wanted.min(count.saturating_sub(1));
         if wanted != frame && !self.keeps_edits(ui) {
             // It stays chosen, and a quick second step goes on from here.
             self.frames.0 = wanted;

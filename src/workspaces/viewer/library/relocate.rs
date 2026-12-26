@@ -120,6 +120,7 @@ impl Library {
     fn moved(&mut self, ui: &Main, done: &[(PathBuf, PathBuf)]) {
         let before = self.selected.clone();
         self.reload_albums(ui);
+        self.follow_renames(done);
         if self.open_folder.is_some() {
             let gone: HashSet<&std::path::Path> =
                 done.iter().map(|(from, _)| from.as_path()).collect();
@@ -138,7 +139,6 @@ impl Library {
             }
         } else {
             self.items.rename_all(done);
-            self.follow_renames(done);
             if let Some((_, to)) = done
                 .iter()
                 .find(|(from, _)| self.selected.as_ref() == Some(from))

@@ -22,11 +22,15 @@ export global Filters {
     in-out property <string> until;
     in-out property <string> smallest;
     in-out property <string> largest;
+    // Words of a scan's patient, study, series, kind or body part, where Settings shows them.
+    in-out property <string> scan;
+    in-out property <bool> scans;
+    in property <bool> scans-built;
     // What Rust could not read in the fields; empty when every field reads.
     in property <string> problem;
     // How many photos the list holds before the search text and the filters.
     in property <int> total;
-    out property <bool> any: Filters.tag > 0 || Filters.format > 0 || Filters.shape > 0 || Filters.from != "" || Filters.until != "" || Filters.smallest != "" || Filters.largest != "";
+    out property <bool> any: Filters.tag > 0 || Filters.format > 0 || Filters.shape > 0 || Filters.from != "" || Filters.until != "" || Filters.smallest != "" || Filters.largest != "" || Filters.scan != "";
     // Empties every filter; the main window empties the search text too.
     public function clear() {
         Filters.tag = 0;
@@ -36,6 +40,7 @@ export global Filters {
         Filters.until = "";
         Filters.smallest = "";
         Filters.largest = "";
+        Filters.scan = "";
     }
 }
 
@@ -108,6 +113,12 @@ export component FilterBar inherits VerticalLayout {
         Range { label: "Size MiB"; low-hint: "0.5"; high-hint: "20"; field: 48px; low <=> Filters.smallest; high <=> Filters.largest; edited => { root.changed(); } }
         Rectangle { horizontal-stretch: 1; }
         Action { text: "Clear"; compact: true; available: Filters.any || root.searching; clicked => { root.clear(); } }
+    }
+    if Filters.scans: HorizontalLayout {
+        spacing: 6px;
+        height: Theme.control-height;
+        Caption { text: "Scans"; horizontal-stretch: 0; }
+        SmallField { horizontal-stretch: 1; hint: "Patient, study, MRI, knee…"; label: "Words of the patient, study, series, scan type or body part"; text <=> Filters.scan; edited => { root.changed(); } }
     }
     if Filters.problem != "": Text { text: Filters.problem; height: 16px; color: Theme.muted; font-size: 11px; overflow: elide; vertical-alignment: center; }
 }

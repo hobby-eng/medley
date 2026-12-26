@@ -36,6 +36,8 @@ pub(super) struct Fields {
     pub until: String,
     pub smallest: String,
     pub largest: String,
+    /// Words of a scan's patient, study, series, kind or body part.
+    pub scan: String,
 }
 
 /// The filter bar of the window, read as fields.
@@ -54,6 +56,7 @@ pub(super) fn fields(ui: &Main) -> Fields {
         until: bar.get_until().into(),
         smallest: bar.get_smallest().into(),
         largest: bar.get_largest().into(),
+        scan: bar.get_scan().into(),
     }
 }
 
@@ -91,6 +94,8 @@ pub(super) struct Filter {
     /// File sizes in bytes.
     smallest: Option<u64>,
     largest: Option<u64>,
+    /// Lowercase words that what a scan belongs to must say.
+    scan: Option<String>,
 }
 
 impl Filter {
@@ -122,6 +127,7 @@ impl Filter {
             until: until.unwrap_or_default(),
             smallest: smallest.unwrap_or_default(),
             largest: largest.unwrap_or_default(),
+            scan: Some(fields.scan.trim().to_lowercase()).filter(|words| !words.is_empty()),
         };
         (filter, (!problems.is_empty()).then(|| problems.join(" ")))
     }
@@ -136,6 +142,10 @@ impl Filter {
             && self.shape.is_none_or(|shape| fits(shape, item.pixels))
             && self.dates_admit(&item.date)
             && self.sizes_admit(item)
+            && self
+                .scan
+                .as_deref()
+                .is_none_or(|words| belongs(item, words))
     }
 
     fn dates_admit(&self, date: &str) -> bool {
@@ -171,12 +181,22 @@ impl Filter {
             || self.until.is_some()
             || self.smallest.is_some()
             || self.largest.is_some()
+            || self.scan.is_some()
     }
 
     /// Whether a filter needs the pixel size.
     pub fn uses_pixels(&self) -> bool {
         self.shape.is_some()
     }
+}
+
+#[cfg(feature = "medical")]
+fn belongs(item: &Item, words: &str) -> bool {
+    super::scans::says(item, words)
+}
+#[cfg(not(feature = "medical"))]
+fn belongs(_: &Item, _: &str) -> bool {
+    false
 }
 
 /// Whether a known, non-empty pixel size has the shape.

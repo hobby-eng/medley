@@ -57,11 +57,17 @@ export enum Command {
     arrange-collections, join-images, panorama, recognize-text, translate, assistant, plugins,
     file-associations, manual, support, report-bug, check-updates, find-face, face-models, batch-resize,
     batch-rotate, batch-clean, batch-watermark, split-view, drawing,
+    // Copies of scans that do not say whose they are.
+    without-patient, batch-without-patient, import-disc,
     // The second gallery of Split view: the main side's photos go across to it.
     copy-across, move-across,
     // More groupings, and folding every group or none.
     group-modified-year, group-modified-month, group-modified-day, group-size, group-format,
     group-pixels, group-orientation, group-aspect, group-letter, group-kind, groups-collapse,
+    // What scans belong to, and an album for each patient.
+    sort-patient, sort-series, sort-modality, sort-body-part, then-patient, then-series,
+    then-modality, then-body-part, group-patient, group-study, group-series, group-modality,
+    group-body-part, albums-by-patient,
     groups-expand,
     // A folder lists its subfolders' files too.
     include-subfolders,

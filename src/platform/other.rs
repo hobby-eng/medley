@@ -43,6 +43,26 @@ pub mod mounts {
     pub fn points() -> std::collections::HashSet<std::path::PathBuf> {
         std::collections::HashSet::new()
     }
+
+    /// Where discs, sticks and other drives put in are found: the lettered drives of Windows,
+    /// the volumes of macOS.
+    #[cfg(feature = "medical")]
+    pub fn discs() -> Vec<std::path::PathBuf> {
+        if cfg!(windows) {
+            return ('D'..='Z')
+                .map(|letter| std::path::PathBuf::from(format!("{letter}:\\")))
+                .filter(|drive| drive.is_dir())
+                .collect();
+        }
+        let mut discs: Vec<std::path::PathBuf> = std::fs::read_dir("/Volumes")
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .collect();
+        discs.sort();
+        discs
+    }
 }
 
 pub mod desktop {
@@ -610,6 +630,16 @@ pub mod video {
         _target: &std::fs::File,
     ) -> Result<(f64, bool), String> {
         Err("Medley saves the turn of this kind of video through FFmpeg on Linux only, so far; MP4 and MOV files take it here.".into())
+    }
+
+    #[cfg(feature = "medical")]
+    pub fn film(
+        _raw: &Path,
+        _size: (u32, u32),
+        _rate: f64,
+        _target: &std::fs::File,
+    ) -> Result<(), String> {
+        Err("Medley makes films through FFmpeg on Linux only, so far; a GIF is made here.".into())
     }
 
     pub fn still(

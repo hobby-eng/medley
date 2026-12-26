@@ -61,6 +61,7 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         scanners: Vec::new(),
         scan_folder: None,
         scan_pages: 0,
+        aligning: std::cell::RefCell::default(),
         scan_albums: Vec::new(),
         scan_chosen: None,
         scanning: false,
@@ -147,6 +148,8 @@ fn facts(g: u64, path: &str, date: &str, bytes: u64) -> Event {
             position: None,
             labels: None,
             turn: 0,
+            #[cfg(feature = "medical")]
+            scan: None,
         }],
     )
 }

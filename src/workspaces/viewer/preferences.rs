@@ -2,7 +2,7 @@
 //! the StegoCode key sequence. The main window reads them at start; every window writes them when
 //! they change.
 //! A build without StegoCode keeps the saved sequence as it found it and offers no keys for it.
-use super::{Books, Main, MapView, Measure, Panels, PhotoGrid, Theme};
+use super::{Books, Filters, Main, MapView, Measure, Panels, PhotoGrid, Theme};
 use crate::settings::{Bars, Online, Settings};
 #[cfg(feature = "stegocode")]
 use crate::workspaces::stegocode::shortcut;
@@ -55,6 +55,13 @@ static PLAY_ANIMATIONS: AtomicBool = AtomicBool::new(true);
 
 pub(super) fn play_animations() -> bool {
     PLAY_ANIMATIONS.load(Ordering::Relaxed)
+}
+
+/// Whether the orders, groupings and filter of scans show, for every window.
+static SCAN_FIELDS: AtomicBool = AtomicBool::new(false);
+
+pub(super) fn scan_fields() -> bool {
+    SCAN_FIELDS.load(Ordering::Relaxed)
 }
 
 pub(super) fn ask_trash() -> bool {
@@ -145,6 +152,10 @@ pub(super) fn load(ui: &Main) {
     ui.set_ask_replace(settings.ask_replace);
     PLAY_ANIMATIONS.store(settings.play_animations, Ordering::Relaxed);
     ui.set_play_animations(settings.play_animations);
+    SCAN_FIELDS.store(settings.scan_fields, Ordering::Relaxed);
+    let filters = ui.global::<Filters>();
+    filters.set_scans_built(cfg!(feature = "medical"));
+    filters.set_scans(settings.scan_fields && cfg!(feature = "medical"));
     let grid = ui.global::<PhotoGrid>();
     grid.set_shown(settings.grid);
     grid.set_size(settings.grid_size);
@@ -197,6 +208,9 @@ pub(super) fn copy_bars(from: &Main, to: &Main) {
     to.set_edit_compare(from.get_edit_compare());
     to.global::<Measure>()
         .set_unit(from.global::<Measure>().get_unit());
+    let (filters, new_filters) = (from.global::<Filters>(), to.global::<Filters>());
+    new_filters.set_scans_built(filters.get_scans_built());
+    new_filters.set_scans(filters.get_scans());
     let (map, new_map) = (from.global::<MapView>(), to.global::<MapView>());
     new_map.set_can_go_online(map.get_can_go_online());
     new_map.set_online(map.get_online());
@@ -229,6 +243,7 @@ fn current(ui: &Main) -> Settings {
         ask_trash: ask_trash(),
         ask_replace: ask_replace(),
         play_animations: play_animations(),
+        scan_fields: scan_fields(),
         grid: ui.global::<PhotoGrid>().get_shown(),
         grid_size: ui.global::<PhotoGrid>().get_size(),
         compare: ui.get_edit_compare(),
@@ -286,6 +301,12 @@ pub(super) fn wire(ui: &Main) {
         }
     });
     let weak = ui.as_weak();
+    ui.on_scan_fields_switched(move || {
+        if let Some(ui) = weak.upgrade() {
+            switch_scan_fields(&ui, ui.global::<Filters>().get_scans());
+        }
+    });
+    let weak = ui.as_weak();
     ui.on_map_switched(move || {
         if let Some(ui) = weak.upgrade() {
             allow_map(ui.global::<MapView>().get_online());
@@ -300,6 +321,30 @@ pub(super) fn wire(ui: &Main) {
         }
     });
 }
+
+/// Shows the orders, groupings and filter of scans, or takes them away with what they did to the
+/// list.
+fn switch_scan_fields(ui: &Main, on: bool) {
+    SCAN_FIELDS.store(on, Ordering::Relaxed);
+    if on {
+        return;
+    }
+    if ui.get_browser_sort() >= FIRST_SCAN_SORT {
+        ui.set_browser_sort(0);
+    }
+    if ui.get_browser_then() >= FIRST_SCAN_SORT {
+        ui.set_browser_then(-1);
+    }
+    if ui.get_browser_group() >= FIRST_SCAN_GROUP {
+        ui.set_browser_group(0);
+    }
+    ui.global::<Filters>().set_scan("".into());
+    ui.invoke_browser_filter();
+}
+
+/// The first of the sort orders and of the groupings of scans, as `library::order` numbers them.
+const FIRST_SCAN_SORT: i32 = 10;
+const FIRST_SCAN_GROUP: i32 = 15;
 
 /// Connects File → Recent's list, Clear list and the shared switches to a window.
 pub(super) fn wire_recent(ui: &Main) {

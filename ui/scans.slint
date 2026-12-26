@@ -1,0 +1,221 @@
+// The windows of scans. Copy without patient data…: what of a DICOM file goes, and boxes over
+// what is written in the picture itself. Import from hospital disc…: the studies of a disc.
+import { ScrollView, CheckBox } from "std-widgets.slint";
+import { Theme } from "common/theme.slint";
+import { Seg } from "common/widgets.slint";
+import { Action, Caption, Heading } from "common/browser.slint";
+import { DialogFrame, LineField, Buttons } from "dialogs.slint";
+
+// A box painted over the picture, 0 to 1 across and down it.
+export struct CoverBox { x: float, y: float, w: float, h: float }
+// One thing the file says that goes.
+export struct GoingRow { label: string, value: string }
+
+export global WithoutPatient {
+    in property <string> name;
+    in property <image> picture;
+    // More than one file; more than one picture, so a film can be made; FFmpeg makes MP4s here.
+    in property <bool> several;
+    in property <bool> film;
+    in property <bool> can-mp4;
+    in property <[GoingRow]> going;
+    // The file says that the patient's data is written in the picture.
+    in property <bool> burned;
+    in property <[CoverBox]> covers;
+    // What stands in the place of the patient's name.
+    in-out property <string> stands: "Anonymous";
+    // 0 DICOM, 1 PNG, 2 JPEG, 3 GIF, 4 MP4.
+    in-out property <int> format;
+    in property <bool> busy;
+    in property <string> status;
+    // Fills the window for the files chosen, or for all listed where none is marked, and shows it.
+    callback open(bool);
+    // Paints over a box drawn from a corner, by its width and height; takes one away.
+    callback cover(float, float, float, float);
+    callback uncover(int);
+    callback save();
+    callback stop();
+}
+
+export component WithoutPatientDialog inherits DialogFrame {
+    callback done();
+    // The most height the dialog takes: what it says and its buttons stay in view.
+    in property <length> room: 10000px;
+    property <length> tall: Math.max(160px, Math.min(380px, root.room - 360px));
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        Heading { text: "Copy without patient data"; height: 28px; }
+        Caption { text: WithoutPatient.name; height: 16px; }
+        HorizontalLayout {
+            spacing: 16px;
+            height: root.tall;
+            field := Rectangle {
+                horizontal-stretch: 3;
+                background: #000000;
+                border-radius: 4px;
+                clip: true;
+                property <float> pw: Math.max(1, WithoutPatient.picture.width);
+                property <float> ph: Math.max(1, WithoutPatient.picture.height);
+                property <length> k: Math.min(self.width / self.pw, self.height / self.ph);
+                shown := Rectangle {
+                    width: field.pw * field.k;
+                    height: field.ph * field.k;
+                    Image { width: 100%; height: 100%; source: WithoutPatient.picture; image-fit: fill; }
+                    area := TouchArea {
+                        mouse-cursor: crosshair;
+                        enabled: !WithoutPatient.busy;
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                                WithoutPatient.cover(self.pressed-x / self.width, self.pressed-y / self.height, (self.mouse-x - self.pressed-x) / self.width, (self.mouse-y - self.pressed-y) / self.height);
+                            }
+                        }
+                    }
+                    for box[i] in WithoutPatient.covers: Rectangle {
+                        x: box.x * parent.width;
+                        y: box.y * parent.height;
+                        width: box.w * parent.width;
+                        height: box.h * parent.height;
+                        background: #000000;
+                        border-width: 1px;
+                        border-color: over.has-hover ? Theme.bad : #ffd54a;
+                        over := TouchArea {
+                            mouse-cursor: pointer;
+                            enabled: !WithoutPatient.busy;
+                            accessible-role: button;
+                            accessible-label: "Take away the box " + (i + 1);
+                            accessible-action-default => { self.clicked(); }
+                            clicked => { WithoutPatient.uncover(i); }
+                        }
+                    }
+                    if area.pressed: Rectangle {
+                        x: Math.min(area.pressed-x, area.mouse-x);
+                        y: Math.min(area.pressed-y, area.mouse-y);
+                        width: Math.abs((area.mouse-x - area.pressed-x) / 1px) * 1px;
+                        height: Math.abs((area.mouse-y - area.pressed-y) / 1px) * 1px;
+                        background: #000000a0;
+                        border-width: 1px;
+                        border-color: #ffd54a;
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 2;
+                min-width: 220px;
+                spacing: 6px;
+                Caption { text: WithoutPatient.several ? "What goes from the first file, and from the others alike" : "What goes"; height: 16px; font-size: 11px; }
+                ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 4px;
+                        padding-right: 12px;
+                        for row in WithoutPatient.going: HorizontalLayout {
+                            spacing: 8px;
+                            Text { width: 110px; text: row.label; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                            Text { horizontal-stretch: 1; min-width: 0px; text: row.value; color: Theme.text; font-size: 12px; wrap: word-wrap; }
+                        }
+                    }
+                }
+            }
+        }
+        Caption { text: "In the place of the patient's name, and in the copy's own name"; height: 16px; font-size: 11px; }
+        LineField { label: "In the place of the patient's name, and in the copy's own name"; text <=> WithoutPatient.stands; }
+        Caption { text: "Save as"; height: 16px; font-size: 11px; }
+        Seg {
+            items: !WithoutPatient.film ? ["DICOM", "PNG", "JPEG"] : !WithoutPatient.can-mp4 ? ["DICOM", "PNG", "JPEG", "GIF, moving"] : ["DICOM", "PNG", "JPEG", "GIF, moving", "MP4, film"];
+            current <=> WithoutPatient.format;
+        }
+        Text {
+            text: WithoutPatient.status;
+            color: WithoutPatient.burned && !WithoutPatient.busy ? Theme.bad : Theme.soft;
+            wrap: word-wrap;
+            font-size: 12px;
+            min-height: 32px;
+        }
+        Buttons {
+            cancel-text: WithoutPatient.busy ? "Stop" : "Done";
+            confirm-text: WithoutPatient.several && WithoutPatient.format < 3 ? "Save into a folder…" : "Save as…";
+            available: !WithoutPatient.busy;
+            cancel => { if WithoutPatient.busy { WithoutPatient.stop(); } else { root.done(); } }
+            confirm => { WithoutPatient.save(); }
+        }
+    }
+}
+
+// A study of a disc: the patient, the day and what it is of, and how much there is of it.
+export struct StudyRow { title: string, detail: string, chosen: bool }
+
+export global HospitalDisc {
+    // Where the studies listed are.
+    in property <string> place;
+    in property <[StudyRow]> studies;
+    in property <bool> busy;
+    in property <string> status;
+    // Shows the window and looks for a disc; asks for another place and lists what is there.
+    callback open();
+    callback choose();
+    callback tick(int, bool);
+    callback import();
+    // The studies ticked are in this folder now.
+    callback copied(string);
+    callback stop();
+}
+
+export component HospitalDiscDialog inherits DialogFrame {
+    callback done();
+    in property <length> room: 10000px;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        Heading { text: "Import from hospital disc"; height: 28px; }
+        HorizontalLayout {
+            spacing: 8px;
+            height: Theme.control-height;
+            Caption { horizontal-stretch: 1; min-width: 0px; text: HospitalDisc.place == "" ? "No disc chosen" : HospitalDisc.place; }
+            Action { text: "Look again"; available: !HospitalDisc.busy; clicked => { HospitalDisc.open(); } }
+            Action { text: "Choose a folder…"; available: !HospitalDisc.busy; clicked => { HospitalDisc.choose(); } }
+        }
+        Rectangle {
+            height: Math.max(120px, Math.min(300px, root.room - 260px));
+            background: Theme.panel2;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.edge;
+            ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    padding: 10px;
+                    spacing: 8px;
+                    for study[n] in HospitalDisc.studies: VerticalLayout {
+                        spacing: 2px;
+                        CheckBox {
+                            text: study.title;
+                            checked: study.chosen;
+                            enabled: !HospitalDisc.busy;
+                            toggled => { HospitalDisc.tick(n, self.checked); }
+                        }
+                        HorizontalLayout {
+                            height: 16px;
+                            padding-left: 28px;
+                            Caption { text: study.detail; font-size: 11px; }
+                        }
+                    }
+                }
+            }
+        }
+        Text {
+            text: HospitalDisc.status;
+            color: Theme.soft;
+            wrap: word-wrap;
+            font-size: 12px;
+            min-height: 32px;
+        }
+        Buttons {
+            cancel-text: HospitalDisc.busy ? "Stop" : "Done";
+            confirm-text: "Copy into a folder…";
+            available: !HospitalDisc.busy && HospitalDisc.studies.length > 0;
+            cancel => { if HospitalDisc.busy { HospitalDisc.stop(); } else { root.done(); } }
+            confirm => { HospitalDisc.import(); }
+        }
+    }
+}

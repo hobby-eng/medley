@@ -6,6 +6,7 @@ pub mod body;
 pub mod drawing;
 pub mod figures;
 pub mod gauge;
+pub mod marks;
 mod metaimage;
 mod nifti;
 mod nrrd;

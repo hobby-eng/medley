@@ -21,6 +21,11 @@ enum News {
         allow(dead_code, reason = "drafts open in the reader of books")
     )]
     Open(Draft),
+    #[cfg_attr(
+        not(feature = "medical"),
+        allow(dead_code, reason = "only the window of scans shows more than lines")
+    )]
+    Show(Box<dyn FnOnce(&Main) + Send>),
     Done(String),
 }
 
@@ -55,8 +60,19 @@ impl Report {
     }
 }
 
+impl Report {
+    /// Shows in the window what the work found, by `show`.
+    #[cfg_attr(
+        not(feature = "medical"),
+        allow(dead_code, reason = "only the window of scans shows more than lines")
+    )]
+    pub(super) fn show(&self, show: impl FnOnce(&Main) + Send + 'static) {
+        let _ = self.news.send(News::Show(Box::new(show)));
+    }
+}
+
 /// A report for tests, and what it gathered: its lines and the drafts it opened.
-#[cfg(all(test, feature = "books"))]
+#[cfg(all(test, any(feature = "books", feature = "medical")))]
 pub(super) fn gathered() -> (Report, impl Fn() -> Vec<std::path::PathBuf>) {
     let (news, heard) = mpsc::channel();
     let drafts = move || {
@@ -93,6 +109,8 @@ impl Job {
         show: fn(&Main, bool, &str),
         work: impl FnOnce(&AtomicBool, &Report) -> Result<String, String> + Send + 'static,
     ) {
+        // What was under way ends: only the new work is heard from now on.
+        self.stop();
         let halt = Arc::new(AtomicBool::new(false));
         *self.stop.borrow_mut() = halt.clone();
         let (news, heard) = mpsc::channel();
@@ -118,6 +136,7 @@ impl Job {
                 for news in heard.try_iter() {
                     match news {
                         News::Line(line) => show(&ui, true, &line),
+                        News::Show(show) => show(&ui),
                         // The draft opens where it can be seen, with Save as… and Discard.
                         News::Open(draft) => ui.invoke_open_draft(
                             draft.path.to_string_lossy().as_ref().into(),

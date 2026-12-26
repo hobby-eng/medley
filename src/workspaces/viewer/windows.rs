@@ -1,6 +1,6 @@
 //! Photos opened on their own: each one gets a viewer window of its own beside the main one, so
 //! the open folder stays as it is. Closing such a window drops its viewer.
-use super::{Main, Theme, desktop, library};
+use super::{Main, Measure, Theme, desktop, library};
 use slint::{ComponentHandle, PlatformError, Timer};
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
@@ -78,6 +78,7 @@ impl Windows {
                 return;
             };
             if let Some(extra) = list.borrow().open.iter().find(|extra| extra.id == id) {
+                extra.ui.global::<Measure>().invoke_leave();
                 let _ = extra.ui.hide();
             }
             // The window is dropped after its own callback has returned.

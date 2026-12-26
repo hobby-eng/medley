@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Frames, ScanContrast, Planes, PlaneView, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf } from "../ui/app.slint";
-    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Frames, ScanContrast, Planes, PlaneView, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf }
+    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Frames, ScanContrast, Planes, PlaneView, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, WithoutPatient, CoverBox, GoingRow, HospitalDisc, StudyRow, Aligning, AlignMark } from "../ui/app.slint";
+    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Frames, ScanContrast, Planes, PlaneView, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, WithoutPatient, CoverBox, GoingRow, HospitalDisc, StudyRow, Aligning, AlignMark }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -140,6 +140,12 @@ fn measuring(ui: &Main) {
         figure("M 100 600 L 420 540", "159 mm", (0.42, 0.72), false),
         figure("M 120 120 L 200 330 L 380 260", "89.4°", (0.2, 0.44), false),
         figure(
+            "M 640 640 L 560 470 M 560 470 L 563 496 M 560 470 L 582 484",
+            "a small shadow",
+            (0.64, 0.853),
+            false,
+        ),
+        figure(
             &oval,
             "6590 mm² (107 × 78 mm)\nMean 41.2 HU ± 12.6, 3 to 88",
             (0.81, 0.33),
@@ -152,6 +158,8 @@ fn measuring(ui: &Main) {
         handle(0.12, 0.16, false),
         handle(0.2, 0.44, false),
         handle(0.38, 0.347, false),
+        handle(0.64, 0.853, false),
+        handle(0.56, 0.627, false),
         handle(0.59, 0.227, true),
         handle(0.81, 0.44, true),
     ])));
@@ -872,6 +880,24 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        name: "preview-measure-words",
+        setup: |ui| {
+            ui.set_browser_view(3);
+            measuring(ui);
+            let measure = ui.global::<Measure>();
+            measure.set_tool(5);
+            measure.set_writing(true);
+            measure.set_words("a small shadow".into());
+        },
+    },
+    Screen {
+        name: "preview-marked",
+        setup: |ui| {
+            ui.set_browser_view(3);
+            ui.global::<Measure>().set_marks("3 marks".into());
+        },
+    },
+    Screen {
         name: "preview-scan",
         setup: |ui| {
             ui.set_browser_view(3);
@@ -1300,6 +1326,37 @@ const SCREENS: &[Screen] = &[
         setup: |ui| compare(ui, 0),
     },
     Screen {
+        name: "compare-points",
+        setup: |ui| {
+            compare(ui, 0);
+            let photos = ui.get_compare_photos();
+            let two = VecModel::from_iter(photos.iter().take(2));
+            ui.set_compare_photos(ModelRc::new(two));
+            let mark = |photo, number, x, y| AlignMark {
+                photo,
+                number,
+                x,
+                y,
+            };
+            let aligning = ui.global::<Aligning>();
+            aligning.set_marking(true);
+            aligning.set_marks(ModelRc::new(VecModel::from(vec![
+                mark(0, 1, 0.2, 0.3),
+                mark(0, 2, 0.8, 0.35),
+                mark(1, 1, 0.25, 0.4),
+            ])));
+        },
+    },
+    Screen {
+        name: "compare-aligned",
+        setup: |ui| {
+            compare(ui, 2);
+            let aligning = ui.global::<Aligning>();
+            aligning.set_aligned(true);
+            aligning.set_second(true);
+        },
+    },
+    Screen {
         name: "compare-above",
         setup: |ui| compare(ui, 1),
     },
@@ -1536,6 +1593,72 @@ const SCREENS: &[Screen] = &[
         },
     },
     Screen {
+        name: "dialog-without-patient",
+        setup: |ui| {
+            let dialog = ui.global::<WithoutPatient>();
+            dialog.set_name("US 0007.dcm".into());
+            dialog.set_picture(picture(640, 480, 5));
+            dialog.set_film(true);
+            dialog.set_can_mp4(true);
+            dialog.set_burned(true);
+            dialog.set_format(4);
+            let going = [
+                ("Patient's name", "DOE^JANE"),
+                ("Patient ID", "0012345"),
+                ("Birth date", "1970-01-01"),
+                (
+                    "Institution",
+                    "St. Example's Hospital, Department of Radiology",
+                ),
+                ("Study date", "2026-03-04"),
+                ("Referring physician", "ROE^RICHARD"),
+            ]
+            .map(|(label, value)| GoingRow {
+                label: label.into(),
+                value: value.into(),
+            });
+            dialog.set_going(ModelRc::new(VecModel::from(going.to_vec())));
+            dialog.set_covers(ModelRc::new(VecModel::from(vec![CoverBox {
+                x: 0.02,
+                y: 0.02,
+                w: 0.45,
+                h: 0.1,
+            }])));
+            dialog.set_status(
+                "The file says that the patient's data is written in the picture: draw a box over \
+                 it."
+                .into(),
+            );
+            ui.invoke_show_without_patient();
+        },
+    },
+    Screen {
+        name: "dialog-hospital-disc",
+        setup: |ui| {
+            let dialog = ui.global::<HospitalDisc>();
+            dialog.set_place("/media/disc".into());
+            let study = |title: &str, detail: &str, chosen| StudyRow {
+                title: title.into(),
+                detail: detail.into(),
+                chosen,
+            };
+            dialog.set_studies(ModelRc::new(VecModel::from(vec![
+                study(
+                    "Doe Jane, 2026-03-04, CT of the chest",
+                    "3 series, 612 files, 318 MB",
+                    true,
+                ),
+                study(
+                    "Doe Jane, 2026-03-11, MRI of the head",
+                    "8 series, 1240 files, 402 MB",
+                    false,
+                ),
+            ])));
+            dialog.set_status("Tick what to copy.".into());
+            ui.invoke_show_disc();
+        },
+    },
+    Screen {
         name: "dialog-photos-pdf",
         setup: |ui| {
             let dialog = ui.global::<PhotosPdf>();
@@ -1590,6 +1713,15 @@ const SCREENS: &[Screen] = &[
     Screen {
         name: "dialog-settings",
         setup: |ui| ui.invoke_run(Command::Settings),
+    },
+    Screen {
+        name: "filters-scans",
+        setup: |ui| {
+            let filters = ui.global::<Filters>();
+            filters.set_visible(true);
+            filters.set_scans(true);
+            filters.set_scan("doe knee".into());
+        },
     },
     Screen {
         name: "dialog-settings-online",

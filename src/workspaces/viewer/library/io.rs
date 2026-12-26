@@ -8,6 +8,8 @@ mod duplicates;
 #[cfg(feature = "faces")]
 pub(super) mod faces;
 mod inspect;
+#[cfg(feature = "medical")]
+pub(super) mod keeping;
 pub(super) mod other;
 pub(super) mod properties;
 pub(super) mod scan;
@@ -20,6 +22,8 @@ use crate::files;
 use crate::media::clean::{Choice, Survey};
 use crate::media::contrast::{Contrast, Greys};
 use crate::media::frames::{Frame, play::Motion};
+#[cfg(feature = "medical")]
+use crate::medical::marks::Known;
 use image::{DynamicImage, metadata::Orientation};
 pub(super) use share::PrintJob;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
@@ -30,6 +34,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
+    time::{Duration, Instant},
 };
 
 /// What a file chooser opens: a folder, photos in place of the list, or photos added to it.
@@ -181,12 +186,20 @@ pub(super) enum Request {
     LayText(u64, PathBuf, Vec<([u32; 4], String)>, String),
     /// Read these photos for comparison `g` and find where the second differs from the first;
     /// the counter moving past `g` stops it.
-    Compare(u64, Vec<PathBuf>, Arc<AtomicU64>),
+    Compare(
+        u64,
+        Vec<PathBuf>,
+        crate::media::align::Align,
+        Arc<AtomicU64>,
+    ),
+    /// Saves the second photo laid over the first, of the first's size.
+    SaveAligned(PathBuf, PathBuf, crate::media::align::Fit),
     /// Asks in the file chooser for photos to add to comparison `g`.
     ChooseCompare(u64),
     /// Saves Compare's view of these photos, each in its pane, laid out as shown.
     SaveView(
         Vec<PathBuf>,
+        Vec<Option<crate::media::align::Fit>>,
         Vec<crate::media::views::Pane>,
         crate::media::views::Layout,
     ),
@@ -239,10 +252,53 @@ fn face_frame(video: &std::path::Path, at: f64) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// How long a disk that takes nothing is waited for as Medley closes.
+const PATIENCE: Duration = Duration::from_secs(60);
+
+/// Waits for the files being written, but not while StegoCode is open, which nothing would
+/// close any more.
+pub(super) fn finish_writing() {
+    let since = Instant::now();
+    while files::Writing::any() && !thumbnails::held() && since.elapsed() < PATIENCE {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// Has `replace` put the second of these bytes, the photo with other metadata, in place of the
+/// first, which its file holds; says whether its picture still stands as it did. The marks kept
+/// of it go along then.
+pub(super) fn with_metadata(
+    events: &mpsc::Sender<Event>,
+    path: &std::path::Path,
+    (before, after): (&[u8], &[u8]),
+    replace: impl FnOnce() -> Result<(), String>,
+) -> Result<bool, String> {
+    let stands = orientation(before) == orientation(after);
+    #[cfg(feature = "medical")]
+    let (was, known) = (
+        keeping::Source::of(path, Known::holding(before)),
+        Known::holding(after),
+    );
+    // Medley does not close between the new file and the marks that go along.
+    let _writing = files::Writing::begin();
+    replace()?;
+    #[cfg(feature = "medical")]
+    if stands
+        && let Some(both) = was.zip(keeping::Source::of(path, known))
+        && let Err(error) = keeping::give(events, keeping::Task::Rewrote(both.0, both.1))
+    {
+        send(events, Event::Message(error))?;
+    }
+    #[cfg(not(feature = "medical"))]
+    let _ = (events, path);
+    Ok(stands)
+}
+
 /// Writes `copy_of` the photo `over` it, the photo as it was going to the trash, or into a new
 /// file, and says where, and where the photo was replaced, whether its picture still stands as it
 /// did; `Ok` with the reason when nothing was written, `Err` only when the chooser itself failed.
 fn write_meta(
+    events: &mpsc::Sender<Event>,
     path: &std::path::Path,
     over: bool,
     copy_of: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>,
@@ -271,14 +327,15 @@ fn write_meta(
                 None,
             ));
         }
+        let replace = || files::replace_via_trash(path, &copy, crate::platform::trash::trash);
         return Ok(
-            match files::replace_via_trash(path, &copy, crate::platform::trash::trash) {
-                Ok(()) => (
+            match with_metadata(events, path, (&bytes, &copy), replace) {
+                Ok(stands) => (
                     format!(
                         "Saved the metadata into {name}. The file as it was is in the trash, \
                          where it can be restored."
                     ),
-                    Some(orientation(&bytes) == orientation(&copy)),
+                    Some(stands),
                 ),
                 Err(error) => (error, None),
             },
@@ -495,6 +552,15 @@ pub(super) enum Event {
         usize,
         Result<Box<crate::medical::gauge::Gauge>, String>,
     ),
+    /// The marks kept of a picture.
+    #[cfg(feature = "medical")]
+    Marks(keeping::Picture, keeping::Read),
+    /// The file of a picture holds another one than its marks were read for.
+    #[cfg(feature = "medical")]
+    MarksElsewhere(keeping::Picture),
+    /// The marks of a picture could not be kept.
+    #[cfg(feature = "medical")]
+    MarksNotKept(keeping::Picture, bool),
     Folder(u64, PathBuf),
     Preview(u64, SharedPixelBuffer<Rgba8Pixel>, bool),
     /// The selected photo could not be read: its thumbnail shows instead of the photo before.
@@ -907,7 +973,7 @@ impl Worker {
                 // The values first, by their places in the file as it was read; then each
                 // form's changed fields over what the file holds by then, so a field left alone
                 // never undoes a value changed in the list.
-                let (message, replaced) = write_meta(&path, over, |bytes| {
+                let (message, replaced) = write_meta(&self.events, &path, over, |bytes| {
                     let mut written = if changes.is_empty() {
                         bytes.to_vec()
                     } else {
@@ -996,7 +1062,12 @@ impl Worker {
                     send(&self.events, Event::Laid(g, Err(error.to_string())))?;
                 }
             }
-            Request::Compare(g, paths, current) => compare::start(&self.events, g, paths, current),
+            Request::Compare(g, paths, how, current) => {
+                compare::start(&self.events, g, paths, how, current);
+            }
+            Request::SaveAligned(first, second, fit) => {
+                convert::save_aligned(&self.events, first, second, fit)?;
+            }
             Request::ChooseCompare(g) => {
                 let events = self.events.clone();
                 std::thread::Builder::new()
@@ -1008,13 +1079,13 @@ impl Worker {
                     })
                     .map_err(|e| format!("The file chooser could not start: {e}"))?;
             }
-            Request::SaveView(paths, panes, layout) => {
+            Request::SaveView(paths, fits, panes, layout) => {
                 let events = self.events.clone();
                 std::thread::Builder::new()
                     .name("viewer-save-view".into())
                     .spawn(move || {
                         let message =
-                            convert::save_view(&paths, &panes, layout).unwrap_or_else(|e| e);
+                            convert::save_view(&paths, &fits, &panes, layout).unwrap_or_else(|e| e);
                         let _ = send(&events, Event::Message(message));
                     })
                     .map_err(|e| e.to_string())?;
@@ -1863,7 +1934,7 @@ mod tests {
         image
             .write_to(&mut bytes, image::ImageFormat::Jpeg)
             .unwrap();
-        let started = std::time::Instant::now();
+        let started = Instant::now();
         for _ in 0..3 {
             let decoded = decode_bytes(bytes.get_ref()).unwrap();
             let thumb = pixels(&decoded, 480, 300);

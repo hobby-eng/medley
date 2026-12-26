@@ -289,6 +289,50 @@ pub fn turned(
     Ok((start, whole))
 }
 
+/// Makes an MP4 of the pictures of `size` laid one after another in `raw`, three bytes a pixel,
+/// `rate` of them a second, in the new file `target`.
+#[cfg(feature = "medical")]
+pub fn film(
+    raw: &Path,
+    (width, height): (u32, u32),
+    rate: f64,
+    target: &std::fs::File,
+) -> Result<(), String> {
+    if can_play() && !version_at_least(6, 1) {
+        return Err("Making an MP4 needs FFmpeg 6.1 or later; a GIF is made without it.".into());
+    }
+    let (size, rate) = (format!("{width}x{height}"), format!("{rate:.4}"));
+    let arguments: [&OsStr; 24] = [
+        "-v".as_ref(),
+        "error".as_ref(),
+        "-nostdin".as_ref(),
+        "-protocol_whitelist".as_ref(),
+        "file".as_ref(),
+        "-f".as_ref(),
+        "rawvideo".as_ref(),
+        "-pixel_format".as_ref(),
+        "rgb24".as_ref(),
+        "-video_size".as_ref(),
+        size.as_ref(),
+        "-framerate".as_ref(),
+        rate.as_ref(),
+        "-i".as_ref(),
+        absolute(raw)?,
+        // Players want both sides even and the usual kind of colour.
+        "-vf".as_ref(),
+        "pad=ceil(iw/2)*2:ceil(ih/2)*2".as_ref(),
+        "-pix_fmt".as_ref(),
+        "yuv420p".as_ref(),
+        "-b:v".as_ref(),
+        "8M".as_ref(),
+        "-f".as_ref(),
+        "mp4".as_ref(),
+        "fd:".as_ref(),
+    ];
+    run_into(FFMPEG, &arguments, target, NO_FFMPEG)?;
+    Ok(())
+}
+
 /// Whether this FFmpeg takes `-readrate_initial_burst`: 6.1 and later, and builds from its
 /// sources, which name no release.
 fn sends_no_burst() -> bool {

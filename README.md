@@ -101,9 +101,16 @@ says, over its whole range, in the window of bone, lung, brain or soft tissue fo
 drag it. View, Three planes cuts a volume, or the files of a DICOM series beside the one chosen,
 from below, from the front and from the side through one place, one slice or a thickness by its
 brightest (MIP), darkest or mean values, and shows the whole scan seen through from any side.
-Tools, Measure draws lengths, angles and
+Tools, Measure and mark draws lengths, angles and
 areas over the photo, in millimetres, centimetres or inches where a scan or a volume says how large
-its pixels are, and otherwise in pixels or in a scale you set; it is no tool for diagnosis. A folder may hold any number of photos: only
+its pixels are, and otherwise in pixels or in a scale you set, and arrows and notes; what you draw
+stays with Medley, not in the file, and shows again with the photo. It is no tool for diagnosis.
+File, Import from hospital disc lists the studies of a disc or a folder and copies those you tick
+into a folder of yours; Image, Copy without patient data writes a DICOM file, or many, without the
+names, dates and numbers of the patient, with boxes painted over what is written in the picture
+itself, as DICOM, PNG, JPEG, GIF or MP4. Settings can add the patient, the study, the series, the
+scan type and the body part to Sort by, Group by and the filter bar, and Library, Albums by patient
+makes an album of each patient. A folder may hold any number of photos: only
 the photos in view are drawn, their thumbnails are made first on several threads, and thumbnails
 a few screens away are dropped from memory. Settings can keep thumbnails in the shared cache,
 `~/.cache/thumbnails`, which other photo programs on Linux use too, so a folder opens quickly the

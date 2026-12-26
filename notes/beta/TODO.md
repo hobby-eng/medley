@@ -496,6 +496,10 @@ already done in Settings.
      116 decided (owner): the medical fields (patient, study type or modality, series, body part)
      are extra criteria for sorting, filtering and grouping photos and albums, hidden by default;
      in Advanced mode they can be switched on in the view settings, next to the other sort orders.
+     Done (2026-12-25): Settings, Medical scans in the list; then Sort by, Group by and the filter
+     bar have patient, study, series, scan type and body part. The search finds them always.
+     Library → Albums by patient puts each patient's scans into an album of the collection
+     Patients. Left: a description of a scan by the assistant, without the patient's data.
      Compare done (2026-12-16) for photos, on its own rather than on split view: View → Compare
      on two to four selected photos, side by side or one above the other, the first two under a
      slider or as a brightened difference with the share of changed pixels; zoom and pan linked.
@@ -512,7 +516,15 @@ already done in Settings.
      Done (2026-12-25): View → Scan contrast (the file's, whole range, bone, lung, brain, soft
      tissue, by dragging); frames and slices play (Space) and step with the wheel; View → Three
      planes for volumes and DICOM series, with MIP, darkest and mean of a thickness and the scan
-     seen through from any side. Next: annotations, anonymise, DICOMDIR, before/after alignment.
+     seen through from any side.
+     Done (2026-12-25): arrows and notes beside the measures, kept in Medley's own data folder and
+     shown again with the photo; Image → Copy without patient data… and its step in Batch (DICOM,
+     PNG, JPEG, GIF or MP4, boxes over what is written in the picture); File → Import from
+     hospital disc…; View → Compare: Align, by itself or by three points, for any photos, and
+     Save aligned…. Every DICOM tag with search is the DICOM tab of Properties.
+     Known limit: marks are known by the whole content of the photo's file. Metadata saved into
+     the photo in Medley takes its marks along; metadata another program writes leaves them
+     behind.
 118. decided (owner): everything medical from 115, 116 and 117 lives in one module, `medical`,
      planned for a later edition, not now, and it is a build option (Cargo feature, like 113)
      that removes it entirely. Exception: reading DICOM (.dcm) belongs to the ordinary program:

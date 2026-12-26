@@ -15,6 +15,26 @@ export struct ComparePhoto { image: image, name: string, info: string }
 // One photo's own zoom (1 fits) and the point of the photo at its pane's centre, in fractions.
 export struct CompareView { zoom: float, cx: float, cy: float }
 
+// A point marked in a photo, 0 to 1 across and down it, and which of the three it is.
+export struct AlignMark { photo: int, number: int, x: float, y: float }
+
+// Laying the photos after the first over it: by what they show, or by three points marked in two.
+export global Aligning {
+    // Some photo is laid over the first, and the second is.
+    in property <bool> aligned;
+    in property <bool> second;
+    // Clicks mark points, up to three in each of the two photos.
+    in-out property <bool> marking;
+    in property <[AlignMark]> marks;
+    // Lays the photos over the first by what they show, or as they were.
+    callback align(bool);
+    // Begins to mark points anew, or leaves off.
+    callback begin(bool);
+    callback mark(int, float, float);
+    // Saves the second photo as it is laid.
+    callback save();
+}
+
 // The photo fitted into its pane, zoomed by `zoom` around the point `cx`, `cy`.
 component Fitted inherits Rectangle {
     in property <image> source;
@@ -44,6 +64,9 @@ component PanZoom inherits TouchArea {
     in property <float> cx;
     in property <float> cy;
     callback view(float, float, float);
+    // Clicks mark a point of the photo instead of dragging it; the wheel still zooms.
+    in property <bool> marking;
+    callback point(float, float);
     property <float> start-x;
     property <float> start-y;
     // The point at the centre keeps the photo over the whole pane where it is larger than the
@@ -51,7 +74,7 @@ component PanZoom inherits TouchArea {
     pure function limit(value: float, pane: length, shown: length) -> float {
         return shown <= pane ? 0.5 : Math.clamp(value, pane / 2 / shown, 1 - pane / 2 / shown);
     }
-    mouse-cursor: root.zoom > 1 ? (self.pressed ? MouseCursor.grabbing : MouseCursor.grab) : MouseCursor.default;
+    mouse-cursor: root.marking ? MouseCursor.crosshair : root.zoom > 1 ? (self.pressed ? MouseCursor.grabbing : MouseCursor.grab) : MouseCursor.default;
     pointer-event(e) => {
         if e.kind == PointerEventKind.down {
             self.start-x = root.cx;
@@ -66,7 +89,15 @@ component PanZoom inherits TouchArea {
                 self.limit(self.start-y - (self.mouse-y - self.pressed-y) / root.shown-height, self.height, root.shown-height));
         }
     }
-    double-clicked => { root.view(1, 0.5, 0.5); }
+    double-clicked => { if !root.marking { root.view(1, 0.5, 0.5); } }
+    clicked => {
+        // Not where a drag ends.
+        if root.marking && Math.abs((self.mouse-x - self.pressed-x) / 1px) < 4 && Math.abs((self.mouse-y - self.pressed-y) / 1px) < 4 && root.shown-width > 0 && root.shown-height > 0 {
+            let x = root.cx + (self.mouse-x - self.width / 2) / root.shown-width;
+            let y = root.cy + (self.mouse-y - self.height / 2) / root.shown-height;
+            if x >= 0 && x <= 1 && y >= 0 && y <= 1 { root.point(x, y); }
+        }
+    }
     scroll-event(e) => {
         if e.delta-y == 0 || root.shown-width <= 0 || root.shown-height <= 0 {
             return reject;
@@ -95,6 +126,9 @@ component Pane inherits VerticalLayout {
     in property <bool> removable;
     callback view-changed(float, float, float);
     callback remove();
+    // Which of the photos it is, for the points marked in it.
+    in property <int> number;
+    in property <bool> marking;
     spacing: 6px;
     Rectangle {
         vertical-stretch: 1;
@@ -106,6 +140,23 @@ component Pane inherits VerticalLayout {
             shown-width: fitted.shown-width; shown-height: fitted.shown-height;
             zoom: root.view.zoom; cx: root.view.cx; cy: root.view.cy;
             view(z, x, y) => { root.view-changed(z, x, y); }
+            marking: root.marking;
+            point(x, y) => { Aligning.mark(root.number, x, y); }
+        }
+        if root.marking: Rectangle {
+            for mark in Aligning.marks: Rectangle {
+                visible: mark.photo == root.number;
+                x: fitted.width / 2 + (mark.x - root.view.cx) * fitted.shown-width - 11px;
+                y: fitted.height / 2 + (mark.y - root.view.cy) * fitted.shown-height - 11px;
+                width: 22px;
+                height: 22px;
+                border-radius: 11px;
+                border-width: 2px;
+                border-color: #ffd54a;
+                background: #00000060;
+                Rectangle { width: 2px; height: 2px; background: #ffd54a; }
+                Text { x: 24px; y: 1px; text: mark.number; color: #ffd54a; font-size: 13px; font-weight: 700; }
+            }
         }
     }
     HorizontalLayout {
@@ -235,7 +286,7 @@ export component Compare inherits Rectangle {
                     current <=> root.mode;
                 }
                 Rectangle { horizontal-stretch: 1; }
-                if root.photos.length >= 2: Caption { text: root.note; overflow: elide; vertical-alignment: center; }
+                if root.photos.length >= 2: Caption { text: root.note == "" && Aligning.marking ? "Click the same 3 spots in both photos." : root.note; overflow: elide; vertical-alignment: center; }
                 if root.photos.length >= 2 && root.photos.length < 4: Action { text: "Add photo…"; active: root.adding; focus-on-click: false; clicked => { root.adding = !root.adding; } }
             }
             // The zoom, shared or each photo's own, the gap between photos and Save view.
@@ -252,6 +303,21 @@ export component Compare inherits Rectangle {
                 if root.together: Caption { text: Math.round(root.zoom * 100) + " %"; width: 52px; horizontal-alignment: center; vertical-alignment: center; }
                 if root.together: Action { text: "+"; width: 32px; focus-on-click: false; accessible-role: button; accessible-label: "Zoom in"; clicked => { root.zoom-by(1.25); } }
                 if !root.together: Caption { text: "Each photo zooms with the wheel and moves on its own; + and − zoom them all."; vertical-alignment: center; }
+                if root.photos.length >= 2 && !Aligning.marking: Action {
+                    text: Aligning.aligned ? "Undo align" : "Align";
+                    focus-on-click: false;
+                    clicked => { Aligning.align(!Aligning.aligned); }
+                }
+                if root.pair && !Aligning.aligned: Action {
+                    text: Aligning.marking ? "Leave off" : "By 3 points";
+                    active: Aligning.marking;
+                    focus-on-click: false;
+                    clicked => {
+                        if root.mode > 1 { root.mode = 0; }
+                        Aligning.begin(!Aligning.marking);
+                    }
+                }
+                if Aligning.second: Action { text: "Save aligned…"; focus-on-click: false; clicked => { Aligning.save(); } }
                 Action { text: "Fit"; width: 56px; focus-on-click: false; clicked => { root.fit(); } }
                 Rectangle { horizontal-stretch: 1; }
                 if root.mode < 2: Caption { text: "Gap"; width: 32px; vertical-alignment: center; }
@@ -315,6 +381,8 @@ export component Compare inherits Rectangle {
                         height: panes.across ? panes.height : panes.size-of(i);
                         radius: root.gap > 0 ? 6px : 0px;
                         photo: photo;
+                        number: i;
+                        marking: Aligning.marking && root.pair;
                         view: root.view-of(i);
                         removable: true;
                         remove => { root.remove(i); }

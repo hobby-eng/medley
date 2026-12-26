@@ -1,5 +1,6 @@
-//! What is measured on a picture: a length, an angle, the angle between two lines and an area,
-//! each kept as points in the picture's own pixels, so it stays in its place at every zoom.
+//! What is measured on a picture: a length, an angle, the angle between two lines and an area;
+//! and what is pointed at or written there: an arrow and a note. Each is kept as points in the
+//! picture's own pixels, so it stays in its place at every zoom, and may have words beside it.
 //! Medley is not a medical device: a measurement is a help to look, never a diagnosis.
 use super::scale::{Scale, Unit, area_text, length_text, short};
 use super::values::{Stats, Values};
@@ -19,10 +20,14 @@ pub enum Kind {
     Ellipse,
     /// An area drawn round by hand.
     Outline,
+    /// An arrow from its first point to what it shows, its second.
+    Arrow,
+    /// Words at a place.
+    Note,
 }
 
 impl Kind {
-    /// The kind of the window's tool, 0 Length to 4 Outline.
+    /// The kind of the window's tool, 0 Length to 6 Note.
     pub fn from_index(index: i32) -> Option<Self> {
         [
             Self::Length,
@@ -30,6 +35,8 @@ impl Kind {
             Self::Lines,
             Self::Ellipse,
             Self::Outline,
+            Self::Arrow,
+            Self::Note,
         ]
         .get(usize::try_from(index).ok()?)
         .copied()
@@ -38,7 +45,8 @@ impl Kind {
     /// How many points finish the figure; an outline ends where the pointer is let go.
     pub fn points(self) -> Option<usize> {
         match self {
-            Self::Length | Self::Ellipse => Some(2),
+            Self::Note => Some(1),
+            Self::Length | Self::Ellipse | Self::Arrow => Some(2),
             Self::Angle => Some(3),
             Self::Lines => Some(4),
             Self::Outline => None,
@@ -48,18 +56,27 @@ impl Kind {
     pub fn is_area(self) -> bool {
         matches!(self, Self::Ellipse | Self::Outline)
     }
+
+    /// Whether it says how large something is.
+    pub fn measures(self) -> bool {
+        !matches!(self, Self::Arrow | Self::Note)
+    }
 }
 
 /// The most points an outline keeps.
 pub const MOST_POINTS: usize = 2000;
 /// The straight pieces an ellipse is drawn of.
 const PIECES: u32 = 72;
+/// The most letters in a line of what is written beside a figure.
+const LINE: usize = 40;
 
 /// One figure on a picture.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Figure {
     pub kind: Kind,
     pub points: Vec<Point>,
+    /// What the person wrote beside it, on one line.
+    pub words: String,
     /// What the pixels within it come to, once it is finished.
     pub stats: Option<Stats>,
     /// An outline's area in pixels, once `settle` worked it out.
@@ -91,6 +108,7 @@ impl Figure {
         let mut figure = Self {
             kind,
             points,
+            words: String::new(),
             stats: None,
             area: 0.0,
         };
@@ -111,17 +129,23 @@ impl Figure {
         for pair in heights.windows(2).filter(|pair| pair[1] > pair[0]) {
             // Between two corners the width grows evenly, so its middle gives the area exactly;
             // finer strips keep the error small where lines cross.
-            let strips = (4096.0 * (pair[1] - pair[0]) / whole).ceil();
-            let high = (pair[1] - pair[0]) / strips;
-            let mut y = pair[0] + high / 2.0;
-            while y < pair[1] {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "held to 1 to 4096"
+            )]
+            let strips = (4096.0 * (pair[1] - pair[0]) / whole)
+                .ceil()
+                .clamp(1.0, 4096.0) as u32;
+            let high = (pair[1] - pair[0]) / f64::from(strips);
+            for n in 0..strips {
+                let y = pair[0] + high * (f64::from(n) + 0.5);
                 area += high
                     * self
                         .spans(y)
                         .iter()
                         .map(|(from, to)| to - from)
                         .sum::<f64>();
-                y += high;
             }
         }
         self.area = area;
@@ -167,7 +191,8 @@ impl Figure {
             Some(count) if self.points.len() != count => false,
             None => self.points.len() > 2 && self.pixels() > 0.5,
             _ => match self.kind {
-                Kind::Length => distinct(&[(0, 1)]),
+                Kind::Length | Kind::Arrow => distinct(&[(0, 1)]),
+                Kind::Note => true,
                 Kind::Angle => distinct(&[(0, 1), (1, 2)]),
                 Kind::Lines => distinct(&[(0, 1), (2, 3)]),
                 _ => self.pixels() > 0.5,
@@ -220,6 +245,11 @@ impl Figure {
             (Kind::Angle, 3) => {
                 let mut lines = vec![p.clone()];
                 lines.extend(self.arc());
+                lines
+            }
+            (Kind::Arrow, 2) => {
+                let mut lines = vec![p.clone()];
+                lines.extend(barbs(p[0], p[1]));
                 lines
             }
             (Kind::Lines, 3..) => {
@@ -294,8 +324,8 @@ impl Figure {
     /// The point across from handle `n`, which a straight line from it starts at.
     pub fn across(&self, n: usize) -> Option<Point> {
         let other = match (self.kind, n) {
-            (Kind::Length, 0) | (Kind::Lines, 0) | (Kind::Angle, 0 | 2) => 1,
-            (Kind::Length | Kind::Lines, 1) => 0,
+            (Kind::Length | Kind::Lines | Kind::Arrow, 0) | (Kind::Angle, 0 | 2) => 1,
+            (Kind::Length | Kind::Lines | Kind::Arrow, 1) => 0,
             (Kind::Lines, 2) => 3,
             (Kind::Lines, 3) => 2,
             _ => return None,
@@ -404,10 +434,22 @@ impl Figure {
         })
     }
 
-    /// What it measures, in a line or two: the size, then what the pixels within come to.
+    /// What stands beside it: the person's words, then what it measures.
     pub fn label(&self, scale: &Scale, unit: Unit, values: &str) -> String {
+        let size = self.size_text(scale, unit, values);
+        let words = wrapped(&self.words, LINE);
+        match (words.is_empty(), size.is_empty()) {
+            (true, _) => size,
+            (_, true) => words,
+            _ => format!("{words}\n{size}"),
+        }
+    }
+
+    /// What it measures, in a line or two: the size, then what the pixels within come to.
+    fn size_text(&self, scale: &Scale, unit: Unit, values: &str) -> String {
         let step = scale.at(&self.lines().concat());
         match self.kind {
+            Kind::Arrow | Kind::Note => String::new(),
             Kind::Length => match self.points[..] {
                 [a, b] => {
                     let length = ((b.0 - a.0) * step.x).hypot((b.1 - a.1) * step.y);
@@ -458,17 +500,22 @@ impl Figure {
             Kind::Angle => "Angle",
             Kind::Lines => "Angle between two lines",
             Kind::Ellipse | Kind::Outline => "Area",
+            Kind::Arrow => "Arrow",
+            Kind::Note => "Note",
         };
-        format!(
-            "{what}: {}",
-            self.label(scale, unit, values).replace('\n', "; ")
-        )
+        let size = self.size_text(scale, unit, values).replace('\n', "; ");
+        [what, &self.words, &size]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(": ")
     }
 
     /// Where its label goes: beside its last point, or under an area.
     pub fn label_place(&self) -> Option<Point> {
         let last = *self.points.last()?;
         Some(match self.kind {
+            Kind::Arrow => self.points[0],
             Kind::Length => {
                 // Beside the end further right, so the text runs away from the line.
                 let first = self.points[0];
@@ -479,7 +526,7 @@ impl Figure {
                 middle(self.points[0], self.points[1]),
                 middle(self.points[2], self.points[3]),
             ),
-            Kind::Lines => last,
+            Kind::Lines | Kind::Note => last,
             Kind::Ellipse | Kind::Outline => {
                 let bottom = self.points.iter().map(|p| p.1).fold(f64::MIN, f64::max);
                 let left = self.points.iter().map(|p| p.0).fold(f64::MAX, f64::min);
@@ -487,6 +534,34 @@ impl Figure {
             }
         })
     }
+}
+
+/// The two short lines of an arrow's head at `tip`.
+fn barbs(tail: Point, tip: Point) -> [Vec<Point>; 2] {
+    let long = apart(tail, tip);
+    let barb = (long * 0.06 + 6.0).min(long * 0.3);
+    let back = (tail.1 - tip.1).atan2(tail.0 - tip.0);
+    [-0.45_f64, 0.45].map(|aside| {
+        let way = back + aside;
+        vec![tip, (tip.0 + barb * way.cos(), tip.1 + barb * way.sin())]
+    })
+}
+
+/// `text` in lines of at most `most` letters, broken between words.
+pub(super) fn wrapped(text: &str, most: usize) -> String {
+    let mut out = String::new();
+    let mut line = 0;
+    for word in text.split_whitespace() {
+        let long = word.chars().count();
+        if line > 0 {
+            let fits = line + 1 + long <= most;
+            out.push(if fits { ' ' } else { '\n' });
+            line = if fits { line + 1 } else { 0 };
+        }
+        out.push_str(word);
+        line += long;
+    }
+    out
 }
 
 /// A dashed line, as the pieces it is drawn of.
@@ -541,6 +616,35 @@ mod tests {
 
     fn scale(x: f64, y: f64) -> Scale {
         Scale::whole((x, y), Source::File).unwrap()
+    }
+
+    #[test]
+    fn an_arrow_and_a_note_say_what_was_written() {
+        let mut arrow = Figure::new(Kind::Arrow, vec![(0.0, 0.0), (100.0, 0.0)]);
+        assert!(arrow.whole() && !arrow.kind.measures());
+        assert_eq!(arrow.label(&scale(1.0, 1.0), Unit::Millimetres, ""), "");
+        let lines = arrow.lines();
+        assert_eq!(lines.len(), 3, "the line and the two of its head");
+        for barb in &lines[1..] {
+            assert_eq!(barb[0], (100.0, 0.0));
+            assert!(barb[1].0 < 100.0 && apart(barb[0], barb[1]) < 30.0);
+        }
+        assert_eq!(arrow.label_place(), Some((0.0, 0.0)));
+        arrow.words = "a small shadow".into();
+        let said = arrow.sentence(&scale(1.0, 1.0), Unit::Millimetres, "");
+        assert_eq!(said, "Arrow: a small shadow");
+
+        let mut line = Figure::new(Kind::Length, vec![(0.0, 0.0), (30.0, 40.0)]);
+        line.words = "widest".into();
+        let one = scale(1.0, 1.0);
+        assert_eq!(line.label(&one, Unit::Millimetres, ""), "widest\n50.0 mm");
+        let said = line.sentence(&one, Unit::Millimetres, "");
+        assert_eq!(said, "Length: widest: 50.0 mm");
+
+        let note = Figure::new(Kind::Note, vec![(5.0, 5.0)]);
+        assert!(note.whole() && note.lines().is_empty());
+        assert_eq!(note.handles(), [(5.0, 5.0)]);
+        assert_eq!(wrapped("one two three", 7), "one two\nthree");
     }
 
     #[test]
@@ -724,7 +828,7 @@ mod tests {
 
     #[test]
     fn unfinished_figures_draw_and_label_without_a_panic() {
-        for index in 0..5 {
+        for index in 0..7 {
             let kind = Kind::from_index(index).unwrap();
             for count in 0..5 {
                 let points: Vec<Point> = (0..count)
@@ -745,6 +849,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(Kind::from_index(5), None);
+        assert_eq!(Kind::from_index(7), None);
     }
 }

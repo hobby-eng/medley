@@ -6,7 +6,7 @@ import { Theme } from "theme.slint";
 import { Caption } from "browser.slint";
 import { GridLines, PhotoGrid } from "grid.slint";
 import { PixelInfo, PixelProbe } from "pixels.slint";
-import { Measure, MeasureBar, MeasureLayer } from "measure.slint";
+import { MarksButton, Measure, MeasureBar, MeasureLayer } from "measure.slint";
 import { Organizer } from "organize.slint";
 import { ContrastLayer, FramesBar, ScanContrast } from "frames.slint";
 import { Playback, VideoLayer } from "playback.slint";
@@ -414,6 +414,7 @@ export component Gallery inherits FocusScope {
                 width: parent.width;
                 height: parent.height;
             }
+            if !Measure.on && Measure.marks != "" && !root.slideshow: MarksButton { x: 16px; y: 16px; used => { root.focus(); } }
             if Measure.over: MeasureBar { x: 0px; y: 0px; width: parent.width; used => { root.focus(); } }
             // The eyedropper's reading and the colours picked; a click on one copies its code.
             if PixelInfo.on: Rectangle {

@@ -247,6 +247,8 @@ pub mod chooser {
 
 /// Where drives and shares are mounted, so that a walk through folders can pass them over.
 pub mod mounts {
+    #[cfg(feature = "medical")]
+    pub use super::system::mounts::discs;
     pub use super::system::mounts::points;
 }
 
@@ -333,6 +335,8 @@ pub mod books {
 
 /// What a video says about itself and a frame of it, through FFmpeg's tools where installed.
 pub mod video {
+    #[cfg(feature = "medical")]
+    pub use super::system::video::film;
     pub use super::system::video::{
         can_play, frame, has_cover, play, probe, shape, snapshot, still, turned,
     };

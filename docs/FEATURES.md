@@ -92,6 +92,12 @@ File menu · Linux, with the file chooser
 
 File, Import from scanner… scans pages through SANE, on Linux, where a scanner is set up. Look for scanners asks SANE, whose network parts may also look on the local network; then choose the scanner, 150, 300 or 600 dots per inch, colour, grey or black and white, and JPEG or PNG, and Scan. The first scan asks for the folder; each page becomes a new file there, named as File names says, where {date} becomes the date in UTC and {n} a number after those already there (scan-{date}-{n} unless you type another), and Scan next adds the next page; a strip shows each page scanned, the newest first, and Add to album puts the pages into a photo album as they come. Every page in the feeder scans the whole stack at once, both sides of each page when Both sides is ticked and the feeder can. Stop ends a scan under way; Done opens the folder with the pages. The row shows only where SANE's scanimage is installed.
 
+### Import from hospital disc…
+
+File menu · Linux, with the file chooser
+
+File, Import from hospital disc… copies the scans of a CD, a DVD or a stick that a hospital gives, or of any folder. Medley finds a disc by the list at its top, DICOMDIR, and Choose a folder… takes any other place, whose files then say themselves what they are. The window lists the studies, each with its patient, its day and what it is of; tick those to copy. Copy into a folder… asks for the folder, makes one in it for each study, and in that one for each series, and names the files 0001.dcm and on in their order, as the disc's own names say nothing. The first series then opens. The disc is only read, and no folder that was there is written into.
+
 ### Properties…
 
 File menu, Image menu, a photo's menu · keys `Alt+Enter`, `I`
@@ -190,7 +196,7 @@ View menu
 
 View, Sort by orders the photos by one property, from the lowest value or from the highest (Ascending, Descending); a click on the sorted column of the table turns the direction round. If equal, by orders photos that are equal in the first property by a second one, again in either direction; photos still equal follow their names.
 
-Also shown as: Name; Date taken; Date modified; File size; File type; Path; Kind; Resolution; Orientation; Aspect ratio; Ascending; Descending; If equal, by; Nothing.
+Also shown as: Name; Date taken; Date modified; File size; File type; Path; Kind; Resolution; Orientation; Aspect ratio; Patient; Study and series; Scan type; Body part; Ascending; Descending; If equal, by; Nothing.
 
 ### Group by
 
@@ -198,7 +204,7 @@ View menu
 
 View, Group by puts the photos under headings: by the year, month or day they were taken (else the day the file last changed), or the file last changed; by folder, format, kind (photos, books, music, video) or the name's first letter; by file size, pixel size, orientation or aspect ratio, in bands. Photos without a date, or whose size is not known yet, come last. Sorting by a date from the newest puts the newest years, months and days first. A click on a heading folds its photos away under it, and another unfolds them; Collapse all and Expand all do it for every group. Folded groups stay folded while the folder is open; as a filter does, a folded group leaves its photos out of the list, the count and the marks.
 
-Also shown as: None; Date taken; Date modified; Year; Month; Day; Path; Year modified; Month modified; Day modified; File size; File type; Resolution; Orientation; Aspect ratio; Name; Kind; Collapse all; Expand all.
+Also shown as: None; Date taken; Date modified; Year; Month; Day; Path; Year modified; Month modified; Day modified; File size; File type; Resolution; Orientation; Aspect ratio; Name; Kind; Patient; Study; Series; Scan type; Body part; Collapse all; Expand all.
 
 ### Sort albums by
 
@@ -230,7 +236,7 @@ View, Slideshow (F5) shows the photos one after another on the whole screen, wit
 
 View menu, a photo's menu
 
-View or a photo's menu, Compare shows the selected photos, up to four. With one the other side is empty: a click in the strip of the folder below, or Choose from another folder…, picks what it is compared with; Add photo… brings the strip back for a third and a fourth, and × takes a photo out. They stand side by side, one above the other or, for the first two, under a slider or as their difference. The wheel zooms and dragging moves every photo together, so the same part of each shows, or each photo on its own with Zoom together off; a double click fits them again, or with Zoom together off the photo clicked. Two photos side by side or one above the other share the room at a line that drags, and Gap sets the space between photos, down to none. Save view… writes what shows into a new PNG file on white, at the detail of the photo shown smallest, never below the screen's, within 40 megapixels. Difference shows where the second photo differs from the first, brightened, and how much of it changed; a smaller or recompressed copy is scaled to the first photo's size, and a photo of another shape is stretched to it, which the line below says. Compare works on previews up to 2560 pixels a side. Keys 1 to 4 choose the layout, + and − zoom, 0 fits, ← and → move the slider, Esc goes back.
+View or a photo's menu, Compare shows the selected photos, up to four. With one the other side is empty: a click in the strip of the folder below, or Choose from another folder…, picks what it is compared with; Add photo… brings the strip back for a third and a fourth, and × takes a photo out. They stand side by side, one above the other or, for the first two, under a slider or as their difference. The wheel zooms and dragging moves every photo together, so the same part of each shows, or each photo on its own with Zoom together off; a double click fits them again, or with Zoom together off the photo clicked. Two photos side by side or one above the other share the room at a line that drags, and Gap sets the space between photos, down to none. Save view… writes what shows into a new PNG file on white, at the detail of the photo shown smallest, never below the screen's, within 40 megapixels. Difference shows where the second photo differs from the first, brightened, and how much of it changed; a smaller or recompressed copy is scaled to the first photo's size, and a photo of another shape is stretched to it, which the line below says. Align lays the other photos over the first, turned, sized and moved so that what they show meets, whatever the light: two photos of one place, or two scans of one body. Where Medley finds no way, By 3 points asks for the same three spots in both, clicked in the same order; a click on a spot takes it away. Save aligned… then writes the second photo as it lies, of the first one's size, into a new PNG where you choose, and Undo align goes back; the files stay as they are. Compare works on previews up to 2560 pixels a side. Keys 1 to 4 choose the layout, + and − zoom, 0 fits, ← and → move the slider, Esc goes back.
 
 ### Previous frame
 
@@ -379,6 +385,12 @@ Library menu, Add to album submenu
 New album makes an album, from the selected photos when you start it from them. Albums carry categories, which work like tags for albums. A collection holds albums, and Rename… (with the categories) or Rename collection change them later.
 
 Also shown as: Rename…; New collection…; Rename collection…
+
+### Albums by patient
+
+Library menu
+
+Library, Albums by patient, shown while a DICOM file is chosen, puts the listed scans, or the marked ones, into an album for each patient they name, all in the collection Patients. Done again with more files it adds what is new. The files stay where they are.
 
 ### Rename album
 
@@ -586,6 +598,12 @@ Batch actions submenu · Linux, with the file chooser
 
 Tools, Batch actions, Clean metadata… writes the selected photos, else every listed one, into a folder you choose without the groups of metadata you tick, as Clean metadata does for one photo: the image data byte for byte, JPEG and PNG only. The originals never change.
 
+### Without patient data…
+
+Batch actions submenu · Linux, with the file chooser
+
+Tools, Batch actions, Without patient data… does the same for the DICOM files marked, else for every one listed: the same boxes over each, and one folder for the copies.
+
 ### Add watermark… (Batch actions submenu)
 
 Batch actions submenu · Linux, with the file chooser
@@ -636,6 +654,12 @@ Tools menu, a photo's menu · Linux, with the file chooser
 
 Tools, Clean metadata… lists what the photo carries besides its pixels, by group: the place, the camera, the dates, the author, captions, previews and more. Save takes the groups you tick out of the file itself, the file as it was going to the trash, and Save as… writes a new one where you choose; the image data stays byte for byte, so the quality does. It also saves a plain JPEG for StegoCode.
 
+### Copy without patient data…
+
+Tools menu, a photo's menu · Linux, with the file chooser
+
+Tools, Copy without patient data… makes a copy of a DICOM file, or of the files marked, that does not say whose it is. The window lists what goes: the patient's name, number, birthday and address, the dates and times, the hospital, the doctors, the devices, remarks and everything a maker added in a way of its own; what the picture needs stays, as its size, depth, distances and contrast. What you type stands in the place of the name, and the numbers that tie a study's files together are changed alike in all the copies made at once, so that they still belong together. Names written in the picture itself are not found by themselves: drag over them to paint them black, and click a box to take it away; around an ultrasound's own picture, where names mostly are, boxes stand already. DICOM keeps the values of the pixels, which needs a file whose pictures are not compressed where a box is painted; PNG and JPEG keep the picture as it shows, and a file of more than one frame, or a series, also becomes a moving GIF or, where FFmpeg is installed, an MP4 film. Save as… then asks where the copy goes; several go into a folder, numbered, as their own names may tell the patient's. Look at a copy before you give it away: no program finds every name. The files themselves do not change.
+
 ### File structure…
 
 Tools menu
@@ -654,11 +678,11 @@ Tools menu · keys `P`
 
 Tools, Pixel info (P) turns the pointer into an eyedropper over the large photo and in full screen: it shows the colour under it as HEX, RGB and HSL with its position in the photo's pixels. A click copies the HEX code and keeps the colour in a row below, where a click copies it again; the last seven stay, and Save… writes them to a text file. On a photo larger than 40 megapixels the colour is read from the reduced preview.
 
-### Measure
+### Measure and mark
 
 Tools menu · keys `M`
 
-Tools, Measure (M) measures on the large photo and in full screen: a length, an angle, the angle between two lines (Cobb), an ellipse and an outline. Drag a line or click its ends; Shift keeps it straight; drag a line or a round point to move it, and Delete removes the one chosen. Lengths and areas are in mm, cm or inches where the file says how large a pixel is, as DICOM scans, ultrasound and medical volumes do, and the line over the photo says where that scale comes from: a plain X-ray is measured at the detector, so what lay away from it is smaller than it reads. Any other photo is measured in pixels until Set scale… is told how long the chosen line is, such as a coin's 23 mm. An area gives its size and the average, spread, smallest and largest of its pixels, in Hounsfield units for a CT. The measurements stay until Medley closes and never change the file; Copy gives them as text, and Save as… draws them on a new picture. Medley is a viewer, not a medical device: do not use its measurements for diagnosis.
+Tools, Measure and mark (M) measures on the large photo and in full screen: a length, an angle, the angle between two lines (Cobb), an ellipse and an outline; an arrow shows something and a note says it. Drag a line or click its ends; Shift keeps it straight; drag a line or a round point to move it, and Delete removes the one chosen. Lengths and areas are in mm, cm or inches where the file says how large a pixel is, as DICOM scans, ultrasound and medical volumes do, and the line over the photo says where that scale comes from: a plain X-ray is measured at the detector, so what lay away from it is smaller than it reads. Any other photo is measured in pixels until Set scale… is told how long the chosen line is, such as a coin's 23 mm. An area gives its size and the average, spread, smallest and largest of its pixels, in Hounsfield units for a CT. The pencil writes beside any of them. They are kept on this computer, apart from the file, and come back with the picture even after it was renamed, moved or copied: it is known by what it holds. A button over the photo says that it has marks, and on which frames. Copy gives them as text, and Save as… draws them on a new picture. Medley is a viewer, not a medical device: do not use its measurements for diagnosis.
 
 ### StegoCode…
 

@@ -1,5 +1,7 @@
 //! File: opening, saving, renaming and handing photos to the desktop, with their rows in a
 //! photo's menu.
+#[cfg(feature = "medical")]
+use super::super::HospitalDisc;
 use super::keys::{Key, alt, ctrl, ctrl_shift, plain};
 use super::{
     Command, Entry, Fill, Help, Kind, Needs, System, in_viewer, listed_photo, video, with_photo,
@@ -31,6 +33,24 @@ pub(super) const ENTRIES: &[Entry] = &[
              folder with the pages. The row shows only where SANE's scanimage is installed.",
         ),
         ..Entry::new(Command::ImportScanner, "Import from scanner…")
+    },
+    #[cfg(feature = "medical")]
+    Entry {
+        needs: Needs::CHOOSER,
+        enabled: |s| s.viewer(),
+        run: |ui, _| ui.global::<HospitalDisc>().invoke_open(),
+        help: Help::Text(
+            "File, Import from hospital disc… copies the scans of a CD, a DVD or a stick that a \
+             hospital gives, or of any folder. Medley finds a disc by the list at its top, \
+             DICOMDIR, and Choose a folder… takes any other place, whose files then say \
+             themselves what they are. The window lists the studies, each with its patient, its \
+             day and what it is of; tick those to copy. Copy into a folder… asks for the \
+             folder, makes one in it for each study, and in that one for each series, and names \
+             the files 0001.dcm and on in their order, as the disc's own names say nothing. \
+             The first series then opens. The disc is only read, and no folder that was there \
+             is written into.",
+        ),
+        ..Entry::new(Command::ImportDisc, "Import from hospital disc…")
     },
     Entry {
         keys: &[ctrl(Key::Letter('o'))],

@@ -3,6 +3,7 @@
 //! with the new extension, or gets a number when that name is taken.
 use super::{AtomicU64, Event, Ordering, decode_bytes, mpsc, send};
 use crate::files;
+use crate::media::align::{self, Fit};
 use crate::media::clean::{self, Choice};
 use crate::workspaces::viewer::library::{export, session::SaveRequest};
 use std::path::{Path, PathBuf};
@@ -232,17 +233,27 @@ fn convert_one(path: &Path, folder: &Path, request: &SaveRequest) -> Result<(), 
 /// memory.
 pub(super) fn save_view(
     paths: &[PathBuf],
+    fits: &[Option<Fit>],
     panes: &[crate::media::views::Pane],
     layout: crate::media::views::Layout,
 ) -> Result<String, String> {
     let first = paths.first().ok_or("Compare shows no photos.")?;
-    let sizes = sizes_of(paths)?;
+    let own = sizes_of(paths)?;
+    // A photo laid over the first takes its size.
+    let fit = |i: usize| fits.get(i).and_then(Option::as_ref);
+    let sizes: Vec<_> = (0..own.len())
+        .map(|i| if fit(i).is_some() { own[0] } else { own[i] })
+        .collect();
     let suggested = files::free_name(first, "compared", "png");
     let Some(target) = files::choose_new("png", &suggested)? else {
         return Ok("Save view cancelled; nothing was written.".into());
     };
     let view = crate::media::views::render(&sizes, panes, layout, |i| {
-        decoded(&paths[i], sizes[i], "saving the view")
+        let photo = decoded(&paths[i], own[i], "saving the view")?;
+        Ok(match fit(i) {
+            Some(fit) => align::laid(&photo, fit, sizes[i]).into(),
+            None => photo,
+        })
     })?;
     let (width, height) = view.dimensions();
     publish(&target, &encoded_sheet(view, false)?, first)?;
@@ -250,6 +261,33 @@ pub(super) fn save_view(
         "Saved the view as {}, {width} × {height} px.",
         files::label(&target)
     ))
+}
+
+/// Lays the photo `second` over `first`, of its size, and asks where the picture goes.
+pub(super) fn save_aligned(
+    events: &std::sync::mpsc::Sender<super::Event>,
+    first: PathBuf,
+    second: PathBuf,
+    fit: Fit,
+) -> Result<(), String> {
+    let events = events.clone();
+    std::thread::Builder::new()
+        .name("viewer-save-aligned".into())
+        .spawn(move || {
+            let saved = || -> Result<(), String> {
+                super::thumbnails::wait_while_held();
+                let sizes = sizes_of(&[first, second.clone()])?;
+                let photo = decoded(&second, sizes[1], "being aligned")?;
+                let over = align::laid(&photo, &fit, sizes[0]);
+                drop(photo);
+                save_picture(&events, second, "aligned", over.into())
+            };
+            if let Err(error) = saved() {
+                let _ = super::send(&events, super::Event::Message(error));
+            }
+        })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// A copy of the photo at its full size with `lines`, whose areas are in the pixels of the
@@ -327,7 +365,6 @@ fn publish(target: &Path, bytes: &[u8], source: &Path) -> Result<(), String> {
 /// Asks where a picture made of the file `source` goes, suggesting a name beside it that ends
 /// in `suffix`, and writes it there as a PNG, on a thread of its own, so the photos keep
 /// showing meanwhile.
-#[cfg(feature = "medical")]
 pub(super) fn save_picture(
     events: &std::sync::mpsc::Sender<super::Event>,
     source: PathBuf,
