@@ -3,7 +3,7 @@
 // map, the wheel and the buttons zoom, and a mark opens its photos. The background comes from
 // OpenStreetMap only once the person allowed it; without it the map is a plain grid.
 import { Theme } from "common/theme.slint";
-import { Action, Caption, Heading } from "common/browser.slint";
+import { Action, IconButton, Caption, Heading } from "common/browser.slint";
 
 // One square of the map at a place in the pane; `image` is empty until the tile arrives.
 export struct MapTile { x: length, y: length, size: length, image: image }
@@ -93,14 +93,24 @@ export component MapPane inherits Rectangle {
         open := TouchArea { mouse-cursor: pointer; clicked => { MapView.open(i); } }
     }
     // Zoom and fit, at the top right.
+    Rectangle {
+        x: parent.width - 48px;
+        y: 8px;
+        width: Theme.control-height + 8px;
+        height: 3 * Theme.control-height + 16px;
+        border-radius: 8px;
+        background: Theme.raise;
+        border-width: 1px;
+        border-color: Theme.edge;
+    }
     VerticalLayout {
-        x: parent.width - 52px;
+        x: parent.width - 44px;
         y: 12px;
-        width: 40px;
+        width: Theme.control-height;
         spacing: 4px;
-        Action { text: "+"; compact: true; accessible-role: button; accessible-label: "Zoom in"; clicked => { MapView.zoomed(1, root.width / 2, root.height / 2); } }
-        Action { text: "−"; compact: true; accessible-role: button; accessible-label: "Zoom out"; clicked => { MapView.zoomed(-1, root.width / 2, root.height / 2); } }
-        Action { text: "⤢"; compact: true; accessible-role: button; accessible-label: "Fit every photo"; clicked => { MapView.fit(); } }
+        IconButton { icon: @image-url("assets/icons/zoom-in.svg"); tip: "Zoom in"; clicked => { MapView.zoomed(1, root.width / 2, root.height / 2); } }
+        IconButton { icon: @image-url("assets/icons/zoom-out.svg"); tip: "Zoom out"; clicked => { MapView.zoomed(-1, root.width / 2, root.height / 2); } }
+        IconButton { icon: @image-url("assets/icons/scan.svg"); tip: "Fit every photo"; clicked => { MapView.fit(); } }
     }
     // What the map shows, at the bottom left, and the map's source, at the bottom right.
     Rectangle {

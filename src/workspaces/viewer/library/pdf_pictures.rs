@@ -1,6 +1,6 @@
 //! Pictures and PDFs one into the other: Save pages as pictures… draws a PDF's pages through
-//! Poppler into a new folder beside it, and Make PDF from photos… puts the chosen photos into one
-//! PDF beside the first, a page each. Neither changes a file it reads, and nothing is read or
+//! Poppler into the file or the folder the person chooses, and Make PDF from photos… puts the
+//! chosen photos into one PDF, a page each, which opens to look at before it is saved. Neither changes a file it reads, and nothing is read or
 //! written while StegoCode is open.
 use super::{
     Library, Main,
@@ -80,7 +80,26 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             let png = dialog.get_format() == 1;
             let dpi = [72, 150, 300][usize::try_from(dialog.get_sharpness()).unwrap_or(1).min(2)];
             job.start(&ui, "viewer-pdf-pages", show_pages, move |stop, report| {
-                save_pages(&path, &chosen, png, dpi, stop, &|line| report.line(line))
+                let extension = if png { "png" } else { "jpg" };
+                let pages = pages_of(&path, &chosen)?;
+                // One page is a picture with a name of its own, several go into a folder.
+                let target = if let [page] = pages[..] {
+                    files::choose_new(
+                        extension,
+                        &files::free_name(&path, &format!("page-{page:03}"), extension),
+                    )?
+                } else {
+                    files::choose(files::role::PAGES, 0)?
+                        .into_iter()
+                        .next()
+                        .map(PathBuf::from)
+                };
+                let Some(target) = target else {
+                    return Ok("Nothing was saved.".into());
+                };
+                save_pages(&path, &pages, png, dpi, &target, stop, &|line| {
+                    report.line(line);
+                })
             });
         });
     }
@@ -138,22 +157,30 @@ fn show_photos(ui: &Main, busy: bool, line: &str) {
     dialog.set_status(line.into());
 }
 
-/// Draws the pages named of the PDF into a new folder beside it.
+/// The pages of the PDF that `chosen` names, such as 1-3, 5; all when it is empty.
+#[cfg(feature = "books")]
+fn pages_of(path: &Path, chosen: &str) -> Result<Vec<usize>, String> {
+    thumbnails::wait_while_held();
+    let count = crate::platform::books::pdf_info(path)?
+        .pages
+        .ok_or("The PDF does not say how many pages it has.")?;
+    pdf::pages_named(chosen, count)
+}
+
+/// Draws these pages of the PDF: one into the new file `target`, several into a new folder in
+/// the folder `target`.
 #[cfg(feature = "books")]
 fn save_pages(
     path: &Path,
-    chosen: &str,
+    pages: &[usize],
     png: bool,
     dpi: u32,
+    target: &Path,
     stop: &AtomicBool,
     say: &dyn Fn(String),
 ) -> Result<String, String> {
     thumbnails::wait_while_held();
     let stopped = || stop.load(Ordering::Relaxed) || thumbnails::held();
-    let count = crate::platform::books::pdf_info(path)?
-        .pages
-        .ok_or("The PDF does not say how many pages it has.")?;
-    let pages = pdf::pages_named(chosen, count)?;
     // The folder is made with the first page, so a stop before it leaves none.
     let mut folder: Option<PathBuf> = None;
     let extension = if png { "png" } else { "jpg" };
@@ -192,9 +219,13 @@ fn save_pages(
         if stopped() {
             return Err(stopped_here());
         }
+        if pages.len() == 1 {
+            files::publish_copy(target, &bytes, path)?;
+            return Ok(format!("Saved page {page} as {}.", target.display()));
+        }
         let into = match &folder {
             Some(folder) => folder.clone(),
-            None => folder.insert(new_folder(path)?).clone(),
+            None => folder.insert(new_folder(target, path)?).clone(),
         };
         files::publish_copy(
             &into.join(format!("page-{page:03}.{extension}")),
@@ -204,20 +235,15 @@ fn save_pages(
     }
     let folder = folder.ok_or("No page was saved.")?;
     Ok(format!(
-        "Saved {} in the new folder {}.",
-        if pages.len() == 1 {
-            "1 page".to_owned()
-        } else {
-            format!("{} pages", pages.len())
-        },
-        files::label(&folder)
+        "Saved {} pages in the new folder {}.",
+        pages.len(),
+        folder.display()
     ))
 }
 
-/// A new, empty folder beside the PDF named after it: book-pages, else book-pages-2 and on.
+/// A new, empty folder in `parent` named after the PDF: book-pages, else book-pages-2 and on.
 #[cfg(feature = "books")]
-fn new_folder(path: &Path) -> Result<PathBuf, String> {
-    let parent = path.parent().ok_or("The PDF has no folder.")?;
+fn new_folder(parent: &Path, path: &Path) -> Result<PathBuf, String> {
     let stem = path
         .file_stem()
         .map_or_else(|| "pages".into(), |s| s.to_string_lossy().into_owned());
@@ -233,7 +259,7 @@ fn new_folder(path: &Path) -> Result<PathBuf, String> {
             Err(e) => return Err(format!("{}: {e}", files::label(&folder))),
         }
     }
-    Err("No free folder name was found beside the PDF.".into())
+    Err("No free folder name was found there.".into())
 }
 
 /// Puts the photos into one PDF, a page each, and opens it as a draft to look at: Save as…
@@ -347,13 +373,17 @@ mod tests {
         let stop = AtomicBool::new(false);
         // Poppler draws the page where it is installed.
         if std::path::Path::new("/usr/bin/pdftoppm").is_file() {
-            let said = save_pages(&book, "", false, 72, &stop, &|_| {}).unwrap();
-            assert!(said.contains("1 page"), "{said}");
-            assert!(folder.join("book-pages").join("page-001.jpg").is_file());
-            // A second time takes a new folder and leaves the first.
-            save_pages(&book, "1", true, 72, &stop, &|_| {}).unwrap();
-            assert!(folder.join("book-pages-2").join("page-001.png").is_file());
-            assert!(save_pages(&book, "2", false, 72, &stop, &|_| {}).is_err());
+            assert_eq!(pages_of(&book, "").unwrap(), [1]);
+            assert!(pages_of(&book, "2").is_err());
+            // One page goes into the file chosen, and never over one that is there.
+            let chosen = folder.join("chosen.jpg");
+            let save = |pages: &[usize], png, target: &Path| {
+                save_pages(&book, pages, png, 72, target, &stop, &|_| {})
+            };
+            let said = save(&[1], false, &chosen).unwrap();
+            assert!(said.contains("page 1"), "{said}");
+            assert!(chosen.is_file());
+            assert!(save(&[1], false, &chosen).is_err());
         }
         let photo = folder.join("photo.png");
         image::RgbImage::new(60, 30).save(&photo).unwrap();
@@ -379,6 +409,18 @@ mod tests {
             lopdf::Document::load_mem(&made).unwrap().get_pages().len(),
             2
         );
+        if std::path::Path::new("/usr/bin/pdftoppm").is_file() {
+            // Several pages go into a new folder in the one chosen; a second time leaves the
+            // first.
+            let two = folder.join("two.pdf");
+            std::fs::write(&two, &made).unwrap();
+            for name in ["two-pages", "two-pages-2"] {
+                save_pages(&two, &[1, 2], true, 72, &folder, &stop, &|_| {}).unwrap();
+                for page in ["page-001.png", "page-002.png"] {
+                    assert!(folder.join(name).join(page).is_file(), "{name}/{page}");
+                }
+            }
+        }
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

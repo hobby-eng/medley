@@ -379,18 +379,27 @@ impl Library {
         ui.global::<Translation>().set_photo(true);
     }
 
-    /// Lay on the photo: a copy of the photo with each line's translation written over it.
+    /// Lay on the photo: each line's translation over the line, as an edit of the photo; none,
+    /// with the reason in the window, when it cannot be laid.
     #[cfg(feature = "ocr")]
-    fn lay_on_photo(&mut self, ui: &Main) {
+    fn lay_on_photo(&self, ui: &Main) -> Option<super::session::Change> {
         let translation = ui.global::<Translation>();
-        let Some(photo) = &self.translation.photo else {
-            return;
-        };
+        let photo = self.translation.photo.as_ref()?;
+        if self.selected.as_ref() != Some(&photo.path) {
+            translation.set_status(
+                format!(
+                    "Choose {} again to lay its translation on it.",
+                    crate::files::label(&photo.path)
+                )
+                .into(),
+            );
+            return None;
+        }
         if translation.get_source().as_str() != photo.source {
             translation.set_status(
                 "The text changed: read the photo again to lay its translation on it.".into(),
             );
-            return;
+            return None;
         }
         let result = translation.get_result().to_string();
         let parts: Vec<&str> = result.split("\n\n").collect();
@@ -398,7 +407,7 @@ impl Library {
             translation.set_status(
                 "The translation does not keep the photo's lines apart; translate it again.".into(),
             );
-            return;
+            return None;
         }
         let lines = photo
             .areas
@@ -406,47 +415,13 @@ impl Library {
             .copied()
             .zip(parts.into_iter().map(str::to_owned))
             .collect();
-        let path = photo.path.clone();
         // The language as fontconfig names it: Chinese written in its simplified letters.
         let language = match self.translation.into {
             "zh-Hans" => "zh-cn",
             code => code,
         }
         .to_owned();
-        translation.set_laying(true);
-        translation.set_status("Writing the translation on a copy of the photo…".into());
-        let sent = self.send(
-            ui,
-            super::io::Request::LayText(self.scan_id(), path, lines, language),
-        );
-        if !sent {
-            translation.set_laying(false);
-            translation.set_status("The image worker stopped; nothing was written.".into());
-        }
-    }
-
-    /// The copy Lay on the photo wrote: said in Translate and the status bar, and listed when
-    /// the list shows its folder still.
-    #[cfg(feature = "ocr")]
-    pub(super) fn laid(
-        &mut self,
-        ui: &Main,
-        g: u64,
-        laid: Result<(String, std::path::PathBuf), String>,
-    ) {
-        let translation = ui.global::<Translation>();
-        translation.set_laying(false);
-        let said = match laid {
-            Ok((said, copy)) => {
-                if g == self.scan_id() && self.open_folder.as_deref() == copy.parent() {
-                    self.add_listed(ui, vec![copy]);
-                }
-                said
-            }
-            Err(error) => error,
-        };
-        translation.set_status(said.as_str().into());
-        ui.set_browser_status(said.into());
+        Some(super::session::Change::Lines(lines, language))
     }
 
     /// Drops a translation under way: new text or languages make its result stale.
@@ -578,8 +553,13 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     {
         let (weak, library) = (ui.as_weak(), state.clone());
         ui.global::<Translation>().on_lay_on_photo(move || {
-            if let Some(ui) = weak.upgrade() {
-                library.borrow_mut().lay_on_photo(&ui);
+            let Some(ui) = weak.upgrade() else { return };
+            let change = library.borrow().lay_on_photo(&ui);
+            if let Some(change) = change {
+                // The photo opens in the editor with the translation as a step of its edit.
+                ui.invoke_close_translation();
+                ui.invoke_open_editor(ui.get_edit_tool());
+                super::commands::send_change(&ui, &library, change);
             }
         });
     }

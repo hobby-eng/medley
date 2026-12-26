@@ -84,14 +84,23 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         keys: &[ctrl(Key::Letter('c'))],
-        enabled: with_photo,
+        enabled: super::copied,
         run: |ui, _| ui.global::<System>().invoke_act(Command::CopyImage),
         help: Help::Text(
             "Edit or a photo's menu, Copy image (Ctrl+C) puts the photo itself on the \
-             clipboard, with the edits made in the editor, so that other programs can paste it. \
-             Copy file path (Ctrl+Shift+C) copies its path instead.",
+             clipboard, with the edits made in the editor, so that other programs can paste it; \
+             Copy file puts the file there instead, to paste it in a folder. For a video, a \
+             track, a book or several files chosen, Ctrl+C copies the files, and the row reads \
+             Copy video, Copy track, Copy book or Copy files. Copy file path (Ctrl+Shift+C) \
+             copies the path as text.",
         ),
         ..Entry::new(Command::CopyImage, "Copy image")
+    },
+    Entry {
+        enabled: super::copied,
+        run: |ui, _| ui.global::<System>().invoke_act(Command::CopyFile),
+        help: Help::With(Command::CopyImage),
+        ..Entry::new(Command::CopyFile, "Copy file")
     },
     Entry {
         keys: &[ctrl(Key::Letter('a'))],

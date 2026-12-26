@@ -29,6 +29,11 @@ pub fn carry(paths: Vec<PathBuf>) {
     CARRIERS.with(|carriers| *carriers.borrow_mut() = paths);
 }
 
+/// The palette of StegoCode nearest to Medley's theme: it has none of its own for Ocean.
+fn palette(theme: i32) -> i32 {
+    if theme == 5 { 1 } else { theme }
+}
+
 /// The palette Medley gave the StegoCode process it started, if any.
 pub fn theme() -> Option<i32> {
     std::env::var(THEME).ok()?.parse().ok()
@@ -201,9 +206,7 @@ fn enter(ui: &Main, running: &Rc<Running>, windows: &Windows) -> Result<(), Stri
         .env(MARK, std::process::id().to_string())
         .env(
             THEME,
-            ui.global::<crate::workspaces::viewer::Theme>()
-                .get_v()
-                .to_string(),
+            palette(ui.global::<crate::workspaces::viewer::Theme>().get_v()).to_string(),
         )
         .stdin(Stdio::null());
     #[cfg(unix)]

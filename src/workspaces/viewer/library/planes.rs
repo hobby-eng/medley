@@ -3,7 +3,7 @@
 //! draws what was asked for last, so the window never waits; leaving, or StegoCode opening,
 //! stops it and frees the volume, which is read again once StegoCode is closed.
 use super::io::{Request, thumbnails};
-use super::{Library, Main};
+use super::{Library, Main, made::Made};
 use crate::media::contrast::{Contrast, Greys, Units, Window};
 use crate::medical::{
     body::{self, Body},
@@ -503,7 +503,7 @@ impl Library {
         }
     }
 
-    /// Asks where the picture of a view goes, or, at -1, one of all four.
+    /// Shows the picture of a view, or, at -1, one of all four, to be saved.
     fn save_planes(&mut self, ui: &Main, view: i32) {
         let Some(open) = &self.planes else {
             return;
@@ -529,8 +529,13 @@ impl Library {
             }
         };
         if let Some(picture) = picture {
-            let picture = Box::new(picture.into());
-            self.send(ui, Request::SavePicture(open.path.clone(), suffix, picture));
+            let title = if view < 0 {
+                "Four views"
+            } else {
+                "View of the scan"
+            };
+            let made = Made::new(title, &open.path, suffix, &picture.into(), true, "");
+            super::made::show(ui, made);
         } else {
             ui.set_browser_status("The pictures are still being drawn.".into());
         }

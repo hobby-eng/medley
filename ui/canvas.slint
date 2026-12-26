@@ -4,7 +4,7 @@
 // (library/canvas.rs) keeps the photos and draws each one's small copy as it is shaped.
 import { ScrollView, CheckBox } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
-import { Action, Caption, Heading, Rule } from "common/browser.slint";
+import { Action, IconButton, Caption, Heading, Rule } from "common/browser.slint";
 import { ColourField, Colours } from "common/colour.slint";
 import { Field, Setting } from "common/fields.slint";
 
@@ -176,10 +176,11 @@ export component JoinCanvas inherits Rectangle {
                             Action { text: "To front"; compact: true; horizontal-stretch: 1; clicked => { root.order(root.selected, 2); } }
                         }
                         HorizontalLayout { spacing: 6px; height: Theme.control-height;
-                            Action { text: "↺"; compact: true; horizontal-stretch: 1; accessible-role: button; accessible-label: "Turn left"; clicked => { root.turn(root.selected, 3); } }
-                            Action { text: "↻"; compact: true; horizontal-stretch: 1; accessible-role: button; accessible-label: "Turn right"; clicked => { root.turn(root.selected, 1); } }
-                            Action { text: "⇋"; compact: true; horizontal-stretch: 1; accessible-role: button; accessible-label: "Flip horizontally"; clicked => { root.flip(root.selected, false); } }
-                            Action { text: "⇵"; compact: true; horizontal-stretch: 1; accessible-role: button; accessible-label: "Flip vertically"; clicked => { root.flip(root.selected, true); } }
+                            IconButton { icon: @image-url("assets/icons/rotate-ccw.svg"); tip: "Turn left"; clicked => { root.turn(root.selected, 3); } }
+                            IconButton { icon: @image-url("assets/icons/rotate-cw.svg"); tip: "Turn right"; clicked => { root.turn(root.selected, 1); } }
+                            IconButton { icon: @image-url("assets/icons/flip-horizontal.svg"); tip: "Flip horizontally"; clicked => { root.flip(root.selected, false); } }
+                            IconButton { icon: @image-url("assets/icons/flip-vertical.svg"); tip: "Flip vertically"; clicked => { root.flip(root.selected, true); } }
+                            Rectangle { horizontal-stretch: 1; }
                         }
                         Setting { label: "Opacity"; minimum: 1; maximum: 100; shown: Math.round(root.shape.opacity) + " %"; value <=> root.shape.opacity; changed => { root.shaped(root.selected); } }
                         Caption { text: "Crop, percent of the photo"; height: 16px; font-size: 11px; }

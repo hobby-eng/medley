@@ -1,7 +1,7 @@
 //! Every row of every menu answers a click of the mouse: the menu bar's menus, their submenus and
 //! the last level, and a photo's menu. The chosen rows are only recorded here, so no command
 //! runs; that each command does its work is checked by the tests of its own part.
-use super::super::{MenuItem, MenuRows};
+use super::super::{MenuItem, MenuRows, Organizer};
 use super::{Headless, Outcome, click, folder, global_rows, wait};
 use slint::{ComponentHandle, Model, PhysicalSize, platform::PointerEventButton};
 use std::{cell::RefCell, error::Error, rc::Rc};
@@ -407,6 +407,57 @@ fn compare_and_join_open_from_their_menus() -> Outcome {
             );
         }
         assert!(rows.iter().any(|row| row == "Compare"));
+        Ok(())
+    })();
+    std::fs::remove_dir_all(&base)?;
+    result
+}
+
+/// Ctrl+C and its row name what they copy: the picture of one photo, the files of several, in the
+/// editor always its own photo; and nothing where the list with them does not show.
+#[test]
+fn copying_names_what_it_copies() -> Outcome {
+    match slint::platform::set_platform(Box::new(Headless)) {
+        Ok(()) | Err(slint::platform::SetPlatformError::AlreadySet) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let base = crate::files::scratch_folder("copying");
+    for name in ["a.png", "b.png"] {
+        image::RgbImage::from_pixel(8, 8, image::Rgb([200, 80, 40])).save(base.join(name))?;
+    }
+    let result = (|| -> Outcome {
+        let (ui, _viewer) = super::wired(None, Some(PhysicalSize::new(1400, 900)))?;
+        ui.invoke_browser_drop(base.to_string_lossy().as_ref().into());
+        wait(&ui, "the listing", |ui| {
+            ui.get_browser_rows().row_count() == 2
+        })?;
+        let copies = |ui: &super::super::Main| -> Vec<(String, bool)> {
+            let menus = ui.global::<MenuRows>();
+            menus.invoke_open_menu(2);
+            global_rows(menus.get_top())
+                .iter()
+                .filter(|row| {
+                    ["Copy image", "Copy file", "Copy files"].contains(&row.text.as_str())
+                })
+                .map(|row| (row.text.to_string(), row.enabled))
+                .collect()
+        };
+        let row = |text: &str| (text.to_owned(), true);
+        ui.invoke_browser_select(0);
+        wait(&ui, "the photo", |ui| ui.get_browser_selected() == 0)?;
+        assert_eq!(copies(&ui), [row("Copy image"), row("Copy file")]);
+        ui.invoke_browser_pick(1, true, false);
+        assert_eq!(ui.get_browser_marked(), 2);
+        assert_eq!(copies(&ui), [row("Copy files")]);
+        // The first is chosen again, and only the second is marked: that one is copied.
+        ui.invoke_browser_pick(0, true, false);
+        assert_eq!(ui.get_browser_marked(), 1);
+        assert_eq!(copies(&ui), [row("Copy file")]);
+        ui.set_workspace(1);
+        assert_eq!(copies(&ui), [row("Copy image"), row("Copy file")]);
+        ui.set_workspace(0);
+        ui.global::<Organizer>().set_browse(1);
+        assert!(copies(&ui).iter().all(|(_, enabled)| !enabled));
         Ok(())
     })();
     std::fs::remove_dir_all(&base)?;

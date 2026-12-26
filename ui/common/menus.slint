@@ -99,6 +99,10 @@ export struct MenuState {
     alpha: bool, save-over: bool,
     // A video chosen is shown turned, which Save can put into its file.
     turned: bool,
+    // One file is marked, and another is the one chosen.
+    aside: bool,
+    // Videos among the files a batch acts on.
+    videos: int,
     // The frame or page of the photo shown, from 0, and how many it has.
     frame: int, frames: int,
     // The kind of the file chosen (0 photo, 1 book, 2 track, 3 video) and its format, such as PDF.

@@ -203,7 +203,7 @@ pub(super) const ENTRIES: &[Entry] = &[
              and lays it on the page of a PDF shown as a pen writes it: drag it where it \
              belongs and any corner to make it larger or smaller; Signatures…, or Edit… in \
              its right-click menu, changes it or puts another in its place, Remove (also in \
-             that menu) or Delete takes it away; then Save signed copy makes \
+             that menu) or Delete takes it away; then Sign makes \
              the signed PDF, the signature added at the end so every byte of the book stays, \
              and it opens in the reader to look at, not saved yet: Save puts it in the place \
              of the book (which goes to the trash), Save as… where you choose, Discard drops \

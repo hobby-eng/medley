@@ -1046,8 +1046,8 @@ impl Library {
         ui.global::<Books>().set_signing(false);
     }
 
-    /// Save signed copy: the PDF with the signature shown laid where it was placed on the page,
-    /// written beside it as a new file; the book itself never changes.
+    /// Sign: the PDF with the signature shown laid where it was placed on the page, which opens
+    /// to look at before it is saved.
     fn save_signed(&mut self, ui: &Main) {
         let books = ui.global::<Books>();
         if self.books.writing.is_some() {

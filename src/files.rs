@@ -238,6 +238,9 @@ pub mod role {
     pub const SEARCH: i32 = 10;
     /// The folder Send to copies into.
     pub const COPIES: i32 = 11;
+    /// The folder for the pages of a PDF saved as pictures.
+    #[cfg_attr(not(feature = "books"), allow(dead_code))]
+    pub const PAGES: i32 = 18;
     /// The folder for the photos of a split scan.
     pub const SEPARATED: i32 = 12;
     /// The folder albums are arranged in.

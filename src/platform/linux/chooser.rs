@@ -88,6 +88,9 @@ pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
                 "--title=Choose the folder to arrange the photos in",
             ]);
         }
+        role::PAGES => {
+            command.args(["--directory", "--title=Choose the folder for the pages"]);
+        }
         role::SEPARATED => {
             command.args([
                 "--directory",

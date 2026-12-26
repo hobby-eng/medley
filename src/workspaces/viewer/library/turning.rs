@@ -4,6 +4,7 @@
 //! read again.
 use super::{Library, Main, Playback, Request, gallery::dims_text, io, order};
 use crate::files::{self, FileKind};
+use crate::workspaces::viewer::TurnVideos;
 use image::{ImageBuffer, Rgba, imageops};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
 use std::{
@@ -170,6 +171,16 @@ impl Library {
         ui.set_browser_status(kept.err().unwrap_or(said).into());
     }
 
+    /// Opens Batch's Rotate videos for the marked videos, else every one that shows.
+    pub(super) fn show_turn_videos(&self, ui: &Main) {
+        let videos = self.batch_videos().len();
+        let dialog = ui.global::<TurnVideos>();
+        dialog.set_videos(i32::try_from(videos).unwrap_or(i32::MAX));
+        // Into the files only when it is asked for this time.
+        dialog.set_write(false);
+        ui.invoke_show_turn_videos();
+    }
+
     /// Turns what shows of these videos as the list of turns has them now.
     fn follow_turns(&mut self, ui: &Main, videos: &[PathBuf]) {
         let mut any = false;
@@ -325,6 +336,21 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             // Not through the worker, whose work before it may be long: Medley may close
             // meanwhile, and waits only for what has started.
             if let Err(error) = io::turning::start(&library.events, videos, over) {
+                ui.set_browser_status(error.into());
+            }
+        }
+    });
+    let (weak, library) = (ui.as_weak(), state.clone());
+    let batch = ui.global::<TurnVideos>();
+    batch.on_turn(move |quarters, write| {
+        let Some(ui) = weak.upgrade() else { return };
+        let quarters = u8::try_from(quarters.rem_euclid(4)).unwrap_or(0);
+        let mut library = library.borrow_mut();
+        let mut videos = library.batch_videos();
+        library.turn_videos(&ui, &videos, quarters);
+        if write {
+            videos.retain(|path| library.turned(path));
+            if let Err(error) = io::turning::start(&library.events, videos, true) {
                 ui.set_browser_status(error.into());
             }
         }

@@ -113,6 +113,8 @@ impl Library {
     /// Tells the window how many shown photos are marked.
     pub(super) fn show_marked(&self, ui: &Main) {
         ui.set_browser_marked(i32::try_from(self.marked().len()).unwrap_or(i32::MAX));
+        let videos = self.batch_of(FileKind::Video, 1).len();
+        ui.set_batch_videos(i32::try_from(videos).unwrap_or(i32::MAX));
         self.show_starred(ui);
         self.show_turns(ui);
     }
@@ -134,6 +136,12 @@ impl Library {
 
     /// The marked photos where at least `least` are, else every shown photo.
     fn batch_items_from(&self, least: usize) -> Vec<usize> {
+        self.batch_of(FileKind::Photo, least)
+    }
+
+    /// The marked files of this kind where at least `least` files are marked, else every shown
+    /// one.
+    fn batch_of(&self, kind: FileKind, least: usize) -> Vec<usize> {
         let marked = self.marked();
         let items = if marked.len() >= least {
             marked
@@ -142,8 +150,13 @@ impl Library {
         };
         items
             .into_iter()
-            .filter(|item| self.items[*item].kind == FileKind::Photo)
+            .filter(|item| self.items[*item].kind == kind)
             .collect()
+    }
+
+    /// The videos a command for many acts on, in the order shown.
+    pub(super) fn batch_videos(&self) -> Vec<PathBuf> {
+        self.paths_of(&self.batch_of(FileKind::Video, 1))
     }
 
     /// The paths of `batch_items`, in the order shown.

@@ -29,10 +29,11 @@ import { Colours } from "common/colour.slint";
 import { Typing } from "common/typing.slint";
 import { Compare, ComparePhoto, CompareView, Aligning, AlignMark } from "compare.slint";
 import { JoinCanvas, CanvasLayer, CanvasShape } from "canvas.slint";
-import { SaveDialog, RenameDialog, TagsDialog, PersonDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, MetaTag, FaceModelsDialog, PrintDialog, SignatureDialog, SignatureTile, CompressPdfDialog, PdfShrink, PdfPagesDialog, PdfPages, PhotosPdfDialog, PhotosPdf } from "dialogs.slint";
+import { SaveDialog, RenameDialog, TagsDialog, PersonDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, MetaTag, FaceModelsDialog, PrintDialog, SignatureDialog, SignatureTile, CompressPdfDialog, PdfShrink, PdfPagesDialog, PdfPages, PhotosPdfDialog, PhotosPdf, TurnVideosDialog, TurnVideos } from "dialogs.slint";
 import { WithoutPatientDialog, WithoutPatient, CoverBox, GoingRow, HospitalDiscDialog, HospitalDisc, StudyRow } from "scans.slint";
+import { MadePicture, MadePictureDialog, MadeRow } from "made.slint";
 import { InkRun } from "common/ink.slint";
-export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, Frames, ScanContrast, Planes, PlaneView, WithoutPatient, CoverBox, GoingRow, HospitalDisc, StudyRow, Aligning, AlignMark }
+export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, Frames, ScanContrast, Planes, PlaneView, WithoutPatient, CoverBox, GoingRow, HospitalDisc, StudyRow, Aligning, AlignMark, MadePicture, MadeRow, TurnVideos }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -378,7 +379,7 @@ export component Main inherits Window {
     // A new round from the photo shown, or with `true` from the round's own start; the row to show.
     callback slide-begin(bool) -> int;
     callback slide-next(int) -> int;
-    changed browser-selected => { root.slide-ended = false; }
+    changed browser-selected => { root.slide-ended = false; Playback.note = ""; }
     // Pause and Play; Play after the end starts a new round.
     function slide-toggle() {
         if root.slide-ended {
@@ -587,6 +588,8 @@ export component Main inherits Window {
         descending: root.browser-descending, then: root.browser-then, then-descending: root.browser-then-descending,
         filter-bar: Filters.visible, filtered: Filters.any || root.query != "", folded: root.browser-folded, subfolders: root.browser-subfolders,
         alpha: root.edit-alpha, save-over: root.can-save-over, turned: root.turned-videos > 0,
+        videos: root.batch-videos,
+        aside: root.browser-marked == 1 && !(root.browser-selected >= 0 && root.browser-selected < root.browser-rows.length && root.browser-rows[root.browser-selected].marked),
         frame: root.photo-frame, frames: root.photo-frames,
         kind: root.browser-selected >= 0 && root.browser-selected < root.browser-rows.length ? root.browser-rows[root.browser-selected].kind : 0,
         format: root.browser-selected >= 0 && root.browser-selected < root.browser-rows.length ? root.browser-rows[root.browser-selected].format : "",
@@ -596,6 +599,8 @@ export component Main inherits Window {
     public function show-plan() { plan-popup.show(); }
     // Marked photos make a selection: commands for many photos act on it.
     property <bool> has-selection: root.browser-marked > 0;
+    // How many of the files a command for many acts on are videos.
+    in property <int> batch-videos;
     // How many photos a command for many photos acts on.
     property <int> batch-photos: root.has-selection ? root.browser-marked : root.browser-rows.length;
 
@@ -777,15 +782,52 @@ export component Main inherits Window {
             root.discard-action = 3;
             discard-popup.show();
         } else {
+            root.leave();
+        }
+    }
+    // Closes the window, once every picture made is saved or discarded.
+    function leave() {
+        if MadePicture.waiting.length == 0 {
+            root.quit-viewer();
+        } else {
+            MadePicture.leaving = true;
+            if !root.made-shows { made-popup.show(); }
+        }
+    }
+    // A picture made was saved or discarded: the window shows the next, or closes.
+    public function made-gone() {
+        if MadePicture.waiting.length > 0 { return; }
+        made-popup.close();
+        root.refocus();
+        if MadePicture.leaving {
+            MadePicture.leaving = false;
             root.quit-viewer();
         }
     }
+    // Showing one of these dialogs closes any other, whatever was typed there: a picture made
+    // waits for them, and comes back where one of them took its place.
+    out property <bool> dialog-open: title-menu.is-open || save-popup.is-open || rename-popup.is-open || tags-popup.is-open
+        || person-popup.is-open || discard-popup.is-open || structure-popup.is-open
+        || rename-all-popup.is-open || compress-pdf-popup.is-open || pdf-pages-popup.is-open
+        || photos-pdf-popup.is-open || turn-videos-popup.is-open || disc-popup.is-open
+        || without-patient-popup.is-open || batch-clean-popup.is-open || meta-popup.is-open
+        || signature-popup.is-open || toolbar-popup.is-open || associations-popup.is-open
+        || print-popup.is-open || scan-popup.is-open || join-popup.is-open || dpi-popup.is-open
+        || flatten-popup.is-open || grid-popup.is-open || settings-popup.is-open
+        || trash-popup.is-open || replace-popup.is-open || trash-files-popup.is-open
+        || plan-popup.is-open || names-popup.is-open || manual-popup.is-open
+        || shortcuts-popup.is-open || translate-popup.is-open || assistant-popup.is-open
+        || text-popup.is-open || face-models-popup.is-open || support-popup.is-open
+        || about-popup.is-open;
+    out property <bool> made-shows: made-popup.is-open;
+    property <bool> made-due: MadePicture.waiting.length > 0 && !root.dialog-open && !root.made-shows;
+    changed made-due => { if root.made-due { made-popup.show(); } }
     function discard-confirmed() {
         root.edit-discard();
         root.reset-live();
         if root.discard-action == 1 { root.workspace = 0; root.edit-quad = { }; root.select-outline = ""; }
         if root.discard-action == 2 { root.browser-select(root.discard-index); }
-        if root.discard-action == 3 { root.quit-viewer(); }
+        if root.discard-action == 3 { root.leave(); }
         if root.discard-action == 4 { root.enter-private(); }
         root.discard-action = 0;
     }
@@ -987,6 +1029,9 @@ export component Main inherits Window {
     public function show-text-recognition() { text-popup.show(); }
     // Tools → Translate…: text translated on this computer.
     public function show-translation() { translate-popup.show(); }
+    public function close-translation() { translate-popup.close(); root.refocus(); }
+    // A picture Medley made, to look at before it is a file.
+    public function show-turn-videos() { turn-videos-popup.show(); }
     public function show-assistant() { assistant-popup.show(); }
     public function show-settings() { root.settings-keys = root.stegocode-keys; root.settings-problem = ""; settings-popup.show(); }
     // Moving through the photos, leaving full screen or the slideshow, and opening a menu by its
@@ -1345,6 +1390,14 @@ export component Main inherits Window {
     }
     photos-pdf-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(48px, (root.height - 420px) / 2); width: 520px;
         PhotosPdfDialog { close => { photos-pdf-popup.close(); root.refocus(); } }
+    }
+    turn-videos-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 480px) / 2; y: Math.max(48px, (root.height - 320px) / 2); width: 480px;
+        TurnVideosDialog { close => { turn-videos-popup.close(); root.refocus(); } }
+    }
+    made-popup := PopupWindow { close-policy: no-auto-close; x: (root.width - self.width) / 2; y: Math.max(16px, (root.height - 740px) / 2); width: Math.min(860px, root.width - 32px);
+        MadePictureDialog {
+            room: root.height - 2 * Math.max(16px, (root.height - 740px) / 2);
+        }
     }
     disc-popup := PopupWindow { close-policy: no-auto-close; x: (root.width - self.width) / 2; y: Math.max(16px, (root.height - 560px) / 2); width: Math.min(600px, root.width - 32px);
         HospitalDiscDialog {

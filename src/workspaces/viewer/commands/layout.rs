@@ -92,7 +92,7 @@ pub(super) const LAYOUT: &[Layout] = &[
         Slot::Menu(Menu::Edit),
         &[
             &[row(C::Undo), row(C::Redo), row(C::ResetEdits)],
-            &[row(C::CopyImage), row(C::CopyPath)],
+            &[row(C::CopyImage), row(C::CopyFile), row(C::CopyPath)],
             &[
                 row(C::SelectAll),
                 row(C::SelectNone),
@@ -226,8 +226,9 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::EditPhoto),
                 row(C::Rotate).for_video(),
                 row(C::SaveOver).for_video(),
+                row(C::VideoFrame),
             ],
-            &[row(C::CopyImage), row(C::CopyPath)],
+            &[row(C::CopyImage), row(C::CopyFile), row(C::CopyPath)],
             &[
                 row(C::ToggleStar),
                 row(C::AddToAlbum),
@@ -508,6 +509,7 @@ pub(super) const LAYOUT: &[Layout] = &[
             row(C::ThemeGraphite),
             row(C::ThemeLight),
             row(C::ThemeNight),
+            row(C::ThemeOcean),
         ]],
     ),
     list(
@@ -566,6 +568,7 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::RenameAll),
                 row(C::BatchResize),
                 row(C::BatchRotate),
+                row(C::BatchTurnVideos),
                 row(C::BatchClean),
                 row(C::BatchWithoutPatient),
                 row(C::BatchWatermark),

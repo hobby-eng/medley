@@ -885,8 +885,8 @@ already done in Settings.
      opens them too. FB2 reads.
 146. done (2026-12-19; corrects 144): in the book reader, Translate… takes the text chosen
      or the page; Recognize text's On the photo… hands the lines to Translate one by one, and
-     Lay on the photo writes each line's translation over it, in its place and height, on a new
-     copy. As asked: translation where
+     Lay on the photo writes each line's translation over it, in its place and height, as a step
+     of the editor. As asked: translation where
      the text is: click a photo,
      Medley recognises its text and draws the translation over it, line by line; in the book
      reader, translate the page or a selection. The separate Translate window alone is not what
@@ -1105,23 +1105,22 @@ Clean metadata, a chosen video playing in its thumbnail:
 
 - The name of Then by: done, If equal, by (2026-12-24).
 - Done: Rotate and Save act on every video marked; Group by Orientation gathers the portrait and
-  landscape ones to mark. Still to do: the same from Batch, over a whole folder.
-- Medical first set: ruler, angle and area in mm, CT windows (every DICOM tag with search is done,
-  in Properties).
-- Compare the Dash Desktop Wallet's look with Medley's dark theme; a fourth theme like it.
+  landscape ones to mark; Batch actions → Rotate videos… turns every video listed.
+- Done: ruler, angle, area, arrows and notes in the file's own scale, kept between runs; CT
+  windows, playing and the wheel; three planes; Copy without patient data…; Import from hospital
+  disc…; Align photos in Compare. Every DICOM tag with search is in Properties.
+- Done: the fourth theme, Ocean, deep blue with light blue lines, after the wallet's look.
 - Rule for every action that makes or changes a file: the result opens at once where it can be
   seen (the PDF in the reader, the photo, the new folder), kept in a private temporary place,
   with Save as… (folder and name chosen) and Discard; nothing is saved silently beside the
-  original. First: Make PDF from photos, then Compress PDF, Make searchable PDF, Save pages as
-  pictures, Save signed copy, and the other tools that write a file.
+  original. Done for the PDFs Medley makes, a panorama, a video's frame, the pages of a PDF as
+  pictures and Lay on the photo, which is a step of the editor.
 - Rule (the owner's): a copy never overwrites an existing file; there is no rule against saving
   into the file itself, and what the user changes the user may save over it. Every window that changes a file offers Save (into the file itself) and Save as…
   (folder and name chosen), asking first where Settings says so, as the editor's Save does:
   Edit metadata, signing a PDF, Compress PDF, Make searchable PDF, and the rest.
-- Toolbars as icons with a tooltip on hover (half a second, with the keys, such as Grid
-  (Ctrl+1)): the view bar (Grid, List, Table, Large, Preview, Fit, 100%, zoom out and in, Full
-  screen, Slideshow), then the player's bar and the PDF reader's; icons from Lucide (ISC), SVG,
-  one style; the room won holds Rotate, Move to trash, Favorite and Edit.
+- Done: toolbars as icons with a tooltip on hover: the view bar, the video player's, the PDF
+  reader's, the music player's, the canvas of Join images and the map's; icons from Lucide (ISC).
 - Windows: the tests that store Unix paths (/p/a.jpg) are skipped there; write them with
   Windows paths too. Windows and macOS: the three menu tests that expect Linux's system features
   are skipped until those features have their backends.

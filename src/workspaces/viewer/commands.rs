@@ -14,7 +14,7 @@ use super::TextRecognition;
 use super::Translation;
 use super::{
     Choices, Command, Frames, KeyRow, Main, ManualRow, Measure, MenuItem, MenuRows, MenuState,
-    Organizer, Panels, PhotoGrid, PixelInfo, ScanContrast, Split, System, Theme,
+    Organizer, Panels, PhotoGrid, PixelInfo, Playback, ScanContrast, Split, System, Theme,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -211,6 +211,8 @@ struct Situation {
     /// The photo's frames play when asked to, and whether they do now.
     plays: bool,
     playing: bool,
+    /// Videos play here, as FFmpeg is installed.
+    video_plays: bool,
     /// The photo is a grey scan, whether its values are Hounsfield units, which choice of
     /// contrast shows it, and whether dragging turns that.
     scan: bool,
@@ -263,6 +265,7 @@ impl Situation {
             measure: ui.global::<Measure>().get_on(),
             plays: ui.global::<Frames>().get_motion() > 0,
             playing: ui.global::<Frames>().get_playing(),
+            video_plays: ui.global::<Playback>().get_available(),
             scan: contrast.get_available(),
             body: contrast.get_body(),
             hounsfield: contrast.get_hounsfield(),
@@ -286,6 +289,14 @@ impl Situation {
     }
     fn photo(&self) -> bool {
         self.state.has_photo
+    }
+    /// How many files a batch acts on: those marked, else all that show.
+    fn batch(&self) -> i32 {
+        if self.state.marked > 0 {
+            self.state.marked
+        } else {
+            self.state.photos
+        }
     }
     /// What the file chosen is, which names some rows and leaves out those that do not fit it.
     fn file(&self) -> File {
@@ -356,8 +367,15 @@ fn fits(e: &Entry, s: &Situation) -> bool {
         | Command::ConvertOne
         | Command::JoinImages
         | Command::Compare
-        | Command::Clean
-        | Command::CopyImage => file == File::Photo,
+        | Command::Clean => file == File::Photo,
+        // Copy image copies the file of anything but one photo, which has both rows.
+        Command::CopyFile => {
+            file == File::Photo && (s.state.marked < 2 && !s.state.aside || s.state.workspace == 1)
+        }
+        Command::VideoFrame => file == File::Video && s.video_plays,
+        // Of the files the batch acts on, whichever is chosen.
+        Command::BatchTurnVideos => s.state.videos > 0,
+        Command::BatchRotate => s.batch() > s.state.videos,
         // A PDF is read into a searchable copy; other books, tracks and videos have no text to
         // read here.
         Command::RecognizeText => matches!(file, File::Photo | File::Pdf),
@@ -415,6 +433,10 @@ fn video(s: &Situation) -> bool {
 }
 fn viewer_photo(s: &Situation) -> bool {
     s.viewer() && s.photo()
+}
+/// A file that can be copied is chosen: one of the list that shows, or the photo being edited.
+fn copied(s: &Situation) -> bool {
+    listed_photo(s) || with_photo(s) && s.state.workspace == 1
 }
 /// A photo is selected in the list that shows, or full screen: not behind albums, tags, a book
 /// or a track.
@@ -525,6 +547,19 @@ fn title(e: &Entry, row: &Row, s: &Situation) -> SharedString {
     }
     if e.command == Command::RecognizeText && s.file() == File::Pdf {
         return "Make searchable PDF…".into();
+    }
+    if e.command == Command::CopyImage {
+        return match s.file() {
+            // The editor's own photo, whichever others are marked in the list.
+            _ if s.state.workspace == 1 => e.title,
+            _ if s.state.marked > 1 => "Copy files",
+            _ if s.state.aside => "Copy file",
+            File::Photo => e.title,
+            File::Video => "Copy video",
+            File::Track => "Copy track",
+            File::Book | File::Pdf => "Copy book",
+        }
+        .into();
     }
     if s.file() == File::Video {
         match e.command {

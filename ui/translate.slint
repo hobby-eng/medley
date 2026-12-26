@@ -26,10 +26,8 @@ export global Translation {
     callback stop();
     callback translate();
     // The source is a photo's lines read, one a paragraph: Lay on the photo writes each line's
-    // translation over it, in a copy.
+    // translation over it, as an edit of the photo.
     in property <bool> photo;
-    // A copy is being written.
-    in property <bool> laying;
     callback lay-on-photo();
     // Translate online, as Settings chose it: the service by its place in Settings' list, 0 for
     // none, what it needs besides a key, its name and terms, whether it needs a key and the
@@ -129,7 +127,7 @@ export component TranslateDialog inherits Rectangle {
             if !Translation.busy && !Translation.ready && Translation.online: Action { text: "Download"; width: 110px; clicked => { Translation.fetch(); } }
             if !Translation.busy: Action { text: "Translate"; width: 110px; primary: true; available: Translation.ready && Translation.source != "" && Translation.from != Translation.to; clicked => { Translation.translate(); } }
             Rectangle { horizontal-stretch: 1; }
-            if Translation.photo: Action { text: "Lay on the photo"; width: 140px; available: Translation.result != "" && !Translation.busy && !Translation.laying; clicked => { Translation.lay-on-photo(); } }
+            if Translation.photo: Action { text: "Lay on the photo"; width: 140px; available: Translation.result != "" && !Translation.busy; clicked => { Translation.lay-on-photo(); } }
             Action { text: "Copy all"; width: 96px; available: Translation.result != ""; clicked => { words.select-all(); words.copy(); words.clear-selection(); } }
             Action { text: "Close"; width: 90px; clicked => { root.close(); } }
         }

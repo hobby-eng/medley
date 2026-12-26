@@ -9,6 +9,7 @@ mod details;
 mod faces;
 mod frames;
 mod lists;
+mod made;
 mod map;
 mod menus;
 #[cfg(feature = "music")]
@@ -421,6 +422,7 @@ fn check_theme(ui: &Main) -> Outcome {
     for (command, v) in [
         (Command::ThemeLight, 4),
         (Command::ThemeNight, 1),
+        (Command::ThemeOcean, 5),
         (Command::ThemeGraphite, 3),
     ] {
         menus.invoke_open_menu(3);

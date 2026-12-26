@@ -200,9 +200,10 @@ pub(super) const ENTRIES: &[Entry] = &[
              keeping them in ~/.local/share/medley/models. Nothing of the photo leaves the \
              computer. Copy all puts the text on the clipboard, and Save as text… writes it to a \
              new file. Where this Medley translates, Translate… hands the text to Translate, and \
-             On the photo… hands it line by line: once translated there, Lay on the photo writes \
-             each line's translation over the line, in its place and height, on a new copy of \
-             the photo at its full size beside it; the photo stays as it is. For a PDF the row \
+             On the photo… hands it line by line: once translated there, Lay on the photo opens \
+             the photo in the editor with each line's translation written over the line, in its \
+             place and height: Undo takes it back, Save puts it in the photo and Save a copy… \
+             in a new file where you choose. For a PDF the row \
              reads Make searchable PDF…: each page that shows no text yet is drawn at about 300 \
              dots an inch and read, and a copy is made with the lines laid on the pages as text \
              that is not drawn, so the pages look as before while a reader finds, chooses and \
@@ -298,6 +299,18 @@ pub(super) const ENTRIES: &[Entry] = &[
         ..Entry::new(Command::BatchRotate, "Rotate…")
     },
     Entry {
+        enabled: |s| s.viewer() && s.photo(),
+        run: |ui, _| ui.global::<System>().invoke_act(Command::BatchTurnVideos),
+        help: Help::Text(
+            "Tools, Batch actions, Rotate videos… turns the selected videos, else every listed \
+             one, left, right or by 180°: at once where Medley shows them, and into the files \
+             too when that is ticked. An MP4 or MOV changes in place, which turning it back \
+             undoes; an MKV or WebM is written again, and the file as it was goes to the trash. \
+             Select the videos of one orientation by View, Group by, Orientation.",
+        ),
+        ..Entry::new(Command::BatchTurnVideos, "Rotate videos…")
+    },
+    Entry {
         needs: Needs::CHOOSER,
         enabled: |s| {
             // One photo chosen alone is only the one looked at: every listed photo is joined.
@@ -340,7 +353,8 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::Text(
             "Tools, Create panorama… joins 2 to 24 photos taken one after another along a row, \
              the selected ones, else every listed one, in the order they show from left to \
-             right, into one wide JPEG written where you choose. Each photo should overlap the \
+             right, into one wide picture, which shows before it is saved: Save as… writes it \
+             where you choose, as JPEG or PNG, and Discard drops it. Each photo should overlap the \
              next by a sixth or more, better a third. Medley finds how far each photo lies right \
              of and above or below the one before, even when one shot is a little brighter, \
              places each seam in the middle of the overlap and fades it over a narrow band, and \

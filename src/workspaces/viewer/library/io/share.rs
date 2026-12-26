@@ -180,3 +180,18 @@ pub(super) fn to_clipboard(
         )),
     )
 }
+
+/// Puts the files themselves on the clipboard; those gone meanwhile are left out.
+pub(super) fn files_to_clipboard(
+    events: &mpsc::Sender<Event>,
+    paths: &[PathBuf],
+) -> Result<(), String> {
+    let there: Vec<PathBuf> = paths.iter().filter(|path| path.exists()).cloned().collect();
+    let said = match there.as_slice() {
+        [] => return Err("There is no file there any more to copy.".into()),
+        [one] => format!("Copied {}: paste it in a folder.", files::label(one)),
+        many => format!("Copied {} files: paste them in a folder.", many.len()),
+    };
+    platform::clipboard::copy_files(&there)?;
+    send(events, Event::Message(said))
+}

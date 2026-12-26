@@ -585,6 +585,58 @@ pub fn over_lines(
     (laid.len(), left)
 }
 
+/// Lines read on a photo and what is written over each, a step of the photo's edit.
+#[cfg(all(feature = "ocr", feature = "translate"))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Overlay {
+    /// The longer side of the photo as it was read, in whose pixels the areas are.
+    pub read: u32,
+    pub lines: Vec<([u32; 4], String)>,
+    pub fonts: Vec<FontFace>,
+}
+
+#[cfg(all(feature = "ocr", feature = "translate"))]
+impl Overlay {
+    /// How many lines no font here has the letters of, and how many have words at all.
+    pub fn unwritten(&self) -> (usize, usize) {
+        let said: Vec<_> = self
+            .lines
+            .iter()
+            .map(|(_, text)| text.replace('\n', " "))
+            .filter(|text| !text.trim().is_empty())
+            .collect();
+        let left = said
+            .iter()
+            .filter(|text| {
+                !self
+                    .fonts
+                    .iter()
+                    .any(|(font, face)| covers(font, *face, text))
+            })
+            .count();
+        (left, said.len())
+    }
+
+    /// The photo, or a smaller copy of it, with the lines written over it.
+    pub fn draw(&self, image: &DynamicImage) -> DynamicImage {
+        let longest = u64::from(image.width().max(image.height()));
+        let read = u64::from(self.read.max(1));
+        let place = |n: u32| u32::try_from(u64::from(n) * longest / read).unwrap_or(n);
+        let lines: Vec<_> = self
+            .lines
+            .iter()
+            .map(|(area, text)| (area.map(place), text.clone()))
+            .collect();
+        let mut laid = if image.color().has_alpha() {
+            DynamicImage::ImageRgba8(image.to_rgba8())
+        } else {
+            DynamicImage::ImageRgb8(image.to_rgb8())
+        };
+        over_lines(&mut laid, &lines, &self.fonts);
+        laid
+    }
+}
+
 /// Whether the font, as this face of a collection, has a letter for every character of the
 /// text but spaces.
 fn covers(font: &[u8], face: u32, text: &str) -> bool {

@@ -4,7 +4,7 @@
 import { ListView, Slider, LineEdit } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
 import { Picker } from "common/widgets.slint";
-import { Action, Caption, Heading, Rule } from "common/browser.slint";
+import { Action, IconButton, Caption, Heading, Rule } from "common/browser.slint";
 
 // One track of the list.
 export struct TrackRow { title: string, artist: string, album: string, year: string, length: string }
@@ -97,6 +97,8 @@ component TrackLine inherits Rectangle {
 export component MusicPane inherits VerticalLayout {
     HorizontalLayout {
         height: Theme.control-height + 8px;
+        padding-top: 4px;
+        padding-bottom: 4px;
         padding-left: 16px;
         padding-right: 16px;
         spacing: 8px;
@@ -107,6 +109,8 @@ export component MusicPane inherits VerticalLayout {
     }
     HorizontalLayout {
         height: Theme.control-height + 8px;
+        padding-top: 4px;
+        padding-bottom: 4px;
         padding-left: 16px;
         padding-right: 16px;
         spacing: 6px;
@@ -213,12 +217,13 @@ export component MusicPane inherits VerticalLayout {
             Caption { text: Music.now-artist; font-size: 12px; }
         }
         HorizontalLayout {
+            padding-top: 10px;
             spacing: 4px;
             alignment: center;
-            Action { text: "⏮"; compact: true; width: 40px; accessible-role: button; accessible-label: "Previous track"; available: Music.tracks.length > 0; clicked => { Music.previous(); } }
-            Action { text: Music.active && !Music.paused ? "⏸" : "▶"; compact: true; width: 48px; primary: true; accessible-role: button; accessible-label: Music.active && !Music.paused ? "Pause" : "Play"; available: Music.tracks.length > 0 || Music.active; clicked => { Music.toggle(); } }
-            Action { text: "⏭"; compact: true; width: 40px; accessible-role: button; accessible-label: "Next track"; available: Music.tracks.length > 0; clicked => { Music.next(); } }
-            Action { text: "⏹"; compact: true; width: 40px; accessible-role: button; accessible-label: "Stop"; available: Music.active; clicked => { Music.stop(); } }
+            IconButton { icon: @image-url("assets/icons/skip-back.svg"); tip: "Previous track"; available: Music.tracks.length > 0; clicked => { Music.previous(); } }
+            IconButton { icon: Music.active && !Music.paused ? @image-url("assets/icons/pause.svg") : @image-url("assets/icons/play.svg"); tip: Music.active && !Music.paused ? "Pause" : "Play"; primary: true; available: Music.tracks.length > 0 || Music.active; clicked => { Music.toggle(); } }
+            IconButton { icon: @image-url("assets/icons/skip-forward.svg"); tip: "Next track"; available: Music.tracks.length > 0; clicked => { Music.next(); } }
+            IconButton { icon: @image-url("assets/icons/square.svg"); tip: "Stop"; available: Music.active; clicked => { Music.stop(); } }
         }
         HorizontalLayout {
             width: 150px;

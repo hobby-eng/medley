@@ -69,6 +69,10 @@ pub(super) enum Change {
     RemoveStroke(usize),
     /// What the Select tool does with the outline drawn: a step of its own, or a copy.
     Select(Outlined, Use),
+    /// The lines the text reader read on the file, each at its area as read, written over with
+    /// these words in this language.
+    #[cfg(all(feature = "ocr", feature = "translate"))]
+    Lines(Vec<([u32; 4], String)>, String),
     /// Four corners, top left, top right, bottom right and bottom left, in pixels of the edited
     /// photo: the shape inside becomes a straight rectangle.
     Perspective([(u32, u32); 4]),
@@ -666,6 +670,39 @@ impl Session {
                 };
                 self.recipe.push(step)?;
                 self.replay()?;
+            }
+            #[cfg(all(feature = "ocr", feature = "translate"))]
+            Change::Lines(lines, language) => {
+                self.apply_live(true)?;
+                if self.recipe.moved() {
+                    return Err(
+                        "The photo was cut or turned since its text was read; undo that first."
+                            .into(),
+                    );
+                }
+                let (width, height) = self.full();
+                let overlay = text::Overlay {
+                    read: width.max(height).clamp(1, crate::media::ocr::READ_SIDE),
+                    lines,
+                    fonts: super::io::text_fonts(&language)?,
+                };
+                let (left, all) = overlay.unwritten();
+                if left == all {
+                    return Err(
+                        "No font on this computer has the letters of the translation.".into(),
+                    );
+                }
+                self.recipe.push(Step::Lines(Arc::new(overlay)))?;
+                self.replay()?;
+                let mut said = "The translation is written over the text, not saved yet: Save \
+                                puts it in the photo, Save a copy… in a new file."
+                    .to_owned();
+                if left > 0 {
+                    said.push_str(&format!(
+                        " {left} of {all} lines no font on this computer could write stayed."
+                    ));
+                }
+                send(events, Event::Message(said))?;
             }
             Change::Erase(points, width) => {
                 let size = self.recipe.size(self.full());

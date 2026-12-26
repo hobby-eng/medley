@@ -1,0 +1,84 @@
+// A picture Medley made, such as a panorama or a frame of a video, before it is a file: shown to
+// look at, then saved where the person chooses, or dropped.
+import { Theme } from "common/theme.slint";
+import { Seg } from "common/widgets.slint";
+import { Action, Caption, Heading } from "common/browser.slint";
+import { DialogFrame } from "dialogs.slint";
+
+// One picture made, and what the window says of it.
+export struct MadeRow {
+    title: string,
+    // Its size and what else there is to say of it.
+    line: string,
+    // As large as the window shows it; and all of it, which is what is saved.
+    shown: image,
+    whole: image,
+    // The file it was made of, and the name, without its ending, that Save as… offers beside it.
+    source: string,
+    stem: string,
+    // The format it is offered in: PNG, else JPEG.
+    png: bool,
+}
+
+export global MadePicture {
+    // The pictures not saved yet, the one the window shows first: each stays until it is saved or
+    // discarded.
+    in property <[MadeRow]> waiting;
+    // 0 JPEG, 1 PNG.
+    in-out property <int> format;
+    in property <bool> busy;
+    in property <string> status;
+    // Medley was asked to close, and does once no picture waits.
+    in-out property <bool> leaving;
+    callback save();
+    callback discard();
+    // The new file was written.
+    callback saved(string);
+}
+
+export component MadePictureDialog inherits DialogFrame {
+    // The most height the dialog takes: what it says and its buttons stay in view.
+    in property <length> room: 10000px;
+    property <MadeRow> made: MadePicture.waiting[0];
+    property <int> left: MadePicture.waiting.length;
+    // A second click meant for the picture before does not discard the next one.
+    property <bool> settled;
+    changed left => { root.settled = false; }
+    Timer { interval: 600ms; running: !root.settled; triggered => { root.settled = true; } }
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        Heading { text: root.made.title + (root.left > 1 ? " (1 of " + root.left + ")" : ""); height: 28px; }
+        Text { text: root.made.line; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Rectangle {
+            height: Math.max(160px, Math.min(480px, root.room - 260px));
+            background: #000000;
+            border-radius: 4px;
+            clip: true;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: root.made.shown;
+                image-fit: contain;
+                accessible-role: image;
+                accessible-label: root.made.title;
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            height: 32px;
+            Caption { text: "Format"; vertical-alignment: center; }
+            Seg { width: 200px; items: ["JPEG", "PNG"]; current <=> MadePicture.format; }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Text { text: MadePicture.status == "" ? "Not saved yet." : MadePicture.status; color: Theme.text; wrap: word-wrap; }
+        if MadePicture.leaving: Text { text: root.left > 1 ? "Medley closes once these pictures are saved or discarded." : "Medley closes once this picture is saved or discarded."; color: Theme.soft; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            if MadePicture.leaving: Action { text: "Keep Medley open"; clicked => { MadePicture.leaving = false; } }
+            Action { text: "Discard"; available: !MadePicture.busy && root.settled; clicked => { MadePicture.discard(); } }
+            Action { text: "Save as…"; primary: true; available: !MadePicture.busy; clicked => { MadePicture.save(); } }
+        }
+    }
+}

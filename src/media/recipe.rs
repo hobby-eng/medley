@@ -55,6 +55,9 @@ pub enum Step {
     Perspective(Quad),
     /// A line of text laid on the photo.
     Text(std::sync::Arc<TextMark>),
+    /// Lines read on the photo written over in other words, as translated.
+    #[cfg(all(feature = "ocr", feature = "translate"))]
+    Lines(std::sync::Arc<text::Overlay>),
     /// A stroke of the Draw tool.
     Draw(std::sync::Arc<Stroke>),
     /// Strokes drawn earlier, by their step's place, changed or taken away: each drawn in its
@@ -146,6 +149,8 @@ impl Step {
             Step::Straighten(tenths) => edit::straighten(image, *tenths),
             Step::Perspective(quad) => perspective::correct(image, *quad),
             Step::Text(mark) => text::draw(image, mark),
+            #[cfg(all(feature = "ocr", feature = "translate"))]
+            Step::Lines(overlay) => overlay.draw(image),
             Step::Draw(stroke) => draw::draw(image, stroke),
             // The changed strokes are drawn in their own places.
             Step::Restroke(_) => image.clone(),
@@ -246,6 +251,13 @@ impl Recipe {
     /// True when a step can be put back.
     pub fn can_redo(&self) -> bool {
         !self.undone.is_empty()
+    }
+
+    /// Whether a step moved the photo's pixels about, so that places found in the file are
+    /// elsewhere now.
+    #[cfg(all(feature = "ocr", feature = "translate"))]
+    pub fn moved(&self) -> bool {
+        self.steps.iter().any(Step::moves_pixels)
     }
 
     /// The full photo's size after every step.

@@ -1,5 +1,6 @@
 //! View: how the photos show (view, sort, groups, zoom), full screen and the slideshow, the bars
 //! and panels, the filters and the theme.
+use super::super::Playback;
 #[cfg(feature = "medical")]
 use super::ScanContrast;
 use super::keys::{Key, ctrl, ctrl_shift, plain};
@@ -341,16 +342,27 @@ pub(super) const ENTRIES: &[Entry] = &[
             "View, Photos as shows the photos as a grid of thumbnails, a list, a table, a large \
              preview with a filmstrip, or large tiles (Ctrl+1 to Ctrl+5). In the list a \
              video chosen alone plays in its thumbnail after a second, without sound; choosing \
-             another file, or several, stops it. In Preview a video \
-             plays in Medley, with its sound, through FFmpeg where it is installed: Play (or \
-             Space) starts it, Pause holds it, ↺10 and 10↻ (or the arrows) go back or on ten \
-             seconds, a click on the bar goes to that place, the speed button steps through 1×, \
-             1.5×, 2× and 0.5×, the speaker mutes and the bar beside it sets how loud, the \
-             camera keeps the frame shown, whole, as a new PNG beside the video, and Stop ends \
-             it; it stops when another photo is chosen, the view changes or StegoCode opens. Find \
-             photos with this face on a video looks for the face in the frame where it stands.",
+             another file, or several, stops it. In Preview a video plays in Medley, with its \
+             sound, through FFmpeg where it is installed: Play (or Space) starts it, Pause holds \
+             it, the arrows beside them (or on the keyboard) go back or on ten seconds, a click \
+             on the bar goes to that place, the speed button steps through 1×, 1.5×, 2× and \
+             0.5×, the speaker mutes and the bar beside it sets how loud, the camera holds the \
+             video and shows its frame, whole, as a picture to save where you choose, as PNG or \
+             JPEG, and Stop ends the video; it stops when another photo is chosen, the view \
+             changes or StegoCode opens. Find photos with this face on a video looks for the \
+             face in the frame where it stands.",
         ),
         ..Entry::submenu(Command::PhotosAs, "Photos as")
+    },
+    Entry {
+        enabled: super::video,
+        run: |ui, _| ui.global::<Playback>().invoke_snapshot(),
+        help: Help::Text(
+            "A video's menu, Save frame as picture… shows the video's frame, where it plays or \
+             stands, whole, as a picture to look at: Save as… writes it where you choose, as PNG \
+             or JPEG, Discard drops it. The camera under a video in Preview does the same.",
+        ),
+        ..Entry::new(Command::VideoFrame, "Save frame as picture…")
     },
     view!(ViewGrid, "Grid", '1', 2),
     view!(ViewList, "List", '2', 0),
@@ -617,8 +629,8 @@ pub(super) const ENTRIES: &[Entry] = &[
              The wheel zooms and dragging moves every photo together, so the same part of each \
              shows, or each photo on its own with Zoom together off; a double click fits them \
              again, or with Zoom together off the photo clicked. Two photos side by side or one above the other share the room at a line \
-             that drags, and Gap sets the space between photos, down to none. Save view… writes \
-             what shows into a new PNG file on white, at the detail of the photo shown smallest, \
+             that drags, and Gap sets the space between photos, down to none. Save view… makes \
+             a picture of what shows, on white, at the detail of the photo shown smallest, \
              never below the screen's, within 40 megapixels. Difference shows where the second photo \
              differs from the first, brightened, and how much of it changed; a smaller or \
              recompressed copy is scaled to the first photo's size, and a photo of another \
@@ -626,9 +638,9 @@ pub(super) const ENTRIES: &[Entry] = &[
              over the first, turned, sized and moved so that what they show meets, whatever the \
              light: two photos of one place, or two scans of one body. Where Medley finds no \
              way, By 3 points asks for the same three spots in both, clicked in the same order; \
-             a click on a spot takes it away. Save aligned… then writes the second photo as it \
-             lies, of the first one's size, into a new PNG where you choose, and Undo align \
-             goes back; the files stay as they are. Compare works on previews up \
+             a click on a spot takes it away. Save aligned… then makes a picture of the second photo as it \
+             lies, of the first one's size, and Undo align goes back; a picture made shows \
+             first, and Save as… writes it where you choose, as PNG or JPEG; the files stay as they are. Compare works on previews up \
              to 2560 pixels a side. Keys 1 to 4 choose the layout, + and − zoom, 0 fits, ← and \
              → move the slider, Esc goes back.",
         ),
@@ -938,7 +950,8 @@ pub(super) const ENTRIES: &[Entry] = &[
              back, S and I head and feet; they show only where the file says them. The value \
              where the planes meet stands above, and Scan contrast works as over the photo. A \
              double click, or 1 to 4, shows one view alone, X hides the lines, and Esc goes \
-             back. Save this picture… and Save all… ask where a PNG goes. A volume that needs \
+             back. Save this picture… and Save all… show the picture made, to be saved where \
+             you choose. A volume that needs \
              more than 512 MB is shown smaller across its slices. Of several slices at one place, \
              as in a series in time, those that belong with the one chosen show. What is odd \
              about a scan, such as slices missing or at uneven steps, is said below. \
@@ -957,11 +970,13 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         help: Help::Text(
-            "View, Theme chooses the colours: Graphite, Light or Night. Medley remembers it.",
+            "View, Theme chooses the colours: Graphite, Light, Night or Ocean, a deep blue. Medley \
+             remembers it.",
         ),
         ..Entry::submenu(Command::Theme, "Theme")
     },
     theme!(ThemeGraphite, "Graphite", 3),
     theme!(ThemeLight, "Light", 4),
     theme!(ThemeNight, "Night", 1),
+    theme!(ThemeOcean, "Ocean", 5),
 ];

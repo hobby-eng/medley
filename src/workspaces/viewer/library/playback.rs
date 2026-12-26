@@ -8,7 +8,7 @@
 //! stops the video.
 pub(super) mod peek;
 
-use super::{Main, Playback, turning};
+use super::{Main, Playback, made::Made, turning};
 use slint::{ComponentHandle, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
 use std::{
     cell::RefCell,
@@ -24,6 +24,12 @@ use std::{
 
 /// The largest frame played, each way; a video is fitted in, its proportions kept.
 const LARGEST: u32 = 1280;
+
+/// Where in a video its thumbnail is from, in seconds.
+const STILL: f64 = 1.0;
+
+/// What shows over the video while its frame is taken.
+const TAKING: &str = "Taking the frame…";
 
 /// How often the window looks while frames come, and while the video stands.
 const RUNNING: Duration = Duration::from_millis(16);
@@ -109,6 +115,8 @@ struct Player {
     changed: bool,
     /// Where a paused video stands, or where a start under way begins.
     at: f64,
+    /// Where the frame that still shows is from, of a video that ended and stands at its start.
+    over: Option<f64>,
     running: Option<Running>,
     coming: Option<Coming>,
     /// How fast it plays, 1 the video's own pace, and how loud.
@@ -129,6 +137,7 @@ impl Default for Player {
             shape: None,
             changed: false,
             at: 0.0,
+            over: None,
             running: None,
             coming: None,
             speed: 1.0,
@@ -191,7 +200,7 @@ impl Player {
             return;
         };
         self.running = None;
-        self.at = from;
+        self.stand(from);
         let known = self.shape.filter(|_| !self.changed);
         let (speed, largest) = (self.speed, self.largest);
         let loudness = (!self.silent).then(|| self.loudness.clone());
@@ -263,6 +272,11 @@ impl Player {
     /// Whether it plays or is starting to.
     fn going(&self) -> bool {
         self.running.is_some() || self.coming.is_some()
+    }
+
+    /// Puts a video that does not play at `at` seconds.
+    fn stand(&mut self, at: f64) {
+        (self.at, self.over) = (at, None);
     }
 
     /// Stops the video where it stands, to go on from there.
@@ -401,27 +415,48 @@ fn next_speed(now: f64) -> f64 {
     SPEEDS[(at + 1) % SPEEDS.len()]
 }
 
-/// Takes the frame at `at` seconds whole and writes it beside the video as a new PNG named for
-/// the video and the time; says where.
-fn snapshot(video: &std::path::Path, at: f64) -> Result<String, String> {
-    let png = as_shown(video, crate::platform::video::snapshot(video, at)?)?;
-    let folder = video.parent().ok_or("The video has no folder.")?;
-    let stem = video.file_stem().map_or_else(
-        || "video".to_owned(),
-        |stem| stem.to_string_lossy().into_owned(),
-    );
+/// How far before a place that has no frame, as at the end, one is looked for, in seconds.
+const BEFORE: [f64; 8] = [0.0, 0.04, 0.1, 0.2, 0.3, 0.5, 1.0, 2.0];
+
+/// The frame at `at` seconds, or the first that `take` finds shortly before: the last of a video
+/// that is over, or, where a thumbnail was to be, the first of a short one.
+fn frame_at(
+    at: f64,
+    take: impl Fn(f64) -> Result<Vec<u8>, String>,
+) -> Result<(Vec<u8>, f64), String> {
+    let mut refused = None;
+    for back in BEFORE {
+        let at = (at - back).max(0.0);
+        match take(at) {
+            Ok(png) => return Ok((png, at)),
+            Err(error) => refused = refused.or(Some(error)),
+        }
+        if at <= 0.0 {
+            break;
+        }
+    }
+    Err(refused.unwrap_or_default())
+}
+
+/// The frame at `at` seconds whole, named for the video and the time.
+fn snapshot(video: &std::path::Path, at: f64) -> Result<Made, String> {
+    let (png, at) = frame_at(at, |at| crate::platform::video::snapshot(video, at))?;
+    let png = as_shown(video, png)?;
+    let picture = image::load_from_memory(&png).map_err(|error| error.to_string())?;
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "whole seconds"
     )]
     let seconds = at.max(0.0).round() as u64;
-    let name = format!("{stem}-frame-{}m{:02}s", seconds / 60, seconds % 60);
-    let target = crate::files::free_name_in(folder, &name, "png");
-    crate::files::publish_copy(&target, &png, video)?;
-    Ok(format!(
-        "Frame kept beside the video as {}",
-        crate::files::label(&target)
+    let (minutes, seconds) = (seconds / 60, seconds % 60);
+    Ok(Made::new(
+        "Frame of the video",
+        video,
+        &format!("frame-{minutes}m{seconds:02}s"),
+        &picture,
+        true,
+        &format!("{} at {minutes}:{seconds:02}", crate::files::label(video)),
     ))
 }
 
@@ -568,8 +603,10 @@ pub(super) fn wire(ui: &Main, chosen: impl Fn(&Main) -> Option<PathBuf> + 'stati
                             .set_frame(slint::Image::from_rgba8(frame));
                     } else if ended {
                         // At the end the last frame stays, standing at the start for another go.
+                        let over = player.position();
                         player.running = None;
-                        player.at = 0.0;
+                        player.stand(0.0);
+                        player.over = Some(over);
                     }
                 }
             }
@@ -601,6 +638,7 @@ pub(super) fn wire(ui: &Main, chosen: impl Fn(&Main) -> Option<PathBuf> + 'stati
         })
     };
     let playback = ui.global::<Playback>();
+    let framed = chosen.clone();
     {
         let (weak, player, chosen, after) = (ui.as_weak(), player.clone(), chosen, after.clone());
         playback.on_toggle(move || {
@@ -635,7 +673,7 @@ pub(super) fn wire(ui: &Main, chosen: impl Fn(&Main) -> Option<PathBuf> + 'stati
             if player.going() {
                 player.start(at);
             } else {
-                player.at = at;
+                player.stand(at);
             }
             after(&ui, &player);
         });
@@ -656,7 +694,7 @@ pub(super) fn wire(ui: &Main, chosen: impl Fn(&Main) -> Option<PathBuf> + 'stati
             if player.going() {
                 player.start(at);
             } else {
-                player.at = at;
+                player.stand(at);
             }
             after(&ui, &player);
         });
@@ -685,23 +723,44 @@ pub(super) fn wire(ui: &Main, chosen: impl Fn(&Main) -> Option<PathBuf> + 'stati
         });
     }
     {
-        let (weak, player) = (ui.as_weak(), player.clone());
+        let (weak, player, after) = (ui.as_weak(), player.clone(), after.clone());
         playback.on_snapshot(move || {
             let Some(ui) = weak.upgrade() else { return };
-            let player = player.borrow();
-            let Some(video) = player.path.clone() else {
+            // A double click asks for one frame.
+            if ui.global::<Playback>().get_note() == TAKING {
                 return;
+            }
+            let mut player = player.borrow_mut();
+            // It stands while its frame is looked at. One that was not played gives the frame its
+            // thumbnail shows.
+            player.pause();
+            let shown = framed(&ui);
+            let (video, at) = match (player.path.clone(), shown) {
+                (Some(path), shown) if shown.as_ref().is_none_or(|shown| *shown == path) => {
+                    (path, player.over.unwrap_or(player.at))
+                }
+                (_, Some(shown)) => (shown, STILL),
+                (_, None) => return,
             };
-            let at = player.position();
-            ui.set_browser_status("Taking the frame…".into());
+            after(&ui, &player);
+            ui.global::<Playback>().set_note(TAKING.into());
+            ui.set_browser_status(TAKING.into());
             let weak = ui.as_weak();
             let _ = std::thread::Builder::new()
                 .name("viewer-video-frame".into())
                 .spawn(move || {
-                    let said = snapshot(&video, at).unwrap_or_else(|error| error);
+                    let made = snapshot(&video, at);
                     let _ = weak.upgrade_in_event_loop(move |ui| {
-                        ui.global::<Playback>().set_note(said.as_str().into());
-                        ui.set_browser_status(said.into());
+                        let note = made.as_ref().err().cloned().unwrap_or_default();
+                        // Another file chosen since took the note away: it is of the one before.
+                        let playback = ui.global::<Playback>();
+                        if playback.get_note() == TAKING {
+                            playback.set_note(note.as_str().into());
+                        }
+                        match made {
+                            Ok(made) => super::made::show(&ui, made),
+                            Err(_) => ui.set_browser_status(note.into()),
+                        }
                     });
                 });
         });
@@ -760,6 +819,32 @@ pub(super) fn available() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_frame_at_the_end_is_the_last_not_the_first() {
+        // Frames to 9.96 s of a video whose sound goes on to 10.3 s.
+        let take = |at: f64| {
+            if at <= 9.96 {
+                Ok(vec![1])
+            } else {
+                Err("none there".to_owned())
+            }
+        };
+        let (_, at) = frame_at(10.3, take).unwrap();
+        assert!((9.7..=9.96).contains(&at), "{at}");
+        assert_eq!(frame_at(4.0, take).unwrap().1, 4.0);
+        // One shorter than where a thumbnail is from.
+        let short = |at: f64| {
+            if at <= 0.4 {
+                Ok(vec![1])
+            } else {
+                Err("none".into())
+            }
+        };
+        assert_eq!(frame_at(STILL, short).unwrap().1, 0.0);
+        let refused = frame_at(3.0, |at| Err(format!("not at {at}")));
+        assert_eq!(refused, Err("not at 3".into()));
+    }
 
     #[test]
     fn frames_keep_the_video_proportions_within_the_largest() {

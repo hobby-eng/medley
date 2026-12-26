@@ -335,6 +335,10 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             library.show_pdf_pages(&ui);
             return;
         }
+        if command == Command::BatchTurnVideos {
+            library.show_turn_videos(&ui);
+            return;
+        }
         if command == Command::PhotosPdf {
             library.show_photos_pdf(&ui);
             return;
@@ -349,8 +353,23 @@ pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
             }
             return;
         }
+        // In the editor its photo is meant, whichever others are marked in the list.
+        let targets = match &library.selected {
+            Some(photo) if ui.get_workspace() == 1 => vec![photo.clone()],
+            _ => library.targets(),
+        };
         let request = match command {
-            Command::CopyImage => Request::CopyImage(library.selection_id()),
+            // Ctrl+C on the photo shown, with its edits, copies its picture; on anything else, the
+            // files.
+            Command::CopyImage => {
+                let shown = library.selected.as_deref().filter(|it| files::is_photo(it));
+                if shown.is_some_and(|shown| targets == [shown]) {
+                    Request::CopyImage(library.selection_id())
+                } else {
+                    Request::CopyFiles(targets)
+                }
+            }
+            Command::CopyFile => Request::CopyFiles(targets),
             Command::Print => Request::Print(library.selection_id()),
             Command::SplitScans => Request::SplitScans(library.selection_id()),
             Command::EditMetadata => match library.selected.clone() {
@@ -638,7 +657,7 @@ fn wire_views(ui: &Main, state: &Rc<RefCell<Library>>) {
             crate::media::views::Layout::Slider { .. } => paths.into_iter().take(2).collect(),
             _ => paths,
         };
-        ui.set_browser_status("Choose where the view goes…".into());
+        ui.set_browser_status("Drawing the view at its full size…".into());
         let fits = library.aligning.borrow().fits.clone();
         library.send(&ui, Request::SaveView(paths, fits, panes, layout));
     });

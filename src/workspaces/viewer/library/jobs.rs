@@ -21,10 +21,6 @@ enum News {
         allow(dead_code, reason = "drafts open in the reader of books")
     )]
     Open(Draft),
-    #[cfg_attr(
-        not(feature = "medical"),
-        allow(dead_code, reason = "only the window of scans shows more than lines")
-    )]
     Show(Box<dyn FnOnce(&Main) + Send>),
     Done(String),
 }
@@ -58,21 +54,15 @@ impl Report {
     pub(super) fn open(&self, draft: Draft) {
         let _ = self.news.send(News::Open(draft));
     }
-}
 
-impl Report {
     /// Shows in the window what the work found, by `show`.
-    #[cfg_attr(
-        not(feature = "medical"),
-        allow(dead_code, reason = "only the window of scans shows more than lines")
-    )]
     pub(super) fn show(&self, show: impl FnOnce(&Main) + Send + 'static) {
         let _ = self.news.send(News::Show(Box::new(show)));
     }
 }
 
 /// A report for tests, and what it gathered: its lines and the drafts it opened.
-#[cfg(all(test, any(feature = "books", feature = "medical")))]
+#[cfg(test)]
 pub(super) fn gathered() -> (Report, impl Fn() -> Vec<std::path::PathBuf>) {
     let (news, heard) = mpsc::channel();
     let drafts = move || {

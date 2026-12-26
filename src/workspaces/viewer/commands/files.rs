@@ -225,7 +225,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         help: Help::Text(
             "A PDF's menu, Save pages as pictures… saves its pages, all or those named such as \
              1-3, 5, 8-, as JPEG or PNG at 72, 150 or 300 dots an inch, drawn by Poppler, into a \
-             new folder beside the PDF named after it, page-001 and on; the PDF never changes.",
+             new folder named after it where you choose, page-001 and on; the PDF never changes.",
         ),
         ..Entry::new(Command::PdfPages, "Save pages as pictures…")
     },

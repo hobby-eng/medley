@@ -213,7 +213,7 @@ background** works on GNOME and KDE Plasma; Medley copies the photo to
 
 ## Settings
 
-**Tools → Settings…** (**Ctrl+,**) sets the theme (Graphite, Light or Night), the seconds between
+**Tools → Settings…** (**Ctrl+,**) sets the theme (Graphite, Light, Night or Ocean), the seconds between
 slides, whether thumbnails go to the shared cache and the StegoCode key sequence. Medley keeps them in `~/.config/medley/settings.txt`, readable only by your account. The
 cache's files name the photos they show and stay after the photos are gone, also for photos on
 removable or encrypted drives; with the cache off, thumbnails are made anew each time.

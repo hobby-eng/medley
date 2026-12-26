@@ -34,6 +34,7 @@ mod scans;
 use super::{Assistant, ChatLine};
 mod jobs;
 mod lines;
+mod made;
 mod map;
 #[cfg(feature = "medical")]
 mod measuring;
@@ -619,6 +620,13 @@ impl Library {
         self.refresh(ui);
         self.thumbnails.list(self.scan_id(), new);
     }
+    /// Lists a file Medley wrote just now, when the list shows its folder.
+    fn list_new(&mut self, ui: &Main, path: PathBuf) {
+        if self.open_folder.as_deref() == path.parent() {
+            self.add_listed(ui, vec![path]);
+        }
+    }
+
     fn event(&mut self, ui: &Main, event: Event) {
         let selection = self.selection_id();
         match event {
@@ -774,8 +782,7 @@ impl Library {
                 commands::show_histogram(ui, channel, &counts);
             }
             Event::Message(message) => ui.set_browser_status(message.into()),
-            #[cfg(all(feature = "ocr", feature = "translate"))]
-            Event::Laid(g, laid) => self.laid(ui, g, laid),
+            Event::Made(made) => made::show(ui, *made),
             Event::Canvas(opened) => self.open_canvas(ui, opened),
             Event::CanvasSaved(canvas, message) => self.canvas_saved(ui, canvas, &message),
             Event::PrintHere(job, printers, why) => self.offer_print(ui, *job, printers, &why),
@@ -1178,6 +1185,7 @@ pub(super) fn wire(
     #[cfg(feature = "books")]
     shrink::wire(ui, &state);
     pdf_pictures::wire(ui, &state);
+    made::wire(ui, &state);
     aligning::wire(ui, &state);
     #[cfg(feature = "medical")]
     patient::wire(ui, &state);

@@ -2,7 +2,7 @@
 import { Slider } from "std-widgets.slint";
 import { Theme } from "common/theme.slint";
 import { Seg } from "common/widgets.slint";
-import { Action, Caption, Heading, IconButton, Rule } from "common/browser.slint";
+import { Action, Caption, Heading, IconButton, Rule, TipText } from "common/browser.slint";
 import { MenuButton } from "common/menus.slint";
 import { ContrastLayer, ScanContrast } from "common/frames.slint";
 
@@ -80,18 +80,7 @@ component Tool inherits TouchArea {
         background: root.has-hover ? #ffffff30 : transparent;
         Image { width: 16px; height: 16px; source: root.icon; colorize: #ffffff; }
     }
-    Timer { interval: 500ms; running: root.has-hover; triggered => { tip-popup.show(); } }
-    changed has-hover => { if !self.has-hover { tip-popup.close(); } }
-    tip-popup := PopupWindow {
-        x: root.width - 190px;
-        y: root.height;
-        width: 190px;
-        close-policy: no-auto-close;
-        Rectangle {
-            background: Theme.raise; border-radius: 4px; border-width: 1px; border-color: Theme.edge;
-            HorizontalLayout { padding: 6px; Text { text: root.tip; color: Theme.text; font-size: 12px; horizontal-alignment: center; } }
-        }
-    }
+    Tooltip { TipText { text: root.tip; } }
 }
 
 // A letter on the side of the body it names, readable over the picture.

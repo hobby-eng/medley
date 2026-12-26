@@ -124,7 +124,9 @@ Also shown as: Redo; Reset edits.
 
 Edit menu, a photo's menu · keys `Ctrl+C`
 
-Edit or a photo's menu, Copy image (Ctrl+C) puts the photo itself on the clipboard, with the edits made in the editor, so that other programs can paste it. Copy file path (Ctrl+Shift+C) copies its path instead.
+Edit or a photo's menu, Copy image (Ctrl+C) puts the photo itself on the clipboard, with the edits made in the editor, so that other programs can paste it; Copy file puts the file there instead, to paste it in a folder. For a video, a track, a book or several files chosen, Ctrl+C copies the files, and the row reads Copy video, Copy track, Copy book or Copy files. Copy file path (Ctrl+Shift+C) copies the path as text.
+
+Also shown as: Copy file.
 
 ### Copy file path
 
@@ -178,7 +180,7 @@ Edit or a photo's menu, Edit metadata… changes a JPEG's or PNG's description, 
 
 View menu
 
-View, Photos as shows the photos as a grid of thumbnails, a list, a table, a large preview with a filmstrip, or large tiles (Ctrl+1 to Ctrl+5). In the list a video chosen alone plays in its thumbnail after a second, without sound; choosing another file, or several, stops it. In Preview a video plays in Medley, with its sound, through FFmpeg where it is installed: Play (or Space) starts it, Pause holds it, ↺10 and 10↻ (or the arrows) go back or on ten seconds, a click on the bar goes to that place, the speed button steps through 1×, 1.5×, 2× and 0.5×, the speaker mutes and the bar beside it sets how loud, the camera keeps the frame shown, whole, as a new PNG beside the video, and Stop ends it; it stops when another photo is chosen, the view changes or StegoCode opens. Find photos with this face on a video looks for the face in the frame where it stands.
+View, Photos as shows the photos as a grid of thumbnails, a list, a table, a large preview with a filmstrip, or large tiles (Ctrl+1 to Ctrl+5). In the list a video chosen alone plays in its thumbnail after a second, without sound; choosing another file, or several, stops it. In Preview a video plays in Medley, with its sound, through FFmpeg where it is installed: Play (or Space) starts it, Pause holds it, the arrows beside them (or on the keyboard) go back or on ten seconds, a click on the bar goes to that place, the speed button steps through 1×, 1.5×, 2× and 0.5×, the speaker mutes and the bar beside it sets how loud, the camera holds the video and shows its frame, whole, as a picture to save where you choose, as PNG or JPEG, and Stop ends the video; it stops when another photo is chosen, the view changes or StegoCode opens. Find photos with this face on a video looks for the face in the frame where it stands.
 
 Also shown as: Grid; List; Table; Preview; Large.
 
@@ -236,7 +238,7 @@ View, Slideshow (F5) shows the photos one after another on the whole screen, wit
 
 View menu, a photo's menu
 
-View or a photo's menu, Compare shows the selected photos, up to four. With one the other side is empty: a click in the strip of the folder below, or Choose from another folder…, picks what it is compared with; Add photo… brings the strip back for a third and a fourth, and × takes a photo out. They stand side by side, one above the other or, for the first two, under a slider or as their difference. The wheel zooms and dragging moves every photo together, so the same part of each shows, or each photo on its own with Zoom together off; a double click fits them again, or with Zoom together off the photo clicked. Two photos side by side or one above the other share the room at a line that drags, and Gap sets the space between photos, down to none. Save view… writes what shows into a new PNG file on white, at the detail of the photo shown smallest, never below the screen's, within 40 megapixels. Difference shows where the second photo differs from the first, brightened, and how much of it changed; a smaller or recompressed copy is scaled to the first photo's size, and a photo of another shape is stretched to it, which the line below says. Align lays the other photos over the first, turned, sized and moved so that what they show meets, whatever the light: two photos of one place, or two scans of one body. Where Medley finds no way, By 3 points asks for the same three spots in both, clicked in the same order; a click on a spot takes it away. Save aligned… then writes the second photo as it lies, of the first one's size, into a new PNG where you choose, and Undo align goes back; the files stay as they are. Compare works on previews up to 2560 pixels a side. Keys 1 to 4 choose the layout, + and − zoom, 0 fits, ← and → move the slider, Esc goes back.
+View or a photo's menu, Compare shows the selected photos, up to four. With one the other side is empty: a click in the strip of the folder below, or Choose from another folder…, picks what it is compared with; Add photo… brings the strip back for a third and a fourth, and × takes a photo out. They stand side by side, one above the other or, for the first two, under a slider or as their difference. The wheel zooms and dragging moves every photo together, so the same part of each shows, or each photo on its own with Zoom together off; a double click fits them again, or with Zoom together off the photo clicked. Two photos side by side or one above the other share the room at a line that drags, and Gap sets the space between photos, down to none. Save view… makes a picture of what shows, on white, at the detail of the photo shown smallest, never below the screen's, within 40 megapixels. Difference shows where the second photo differs from the first, brightened, and how much of it changed; a smaller or recompressed copy is scaled to the first photo's size, and a photo of another shape is stretched to it, which the line below says. Align lays the other photos over the first, turned, sized and moved so that what they show meets, whatever the light: two photos of one place, or two scans of one body. Where Medley finds no way, By 3 points asks for the same three spots in both, clicked in the same order; a click on a spot takes it away. Save aligned… then makes a picture of the second photo as it lies, of the first one's size, and Undo align goes back; a picture made shows first, and Save as… writes it where you choose, as PNG or JPEG; the files stay as they are. Compare works on previews up to 2560 pixels a side. Keys 1 to 4 choose the layout, + and − zoom, 0 fits, ← and → move the slider, Esc goes back.
 
 ### Previous frame
 
@@ -264,7 +266,7 @@ Also shown as: As the file says; Whole range; Bone; Lung; Brain; Soft tissue; Tu
 
 View menu
 
-View, Three planes (and the cube over the photo) cuts a scan of many slices from below, from the front and from the side: a NIfTI, NRRD or MetaImage volume, a DICOM file whose frames lie in the body, or the files of a DICOM series in the folder of the one chosen, put in order by the places they name. The planes meet at one place: click or drag in a view to move it, and turn the wheel, or press the arrow up or down or Page Up or Page Down, to go through the slices of a view. One slice shows a single one; Brightest (MIP), Darkest and Average bring together what lies within the thickness set beside them. Seen through looks at the whole scan the same way from any side: drag it, or press Space to turn it round and round. The letters are the patient's sides: R and L right and left, A and P front and back, S and I head and feet; they show only where the file says them. The value where the planes meet stands above, and Scan contrast works as over the photo. A double click, or 1 to 4, shows one view alone, X hides the lines, and Esc goes back. Save this picture… and Save all… ask where a PNG goes. A volume that needs more than 512 MB is shown smaller across its slices. Of several slices at one place, as in a series in time, those that belong with the one chosen show. What is odd about a scan, such as slices missing or at uneven steps, is said below. Medley is a viewer, not a medical device: do not use it for diagnosis.
+View, Three planes (and the cube over the photo) cuts a scan of many slices from below, from the front and from the side: a NIfTI, NRRD or MetaImage volume, a DICOM file whose frames lie in the body, or the files of a DICOM series in the folder of the one chosen, put in order by the places they name. The planes meet at one place: click or drag in a view to move it, and turn the wheel, or press the arrow up or down or Page Up or Page Down, to go through the slices of a view. One slice shows a single one; Brightest (MIP), Darkest and Average bring together what lies within the thickness set beside them. Seen through looks at the whole scan the same way from any side: drag it, or press Space to turn it round and round. The letters are the patient's sides: R and L right and left, A and P front and back, S and I head and feet; they show only where the file says them. The value where the planes meet stands above, and Scan contrast works as over the photo. A double click, or 1 to 4, shows one view alone, X hides the lines, and Esc goes back. Save this picture… and Save all… show the picture made, to be saved where you choose. A volume that needs more than 512 MB is shown smaller across its slices. Of several slices at one place, as in a series in time, those that belong with the one chosen show. What is odd about a scan, such as slices missing or at uneven steps, is said below. Medley is a viewer, not a medical device: do not use it for diagnosis.
 
 ### Grid
 
@@ -340,9 +342,9 @@ View, Clear filters empties the search field and every filter of the filter bar.
 
 View menu
 
-View, Theme chooses the colours: Graphite, Light or Night. Medley remembers it.
+View, Theme chooses the colours: Graphite, Light, Night or Ocean, a deep blue. Medley remembers it.
 
-Also shown as: Graphite; Light; Night.
+Also shown as: Graphite; Light; Night; Ocean.
 
 ## Library
 
@@ -376,7 +378,7 @@ Library, Go to, Music (Alt+8) lists the music of the open folder, or of another 
 
 Go to submenu · keys `Alt+9`
 
-Library, Go to, Books (Alt+9) lists the PDF, DjVu, comic (CBZ, CBR) and EPUB books of the open folder, or of another folder, and reads one: a double click opens it where reading stopped. The arrow keys and Page Up and Down turn the pages; Bookmark marks the page, and a note can be added to it. Places, bookmarks and notes stay in books.txt beside the albums (by default ~/.local/share/medley) for this account, never in the book, and Export notes… writes them to a new text file. In an EPUB or FB2 the text can be chosen with the mouse; a right click opens the reader's menu: Reading (Chapter, a chapter that scrolls; Pages, screens that fit the reader with no scrolling, turned by the arrow keys, Page Up and Down, Space, the wheel or a click on a side; or Continuous, the book as one scroll, the chapters before and after read in as the one read changes; kept for each book), Copy, Copy as quote (with the author, title and page), Search in the book, Search the web, Look up in Wiktionary and Translate in the browser (in a build that may go online, in the browser, only on a click; the person's language is the one looked up in and translated into), Translate… (the text chosen or the page, in Translate… on this computer, from the book's language), Highlight in yellow, green, blue or pink, Add note… on the text chosen (both kept with the bookmarks, listed beside the page, where a click chooses the text again, and written by Export notes…), Read aloud from there (through Speech Dispatcher, where installed, in the book's language; Voice… chooses among the voices of its synthesizers, RHVoice's sounding most natural, and the speed, kept in Settings), Bookmark or remove the bookmark, Select the page, Go to page…, Contents… (as the book names its chapters), Find… (Ctrl+F, forward and back through the pages), the text's size and a theme (Medley, light, sepia or dark), and Full screen. Sign page… opens your signatures (Image, Signature…) to choose one, or the pad to draw one, and lays it on the page of a PDF shown as a pen writes it: drag it where it belongs and any corner to make it larger or smaller; Signatures…, or Edit… in its right-click menu, changes it or puts another in its place, Remove (also in that menu) or Delete takes it away; then Save signed copy makes the signed PDF, the signature added at the end so every byte of the book stays, and it opens in the reader to look at, not saved yet: Save puts it in the place of the book (which goes to the trash), Save as… where you choose, Discard drops it. A digital signature made before shows the document as changed since; an encrypted, damaged or certified PDF is refused. On Linux, PDF pages are drawn by Poppler, DjVu by DjVuLibre and CBR archives read by unrar, where installed.
+Library, Go to, Books (Alt+9) lists the PDF, DjVu, comic (CBZ, CBR) and EPUB books of the open folder, or of another folder, and reads one: a double click opens it where reading stopped. The arrow keys and Page Up and Down turn the pages; Bookmark marks the page, and a note can be added to it. Places, bookmarks and notes stay in books.txt beside the albums (by default ~/.local/share/medley) for this account, never in the book, and Export notes… writes them to a new text file. In an EPUB or FB2 the text can be chosen with the mouse; a right click opens the reader's menu: Reading (Chapter, a chapter that scrolls; Pages, screens that fit the reader with no scrolling, turned by the arrow keys, Page Up and Down, Space, the wheel or a click on a side; or Continuous, the book as one scroll, the chapters before and after read in as the one read changes; kept for each book), Copy, Copy as quote (with the author, title and page), Search in the book, Search the web, Look up in Wiktionary and Translate in the browser (in a build that may go online, in the browser, only on a click; the person's language is the one looked up in and translated into), Translate… (the text chosen or the page, in Translate… on this computer, from the book's language), Highlight in yellow, green, blue or pink, Add note… on the text chosen (both kept with the bookmarks, listed beside the page, where a click chooses the text again, and written by Export notes…), Read aloud from there (through Speech Dispatcher, where installed, in the book's language; Voice… chooses among the voices of its synthesizers, RHVoice's sounding most natural, and the speed, kept in Settings), Bookmark or remove the bookmark, Select the page, Go to page…, Contents… (as the book names its chapters), Find… (Ctrl+F, forward and back through the pages), the text's size and a theme (Medley, light, sepia or dark), and Full screen. Sign page… opens your signatures (Image, Signature…) to choose one, or the pad to draw one, and lays it on the page of a PDF shown as a pen writes it: drag it where it belongs and any corner to make it larger or smaller; Signatures…, or Edit… in its right-click menu, changes it or puts another in its place, Remove (also in that menu) or Delete takes it away; then Sign makes the signed PDF, the signature added at the end so every byte of the book stays, and it opens in the reader to look at, not saved yet: Save puts it in the place of the book (which goes to the trash), Save as… where you choose, Discard drops it. A digital signature made before shows the document as changed since; an encrypted, damaged or certified PDF is refused. On Linux, PDF pages are drawn by Poppler, DjVu by DjVuLibre and CBR archives read by unrar, where installed.
 
 ### New album…
 
@@ -592,6 +594,12 @@ Batch actions submenu
 
 Tools, Batch actions, Rename… renames the selected photos, else every listed one, by a pattern with {name}, {n}, {date} and {folder}, after a preview of every new name; no file is ever replaced.
 
+### Rotate videos…
+
+Batch actions submenu
+
+Tools, Batch actions, Rotate videos… turns the selected videos, else every listed one, left, right or by 180°: at once where Medley shows them, and into the files too when that is ticked. An MP4 or MOV changes in place, which turning it back undoes; an MKV or WebM is written again, and the file as it was goes to the trash. Select the videos of one orientation by View, Group by, Orientation.
+
 ### Clean metadata… (Batch actions submenu)
 
 Batch actions submenu · Linux, with the file chooser
@@ -628,13 +636,13 @@ Tools or a photo's menu, Join images… lays two to 64 photos, the selected ones
 
 Tools menu · Linux, with the file chooser
 
-Tools, Create panorama… joins 2 to 24 photos taken one after another along a row, the selected ones, else every listed one, in the order they show from left to right, into one wide JPEG written where you choose. Each photo should overlap the next by a sixth or more, better a third. Medley finds how far each photo lies right of and above or below the one before, even when one shot is a little brighter, places each seam in the middle of the overlap and fades it over a narrow band, and keeps the strip all photos share, made smaller where needed to stay within 32 megapixels. It only shifts the photos: shots turned or tilted between them, or taken close up with a wide lens, may not line up, and the message names the pairs that matched poorly.
+Tools, Create panorama… joins 2 to 24 photos taken one after another along a row, the selected ones, else every listed one, in the order they show from left to right, into one wide picture, which shows before it is saved: Save as… writes it where you choose, as JPEG or PNG, and Discard drops it. Each photo should overlap the next by a sixth or more, better a third. Medley finds how far each photo lies right of and above or below the one before, even when one shot is a little brighter, places each seam in the middle of the overlap and fades it over a narrow band, and keeps the strip all photos share, made smaller where needed to stay within 32 megapixels. It only shifts the photos: shots turned or tilted between them, or taken close up with a wide lens, may not line up, and the message names the pairs that matched poorly.
 
 ### Recognize text…
 
 Tools menu
 
-Tools, Recognize text… reads the text of the selected photo on this computer, in English, German, French, Italian, Spanish, Chinese and Russian, with PaddleOCR's models (Apache-2.0), which it fetches on a click the first time and checks before keeping them in ~/.local/share/medley/models. Nothing of the photo leaves the computer. Copy all puts the text on the clipboard, and Save as text… writes it to a new file. Where this Medley translates, Translate… hands the text to Translate, and On the photo… hands it line by line: once translated there, Lay on the photo writes each line's translation over the line, in its place and height, on a new copy of the photo at its full size beside it; the photo stays as it is. For a PDF the row reads Make searchable PDF…: each page that shows no text yet is drawn at about 300 dots an inch and read, and a copy is made with the lines laid on the pages as text that is not drawn, so the pages look as before while a reader finds, chooses and copies the text; every byte of the book stays. The copy opens in the reader to look at, not saved yet: Save puts it in the place of the PDF (which goes to the trash), Save as… where you choose, Discard drops it. An encrypted, damaged or certified PDF is refused.
+Tools, Recognize text… reads the text of the selected photo on this computer, in English, German, French, Italian, Spanish, Chinese and Russian, with PaddleOCR's models (Apache-2.0), which it fetches on a click the first time and checks before keeping them in ~/.local/share/medley/models. Nothing of the photo leaves the computer. Copy all puts the text on the clipboard, and Save as text… writes it to a new file. Where this Medley translates, Translate… hands the text to Translate, and On the photo… hands it line by line: once translated there, Lay on the photo opens the photo in the editor with each line's translation written over the line, in its place and height: Undo takes it back, Save puts it in the photo and Save a copy… in a new file where you choose. For a PDF the row reads Make searchable PDF…: each page that shows no text yet is drawn at about 300 dots an inch and read, and a copy is made with the lines laid on the pages as text that is not drawn, so the pages look as before while a reader finds, chooses and copies the text; every byte of the book stays. The copy opens in the reader to look at, not saved yet: Save puts it in the place of the PDF (which goes to the trash), Save as… where you choose, Discard drops it. An encrypted, damaged or certified PDF is refused.
 
 ### Translate…
 
@@ -742,6 +750,12 @@ Help, About Medley shows the version and the licence, with a button that copies 
 
 ## A photo's menu
 
+### Save frame as picture…
+
+A photo's menu
+
+A video's menu, Save frame as picture… shows the video's frame, where it plays or stands, whole, as a picture to look at: Save as… writes it where you choose, as PNG or JPEG, Discard drops it. The camera under a video in Preview does the same.
+
 ### Add to favorites
 
 A photo's menu · keys `.`
@@ -776,7 +790,7 @@ A PDF's menu, Compress PDF… makes a smaller copy, which opens in the reader to
 
 A photo's menu
 
-A PDF's menu, Save pages as pictures… saves its pages, all or those named such as 1-3, 5, 8-, as JPEG or PNG at 72, 150 or 300 dots an inch, drawn by Poppler, into a new folder beside the PDF named after it, page-001 and on; the PDF never changes.
+A PDF's menu, Save pages as pictures… saves its pages, all or those named such as 1-3, 5, 8-, as JPEG or PNG at 72, 150 or 300 dots an inch, drawn by Poppler, into a new folder named after it where you choose, page-001 and on; the PDF never changes.
 
 ### Make PDF from photos…
 

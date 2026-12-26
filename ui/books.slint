@@ -7,7 +7,7 @@ import { Theme } from "common/theme.slint";
 import { Typing } from "common/typing.slint";
 import { Swatch } from "common/colour.slint";
 import { Picker } from "common/widgets.slint";
-import { Action, Caption, Heading, Rule } from "common/browser.slint";
+import { Action, IconButton, Caption, Heading, Rule } from "common/browser.slint";
 
 // One book of the list; `place` says where reading goes on.
 export struct BookRow { name: string, kind: string, place: string }
@@ -230,6 +230,8 @@ export component BooksPane inherits VerticalLayout {
         vertical-stretch: 1;
         HorizontalLayout {
             height: Theme.control-height + 8px;
+            padding-top: 4px;
+            padding-bottom: 4px;
             padding-left: 16px;
             padding-right: 16px;
             spacing: 8px;
@@ -577,12 +579,14 @@ export component BooksPane inherits VerticalLayout {
         VerticalLayout {
         HorizontalLayout {
             height: Theme.control-height + 8px;
+            padding-top: 4px;
+            padding-bottom: 4px;
             padding-left: 12px;
             padding-right: 12px;
             spacing: 6px;
             Action { text: "← Books"; compact: true; focus-on-click: false; clicked => { Books.back(); } }
             Caption { text: Books.title; horizontal-stretch: 1; min-width: 40px; font-size: 12px; }
-            Action { text: "◀"; compact: true; focus-on-click: false; width: 36px; accessible-role: button; accessible-label: "Previous page"; available: Books.page > 1; clicked => { Books.go(Books.page - 1); } }
+            IconButton { icon: @image-url("assets/icons/chevron-left.svg"); tip: "Previous page"; available: Books.page > 1; clicked => { Books.go(Books.page - 1); } }
             page-field := LineEdit {
                 width: 64px;
                 text <=> Books.page-entry;
@@ -591,14 +595,14 @@ export component BooksPane inherits VerticalLayout {
                 accepted => { Books.go(Books.page-entry.to-float()); }
             }
             Caption { text: "of " + Books.pages; width: 56px; }
-            Action { text: "▶"; compact: true; focus-on-click: false; width: 36px; accessible-role: button; accessible-label: "Next page"; available: Books.page < Books.pages; clicked => { Books.go(Books.page + 1); } }
+            IconButton { icon: @image-url("assets/icons/chevron-right.svg"); tip: "Next page"; available: Books.page < Books.pages; clicked => { Books.go(Books.page + 1); } }
             // While a signature is placed its own buttons take their room.
-            if !Books.signing: Action { text: "Bookmark"; compact: true; focus-on-click: false; clicked => { Books.bookmark(); } }
-            if !Books.signing: Action { text: "Export notes…"; compact: true; focus-on-click: false; clicked => { Books.export-notes(); } }
-            if Books.can-sign && !Books.signing && Books.draft == "": Action { text: "Sign page…"; compact: true; focus-on-click: false; clicked => { Books.sign-page(); } }
+            if !Books.signing: IconButton { icon: @image-url("assets/icons/bookmark.svg"); tip: Books.bookmarked ? "Remove the bookmark" : "Bookmark this page"; active: Books.bookmarked; clicked => { if Books.bookmarked { Books.unbookmark(); } else { Books.bookmark(); } } }
+            if !Books.signing: IconButton { icon: @image-url("assets/icons/download.svg"); tip: "Export notes…"; clicked => { Books.export-notes(); } }
+            if Books.can-sign && !Books.signing && Books.draft == "": IconButton { icon: @image-url("assets/icons/pencil.svg"); tip: "Sign page…"; clicked => { Books.sign-page(); } }
             if Books.signing: Action { text: "Signatures…"; compact: true; focus-on-click: false; clicked => { Books.sign-page(); } }
             if Books.signing: Action { text: "Remove"; compact: true; focus-on-click: false; clicked => { Books.signing = false; } }
-            if Books.signing: Action { text: "Save signed copy"; primary: true; compact: true; focus-on-click: false; available: !Books.saving; clicked => { Books.save-signed(); } }
+            if Books.signing: Action { text: "Sign"; primary: true; compact: true; focus-on-click: false; available: !Books.saving; clicked => { Books.save-signed(); } }
         }
         Rule {}
         // A PDF Medley made, not saved yet: Save, Save as… or Discard.
@@ -616,6 +620,8 @@ export component BooksPane inherits VerticalLayout {
         // Find: the text looked for through the book's pages, forward or back.
         if Books.finding && Books.is-text: HorizontalLayout {
             height: Theme.control-height + 8px;
+            padding-top: 4px;
+            padding-bottom: 4px;
             padding-left: 12px;
             padding-right: 12px;
             spacing: 6px;
@@ -637,9 +643,9 @@ export component BooksPane inherits VerticalLayout {
                 changed asked => { self.focus(); }
                 accepted => { Books.find(true, words.anchor-position-byte-offset, words.cursor-position-byte-offset); }
             }
-            Action { text: "Previous"; compact: true; focus-on-click: false; available: Books.find-text != ""; clicked => { Books.find(false, words.anchor-position-byte-offset, words.cursor-position-byte-offset); } }
-            Action { text: "Next"; compact: true; focus-on-click: false; available: Books.find-text != ""; clicked => { Books.find(true, words.anchor-position-byte-offset, words.cursor-position-byte-offset); } }
-            Action { text: "×"; compact: true; focus-on-click: false; width: 32px; accessible-role: button; accessible-label: "Close find"; clicked => { Books.finding = false; reader.focus(); } }
+            IconButton { icon: @image-url("assets/icons/chevron-up.svg"); tip: "Find the one before"; available: Books.find-text != ""; clicked => { Books.find(false, words.anchor-position-byte-offset, words.cursor-position-byte-offset); } }
+            IconButton { icon: @image-url("assets/icons/chevron-down.svg"); tip: "Find the next"; available: Books.find-text != ""; clicked => { Books.find(true, words.anchor-position-byte-offset, words.cursor-position-byte-offset); } }
+            IconButton { icon: @image-url("assets/icons/x.svg"); tip: "Close find"; clicked => { Books.finding = false; reader.focus(); } }
         }
         HorizontalLayout {
             vertical-stretch: 1;

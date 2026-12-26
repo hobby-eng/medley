@@ -1,4 +1,4 @@
-//! The photo itself on the system clipboard, through `arboard`: the X11 clipboard on Linux, the
+//! The photo itself, or files, on the system clipboard, through `arboard`: the X11 clipboard on Linux, the
 //! Windows clipboard and the macOS pasteboard. Under Wayland the image reaches Wayland programs
 //! only where the compositor shares the X11 clipboard with them, as GNOME and KDE Plasma do;
 //! `arboard`'s own Wayland support is not built in. Text keeps going through Slint's clipboard.
@@ -9,7 +9,7 @@
 //! after Medley exits. Only the public photo, with the editor's edits, is copied. Nothing is
 //! copied while StegoCode is open, since the viewer windows are hidden then.
 use image::DynamicImage;
-use std::{borrow::Cow, cell::RefCell};
+use std::{borrow::Cow, cell::RefCell, path::PathBuf};
 
 thread_local! {
     /// One clipboard handle per thread that copies, kept so that the image stays served.
@@ -26,19 +26,29 @@ pub fn copy_image(image: &DynamicImage) -> Result<(), String> {
         height: height as usize,
         bytes: Cow::Owned(pixels.into_raw()),
     };
+    with("image", |clipboard| clipboard.set_image(data))
+}
+
+/// Puts these files on the clipboard, as a file manager's Copy does: pasted in a folder they are
+/// copied there.
+pub fn copy_files(paths: &[PathBuf]) -> Result<(), String> {
+    with("files", |clipboard| clipboard.set().file_list(paths))
+}
+
+/// Has the clipboard take `what` by `copy`, or says that it did not.
+fn with(
+    what: &str,
+    copy: impl FnOnce(&mut arboard::Clipboard) -> Result<(), arboard::Error>,
+) -> Result<(), String> {
+    let refused = |error: arboard::Error| format!("The clipboard did not take the {what}: {error}");
     CLIPBOARD.with(|held| {
         let mut held = held.borrow_mut();
         let mut clipboard = match held.take() {
             Some(clipboard) => clipboard,
-            None => arboard::Clipboard::new().map_err(|e| unavailable(&e))?,
+            None => arboard::Clipboard::new().map_err(refused)?,
         };
-        let copied = clipboard.set_image(data).map_err(|e| unavailable(&e));
+        let copied = copy(&mut clipboard).map_err(refused);
         *held = Some(clipboard);
         copied
     })
-}
-
-/// What the status line says when the system clipboard refuses.
-fn unavailable(error: &arboard::Error) -> String {
-    format!("The clipboard did not take the image: {error}")
 }

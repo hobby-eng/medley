@@ -7,7 +7,7 @@ use std::path::PathBuf;
 /// The preferences Medley keeps.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
-    /// 3 Graphite, 4 Light, 1 Night.
+    /// 3 Graphite, 4 Light, 1 Night, 5 Ocean.
     pub theme: i32,
     /// Photo details shows its further details (the camera's settings, the file's structure);
     /// they fold away otherwise.
@@ -225,7 +225,7 @@ impl Settings {
             let value = value.trim();
             match key.trim() {
                 "theme" => {
-                    if let Ok(theme @ (1 | 3 | 4)) = value.parse() {
+                    if let Ok(theme @ (1 | 3 | 4 | 5)) = value.parse() {
                         settings.theme = theme;
                     }
                 }

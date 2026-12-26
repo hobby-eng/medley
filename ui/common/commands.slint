@@ -2,12 +2,12 @@
 // registry (src/workspaces/viewer/commands.rs) holds each one's title, places, keys, rules and
 // action; `Main.run` hands a command to it.
 export enum Command {
-    open-folder, open-photo, add-photos, save-copy, rename, copy-path, exit,
+    open-folder, open-photo, add-photos, save-copy, rename, copy-path, copy-file, exit,
     undo, redo, reset-edits, edit-photo, edit-tags, find, settings,
     view-grid, view-list, view-table, view-preview, view-large,
     sort-name, sort-date, sort-size, sort-format, group-none, group-month, group-folder,
     zoom-fit, zoom-actual, zoom-in, zoom-out, full-screen, slideshow,
-    toggle-folders, toggle-details, toggle-menu, theme-graphite, theme-light, theme-night,
+    toggle-folders, toggle-details, toggle-menu, theme-graphite, theme-light, theme-night, theme-ocean,
     rotate-left, rotate-right, rotate-half, flip-horizontal, flip-vertical,
     crop, resize, colours, saturation, gamma, sharpen, auto-level, red-eye,
     filter-mono, filter-sepia, filter-warm, filter-cool, filter-negative, convert-one, convert-all,
@@ -56,7 +56,7 @@ export enum Command {
     cut-out, draw, add-text, add-watermark, add-signature, signature, batch, open-hex, pixel-info, measure,
     arrange-collections, join-images, panorama, recognize-text, translate, assistant, plugins,
     file-associations, manual, support, report-bug, check-updates, find-face, face-models, batch-resize,
-    batch-rotate, batch-clean, batch-watermark, split-view, drawing,
+    batch-rotate, batch-turn-videos, video-frame, batch-clean, batch-watermark, split-view, drawing,
     // Copies of scans that do not say whose they are.
     without-patient, batch-without-patient, import-disc,
     // The second gallery of Split view: the main side's photos go across to it.

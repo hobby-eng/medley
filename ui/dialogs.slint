@@ -588,9 +588,9 @@ export component SettingsDialog inherits DialogFrame {
         Heading { text: "Settings"; height: 28px; }
         Caption { text: "Theme"; height: 16px; font-size: 11px; }
         Seg {
-            items: ["Graphite", "Light", "Night"];
-            current: root.theme == 4 ? 1 : root.theme == 1 ? 2 : 0;
-            changed => { root.theme = self.current == 1 ? 4 : self.current == 2 ? 1 : 3; }
+            items: ["Graphite", "Light", "Night", "Ocean"];
+            current: root.theme == 4 ? 1 : root.theme == 1 ? 2 : root.theme == 5 ? 3 : 0;
+            changed => { root.theme = self.current == 1 ? 4 : self.current == 2 ? 1 : self.current == 3 ? 5 : 3; }
         }
         Caption { text: "Slideshow"; height: 16px; font-size: 11px; }
         HorizontalLayout { spacing: 12px; height: 32px;
@@ -1462,6 +1462,34 @@ export component CompressPdfDialog inherits DialogFrame {
     }
 }
 
+// Batch actions, Rotate videos…: how the videos chosen turn, and whether the files do too.
+export global TurnVideos {
+    in property <int> videos;
+    // 0 left, 1 by 180°, 2 right.
+    in-out property <int> way: 2;
+    in-out property <bool> write;
+    // By this many quarters clockwise, and into the files.
+    callback turn(int, bool);
+}
+
+export component TurnVideosDialog inherits DialogFrame {
+    callback close();
+    VerticalLayout { padding: 20px; spacing: 12px;
+        Heading { text: "Rotate videos"; height: 28px; }
+        Text { text: TurnVideos.videos == 0 ? "No videos are listed." : TurnVideos.videos == 1 ? "1 video turns." : TurnVideos.videos + " videos turn."; color: Theme.soft; wrap: word-wrap; }
+        HorizontalLayout { height: 32px;
+            Seg { width: 300px; items: ["Left", "By 180°", "Right"]; current <=> TurnVideos.way; }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        CheckBox { text: "Save the turn into the files"; checked <=> TurnVideos.write; }
+        Text { text: TurnVideos.write ? "The pictures and sound stay as they are. An MP4 or MOV changes in place, and turning it back undoes that; an MKV or WebM is written again, and the file as it was goes to the trash." : "Medley shows them turned from now on; Save puts the turn into the files later."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        HorizontalLayout { spacing: 8px; alignment: end;
+            Action { text: "Cancel"; clicked => { root.close(); } }
+            Action { text: "Rotate"; primary: true; available: TurnVideos.videos > 0; clicked => { TurnVideos.turn(TurnVideos.way == 0 ? 3 : TurnVideos.way == 1 ? 2 : 1, TurnVideos.write); root.close(); } }
+        }
+    }
+}
+
 // Save pages as pictures…: the PDF's pages, which to save, in what format and how sharp.
 export global PdfPages {
     in property <string> name;
@@ -1494,11 +1522,11 @@ export component PdfPagesDialog inherits DialogFrame {
             Seg { width: 200px; items: ["72", "150", "300"]; current <=> PdfPages.sharpness; }
             Rectangle { horizontal-stretch: 1; }
         }
-        Text { text: "72 suits a screen, 150 a document to read, 300 printing. The pictures go into a new folder beside the PDF, named after it; the PDF itself never changes."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Text { text: "72 suits a screen, 150 a document to read, 300 printing. You choose where they go: one page becomes a picture, several a new folder named after the PDF."; color: Theme.soft; wrap: word-wrap; font-size: 12px; }
         if PdfPages.status != "": Text { text: PdfPages.status; color: Theme.text; wrap: word-wrap; }
         HorizontalLayout { spacing: 8px; alignment: end;
             Action { text: "Close"; clicked => { PdfPages.stop(); root.close(); } }
-            if !PdfPages.busy: Action { text: "Save"; primary: true; clicked => { PdfPages.start(); } }
+            if !PdfPages.busy: Action { text: "Save as…"; primary: true; clicked => { PdfPages.start(); } }
             if PdfPages.busy: Action { text: "Stop"; clicked => { PdfPages.stop(); } }
         }
     }

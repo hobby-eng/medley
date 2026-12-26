@@ -3,6 +3,8 @@
 pub(super) mod compare;
 mod convert;
 pub(super) use convert::CanvasOpened;
+#[cfg(all(feature = "ocr", feature = "translate"))]
+pub(super) use convert::text_fonts;
 mod details;
 mod duplicates;
 #[cfg(feature = "faces")]
@@ -16,6 +18,7 @@ pub(super) mod scan;
 mod share;
 pub(super) mod thumbnails;
 pub(super) mod turning;
+use super::made::Made;
 use super::session::{Change, SaveRequest, Session, Status};
 use crate::albums;
 use crate::files;
@@ -132,10 +135,6 @@ pub(super) enum Request {
         Vec<crate::medical::drawing::Drawn>,
         Option<String>,
     ),
-    /// Save a picture made of the file at this path, its name ending in this word, where the
-    /// person chooses.
-    #[cfg(feature = "medical")]
-    SavePicture(PathBuf, &'static str, Box<image::DynamicImage>),
     /// Look for the programs, phones and folders Send to offers.
     FindTargets,
     /// Hand these photos to a target of Send to.
@@ -146,6 +145,8 @@ pub(super) enum Request {
     Background(PathBuf),
     /// Put the selected photo, with its edits, on the clipboard.
     CopyImage(u64),
+    /// Put these files themselves on the clipboard, to be pasted in a folder.
+    CopyFiles(Vec<PathBuf>),
     /// Put the part of the photo inside the Select tool's outline on the clipboard.
     CopySelection(u64, super::session::Outlined),
     /// Print the selected photo, with its edits, through the desktop's print dialog.
@@ -178,12 +179,8 @@ pub(super) enum Request {
         Option<PathBuf>,
         Arc<std::sync::atomic::AtomicBool>,
     ),
-    /// Stitch these photos, left to right, into a panorama written where the person chooses.
+    /// Stitch these photos, left to right, into a panorama, which the window then shows.
     Panorama(Vec<PathBuf>),
-    /// A copy of the photo with these lines, each at its area as the text reader read it,
-    /// written over the text there.
-    #[cfg(all(feature = "ocr", feature = "translate"))]
-    LayText(u64, PathBuf, Vec<([u32; 4], String)>, String),
     /// Read these photos for comparison `g` and find where the second differs from the first;
     /// the counter moving past `g` stops it.
     Compare(
@@ -250,6 +247,34 @@ fn face_frame(video: &std::path::Path, at: f64) -> Result<PathBuf, String> {
     let path = folder.join(format!("frame-{stamp}.png"));
     files::owner::replace(&path, &png, files::owner::Flush::Synced)?;
     Ok(path)
+}
+
+/// Makes a picture on a thread of its own, so the photos keep showing meanwhile, which then shows
+/// to be saved; `work` may say how far it is.
+fn make(
+    events: &mpsc::Sender<Event>,
+    work: impl FnOnce(&dyn Fn(String)) -> Result<Made, String> + Send + 'static,
+) -> Result<(), String> {
+    let events = events.clone();
+    std::thread::Builder::new()
+        .name("viewer-make".into())
+        .spawn(move || {
+            thumbnails::wait_while_held();
+            let said = |text: String| {
+                let _ = send(&events, Event::Message(text));
+            };
+            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&said)))
+                .unwrap_or_else(|_| Err("These photos broke the work.".into()));
+            let _ = send(
+                &events,
+                match made {
+                    Ok(made) => Event::Made(Box::new(made)),
+                    Err(error) => Event::Message(error),
+                },
+            );
+        })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// How long a disk that takes nothing is waited for as Medley closes.
@@ -522,9 +547,8 @@ pub(super) enum Event {
     /// The labels the sidecars of these photos hold after a change, and how it went.
     Labelled(Vec<Labelled>, String),
     Listed(u64, Vec<PathBuf>),
-    /// The copy Lay on the photo wrote during scan `g`, with what to say, or why there is none.
-    #[cfg(all(feature = "ocr", feature = "translate"))]
-    Laid(u64, Result<(String, PathBuf), String>),
+    /// A picture was made that is no file yet: the window shows it and offers to save it.
+    Made(Box<Made>),
     /// The files a drop gathered, with their sizes, and how many stayed out: files Medley does
     /// not open, could not read, or past the most one drop takes.
     Gathered(Vec<crate::albums::Link>, usize),
@@ -934,11 +958,9 @@ impl Worker {
                     return Err("Another frame shows by now; save the measurements again.".into());
                 }
                 let picture = session.measured(&figures, note.as_deref())?;
-                convert::save_picture(&events, session.path().to_path_buf(), "measured", picture)?;
-            }
-            #[cfg(feature = "medical")]
-            Request::SavePicture(source, suffix, picture) => {
-                convert::save_picture(&self.events, source, suffix, *picture)?;
+                let source = session.path();
+                let made = Made::new("Measured photo", source, "measured", &picture, true, "");
+                send(&events, Event::Made(Box::new(made)))?;
             }
             Request::FindTargets => share::find_targets(&self.events)?,
             Request::Send(target, photos) => share::to_target(&self.events, target, photos)?,
@@ -950,6 +972,10 @@ impl Worker {
             }
             Request::SaveColours(colours, folder) => {
                 super::pixels::save_colours(&self.events, &colours, &folder)?;
+            }
+            Request::CopyFiles(paths) => {
+                thumbnails::wait_while_held();
+                share::files_to_clipboard(&self.events, &paths)?;
             }
             Request::CopyImage(g) => {
                 let events = self.events.clone();
@@ -1032,41 +1058,13 @@ impl Worker {
                 scan::scan(&self.events, id, settings, folder, stop)?;
             }
             Request::Panorama(paths) => {
-                let events = self.events.clone();
-                std::thread::Builder::new()
-                    .name("viewer-panorama".into())
-                    .spawn(move || {
-                        let said = |text: String| {
-                            let _ = send(&events, Event::Message(text));
-                        };
-                        let message = convert::panorama(&paths, &said).unwrap_or_else(|e| e);
-                        let _ = send(&events, Event::Message(message));
-                    })
-                    .map_err(|e| e.to_string())?;
-            }
-            #[cfg(all(feature = "ocr", feature = "translate"))]
-            Request::LayText(g, path, lines, language) => {
-                let events = self.events.clone();
-                let started = std::thread::Builder::new()
-                    .name("viewer-lay-text".into())
-                    .spawn(move || {
-                        // A panic still answers, so that Lay on the photo is offered again.
-                        let laid = std::panic::catch_unwind(|| {
-                            convert::laid_text(&path, &lines, &language)
-                        })
-                        .unwrap_or_else(|_| Err("Writing the translation broke off.".into()));
-                        let _ = send(&events, Event::Laid(g, laid));
-                    });
-                // A thread that would not start still answers, so Lay is offered again.
-                if let Err(error) = started {
-                    send(&self.events, Event::Laid(g, Err(error.to_string())))?;
-                }
+                make(&self.events, move |said| convert::panorama(&paths, said))?;
             }
             Request::Compare(g, paths, how, current) => {
                 compare::start(&self.events, g, paths, how, current);
             }
             Request::SaveAligned(first, second, fit) => {
-                convert::save_aligned(&self.events, first, second, fit)?;
+                make(&self.events, move |_| convert::aligned(first, second, &fit))?;
             }
             Request::ChooseCompare(g) => {
                 let events = self.events.clone();
@@ -1080,15 +1078,9 @@ impl Worker {
                     .map_err(|e| format!("The file chooser could not start: {e}"))?;
             }
             Request::SaveView(paths, fits, panes, layout) => {
-                let events = self.events.clone();
-                std::thread::Builder::new()
-                    .name("viewer-save-view".into())
-                    .spawn(move || {
-                        let message =
-                            convert::save_view(&paths, &fits, &panes, layout).unwrap_or_else(|e| e);
-                        let _ = send(&events, Event::Message(message));
-                    })
-                    .map_err(|e| e.to_string())?;
+                make(&self.events, move |_| {
+                    convert::view(&paths, &fits, &panes, layout)
+                })?;
             }
             Request::Print(g) => {
                 let events = self.events.clone();

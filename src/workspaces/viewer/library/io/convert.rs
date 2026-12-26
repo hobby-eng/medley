@@ -5,7 +5,7 @@ use super::{AtomicU64, Event, Ordering, decode_bytes, mpsc, send};
 use crate::files;
 use crate::media::align::{self, Fit};
 use crate::media::clean::{self, Choice};
-use crate::workspaces::viewer::library::{export, session::SaveRequest};
+use crate::workspaces::viewer::library::{export, made::Made, session::SaveRequest};
 use std::path::{Path, PathBuf};
 
 /// Asks for a folder, then writes one new file per photo. Stops when another folder opens.
@@ -227,16 +227,15 @@ fn convert_one(path: &Path, folder: &Path, request: &SaveRequest) -> Result<(), 
     publish(&target, &encoded, path)
 }
 
-/// Writes Compare's view of `paths`, each photo in its pane as it shows, laid out as `layout`
-/// says, into a new PNG file where the person chooses. The sizes come from the headers first,
-/// and each photo is then decoded as its pane is drawn, so only one photo and the view are in
-/// memory.
-pub(super) fn save_view(
+/// Compare's view of `paths`, each photo in its pane as it shows, laid out as `layout` says. The
+/// sizes come from the headers first, and each photo is then decoded as its pane is drawn, so
+/// only one photo and the view are in memory.
+pub(super) fn view(
     paths: &[PathBuf],
     fits: &[Option<Fit>],
     panes: &[crate::media::views::Pane],
     layout: crate::media::views::Layout,
-) -> Result<String, String> {
+) -> Result<Made, String> {
     let first = paths.first().ok_or("Compare shows no photos.")?;
     let own = sizes_of(paths)?;
     // A photo laid over the first takes its size.
@@ -244,10 +243,6 @@ pub(super) fn save_view(
     let sizes: Vec<_> = (0..own.len())
         .map(|i| if fit(i).is_some() { own[0] } else { own[i] })
         .collect();
-    let suggested = files::free_name(first, "compared", "png");
-    let Some(target) = files::choose_new("png", &suggested)? else {
-        return Ok("Save view cancelled; nothing was written.".into());
-    };
     let view = crate::media::views::render(&sizes, panes, layout, |i| {
         let photo = decoded(&paths[i], own[i], "saving the view")?;
         Ok(match fit(i) {
@@ -255,99 +250,39 @@ pub(super) fn save_view(
             None => photo,
         })
     })?;
-    let (width, height) = view.dimensions();
-    publish(&target, &encoded_sheet(view, false)?, first)?;
-    Ok(format!(
-        "Saved the view as {}, {width} × {height} px.",
-        files::label(&target)
+    let view = image::DynamicImage::ImageRgba8(view);
+    Ok(Made::new(
+        "Compared photos",
+        first,
+        "compared",
+        &view,
+        true,
+        "",
     ))
 }
 
-/// Lays the photo `second` over `first`, of its size, and asks where the picture goes.
-pub(super) fn save_aligned(
-    events: &std::sync::mpsc::Sender<super::Event>,
-    first: PathBuf,
-    second: PathBuf,
-    fit: Fit,
-) -> Result<(), String> {
-    let events = events.clone();
-    std::thread::Builder::new()
-        .name("viewer-save-aligned".into())
-        .spawn(move || {
-            let saved = || -> Result<(), String> {
-                super::thumbnails::wait_while_held();
-                let sizes = sizes_of(&[first, second.clone()])?;
-                let photo = decoded(&second, sizes[1], "being aligned")?;
-                let over = align::laid(&photo, &fit, sizes[0]);
-                drop(photo);
-                save_picture(&events, second, "aligned", over.into())
-            };
-            if let Err(error) = saved() {
-                let _ = super::send(&events, super::Event::Message(error));
-            }
-        })
-        .map(|_| ())
-        .map_err(|e| e.to_string())
-}
-
-/// A copy of the photo at its full size with `lines`, whose areas are in the pixels of the
-/// photo as the text reader read it, written over the text they stand for, as a new PNG beside
-/// the photo; the photo stays as it is. Returns what to say and the copy.
-#[cfg(all(feature = "ocr", feature = "translate"))]
-pub(super) fn laid_text(
-    path: &Path,
-    lines: &[([u32; 4], String)],
-    language: &str,
-) -> Result<(String, std::path::PathBuf), String> {
-    super::thumbnails::wait_while_held();
-    let photo = super::read_upright(path, u32::MAX)?;
-    // The reader read the photo at READ_SIDE at most; its areas grow back to the full size.
-    let longest = photo.width().max(photo.height());
-    let read = longest.clamp(1, crate::media::ocr::READ_SIDE);
-    let grow =
-        |n: u32| u32::try_from(u64::from(n) * u64::from(longest) / u64::from(read)).unwrap_or(n);
-    let lines: Vec<([u32; 4], String)> = lines
-        .iter()
-        .map(|([x, y, w, h], text)| ([grow(*x), grow(*y), grow(*w), grow(*h)], text.clone()))
-        .collect();
-    let mut laid = image::DynamicImage::ImageRgb8(photo);
-    // The fonts are files too, read once StegoCode is closed.
-    super::thumbnails::wait_while_held();
-    let (written, left) = crate::media::text::over_lines(&mut laid, &lines, &text_fonts(language)?);
-    // No line written: no copy that only repeats the photo.
-    if written == 0 {
-        return Err(
-            "No font on this computer has the letters of the translation; nothing was written."
-                .into(),
-        );
-    }
-    let target = files::free_name(path, "translated", "png");
-    // Written as it is, three channels, without a four-channel copy of a large photo.
-    let mut bytes = std::io::Cursor::new(Vec::new());
-    laid.write_to(&mut bytes, image::ImageFormat::Png)
-        .map_err(|e| e.to_string())?;
-    drop(laid);
-    publish(&target, bytes.get_ref(), path)?;
-    let mut said = format!(
-        "Wrote the translation over {}'s text as {}.",
-        files::label(path),
-        files::label(&target)
-    );
-    if left > 0 {
-        said.push_str(&format!(
-            " {} no font on this computer could write stayed as {}.",
-            if left == 1 { "One line" } else { "Lines" },
-            if left == 1 { "it was" } else { "they were" }
-        ));
-    }
-    Ok((said, target))
+/// The photo `second` laid over `first`, of its size.
+pub(super) fn aligned(first: PathBuf, second: PathBuf, fit: &Fit) -> Result<Made, String> {
+    let sizes = sizes_of(&[first, second.clone()])?;
+    let photo = decoded(&second, sizes[1], "being aligned")?;
+    let over = align::laid(&photo, fit, sizes[0]).into();
+    Ok(Made::new(
+        "Aligned photo",
+        &second,
+        "aligned",
+        &over,
+        true,
+        "",
+    ))
 }
 
 /// The fonts a translation into `language` is written in: the one the system chooses for that
 /// language, which for Chinese, Japanese or Korean has their letters, then the usual
 /// sans-serif.
 #[cfg(all(feature = "ocr", feature = "translate"))]
-fn text_fonts(language: &str) -> Result<Vec<crate::media::text::FontFace>, String> {
+pub(in super::super) fn text_fonts(
+    language: &str,
+) -> Result<Vec<crate::media::text::FontFace>, String> {
     let mut fonts: Vec<_> = crate::platform::fonts::for_language(language)
         .into_iter()
         .collect();
@@ -360,41 +295,6 @@ fn text_fonts(language: &str) -> Result<Vec<crate::media::text::FontFace>, Strin
 fn publish(target: &Path, bytes: &[u8], source: &Path) -> Result<(), String> {
     super::thumbnails::wait_while_held();
     files::publish_copy(target, bytes, source)
-}
-
-/// Asks where a picture made of the file `source` goes, suggesting a name beside it that ends
-/// in `suffix`, and writes it there as a PNG, on a thread of its own, so the photos keep
-/// showing meanwhile.
-pub(super) fn save_picture(
-    events: &std::sync::mpsc::Sender<super::Event>,
-    source: PathBuf,
-    suffix: &'static str,
-    picture: image::DynamicImage,
-) -> Result<(), String> {
-    let events = events.clone();
-    std::thread::Builder::new()
-        .name("viewer-save-picture".into())
-        .spawn(move || {
-            let saved = || -> Result<String, String> {
-                super::thumbnails::wait_while_held();
-                let suggested = files::free_name(&source, suffix, "png");
-                let Some(target) = files::choose_new("png", &suggested)? else {
-                    return Ok("The picture was not saved.".into());
-                };
-                let mut bytes = std::io::Cursor::new(Vec::new());
-                picture
-                    .write_to(&mut bytes, image::ImageFormat::Png)
-                    .map_err(|e| e.to_string())?;
-                publish(&target, bytes.get_ref(), &source)?;
-                Ok(format!("Saved the picture as {}.", target.display()))
-            };
-            let _ = super::send(
-                &events,
-                super::Event::Message(saved().unwrap_or_else(|error| error)),
-            );
-        })
-        .map(|_| ())
-        .map_err(|e| e.to_string())
 }
 
 /// A photo's bytes, read once StegoCode is closed.
@@ -511,21 +411,16 @@ pub(super) fn save_canvas(
     ))
 }
 
-/// Stitches the photos, in order from left to right, into one panorama and writes it as a new
-/// JPEG where the person chooses. Each photo is brought to the common height as it is read, so
-/// the full photos are never all in memory; `said` hears how the work goes.
-pub(super) fn panorama(paths: &[PathBuf], said: &dyn Fn(String)) -> Result<String, String> {
+/// Stitches the photos, in order from left to right, into one panorama. Each photo is brought
+/// to the common height as it is read, so the full photos are never all in memory; `said` hears
+/// how the work goes.
+pub(super) fn panorama(paths: &[PathBuf], said: &dyn Fn(String)) -> Result<Made, String> {
     use crate::media::panorama;
     if !(2..=panorama::MOST).contains(&paths.len()) {
         return Err(format!("A panorama takes 2 to {} photos.", panorama::MOST));
     }
     let sizes = sizes_of(paths)?;
     let height = panorama::common_height(&sizes);
-    let first = &paths[0];
-    let suggested = files::free_name(first, "panorama", "jpg");
-    let Some(target) = files::choose_new("jpg", &suggested)? else {
-        return Ok("Create panorama cancelled; nothing was written.".into());
-    };
     let mut photos = Vec::with_capacity(paths.len());
     for (n, (path, &size)) in paths.iter().zip(&sizes).enumerate() {
         said(format!("Reading photo {} of {}…", n + 1, paths.len()));
@@ -533,14 +428,6 @@ pub(super) fn panorama(paths: &[PathBuf], said: &dyn Fn(String)) -> Result<Strin
         photos.push(panorama::Photo::new(&image, height));
     }
     let (stitched, steps) = panorama::stitch(photos, said)?;
-    said("Saving the panorama…".into());
-    let rgb = image::DynamicImage::ImageRgba8(stitched).to_rgb8();
-    let (width, height) = rgb.dimensions();
-    let mut bytes = std::io::Cursor::new(Vec::new());
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 92)
-        .encode_image(&rgb)
-        .map_err(|e| e.to_string())?;
-    publish(&target, bytes.get_ref(), first)?;
     // A seam where the photos matched poorly may show.
     let poor: Vec<String> = steps
         .iter()
@@ -548,19 +435,21 @@ pub(super) fn panorama(paths: &[PathBuf], said: &dyn Fn(String)) -> Result<Strin
         .filter(|(_, step)| step.difference > panorama::GOOD)
         .map(|(i, _)| format!("{} and {}", i + 1, i + 2))
         .collect();
-    let made = format!(
-        "Saved the panorama of {} photos as {}, {width} × {height} px.",
-        paths.len(),
-        files::label(&target)
-    );
-    Ok(if poor.is_empty() {
-        made
-    } else {
-        format!(
-            "{made} Photos {} matched poorly; turned or tilted shots may not line up there.",
+    let mut note = format!("{} photos", paths.len());
+    if !poor.is_empty() {
+        note.push_str(&format!(
+            ". Photos {} matched poorly; turned or tilted shots may not line up there.",
             poor.join(", ")
-        )
-    })
+        ));
+    }
+    Ok(Made::new(
+        "Panorama",
+        &paths[0],
+        "panorama",
+        &image::DynamicImage::ImageRgba8(stitched),
+        false,
+        &note,
+    ))
 }
 
 #[cfg(test)]

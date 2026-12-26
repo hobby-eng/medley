@@ -45,11 +45,12 @@ fn recognize_text_reads_the_selected_photo() -> Outcome {
             "{}",
             recognition.get_status()
         );
-        // On the photo…: the lines go to Translate one a paragraph; Lay on the photo writes a
-        // copy with what Translate gives in their place.
+        // On the photo…: the lines go to Translate one a paragraph; Lay on the photo opens the
+        // photo in the editor with what Translate gives in their place, and writes no file.
         #[cfg(feature = "translate")]
         {
             use super::super::Translation;
+            let before = listed(&base)?;
             recognition.invoke_translate_photo();
             let translation = ui.global::<Translation>();
             assert!(translation.get_photo());
@@ -59,21 +60,26 @@ fn recognize_text_reads_the_selected_photo() -> Outcome {
             );
             translation.set_result("Text works\n\nGreetings from Munich\n\nHello, world".into());
             translation.invoke_lay_on_photo();
-            let copy = base.join("note-translated.png");
-            wait(&ui, "the copy with the translation", |_| copy.is_file())?;
-            let laid = image::open(&copy)?;
-            let page = image::open(&photo)?;
-            assert_eq!((laid.width(), laid.height()), (page.width(), page.height()));
-            assert_ne!(
-                laid.to_rgba8(),
-                page.to_rgba8(),
-                "the lines are written over"
-            );
+            assert_eq!(ui.get_workspace(), 1, "the editor shows the result");
+            wait(&ui, "the translation as an edit", |ui| {
+                ui.get_edit_steps() == 1
+            })?;
+            assert_eq!(listed(&base)?, before, "nothing is written");
         }
         Ok(())
     })();
     std::fs::remove_dir_all(&base)?;
     result
+}
+
+/// The names in a folder, in their order.
+#[cfg(feature = "translate")]
+fn listed(folder: &std::path::Path) -> std::io::Result<Vec<std::ffi::OsString>> {
+    let mut names = std::fs::read_dir(folder)?
+        .map(|entry| entry.map(|entry| entry.file_name()))
+        .collect::<Result<Vec<_>, _>>()?;
+    names.sort();
+    Ok(names)
 }
 
 /// A white page with three printed lines, drawn by the editor's Add text at the top, the
