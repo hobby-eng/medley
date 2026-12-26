@@ -167,7 +167,10 @@ photos…** finds it again by its name and size in a folder you choose.
 **Edit photo…** (**Ctrl+E**) opens the editor. Its tools crop with free or fixed aspect ratios,
 turn and mirror, resize, adjust brightness, contrast, saturation, gamma and sharpening with a live
 preview, apply black and white, sepia, warm, cool and negative filters, remove red eye and stretch
-the levels. Every change is a step: **Ctrl+Z** and **Ctrl+Y** take steps back and forward, and
+the levels. **Image → Select → Remove background** finds the subject with a model on your computer,
+fetched the first time on a click; what goes is tinted red, an outline drawn on the photo adds a
+part or takes one away, and the rest is then cut out, blurred or hidden under squares. Every change
+is a step: **Ctrl+Z** and **Ctrl+Y** take steps back and forward, and
 **Show original** compares with the file as it is.
 
 Edits change the original only on **Save**, which first moves the original to the desktop's trash,

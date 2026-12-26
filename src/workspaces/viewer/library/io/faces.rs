@@ -159,61 +159,17 @@ fn loaded(models: &mut Option<Models>) -> Result<&Models, String> {
         .ok_or_else(|| "The face models did not load.".to_owned())
 }
 
-#[cfg(feature = "network")]
 fn fetch(stop: &AtomicBool, events: &mpsc::Sender<Event>) -> Result<(), String> {
     let folder = faces::model_folder().ok_or("There is no folder for the face models.")?;
-    owner::folder(&folder)?;
-    // Parts a download left when Medley stopped in the middle.
-    if let Ok(entries) = std::fs::read_dir(&folder) {
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if name.starts_with(".medley-") && name.ends_with(".part") {
-                let _ = std::fs::remove_file(entry.path());
-            }
-        }
-    }
-    for model in &faces::MODELS {
-        let into = folder.join(model.file);
-        if std::fs::metadata(&into).is_ok_and(|m| m.len() == model.size)
-            && std::fs::read(&into).is_ok_and(|bytes| faces::sha256_hex(&bytes) == model.sha256)
-        {
-            continue;
-        }
-        let wanted = crate::network::Wanted {
-            address: model.address,
-            size: model.size,
-            sha256: model.sha256,
-        };
-        let mut shown = 0;
-        crate::network::fetch(&wanted, &into, stop, |received| {
-            // A line each megabyte is enough.
-            if received / 1_048_576 != shown {
-                shown = received / 1_048_576;
-                let _ = send(
-                    events,
-                    Event::Faces(Said::Fetching {
-                        line: format!(
-                            "{}: {} of {} MB…",
-                            model.name,
-                            received / 1_048_576,
-                            model.size.div_ceil(1_048_576)
-                        ),
-                        done: None,
-                    }),
-                );
-            }
-        })?;
-    }
-    Ok(())
-}
-
-#[cfg(not(feature = "network"))]
-fn fetch(_: &AtomicBool, _: &mpsc::Sender<Event>) -> Result<(), String> {
-    Err(
-        "This Medley was built without going online: put the face models in the folder by hand."
-            .into(),
-    )
+    crate::media::models::fetch(&folder, &faces::MODELS, stop, |model, here, all| {
+        let _ = send(
+            events,
+            Event::Faces(Said::Fetching {
+                line: format!("{}: {here} of {all} MB…", model.name),
+                done: None,
+            }),
+        );
+    })
 }
 
 /// The people the faces make, people with the most photos first. A photo counts once per person.

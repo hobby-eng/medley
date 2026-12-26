@@ -4,7 +4,7 @@
 //!
 //! The models are files in `$XDG_DATA_HOME/medley/models`, fetched on a click (see
 //! [`MODELS`]) and checked by SHA-256 each time they load, so a changed file never runs.
-pub use super::models::{ModelFile, model_folder, sha256_hex};
+pub use super::models::{ModelFile, model_folder};
 use image::RgbImage;
 use rten::Model;
 use rten_tensor::NdTensor;
@@ -65,12 +65,7 @@ pub struct Face {
 /// Whether both model files are in their folder with their sizes; their hashes are checked when
 /// they load.
 pub fn models_present() -> bool {
-    model_folder().is_some_and(|folder| {
-        MODELS.iter().all(|m| {
-            std::fs::metadata(folder.join(m.file))
-                .is_ok_and(|meta| meta.is_file() && meta.len() == m.size)
-        })
-    })
+    model_folder().is_some_and(|folder| MODELS.iter().all(|m| m.present(&folder)))
 }
 
 /// The models, loaded.
@@ -83,16 +78,9 @@ impl Models {
     /// Loads both models from `folder`, refusing a file whose bytes are not the expected ones.
     pub fn load(folder: &Path) -> Result<Self, String> {
         let read = |m: &ModelFile| -> Result<Model, String> {
-            let path = folder.join(m.file);
-            let bytes = std::fs::read(&path).map_err(|_| {
+            let bytes = m.read(folder, || {
                 "The face models are not there yet: Tools → Face models… gets them.".to_owned()
             })?;
-            if sha256_hex(&bytes) != m.sha256 {
-                return Err(format!(
-                    "{} is not the expected file; get the face models again.",
-                    m.file
-                ));
-            }
             Model::load(bytes).map_err(|e| format!("{}: {e}", m.name))
         };
         Ok(Self {
@@ -438,10 +426,6 @@ mod tests {
             );
             assert_eq!(m.sha256.len(), 64);
         }
-        assert_eq!(
-            sha256_hex(b"abc"),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
     }
 
     /// Runs the models on photos named by `MEDLEY_FACE_PHOTOS` (same person first two, another

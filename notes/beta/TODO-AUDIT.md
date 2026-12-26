@@ -8,7 +8,7 @@ Status words: DONE, PARTLY (what is missing is named), NOT DONE, EXCLUDED (owner
 against it, or the owner said the item was not asked), N/A (a rule or a process note with no
 feature to build). Research questions that were answered count as DONE.
 
-Paths are relative to the repository root `/home/sergio/Documents/bip_tools/medley`.
+Paths are relative to the repository root.
 `cmd/` means `src/workspaces/viewer/commands/`, `lib/` means `src/workspaces/viewer/library/`.
 
 ## Viewer and menus (1–8)
@@ -94,7 +94,7 @@ These are "only on request"; none was named by the owner except 38, 39, 45.
 | 44   | Zoom helpers: keep zoom between photos, hold key for 100 %, navigator | NOT DONE | only on request; no navigator in `ui/`                                                                       |
 | 45   | Slideshow settings                                                    | DONE     | FEATURES "Slideshow"                                                                                         |
 | 46   | Set as wallpaper; copy image to clipboard                             | DONE     | FEATURES "Set as desktop background", "Copy image"                                                           |
-| 47   | Blur or pixelate an area                                              | NOT DONE | only on request; Pixelate exists as whole-photo effect; tools inside a selection missing (see 127)           |
+| 47   | Blur or pixelate an area                                              | DONE     | Blur and Squares in the editor's Select tool (2026-12-25)                                                    |
 | 48   | Batch processing with presets and watermark                           | PARTLY   | watermark step done (FEATURES "Add watermark… (Batch actions)"); named presets missing                       |
 | 49   | Contact sheets and printing                                           | PARTLY   | Print done; Join images grid can lay a sheet, but no contact sheet with captions; one photo per printed page |
 | 50   | Geotagging: drop on map, copy coordinates, GPX                        | NOT DONE | only on request; no GPX code                                                                                 |
@@ -208,7 +208,7 @@ These are "only on request"; none was named by the owner except 38, 39, 45.
 | 105               | MCP stdio entry, tool annotations, never online                                                                                                                                                                                                                                                                                                       | DONE     | `src/mcp.rs` (own JSON-RPC, not rmcp)                                                                                                                                                                    |
 | 105               | Talks to the running Medley; changes confirmed in Medley's own window                                                                                                                                                                                                                                                                                 | NOT DONE | `src/mcp.rs` is a standalone process; confirmation left to the client                                                                                                                                    |
 | 105               | Optional Streamable HTTP on 127.0.0.1 with Origin check and token                                                                                                                                                                                                                                                                                     | NOT DONE | stdio only                                                                                                                                                                                               |
-| 106               | Offline photo AI: SigLIP 2, BiRefNet, SAM 2.1 + MI-GAN/LaMa, Real-ESRGAN, NAFNet, DDColor                                                                                                                                                                                                                                                             | NOT DONE | none in `src/`; ROADMAP 428 unchecked                                                                                                                                                                    |
+| 106               | Offline photo AI: SigLIP 2, BiRefNet, SAM 2.1 + MI-GAN/LaMa, Real-ESRGAN, NAFNet, DDColor                                                                                                                                                                                                                                                             | PARTLY   | U²-Net, MODNet and BiRefNet lite find a photo's subject (`src/media/subject.rs`); search, inpainting, upscaling, denoising and colouring missing                                                         |
 | 107               | Image generation connectors (cloud APIs, A1111/ComfyUI)                                                                                                                                                                                                                                                                                               | NOT DONE | ROADMAP 465 unchecked                                                                                                                                                                                    |
 | 108               | Plugins: signed helper programs, Settings → Plugins, removable                                                                                                                                                                                                                                                                                        | NOT DONE | "Plugins…" is a planned grey row (`cmd/planned.rs`); heavy parts are Cargo features instead                                                                                                              |
 | 109               | Remove copied StegoCode examples                                                                                                                                                                                                                                                                                                                      | DONE     | commit 697258a; `examples/` has none                                                                                                                                                                     |
@@ -217,7 +217,7 @@ These are "only on request"; none was named by the owner except 38, 39, 45.
 | 110               | Every editor tool on a piece (colours, levels, curves, filters, effects, sharpen, red eye, cut out), per-piece recipe, undo per step                                                                                                                                                                                                                  | NOT DONE | canvas layers hold crop, flips, turns, opacity only; ROADMAP 208 unchecked                                                                                                                               |
 | 111               | Cut out by rectangle, ellipse, lasso, polygon; save with transparency; clipboard                                                                                                                                                                                                                                                                      | DONE     | FEATURES "Cut out…", "Select"                                                                                                                                                                            |
 | 111               | Place a cut-out on the Join images canvas; cut out pieces inside Join                                                                                                                                                                                                                                                                                 | NOT DONE | ROADMAP 188 unchecked                                                                                                                                                                                    |
-| 111               | Click on an object (SAM / background removal)                                                                                                                                                                                                                                                                                                         | NOT DONE | needs 106                                                                                                                                                                                                |
+| 111               | Click on an object (SAM / background removal)                                                                                                                                                                                                                                                                                                         | PARTLY   | Remove background finds the subject by itself and outlines mend it; no click on any one object (SAM)                                                                                                     |
 | 112               | Crop inside Join images                                                                                                                                                                                                                                                                                                                               | DONE     | canvas crops each edge (FEATURES "Join images…")                                                                                                                                                         |
 | 112               | Crop additions (own ratio, custom ratio, thirds grid)                                                                                                                                                                                                                                                                                                 | EXCLUDED | owner: "not asked" (portrait/landscape swap and straighten exist anyway)                                                                                                                                 |
 | 113               | Build option `stegocode` (off removes SPC, own file module)                                                                                                                                                                                                                                                                                           | DONE     | Cargo.toml features; `src/files/fresh.rs` (renameat2, renamex, MoveFileExW); allocator `#[cfg(feature = "stegocode")]` in `src/main.rs`                                                                  |
@@ -390,12 +390,12 @@ These are "only on request"; none was named by the owner except 38, 39, 45.
 | 21-1      | StegoCode opens in Medley's theme                                                                                                                          | DONE     | commit 9a44d17                                                                                                                                              |
 | 21-2      | StegoCode without root password: answer                                                                                                                    | DONE     | answered in StegoCode README                                                                                                                                |
 | 21-3      | Menus leave out picture rows for video, track, book, PDF; Information… named by kind                                                                       | DONE     | `src/workspaces/viewer/commands.rs` `fits()` and `title()`                                                                                                  |
-| 21-3      | Copy video / Copy book / Copy file (file itself on the clipboard)                                                                                          | NOT DONE | no such rows; Copy image hidden for non-photos only                                                                                                         |
-| 21-3      | A video's own rows: Keep this frame, Turn the video, Play in its program (in menus)                                                                        | NOT DONE | Keep frame is only a player button, Play in its program only a details-panel button (`ui/viewer.slint` line 212)                                            |
+| 21-3      | Copy video / Copy book / Copy file (file itself on the clipboard)                                                                                          | DONE     | FEATURES "Copy file"; the row names the kind (2026-12-25)                                                                                                   |
+| 21-3      | A video's own rows: Keep this frame, Turn the video, Play in its program (in menus)                                                                        | DONE     | FEATURES "Save frame as picture…", "Rotate videos…" (2026-12-25)                                                                                            |
 | 21-3/21-4 | Other menus of the window weigh the kind (Image menu editing rows such as Crop, Resize, Adjust, Effects, Select, Scans, Channels, Set DPI for a non-photo) | PARTLY   | `fits()` covers only Edit photo, Rotate, Print, background, Convert, Join, Compare, Find face, Clean, Copy image; other Image rows are not filtered by kind |
 | 21-4      | Edit metadata… left out for a video                                                                                                                        | NOT DONE | `fits()` keeps EditMetadata for `File::Video`                                                                                                               |
 | 21-5      | Properties of a video shows container facts                                                                                                                | DONE     | commit e69d8b0                                                                                                                                              |
-| 21-6      | Turn a video by an angle, kept per file; Save turned copy…                                                                                                 | NOT DONE | no code                                                                                                                                                     |
+| 21-6      | Turn a video by an angle, kept per file; Save turned copy…                                                                                                 | DONE     | commit 6a5fa4e; FEATURES "Rotate videos…" (2026-12-25)                                                                                                      |
 | 21-7      | Signature Delete after Other… works only once the page is clicked                                                                                          | NOT DONE | still listed in TODO; not verifiable without running                                                                                                        |
 | 21-7      | Independent review and full gates for the last video and rename changes                                                                                    | NOT DONE | commit f0550a4 message: "Not reviewed and the full gates not run"                                                                                           |
 
@@ -405,9 +405,9 @@ Rows per status in the tables above (one row is one item or one sub-feature):
 
 | Status   | Rows                                                                                                            |
 | -------- | --------------------------------------------------------------------------------------------------------------- |
-| DONE     | 191                                                                                                             |
-| PARTLY   | 17                                                                                                              |
-| NOT DONE | 113                                                                                                             |
+| DONE     | 208                                                                                                             |
+| PARTLY   | 18                                                                                                              |
+| NOT DONE | 95                                                                                                              |
 | EXCLUDED | 6 (57 rename, 101 Check for updates, 112 crop additions, 115 WMF/EMF, 136/137 online sharing, 152 IPTC writing) |
 | N/A      | 4 (rules and decisions 87, 88, 89, 93)                                                                          |
 | Total    | 331                                                                                                             |
@@ -445,10 +445,10 @@ Size: small < 1 day; medium 1–3 days; large > 3 days. "(on request)" marks the
 - 92 HEVC-missing message on Windows; helper isolation on Windows/macOS — NOT DONE — medium (with the Windows/macOS backends)
 - 94/115 Optional royalty-free codec pack (AV1, VP8/9, Opus, Vorbis, FLAC, AC3), signed, CI-built — NOT DONE — large
 - 115 WMV/MPG/AVI playback beyond Linux FFmpeg — PARTLY — (part of the Windows/macOS item)
-- 21-3 Copy video (file to clipboard) — NOT DONE — small
-- 21-3 Video's own menu rows: Keep this frame, Turn the video, Play in its program — NOT DONE — small
+- 21-3 Copy video (file to clipboard) — DONE (2026-12-25)
+- 21-3 Video's own menu rows: Keep this frame, Turn the video, Play in its program — DONE (2026-12-25)
 - 21-4 Edit metadata… left out of a video's menu — NOT DONE — small
-- 21-6 Turn a video by an angle, kept per file; Save turned copy… — NOT DONE — medium
+- 21-6 Turn a video by an angle, kept per file; Save turned copy… — DONE (2026-12-25)
 
 ### Music
 
@@ -472,7 +472,7 @@ Size: small < 1 day; medium 1–3 days; large > 3 days. "(on request)" marks the
 - 175 Look up in a dictionary inside the reader (offline) — PARTLY (Wiktionary in browser) — part of the dictionary item
 - 143/144 LLM translation (Claude, ChatGPT) with previous paragraph and glossary — NOT DONE — medium
 - 143/144 Translating captions and tags — NOT DONE — small
-- 21-3 Copy book / Copy file for PDF (file to clipboard) — NOT DONE — small
+- 21-3 Copy book / Copy file for PDF (file to clipboard) — DONE (2026-12-25)
 - 21-7 Signature Delete after Other… only once the page is clicked — NOT DONE — small
 
 ### Photos/editor
@@ -487,7 +487,7 @@ Size: small < 1 day; medium 1–3 days; large > 3 days. "(on request)" marks the
 - 85 Curves eyedropper, 4×4/10×10 grid, Keep settings for next time — NOT DONE — small
 - 110 Every editor tool on a Join images piece, per-piece recipe and undo — NOT DONE — large
 - 111/127 Cut-out pasted into Join images; cut out pieces inside Join — NOT DONE — medium
-- 111/127 Click to select an object (SAM, background removal) — NOT DONE — large (needs 106)
+- 111/127 Click to select an object (SAM, background removal) — PARTLY (the subject is found by itself, 2026-12-25; no click on any object) — large (needs 106)
 - 114 Set DPI in TIFF and WebP copies — NOT DONE — small
 - 114 Add text outline and rotation — NOT DONE — small
 - 114 Image watermark and tiling — NOT DONE — small
@@ -507,11 +507,11 @@ Size: small < 1 day; medium 1–3 days; large > 3 days. "(on request)" marks the
 - 134 Play an animation (GIF, APNG, WebP) — NOT DONE — small
 - 134/135 ICO/ICNS sizes, MPO, PSD layers, OpenRaster, HEIF/AVIF sequences, JPEG XL frames — NOT DONE — large
 - 138 White balance grey-spot picker — NOT DONE — small
-- 106 Offline photo AI plugin: SigLIP 2, BiRefNet, SAM 2.1 + MI-GAN/LaMa, Real-ESRGAN, NAFNet, DDColor — NOT DONE — large
+- 106 Offline photo AI plugin: SigLIP 2, BiRefNet, SAM 2.1 + MI-GAN/LaMa, Real-ESRGAN, NAFNet, DDColor — PARTLY (the subject of a photo, by U²-Net, MODNet and BiRefNet lite, 2026-12-25) — large
 - 107 Image generation connectors (cloud with own key, A1111/ComfyUI) — NOT DONE — large
 - 21-3/21-4 Image menu editing rows still offered for non-photo files — PARTLY — small
 - 44 Zoom helpers: keep zoom between photos, hold for 100 %, navigator (on request) — NOT DONE — small
-- 47 Blur or pixelate an area (on request) — NOT DONE — small after 127's "inside the selection"
+- 47 Blur or pixelate an area (on request) — DONE (2026-12-25)
 
 ### Organizing
 

@@ -133,11 +133,13 @@ pub(super) const ENTRIES: &[Entry] = &[
              tenth of the photo's shorter side, and Choose the outside turns the selection \
              round. Cut out keeps only the selection and makes the rest transparent, trimmed to \
              it unless you untick Trim; Fill selection lays a colour over it; Copy selection \
-             puts the part on the clipboard with a transparent background. Cut out and Fill \
-             are steps that Undo takes back. Save a copy then suggests PNG, which keeps the \
+             puts the part on the clipboard with a transparent background. Blur and Squares \
+             make the selection unreadable, as a face or a number plate, as much as Hide says; \
+             the blur takes in nothing from beside it. Cut out, Fill, Blur and Squares are \
+             steps that Undo takes back. Save a copy then suggests PNG, which keeps the \
              transparency as WebP and TIFF do; a JPEG puts white there. Pixels that are cut \
              away are cleared, not only hidden. On a photo of more than eight bits a channel, \
-             Fill writes the filled pixels at eight bits.",
+             Fill, Blur and Squares write their pixels at eight bits.",
         ),
         ..Entry::submenu(Command::Selection, "Select")
     },
@@ -145,6 +147,27 @@ pub(super) const ENTRIES: &[Entry] = &[
     select!(SelectEllipse, "Ellipse", 1),
     select!(SelectLasso, "Freehand lasso", 2),
     select!(SelectPolygon, "Polygon", 3),
+    #[cfg(feature = "subject")]
+    Entry {
+        enabled: with_photo,
+        run: |ui, _| ui.invoke_remove_background(),
+        help: Help::Text(
+            "Image, Select, Remove background finds what the photo shows and tells it apart from \
+             what is behind it, on this computer: the editor's Select tool opens, the rest is \
+             tinted red, and Cut out makes it transparent. Quick finds any subject in about a \
+             second, People finds people with their hair, and Best finds any subject finely, in \
+             about 20 seconds and with some 8 GB of memory; each is a model (U²-Net small, MODNet \
+             and BiRefNet lite) that the button fetches the first time, checks and keeps in \
+             ~/.local/share/medley/models. Nothing of the photo leaves the computer. To mend what \
+             was found, choose Add or Take away and draw a box, an ellipse, a lasso or a polygon \
+             on the photo; Undo the last change takes that back. Soft edge and Choose the outside \
+             work as with any selection, and so do Fill, Blur, Squares and Copy selection: with \
+             the outside chosen, Blur softens the background and leaves the subject sharp. The \
+             model sees the photo at the size the editor shows it, so the edge on a much larger \
+             photo is a few pixels soft.",
+        ),
+        ..Entry::new(Command::RemoveBackground, "Remove background")
+    },
     tool!(
         CutOut,
         "Cut out…",

@@ -30,7 +30,13 @@ pub mod heif;
 pub mod ink;
 pub mod join;
 pub mod listing;
-#[cfg(any(feature = "faces", feature = "ocr", feature = "translate"))]
+mod matte;
+#[cfg(any(
+    feature = "faces",
+    feature = "ocr",
+    feature = "subject",
+    feature = "translate"
+))]
 pub mod models;
 #[cfg(feature = "ocr")]
 pub mod ocr;
@@ -55,6 +61,8 @@ pub mod resolution;
 pub mod scans;
 pub mod select;
 pub mod signature;
+#[cfg(feature = "subject")]
+pub mod subject;
 pub mod svg;
 pub mod tags;
 pub mod text;

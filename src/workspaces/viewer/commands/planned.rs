@@ -56,6 +56,8 @@ pub(super) const ENTRIES: &[Entry] = &[
     // Tools.
     #[cfg(not(feature = "ocr"))]
     planned!(RecognizeText, "Recognize text…", 134),
+    #[cfg(not(feature = "subject"))]
+    planned!(RemoveBackground, "Remove background", 106),
     #[cfg(not(feature = "translate"))]
     planned!(Translate, "Translate…", 144),
     #[cfg(not(feature = "medical"))]

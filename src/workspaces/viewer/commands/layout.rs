@@ -557,7 +557,7 @@ pub(super) const LAYOUT: &[Layout] = &[
                 row(C::SelectLasso),
                 row(C::SelectPolygon),
             ],
-            &[row(C::CutOut)],
+            &[row(C::RemoveBackground), row(C::CutOut)],
         ],
     ),
     list(

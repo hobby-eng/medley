@@ -6,9 +6,6 @@
 //! hands over the text chosen or the page. Translate online (`online`) sends the text on a click
 //! to the service chosen in Settings instead.
 use super::{Library, Main, Translation, io::thumbnails};
-#[cfg(feature = "network")]
-use crate::files;
-#[cfg(feature = "network")]
 use crate::media::models::model_folder;
 use crate::media::translate::{self, Failure, LANGUAGES, Translator};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -197,65 +194,21 @@ fn work(jobs: &mpsc::Receiver<Job>, news: &mpsc::Sender<News>) {
 
 /// Fetches the files of the directions a translation needs that are missing or not the expected
 /// ones.
-#[cfg(feature = "network")]
 fn fetch(from: &str, to: &str, stop: &AtomicBool, news: &mpsc::Sender<News>) -> Result<(), String> {
     let root = model_folder().ok_or("There is no folder for the models.")?;
     for pair in translate::route(from, to)? {
-        let folder = pair.folder(&root);
-        files::owner::folder(&folder)?;
-        // Parts a download left a day ago or more, when Medley stopped in the middle.
-        if let Ok(entries) = std::fs::read_dir(&folder) {
-            for entry in entries.flatten() {
-                let name = entry.file_name();
-                let name = name.to_string_lossy();
-                let old = entry
-                    .metadata()
-                    .ok()
-                    .and_then(|meta| meta.modified().ok())
-                    .and_then(|time| std::time::SystemTime::now().duration_since(time).ok())
-                    .is_some_and(|age| age > std::time::Duration::from_secs(24 * 3600));
-                if old && name.starts_with(".medley-") && name.ends_with(".part") {
-                    let _ = std::fs::remove_file(entry.path());
-                }
-            }
-        }
-        for file in pair.files {
-            let into = folder.join(file.name);
-            let present = std::fs::metadata(&into).is_ok_and(|m| m.len() == file.size)
-                && std::fs::read(&into)
-                    .is_ok_and(|bytes| crate::media::models::sha256_hex(&bytes) == file.sha256);
-            if present {
-                continue;
-            }
-            let wanted = crate::network::Wanted {
-                address: file.address,
-                size: file.size,
-                sha256: file.sha256,
-            };
-            let mut shown = u64::MAX;
-            crate::network::fetch(&wanted, &into, stop, |received| {
-                if received / 1_048_576 != shown {
-                    shown = received / 1_048_576;
-                    let _ = news.send(News::Fetching(
-                        format!(
-                            "{} to {}: {} of {} MB…",
-                            translate::name(pair.from),
-                            translate::name(pair.to),
-                            received / 1_048_576,
-                            file.size.div_ceil(1_048_576)
-                        ),
-                        false,
-                    ));
-                }
-            })?;
-        }
+        crate::media::models::fetch(&pair.folder(&root), pair.files, stop, |_, here, all| {
+            let _ = news.send(News::Fetching(
+                format!(
+                    "{} to {}: {here} of {all} MB…",
+                    translate::name(pair.from),
+                    translate::name(pair.to),
+                ),
+                false,
+            ));
+        })?;
     }
     Ok(())
-}
-
-#[cfg(not(feature = "network"))]
-fn fetch(_: &str, _: &str, _: &AtomicBool, _: &mpsc::Sender<News>) -> Result<(), String> {
-    Err("This Medley does not go online: put the models in the folder by hand.".into())
 }
 
 /// The language codes the window chose.

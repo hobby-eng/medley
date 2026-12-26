@@ -60,6 +60,8 @@ mod share;
 mod shrink;
 mod signing;
 mod split;
+#[cfg(feature = "subject")]
+mod subject;
 #[cfg(feature = "translate")]
 mod translate;
 mod tree;
@@ -218,6 +220,9 @@ struct Library {
     /// Tools → Recognize text….
     #[cfg(feature = "ocr")]
     ocr: ocr::State,
+    /// The search for a photo's subject.
+    #[cfg(feature = "subject")]
+    subject: jobs::Job,
     /// Tools → Translate….
     #[cfg(feature = "translate")]
     translation: translate::State,
@@ -371,6 +376,7 @@ impl Library {
         ui.set_edit_zoom(1.0);
         ui.set_edit_peek(false);
         forget_selection(ui);
+        self.forget_subject(ui);
         ui.global::<Playback>().set_offered(false);
         ui.global::<Playback>().invoke_chosen();
         if let Some(path) = &self.selected {
@@ -755,6 +761,8 @@ impl Library {
             ),
             Event::TextBox(g, shown) if g == selection => commands::show_text_box(ui, shown),
             Event::Borders(g, area) if g == selection => commands::show_borders(ui, area),
+            #[cfg(feature = "subject")]
+            Event::Subject(g, told) if g == selection => subject::told(ui, self, told),
             #[cfg(feature = "faces")]
             Event::FaceFrame(frame) => match frame {
                 Ok(frame) => self.find_face_in(ui, frame),
@@ -970,6 +978,20 @@ fn extra_copies(sets: &[Vec<PathBuf>]) -> Vec<(PathBuf, PathBuf)> {
     }
     plan
 }
+
+impl Library {
+    /// No model looks at the photo any more, and nothing one found is the selection.
+    fn forget_subject(&self, ui: &Main) {
+        #[cfg(feature = "subject")]
+        {
+            self.subject.stop();
+            subject::forget(ui);
+        }
+        #[cfg(not(feature = "subject"))]
+        let _ = ui;
+    }
+}
+
 /// Clears what was shown about the previous selection until the worker answers.
 fn forget_selection(ui: &Main) {
     ui.set_browser_path("".into());
@@ -1138,6 +1160,8 @@ pub(super) fn wire(
         measuring: measuring::Measuring::default(),
         #[cfg(feature = "ocr")]
         ocr: ocr::State::new(),
+        #[cfg(feature = "subject")]
+        subject: jobs::Job::default(),
         #[cfg(feature = "translate")]
         translation: translate::State::new(),
         printing: None,
@@ -1182,6 +1206,8 @@ pub(super) fn wire(
     books::wire(ui, &state);
     #[cfg(feature = "ocr")]
     ocr::wire(ui, &state);
+    #[cfg(feature = "subject")]
+    subject::wire(ui, &state);
     #[cfg(feature = "books")]
     shrink::wire(ui, &state);
     pdf_pictures::wire(ui, &state);

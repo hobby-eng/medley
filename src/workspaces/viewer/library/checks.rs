@@ -56,6 +56,8 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         meta_forms: Default::default(),
         meta_all: Vec::new(),
         meta_shown: None,
+        #[cfg(feature = "subject")]
+        subject: super::jobs::Job::default(),
         comparison: std::sync::Arc::default(),
         association_types: Vec::new(),
         scanners: Vec::new(),

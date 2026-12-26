@@ -24,6 +24,7 @@ import { TextRecognition, TextDialog } from "text.slint";
 import { Translation, TranslateDialog } from "translate.slint";
 import { MenuBar } from "menubar.slint";
 import { Viewer } from "viewer.slint";
+import { Subject } from "common/subject.slint";
 import { Editor, EditBox, CleanRow, Tone, Tones, EffectLook, EffectSettings, LevelSettings, ReplaceSettings, CurvePoint, Quad, TextSettings, DrawSettings, SelectSettings, StrokeBox } from "editor.slint";
 import { Colours } from "common/colour.slint";
 import { Typing } from "common/typing.slint";
@@ -33,7 +34,7 @@ import { SaveDialog, RenameDialog, TagsDialog, PersonDialog, DiscardDialog, Shor
 import { WithoutPatientDialog, WithoutPatient, CoverBox, GoingRow, HospitalDiscDialog, HospitalDisc, StudyRow } from "scans.slint";
 import { MadePicture, MadePictureDialog, MadeRow } from "made.slint";
 import { InkRun } from "common/ink.slint";
-export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, Frames, ScanContrast, Planes, PlaneView, WithoutPatient, CoverBox, GoingRow, HospitalDisc, StudyRow, Aligning, AlignMark, MadePicture, MadeRow, TurnVideos }
+export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, Frames, ScanContrast, Planes, PlaneView, WithoutPatient, CoverBox, GoingRow, HospitalDisc, StudyRow, Aligning, AlignMark, MadePicture, MadeRow, TurnVideos, Subject }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -494,8 +495,8 @@ export component Main inherits Window {
     callback edit-fit-stroke(int, int, int, int, int);
     callback edit-remove-stroke(int);
     // Select: its settings, the outline drawn and its shape, and what to do with it (0 cut out,
-    // 1 fill, 2 copy).
-    in-out property <SelectSettings> select-settings: { trim: true, colour: "#FFFFFF" };
+    // 1 fill, 2 copy, 3 blur, 4 squares).
+    in-out property <SelectSettings> select-settings: { trim: true, colour: "#FFFFFF", strength: 50 };
     in-out property <string> select-outline;
     in-out property <int> select-shape;
     in-out property <string> select-path;
@@ -505,6 +506,12 @@ export component Main inherits Window {
         root.select-settings.shape = shape;
         root.select-outline = "";
         root.open-editor(12);
+    }
+    // Image → Select → Remove background: the Select tool, with a model looking for the subject; the
+    // one not here yet is fetched from the tool, by a click.
+    public function remove-background() {
+        root.open-select(root.select-settings.shape);
+        if Subject.ready { Subject.find(); }
     }
     public function add-watermark() {
         root.text-settings = { text: root.text-settings.text == "" ? "©" : root.text-settings.text, size: -40000, colour: "#FFFFFF", opacity: 40, row: 2, column: 2, shadow: false };

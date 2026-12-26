@@ -6,7 +6,7 @@
 //! The models, under the Apache License 2.0, are files in `$XDG_DATA_HOME/medley/models`,
 //! fetched on a click from PaddlePaddle's repositories at fixed commits (see [`MODELS`]) and
 //! checked by SHA-256 each time they load, so a changed file never runs.
-use super::models::{ModelFile, model_folder, sha256_hex};
+use super::models::{ModelFile, model_folder};
 use image::{RgbImage, imageops::FilterType};
 use rten::Model;
 use rten_tensor::NdTensor;
@@ -253,29 +253,17 @@ pub struct Engine {
 
 /// Whether every model file is in its folder with its size; hashes are checked when they load.
 pub fn models_present() -> bool {
-    model_folder().is_some_and(|folder| {
-        MODELS.iter().all(|m| {
-            std::fs::metadata(folder.join(m.file))
-                .is_ok_and(|meta| meta.is_file() && meta.len() == m.size)
-        })
-    })
+    model_folder().is_some_and(|folder| MODELS.iter().all(|m| m.present(&folder)))
 }
 
 impl Engine {
     /// Loads the models from `folder`, refusing a file whose bytes are not the expected ones.
     pub fn load(folder: &Path) -> Result<Self, String> {
         let bytes = |m: &ModelFile| -> Result<Vec<u8>, String> {
-            let bytes = std::fs::read(folder.join(m.file)).map_err(|_| {
+            m.read(folder, || {
                 "The text models are not there yet: Download in Tools → Recognize text… gets them."
                     .to_owned()
-            })?;
-            if sha256_hex(&bytes) != m.sha256 {
-                return Err(format!(
-                    "{} is not the expected file; get the text models again.",
-                    m.file
-                ));
-            }
-            Ok(bytes)
+            })
         };
         let model = |m: &ModelFile| -> Result<Model, String> {
             Model::load(bytes(m)?).map_err(|e| format!("{}: {e}", m.name))

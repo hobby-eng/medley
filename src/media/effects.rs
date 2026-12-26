@@ -631,8 +631,8 @@ fn block(image: &RgbaImage) -> u32 {
 }
 
 /// The average colour of each square of `block` pixels, row by row, and how many squares make
-/// a row.
-fn means(image: &RgbaImage, block: u32) -> (Vec<[u8; 3]>, u32) {
+/// a row. A pixel counts as much as it covers, so a clear one's colour does not show.
+pub(super) fn means(image: &RgbaImage, block: u32) -> (Vec<[u8; 3]>, u32) {
     let (width, height) = image.dimensions();
     let across = width.div_ceil(block);
     let mut out = Vec::new();
@@ -644,10 +644,11 @@ fn means(image: &RgbaImage, block: u32) -> (Vec<[u8; 3]>, u32) {
             for y in top..bottom {
                 for x in left..right {
                     let p = image.get_pixel(x, y);
+                    let there = u64::from(p[3]);
                     for c in 0..3 {
-                        sum[c] += u64::from(p[c]);
+                        sum[c] += u64::from(p[c]) * there;
                     }
-                    count += 1;
+                    count += there;
                 }
             }
             out.push(sum.map(|s| u8::try_from(s / count.max(1)).unwrap_or(u8::MAX)));

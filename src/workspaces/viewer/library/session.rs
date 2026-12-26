@@ -15,7 +15,7 @@ use crate::media::{
     perspective::Quad,
     recipe::{MAX_STEPS, Recipe, Step},
     replace::{self, Replace},
-    select::{self, Kind, Selection},
+    select::{self, Hide, Kind, Selection},
     text::{self, TextMark},
 };
 use image::DynamicImage;
@@ -26,6 +26,11 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
 };
+
+#[cfg(feature = "subject")]
+mod found;
+#[cfg(feature = "subject")]
+pub(super) use found::{Asked, Search, Told};
 
 /// The largest preview the editor shows.
 const PREVIEW: (u32, u32) = (1600, 1200);
@@ -67,6 +72,9 @@ pub(super) enum Change {
     MoveStroke(usize, i32, i32),
     FitStroke(usize, (u32, u32, u32, u32)),
     RemoveStroke(usize),
+    /// The subject a model finds in the photo.
+    #[cfg(feature = "subject")]
+    Subject(Asked),
     /// What the Select tool does with the outline drawn: a step of its own, or a copy.
     Select(Outlined, Use),
     /// The lines the text reader read on the file, each at its area as read, written over with
@@ -109,6 +117,8 @@ pub(super) enum Use {
     CutOut(bool),
     /// Lay this colour over it.
     Fill([u8; 3]),
+    /// Make it unreadable, at a strength from 1 to 100.
+    Hide(Hide, u8),
 }
 
 /// The settings the preview follows before they become steps, in the order it applies them: an
@@ -416,6 +426,8 @@ pub(super) struct Session {
     look: Option<Look>,
     /// The Levels tool is open, so each preview sends its histogram.
     histogram: bool,
+    #[cfg(feature = "subject")]
+    found: found::Kept,
 }
 
 impl Session {
@@ -446,6 +458,8 @@ impl Session {
             mark: false,
             look: None,
             histogram: false,
+            #[cfg(feature = "subject")]
+            found: found::Kept::default(),
         }
     }
 
@@ -661,12 +675,15 @@ impl Session {
                 self.text = mark;
                 self.tell_text_box(events)?;
             }
+            #[cfg(feature = "subject")]
+            Change::Subject(asked) => return self.subject(asked, events),
             Change::Select(outlined, using) => {
                 let selection = self.selection(&outlined)?;
                 self.apply_live(true)?;
                 let step = match using {
                     Use::CutOut(trim) => Step::CutOut(Arc::new(selection), trim),
                     Use::Fill(colour) => Step::Fill(Arc::new(selection), colour),
+                    Use::Hide(how, strength) => Step::Hide(Arc::new(selection), how, strength),
                 };
                 self.recipe.push(step)?;
                 self.replay()?;
@@ -880,6 +897,8 @@ impl Session {
                 self.replay()?;
             }
         }
+        #[cfg(feature = "subject")]
+        self.keep_subject(events)?;
         self.show(events)
     }
 
@@ -1087,6 +1106,13 @@ impl Session {
 
     /// The selection of an outline drawn on the photo as edited now.
     fn selection(&self, outlined: &Outlined) -> Result<Selection, String> {
+        #[cfg(feature = "subject")]
+        if outlined.kind == Kind::Found {
+            return self
+                .found
+                .selection(outlined.feather, outlined.invert)
+                .ok_or_else(|| "Find the subject first.".into());
+        }
         let size = self.recipe.size(self.full());
         Selection::from_pixels(
             outlined.kind,

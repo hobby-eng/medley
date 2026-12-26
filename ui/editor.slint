@@ -9,6 +9,7 @@ import { Action, Caption, Heading, Rule } from "common/browser.slint";
 import { Filmstrip, PhotoRow } from "common/gallery.slint";
 import { Panels } from "common/panels.slint";
 import { ColourField, Colours } from "common/colour.slint";
+import { Subject, SubjectPanel } from "common/subject.slint";
 
 // The effect chosen (-1 for none), its strength and its size, both 1 to 100.
 export struct EffectSettings { choice: int, strength: float, size: float }
@@ -36,8 +37,9 @@ export struct StrokeBox { place: int, x: int, y: int, w: int, h: int }
 
 // Select: the outline's shape (0 rectangle, 1 ellipse, 2 freehand lasso, 3 polygon), its soft
 // edge in percent of the shorter side, whether the outside is chosen instead, whether Cut out
-// trims the photo to the selection, and Fill's colour as typed.
-export struct SelectSettings { shape: int, feather: float, invert: bool, trim: bool, colour: string }
+// trims the photo to the selection, Fill's colour as typed, and how much Blur and Squares hide,
+// 1 to 100.
+export struct SelectSettings { shape: int, feather: float, invert: bool, trim: bool, colour: string, strength: float }
 
 export struct Tone {
     exposure: float, brightness: float, contrast: float, highlights: float, shadows: float,
@@ -242,11 +244,11 @@ export component Editor inherits Rectangle {
     // Select: the outline finished, as `x,y;x,y…` in pixels of the edited photo (the corners of
     // a rectangle or an ellipse's box, else every point), the shape it was drawn as, and the
     // same as path commands in those pixels; empty while there is none.
-    in-out property <SelectSettings> select-values: { trim: true, colour: "#FFFFFF" };
+    in-out property <SelectSettings> select-values: { trim: true, colour: "#FFFFFF", strength: 50 };
     in-out property <string> outline;
     in-out property <int> outline-shape;
     in-out property <string> outline-path;
-    // 0 cut out, 1 fill, 2 copy to the clipboard.
+    // 0 cut out, 1 fill, 2 copy to the clipboard, 3 blur, 4 squares.
     callback use-selection(int);
     // The outline being drawn: its points, its path, how many points and the box's corners.
     property <string> drawn-points;
@@ -274,6 +276,18 @@ export component Editor inherits Rectangle {
             ? "M " + left + " " + (top + bottom) / 2 + " A " + rx + " " + ry + " 0 1 0 " + right + " " + (top + bottom) / 2 + " A " + rx + " " + ry + " 0 1 0 " + left + " " + (top + bottom) / 2
             : "M " + left + " " + top + " L " + right + " " + top + " L " + right + " " + bottom + " L " + left + " " + bottom + " Z";
     }
+    // Something is chosen: the subject found, or the outline drawn.
+    property <bool> has-selection: root.outline != "" || Subject.found;
+    // While a subject is the selection, each outline drawn mends it and is gone.
+    function mend-subject() {
+        if Subject.found && root.outline != "" {
+            Subject.mend(root.outline, root.outline-shape, Subject.pen == 0);
+            root.clear-outline();
+        }
+    }
+    // An outline drawn while a model looked is not the selection any more.
+    property <bool> subject-found: Subject.found;
+    changed subject-found => { if root.subject-found { root.clear-outline(); } }
     function close-polygon() {
         root.polygon-open = false;
         root.drawing-outline = false;
@@ -281,11 +295,19 @@ export component Editor inherits Rectangle {
             root.outline = root.drawn-points;
             root.outline-shape = 3;
             root.outline-path = root.drawn-path + " Z";
+            root.mend-subject();
         }
     }
     // A new shape, from the panel or the menu, starts a new outline.
     property <int> shape-seen;
+    property <float> feather-seen;
+    property <bool> invert-seen;
     changed select-values => {
+        if root.select-values.feather != root.feather-seen || root.select-values.invert != root.invert-seen {
+            root.feather-seen = root.select-values.feather;
+            root.invert-seen = root.select-values.invert;
+            Subject.edges();
+        }
         if root.select-values.shape != root.shape-seen {
             root.shape-seen = root.select-values.shape;
             root.clear-outline();
@@ -368,6 +390,8 @@ export component Editor inherits Rectangle {
         // An outline is the photo's on screen now; none comes from before the editor opened.
         root.clear-outline();
         root.shape-seen = root.select-values.shape;
+        root.feather-seen = root.select-values.feather;
+        root.invert-seen = root.select-values.invert;
         // A live straighten belongs to the Rotate tool, as a change of tool says.
         if root.tool != 1 && root.angle != 0 { root.angle = 0; root.send-tone(); }
     }
@@ -624,6 +648,7 @@ export component Editor inherits Rectangle {
                     // own pixels.
                     if root.tool == 12 && !root.before && root.selected >= 0: Rectangle {
                         x: stage.ox; y: stage.oy; width: stage.shown-w; height: stage.shown-h;
+                        if Subject.found: Image { width: 100%; height: 100%; source: Subject.shade; image-fit: fill; }
                         property <string> commands: root.drawing-outline
                             ? (root.select-values.shape <= 1 ? root.box-path(root.select-values.shape, drag.start-x, drag.start-y, drag.end-x, drag.end-y)
                                 : root.polygon-open ? root.drawn-path + " L " + drag.px + " " + drag.py : root.drawn-path)
@@ -901,6 +926,7 @@ export component Editor inherits Rectangle {
                                     root.outline-shape = 2;
                                     root.outline-path = root.drawn-path + " Z";
                                 }
+                                root.mend-subject();
                                 return;
                             }
                             if e.kind == PointerEventKind.down && root.tool == 9 { self.grab = root.nearest-corner(self.px, self.py); root.move-corner(self.grab, self.px, self.py); return; }
@@ -1050,6 +1076,7 @@ export component Editor inherits Rectangle {
                             Action { text: "Apply straighten"; primary: true; available: root.selected >= 0 && Math.round(root.angle * 10) != 0; clicked => { root.apply-straighten(); } }
                         }
                         if root.tool == 12: VerticalLayout { spacing: 10px;
+                            if Subject.offered: SubjectPanel { available: root.selected >= 0; }
                             Text {
                                 text: root.select-values.shape == 3 ? "Click each corner on the photo; click the first one again or double-click to close the shape."
                                     : root.select-values.shape == 2 ? "Drag round the part to choose; the outline closes when you let go."
@@ -1059,16 +1086,21 @@ export component Editor inherits Rectangle {
                             Seg { items: ["Box", "Ellipse", "Lasso", "Polygon"]; current <=> root.select-values.shape; }
                             Setting { label: "Soft edge"; minimum: 0; maximum: 10; value <=> root.select-values.feather; shown: (Math.round(root.select-values.feather * 10) / 10) + " %"; }
                             CheckBox { text: "Choose the outside"; checked <=> root.select-values.invert; }
-                            Caption { text: root.outline != "" ? "A part is selected." : "Nothing is selected yet."; height: 18px; }
-                            Action { text: "Clear selection"; available: root.outline != "" || root.drawing-outline; clicked => { root.clear-outline(); } }
+                            Caption { text: Subject.found ? "The subject is selected." : root.outline != "" ? "A part is selected." : "Nothing is selected yet."; height: 18px; }
+                            Action { text: "Clear selection"; available: root.has-selection || root.drawing-outline; clicked => { root.clear-outline(); if Subject.found { Subject.forget(); } } }
                             Rule {}
                             CheckBox { text: "Trim to the selection"; enabled: !root.select-values.invert; checked <=> root.select-values.trim; }
-                            Action { text: "Cut out"; primary: true; available: root.outline != ""; clicked => { root.use-selection(0); root.clear-outline(); } }
+                            Action { text: "Cut out"; primary: true; available: root.has-selection; clicked => { root.use-selection(0); root.clear-outline(); } }
                             Text { text: "Keeps only the selection; the rest becomes transparent. Save as PNG, WebP or TIFF to keep it so."; color: Theme.soft; wrap: word-wrap; font-size: 11px; }
-                            Action { text: "Copy selection"; available: root.outline != ""; clicked => { root.use-selection(2); } }
+                            Action { text: "Copy selection"; available: root.has-selection; clicked => { root.use-selection(2); } }
                             Caption { text: "Fill colour"; height: 16px; font-size: 11px; }
                             ColourField { text <=> root.select-values.colour; }
-                            Action { text: "Fill selection"; available: root.outline != "" && Colours.valid(root.select-values.colour); clicked => { root.use-selection(1); } }
+                            Action { text: "Fill selection"; available: root.has-selection && Colours.valid(root.select-values.colour); clicked => { root.use-selection(1); } }
+                            Setting { label: "Hide"; minimum: 1; maximum: 100; value <=> root.select-values.strength; shown: Math.round(root.select-values.strength) + " %"; }
+                            HorizontalLayout { spacing: 8px;
+                                Action { text: "Blur"; available: root.has-selection; clicked => { root.use-selection(3); } }
+                                Action { text: "Squares"; available: root.has-selection; clicked => { root.use-selection(4); } }
+                            }
                         }
                         if root.tool == 11: VerticalLayout { spacing: 10px;
                             Seg { items: ["Draw", "Select"]; current <=> root.draw-values.mode; changed => { root.chosen = { place: -1 }; } accessible-role: list; accessible-label: "Draw or choose what was drawn"; }

@@ -50,14 +50,15 @@ slint = { version = "=1.19.1", default-features = false, features = [
 ] }
 # Already in Slint's lockfile for text; puts the photo itself on the clipboard of each system.
 arboard = { version = "=3.7.0", default-features = false, features = ["image-data"] }
-# Runs the face models (YuNet and SFace) and the text models (PaddleOCR) on the computer;
+# Runs the face models (YuNet and SFace), the text models (PaddleOCR) and those that find a
+# photo's subject (U²-Net, MODNet and BiRefNet) on the computer;
 # `random` only for SFace's Dropout layer, which does nothing when a model runs.
 rten = { version = "=0.28.0", optional = true, default-features = false, features = [
   "onnx_format",
   "random",
 ] }
 rten-tensor = { version = "=0.28.0", optional = true }
-# Fetches files the person asks for with a click (the face and text models, and the map's tiles once
+# Fetches files the person asks for with a click (the face, text and subject models, and the map's tiles once
 # allowed) over HTTPS, nothing else.
 ureq = { version = "=3.5.0", optional = true, default-features = false, features = ["rustls"] }
 serde_json = { version = "=1.0.157", optional = true }
@@ -110,6 +111,7 @@ default = [
   "music",
   "books",
   "ocr",
+  "subject",
   "translate",
   "medical",
   "mcp",
@@ -122,7 +124,7 @@ stegocode = ["dep:stegocode", "dep:stego-core", "dep:secret-protection-core"]
 # Faces on the computer: People in Browse, Find photos with this face and Rotate, Auto by
 # content, with models the person fetches on a click. Without it Medley holds no face code.
 faces = ["dep:rten", "dep:rten-tensor"]
-# Fetching on a click: the face, text and translation models, and the map's tiles once allowed;
+# Fetching on a click: the face, text, subject and translation models, and the map's tiles once allowed;
 # with `translate`, text translated online on a click by the service chosen in Settings. A build
 # without it never goes online.
 network = ["dep:ureq", "dep:serde_json"]
@@ -132,6 +134,10 @@ music = ["dep:symphonia", "dep:lofty"]
 # Text in photos read on the computer: Tools → Recognize text…, with PaddleOCR models the person
 # fetches on a click. Without it Medley holds no text-reading code.
 ocr = ["dep:rten", "dep:rten-tensor"]
+# The subject of a photo told apart from what is behind it on the computer: Remove background and
+# Find the subject in the editor's Select tool, with models the person fetches on a click. Without
+# it a part to cut out is outlined by hand.
+subject = ["dep:rten", "dep:rten-tensor"]
 # Tools → Translate…: text translated on the computer with Firefox's models, fetched per language
 # pair on a click. Without it Medley holds no translation code.
 translate = ["dep:fxtranslate"]

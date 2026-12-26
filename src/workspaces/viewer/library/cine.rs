@@ -150,6 +150,8 @@ impl Library {
             return;
         }
         self.cine = None;
+        // Another frame is another photo to edit, on which nothing was found.
+        self.forget_subject(ui);
         self.frames = (
             if late { self.frames.0 } else { frames.frame },
             frames.count,

@@ -1,14 +1,19 @@
 //! Image → Select and Cut out: an outline drawn on the photo, a rectangle, an ellipse, a freehand
 //! lasso or a polygon, becomes a mask with smooth edges, softened by a feather and turned inside
 //! out on request. Cut out keeps only what the mask covers, the rest transparent, and may trim
-//! the photo to it; Fill lays a colour over it. The outline keeps its points in fractions of the
-//! photo, so the full photo and its preview agree.
+//! the photo to it; Fill lays a colour over it, and Hide blurs it or turns it into squares. The
+//! outline keeps its points in fractions of the photo, so the full photo and its preview agree. A
+//! subject found by a model is a mask in place of an outline, which outlines add to or take from.
+use super::matte::{self, Edge};
 use image::{DynamicImage, GenericImage, GenericImageView, GrayImage, Luma, Rgba};
+use std::sync::Arc;
 
 /// The most points an outline keeps; a longer lasso is thinned to this many.
 pub const MOST_POINTS: usize = 4096;
 /// The widest feather, in thousandths of the photo's shorter side.
 pub const MOST_FEATHER: u16 = 100;
+/// The most pixels of the copy a blur is made on: a blur has no detail a larger one would keep.
+const MOST_BLURRED: f32 = 8e6;
 /// Rows of each pixel sampled for the edge's smoothness.
 const SUBROWS: u32 = 4;
 
@@ -19,6 +24,70 @@ pub enum Outline {
     Polygon(Vec<(f64, f64)>),
     /// The ellipse inside the box from (left, top) to (right, bottom).
     Ellipse(f64, f64, f64, f64),
+    /// The subject a model found, as the person mended it.
+    #[cfg_attr(not(feature = "subject"), allow(dead_code))]
+    Found(Arc<Found>),
+}
+
+/// How much of each point of a photo is chosen, where no outline says it, and the box, in
+/// fractions of the photo, from (left, top) to (right, bottom), round what is.
+#[derive(Debug, PartialEq)]
+pub struct Found {
+    mask: GrayImage,
+    bounds: (f64, f64, f64, f64),
+}
+
+#[cfg_attr(not(feature = "subject"), allow(dead_code))]
+impl Found {
+    /// What `mask` chooses; `None` when that is nothing. A trace of a choice counts as none, and
+    /// next to all as all, so no haze is left of what is taken away.
+    pub fn new(mut mask: GrayImage) -> Option<Self> {
+        const TRACE: u8 = 10;
+        let mut bounds: Option<(u32, u32, u32, u32)> = None;
+        for (x, y, Luma([part])) in mask.enumerate_pixels_mut() {
+            if *part < TRACE {
+                *part = 0;
+                continue;
+            }
+            if *part > 255 - TRACE {
+                *part = 255;
+            }
+            let (left, top, right, bottom) = bounds.unwrap_or((x, y, x, y));
+            bounds = Some((left.min(x), top.min(y), right.max(x), bottom.max(y)));
+        }
+        let (left, top, right, bottom) = bounds?;
+        let (w, h) = (f64::from(mask.width()), f64::from(mask.height()));
+        Some(Self {
+            mask,
+            bounds: (
+                f64::from(left) / w,
+                f64::from(top) / h,
+                f64::from(right + 1) / w,
+                f64::from(bottom + 1) / h,
+            ),
+        })
+    }
+
+    /// The same with what `selection` chooses added, or taken away; `None` when nothing is left.
+    pub fn mended(&self, selection: &Selection, add: bool) -> Option<Self> {
+        let mut mask = self.mask.clone();
+        let drawn = selection.mask(mask.width(), mask.height());
+        for (part, drawn) in mask.iter_mut().zip(drawn.iter()) {
+            *part = if add {
+                (*part).max(*drawn)
+            } else {
+                (*part).min(255 - *drawn)
+            };
+        }
+        Self::new(mask)
+    }
+}
+
+/// How Hide makes a selection unreadable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hide {
+    Blur,
+    Squares,
 }
 
 /// A selection: its outline, its soft edge and which side of it is chosen.
@@ -38,6 +107,9 @@ pub enum Kind {
     Ellipse,
     Lasso,
     Polygon,
+    /// The subject a model found, which no point draws.
+    #[cfg(feature = "subject")]
+    Found,
 }
 
 impl Kind {
@@ -95,6 +167,8 @@ impl Selection {
                 }
                 Outline::Polygon(corners)
             }
+            #[cfg(feature = "subject")]
+            Kind::Found => return None,
         };
         Some(Self {
             outline,
@@ -121,6 +195,7 @@ impl Selection {
                 |(a, b, c, d), &(x, y)| (a.min(x), b.min(y), c.max(x), d.max(y)),
             ),
             &Outline::Ellipse(left, top, right, bottom) => (left, top, right, bottom),
+            Outline::Found(found) => found.bounds,
         };
         let reach = f64::from(self.radius(width, height) * 3);
         let (w, h) = (f64::from(width), f64::from(height));
@@ -133,19 +208,51 @@ impl Selection {
 
     /// How much each pixel of a `width` × `height` photo is chosen, 0 to 255.
     pub fn mask(&self, width: u32, height: u32) -> GrayImage {
-        let mut mask = GrayImage::new(width, height);
         if width == 0 || height == 0 {
-            return mask;
+            return GrayImage::new(width, height);
         }
+        let mut mask = match &self.outline {
+            Outline::Found(found) if found.mask.dimensions() == (width, height) => {
+                found.mask.clone()
+            }
+            Outline::Found(found) => image::imageops::resize(
+                &found.mask,
+                width,
+                height,
+                image::imageops::FilterType::Triangle,
+            ),
+            outline => outline.drawn(width, height),
+        };
+        let radius = self.radius(width, height);
+        if radius > 0 {
+            // Three box blurs come close to a Gaussian.
+            for _ in 0..3 {
+                blur(&mut mask, radius);
+            }
+        }
+        if self.invert {
+            for pixel in mask.pixels_mut() {
+                pixel.0[0] = 255 - pixel.0[0];
+            }
+        }
+        mask
+    }
+}
+
+impl Outline {
+    /// How much of each pixel of a `width` × `height` photo a drawn outline covers.
+    fn drawn(&self, width: u32, height: u32) -> GrayImage {
+        let mut mask = GrayImage::new(width, height);
         let (w, h) = (f64::from(width), f64::from(height));
         let mut cover = vec![0_f32; width as usize];
         let mut spans = Vec::new();
         // Rows above and below the outline stay empty.
-        let (top, bottom) = match &self.outline {
+        let (top, bottom) = match self {
             Outline::Polygon(points) => points
                 .iter()
                 .fold((f64::MAX, f64::MIN), |(t, b), &(_, y)| (t.min(y), b.max(y))),
             &Outline::Ellipse(_, top, _, bottom) => (top, bottom),
+            Outline::Found(_) => return mask,
         };
         let first = ((top * h).floor().max(0.0) as u32).min(height);
         let last = ((bottom * h).ceil().max(0.0) as u32).min(height);
@@ -154,7 +261,8 @@ impl Selection {
             for sub in 0..SUBROWS {
                 let row = f64::from(y) + (f64::from(sub) + 0.5) / f64::from(SUBROWS);
                 spans.clear();
-                match &self.outline {
+                match self {
+                    Outline::Found(_) => {}
                     Outline::Polygon(points) => crossings(points, w, h, row, &mut spans),
                     &Outline::Ellipse(left, top, right, bottom) => {
                         let (cx, cy) = ((left + right) / 2.0 * w, (top + bottom) / 2.0 * h);
@@ -173,18 +281,6 @@ impl Selection {
             for (x, amount) in cover.iter().enumerate() {
                 let value = (amount.clamp(0.0, 1.0) * 255.0).round() as u8;
                 mask.put_pixel(x as u32, y, Luma([value]));
-            }
-        }
-        let radius = self.radius(width, height);
-        if radius > 0 {
-            // Three box blurs come close to a Gaussian.
-            for _ in 0..3 {
-                blur(&mut mask, radius);
-            }
-        }
-        if self.invert {
-            for pixel in mask.pixels_mut() {
-                pixel.0[0] = 255 - pixel.0[0];
             }
         }
         mask
@@ -287,16 +383,34 @@ fn smooth(values: &[u8], radius: u32) -> Vec<u8> {
 /// The photo with only the selection kept, the rest transparent, trimmed to the chosen pixels on
 /// request. A pixel nothing is kept of turns black as well as clear, so what was cut away is not
 /// in the file under its transparency. The photo keeps its depth: eight bits, sixteen or
-/// floating point.
+/// floating point. The soft edge of a subject a model found is freed of the colour behind it.
 pub fn cut_out(image: &DynamicImage, selection: &Selection, trim: bool) -> DynamicImage {
     let mask = selection.mask(image.width(), image.height());
+    let edge = matches!(selection.outline, Outline::Found(_)).then(|| Edge::of(image, &mask));
+    let size = (image.width().max(1) as f32, image.height().max(1) as f32);
+    // The colour in front of a pixel, its colours from 0 to `white`, or `None` where the photo's
+    // own stands.
+    let front = |x: u32, y: u32, seen: [f32; 3], white: f32, part: u8| {
+        let edge = edge.as_ref().filter(|_| (1..255).contains(&part))?;
+        let place = ((x as f32 + 0.5) / size.0, (y as f32 + 0.5) / size.1);
+        let seen = seen.map(|value| value / white);
+        Some(
+            edge.front(place, seen, f32::from(part) / 255.0)
+                .map(|value| value * white),
+        )
+    };
     let mut out = match image {
         DynamicImage::ImageRgb16(_)
         | DynamicImage::ImageRgba16(_)
         | DynamicImage::ImageLuma16(_)
         | DynamicImage::ImageLumaA16(_) => {
             let mut pixels = image.to_rgba16();
-            for (pixel, m) in pixels.pixels_mut().zip(mask.pixels()) {
+            for ((x, y, pixel), m) in pixels.enumerate_pixels_mut().zip(mask.pixels()) {
+                let [r, g, b, a] = pixel.0;
+                if let Some(rgb) = front(x, y, [r, g, b].map(f32::from), 65_535.0, m.0[0]) {
+                    let [r, g, b] = rgb.map(|value| value.round() as u16);
+                    pixel.0 = [r, g, b, a];
+                }
                 pixel.0[3] = scale_u16(pixel.0[3], m.0[0]);
                 if pixel.0[3] == 0 {
                     pixel.0 = [0; 4];
@@ -316,7 +430,12 @@ pub fn cut_out(image: &DynamicImage, selection: &Selection, trim: bool) -> Dynam
         }
         _ => {
             let mut pixels = image.to_rgba8();
-            for (pixel, m) in pixels.pixels_mut().zip(mask.pixels()) {
+            for ((x, y, pixel), m) in pixels.enumerate_pixels_mut().zip(mask.pixels()) {
+                let [r, g, b, a] = pixel.0;
+                if let Some(rgb) = front(x, y, [r, g, b].map(f32::from), 255.0, m.0[0]) {
+                    let [r, g, b] = rgb.map(|value| value.round() as u8);
+                    pixel.0 = [r, g, b, a];
+                }
                 pixel.0[3] = scale_u8(pixel.0[3], m.0[0]);
                 if pixel.0[3] == 0 {
                     pixel.0 = [0; 4];
@@ -336,6 +455,61 @@ pub fn cut_out(image: &DynamicImage, selection: &Selection, trim: bool) -> Dynam
 /// fades. A clear pixel takes the colour.
 pub fn fill(image: &DynamicImage, selection: &Selection, colour: [u8; 3]) -> DynamicImage {
     let mask = selection.mask(image.width(), image.height());
+    each(image, &mask, |pixel, _, amount| {
+        super::draw::over(pixel, colour, amount)
+    })
+}
+
+/// The photo with the selection blurred or turned into squares of one colour each, by `strength`
+/// from 1 to 100. The blur takes its colours from the selection alone, so nothing beside it
+/// shines in, and nothing of what was there is left to read at the wider strengths.
+pub fn hide(image: &DynamicImage, selection: &Selection, how: Hide, strength: u8) -> DynamicImage {
+    let (width, height) = image.dimensions();
+    let mask = selection.mask(width, height);
+    if width == 0 || height == 0 {
+        return image.clone();
+    }
+    let shorter = width.min(height) as f32;
+    let share = f32::from(strength.clamp(1, 100)) / 100.0;
+    match how {
+        Hide::Squares => {
+            // From a hundredth to an eighth of the shorter side.
+            let side = ((shorter * (0.01 + 0.115 * share)).round() as u32).max(2);
+            let pixels = image.to_rgba8();
+            let (means, across) = super::effects::means(&pixels, side);
+            covered(image, &mask, |x, y| {
+                means[((y / side) * across + x / side) as usize]
+            })
+        }
+        Hide::Blur => {
+            // Up to a twelfth of the shorter side, made on a copy just large enough for it.
+            let radius = (shorter * share / 12.0).max(1.0);
+            let most = (width as f32 * height as f32 / MOST_BLURRED).sqrt();
+            let by = (radius / 6.0).max(most).max(1.0);
+            let (w, h) = matte::shrunk(image, by);
+            let (small, part) = matte::reduced(image, w, h, |x, y| {
+                f32::from(mask.get_pixel(x, y).0[0]) / 255.0
+            });
+            let radius = (radius / by).round().max(1.0) as usize;
+            // Twice over a square is a smooth blur; the second goes over the colours alone.
+            let once = matte::gathered(&small, &part, radius);
+            let soft = matte::gathered(&once, &part, radius);
+            let (fw, fh) = (width as f32, height as f32);
+            covered(image, &mask, |x, y| {
+                matte::at(&soft, (x as f32 + 0.5) / fw, (y as f32 + 0.5) / fh)
+                    .map(|value| (value.clamp(0.0, 1.0) * 255.0).round() as u8)
+            })
+        }
+    }
+}
+
+/// The photo with each pixel `mask` chooses made anew from what it was, its place and how much
+/// of it is chosen, from 0 to 1.
+fn each(
+    image: &DynamicImage,
+    mask: &GrayImage,
+    make: impl Fn(Rgba<u8>, (u32, u32), f32) -> Rgba<u8>,
+) -> DynamicImage {
     let mut out = image.clone();
     let alpha = out.color().has_alpha();
     for (x, y, m) in mask.enumerate_pixels() {
@@ -343,10 +517,26 @@ pub fn fill(image: &DynamicImage, selection: &Selection, colour: [u8; 3]) -> Dyn
         if amount > 0.0 {
             let Rgba([r, g, b, a]) = out.get_pixel(x, y);
             let pixel = Rgba([r, g, b, if alpha { a } else { 255 }]);
-            out.put_pixel(x, y, super::draw::over(pixel, colour, amount));
+            out.put_pixel(x, y, make(pixel, (x, y), amount));
         }
     }
     out
+}
+
+/// The photo with a colour for each pixel in place of its own as far as `mask` says. A pixel
+/// stays as clear as it was; a wholly clear one turns black, as what is under it is hidden too.
+fn covered(
+    image: &DynamicImage,
+    mask: &GrayImage,
+    colour: impl Fn(u32, u32) -> [u8; 3],
+) -> DynamicImage {
+    each(image, mask, |Rgba([r, g, b, a]), (x, y), amount| {
+        if a == 0 {
+            return Rgba([0; 4]);
+        }
+        let Rgba([r, g, b, _]) = super::draw::over(Rgba([r, g, b, 255]), colour(x, y), amount);
+        Rgba([r, g, b, a])
+    })
 }
 
 fn scale_u8(value: u8, by: u8) -> u8 {
@@ -360,6 +550,37 @@ fn scale_u16(value: u16, by: u8) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hiding_a_part_leaves_what_is_clear_clear() {
+        // Red cut out before: clear black beside it, and green hidden under clear pixels.
+        let photo =
+            DynamicImage::ImageRgba8(image::RgbaImage::from_fn(120, 90, |x, y| match (x, y) {
+                (0..=39, _) => Rgba([200, 0, 0, 255]),
+                (40..=79, _) => Rgba([0, 0, 0, 0]),
+                _ => Rgba([0, 255, 0, 0]),
+            }));
+        let all = Selection {
+            outline: Outline::Polygon(vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]),
+            feather: 0,
+            invert: false,
+        };
+        for how in [Hide::Blur, Hide::Squares] {
+            let hidden = hide(&photo, &all, how, 60).to_rgba8();
+            for (x, y, pixel) in hidden.enumerate_pixels() {
+                // Nothing black bleeds into the red, and the hidden green is gone.
+                if x < 40 {
+                    assert!(
+                        pixel[0] >= 198 && pixel[1] < 3,
+                        "{how:?} at {x}, {y}: {pixel:?}"
+                    );
+                    assert_eq!(pixel[3], 255, "{how:?} at {x}, {y}");
+                } else {
+                    assert_eq!(*pixel, Rgba([0; 4]), "{how:?} at {x}, {y}");
+                }
+            }
+        }
+    }
 
     /// The box around the chosen pixels, as left, top, width and height; `None` when none is.
     fn bounds(mask: &GrayImage) -> Option<(u32, u32, u32, u32)> {

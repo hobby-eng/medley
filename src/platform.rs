@@ -65,6 +65,24 @@ pub fn features() -> Features {
     system::features()
 }
 
+/// The memory a program can still have without another being pushed out, in bytes, where the
+/// system says it.
+#[cfg_attr(not(feature = "subject"), allow(dead_code))]
+pub fn free_memory() -> Option<u64> {
+    let said = std::fs::read_to_string("/proc/meminfo").ok()?;
+    memory_in(&said)
+}
+
+/// The memory available as Linux's `/proc/meminfo` says it, which counts in KiB.
+#[cfg_attr(not(feature = "subject"), allow(dead_code))]
+fn memory_in(said: &str) -> Option<u64> {
+    let line = said
+        .lines()
+        .find_map(|line| line.strip_prefix("MemAvailable:"))?;
+    let kib: u64 = line.trim().strip_suffix("kB")?.trim().parse().ok()?;
+    kib.checked_mul(1024)
+}
+
 /// A program the desktop offers for a file type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct App {
@@ -379,6 +397,14 @@ pub mod background {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_free_memory_is_read_from_what_linux_says() {
+        let said = "MemTotal:       15911068 kB\nMemFree:  1 kB\nMemAvailable:    6291456 kB\n";
+        assert_eq!(memory_in(said), Some(6 << 30));
+        assert_eq!(memory_in("MemTotal: 1 kB\n"), None);
+        assert_eq!(memory_in("MemAvailable: much kB\n"), None);
+    }
 
     #[test]
     fn a_locale_names_its_language() {

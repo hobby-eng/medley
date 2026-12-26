@@ -67,6 +67,8 @@ pub enum Step {
     CutOut(std::sync::Arc<Selection>, bool),
     /// A colour laid over the selection.
     Fill(std::sync::Arc<Selection>, [u8; 3]),
+    /// The selection blurred or turned into squares, at a strength from 1 to 100.
+    Hide(std::sync::Arc<Selection>, select::Hide, u8),
 }
 
 impl Step {
@@ -156,6 +158,7 @@ impl Step {
             Step::Restroke(_) => image.clone(),
             Step::CutOut(selection, trim) => select::cut_out(image, selection, *trim),
             Step::Fill(selection, colour) => select::fill(image, selection, *colour),
+            Step::Hide(selection, how, strength) => select::hide(image, selection, *how, *strength),
         })
     }
 }
@@ -251,6 +254,17 @@ impl Recipe {
     /// True when a step can be put back.
     pub fn can_redo(&self) -> bool {
         !self.undone.is_empty()
+    }
+
+    /// The steps that move the photo's pixels about, in order: while they are the same, a place
+    /// found on the photo as edited is where it was.
+    #[cfg(feature = "subject")]
+    pub fn movers(&self) -> Vec<Step> {
+        self.steps
+            .iter()
+            .filter(|step| step.moves_pixels())
+            .cloned()
+            .collect()
     }
 
     /// Whether a step moved the photo's pixels about, so that places found in the file are

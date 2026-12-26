@@ -145,6 +145,47 @@ pub(super) fn send_change(ui: &Main, library: &Rc<RefCell<Library>>, change: ses
     library.send(ui, Request::Edit(library.selection_id(), change));
 }
 
+/// The Select tool's soft edge, in thousandths of the photo's shorter side; the window keeps
+/// percent.
+pub(super) fn feather(settings: &crate::workspaces::viewer::SelectSettings) -> u16 {
+    (settings.feather * 10.0).round().clamp(0.0, 100.0) as u16
+}
+
+/// An outline drawn with the Select tool, by its shape's number and its points as the window
+/// keeps them; its edge is sharp and its inside is chosen.
+pub(super) fn outlined(points: &str, shape: i32) -> Option<session::Outlined> {
+    let points = points
+        .split(';')
+        .filter_map(|point| {
+            let (x, y) = point.split_once(',')?;
+            Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+        })
+        .collect();
+    Some(session::Outlined {
+        kind: crate::media::select::Kind::from_index(shape)?,
+        points: crate::media::draw::thinned(points),
+        feather: 0,
+        invert: false,
+    })
+}
+
+/// What the Select tool has chosen: the subject a model found, or the outline drawn.
+fn chosen(ui: &Main) -> Option<session::Outlined> {
+    #[cfg(feature = "subject")]
+    if ui
+        .global::<crate::workspaces::viewer::Subject>()
+        .get_found()
+    {
+        return Some(session::Outlined {
+            kind: crate::media::select::Kind::Found,
+            points: Vec::new(),
+            feather: 0,
+            invert: false,
+        });
+    }
+    outlined(&ui.get_select_outline(), ui.get_select_shape())
+}
+
 pub(super) fn wire(ui: &Main, state: &Rc<RefCell<Library>>) {
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     ui.set_support_facts(crate::support::facts().into());
@@ -281,31 +322,20 @@ fn wire_steps(ui: &Main, state: &Rc<RefCell<Library>>) {
     ui.on_edit_select(move |action| {
         let Some(ui) = weak.upgrade() else { return };
         let settings = ui.get_select_settings();
-        let Some(kind) = crate::media::select::Kind::from_index(ui.get_select_shape()) else {
+        let Some(mut outlined) = chosen(&ui) else {
             return;
         };
-        let points = crate::media::draw::thinned(
-            ui.get_select_outline()
-                .split(';')
-                .filter_map(|point| {
-                    let (x, y) = point.split_once(',')?;
-                    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
-                })
-                .collect(),
-        );
-        let outlined = session::Outlined {
-            kind,
-            points,
-            // The window keeps percent of the shorter side; the selection thousandths.
-            feather: (settings.feather * 10.0).round().clamp(0.0, 100.0) as u16,
-            invert: settings.invert,
-        };
+        outlined.feather = feather(&settings);
+        outlined.invert = settings.invert;
+        let strength = settings.strength.round().clamp(1.0, 100.0) as u8;
         let using = match action {
             0 => session::Use::CutOut(settings.trim && !settings.invert),
             1 => match parse(&settings.colour) {
                 Some(colour) => session::Use::Fill(colour),
                 None => return,
             },
+            3 => session::Use::Hide(crate::media::select::Hide::Blur, strength),
+            4 => session::Use::Hide(crate::media::select::Hide::Squares, strength),
             _ => {
                 let library = library.borrow();
                 library.send(

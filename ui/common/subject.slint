@@ -1,0 +1,70 @@
+// The subject of the photo in the editor's Select tool: a model finds it, and it is the selection
+// until it is cleared, the photo's pixels move, or another photo opens. Rust runs the model and
+// draws the tint over what is not chosen.
+import { Theme } from "theme.slint";
+import { Action, Caption, Rule } from "browser.slint";
+import { Seg } from "widgets.slint";
+
+export global Subject {
+    // This Medley can look for subjects; it can fetch the models.
+    in property <bool> offered;
+    in property <bool> online;
+    // The model that looks: 0 quick, 1 people, 2 best; whether it is here, and its size.
+    in-out property <int> finder;
+    in property <bool> ready;
+    in property <string> size;
+    in property <bool> busy;
+    // What the search says, and what became of what it found.
+    in property <string> status;
+    in property <string> outcome;
+    // A subject is the selection; the tint over the rest; a mending can be taken back.
+    in property <bool> found;
+    in property <bool> mended;
+    in property <image> shade;
+    // What an outline drawn over the photo does to it: 0 adds, 1 takes away.
+    in-out property <int> pen;
+    callback chosen();
+    callback find();
+    callback stop();
+    callback back();
+    callback forget();
+    // The soft edge or the side changed.
+    callback edges();
+    callback mend(string, int, bool);
+}
+
+// The part of the Select tool's panel that finds the subject and mends it.
+export component SubjectPanel inherits VerticalLayout {
+    in property <bool> available;
+    spacing: 8px;
+    Caption { text: "The subject of the photo"; height: 16px; font-size: 11px; }
+    Seg {
+        items: ["Quick", "People", "Best"];
+        current <=> Subject.finder;
+        changed => { Subject.chosen(); }
+        accessible-role: list;
+        accessible-label: "The model that looks for the subject";
+    }
+    Text {
+        text: Subject.finder == 1 ? "People, with their hair; about a second."
+            : Subject.finder == 2 ? "Any subject, finely: about 20 seconds and 8 GB of memory."
+            : "Any subject; about a second.";
+        color: Theme.soft; wrap: word-wrap; font-size: 11px;
+    }
+    if Subject.busy: Action { text: "Stop"; clicked => { Subject.stop(); } }
+    if !Subject.busy: Action {
+        text: Subject.ready ? "Find the subject" : "Download " + Subject.size + " and find";
+        available: root.available && (Subject.ready || Subject.online);
+        clicked => { Subject.find(); }
+    }
+    property <string> line: Subject.busy || Subject.outcome == "" ? Subject.status : Subject.outcome;
+    if root.line != "": Text { text: root.line; color: Theme.soft; wrap: word-wrap; font-size: 11px; }
+    if Subject.found: Seg {
+        items: ["Add", "Take away"];
+        current <=> Subject.pen;
+        accessible-role: list;
+        accessible-label: "What the outline drawn does to the subject";
+    }
+    if Subject.found: Action { text: "Undo the last change"; available: Subject.mended; clicked => { Subject.back(); } }
+    Rule { }
+}

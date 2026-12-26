@@ -30,6 +30,7 @@ impl Library {
             return;
         }
         forget(ui);
+        self.forget_subject(ui);
         let id = self.counters.selection.fetch_add(1, Ordering::Relaxed) + 1;
         self.send(ui, Request::Select(id, path));
     }
