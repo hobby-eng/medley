@@ -14,8 +14,8 @@ use slint::{
 use std::{cell::RefCell, path::Path, rc::Rc};
 slint::slint! {
     #[edition = "1.19"]
-    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Frames, ScanContrast, Planes, PlaneView, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, WithoutPatient, CoverBox, GoingRow, HospitalDisc, StudyRow, Aligning, AlignMark, MadePicture, MadeRow, TurnVideos, Subject } from "../ui/app.slint";
-    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Frames, ScanContrast, Planes, PlaneView, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, WithoutPatient, CoverBox, GoingRow, HospitalDisc, StudyRow, Aligning, AlignMark, MadePicture, MadeRow, TurnVideos, Subject }
+    import { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Frames, ScanContrast, Planes, PlaneView, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, WithoutPatient, CoverBox, GoingRow, HospitalDisc, StudyRow, Aligning, AlignMark, MadePicture, MadeRow, TurnVideos, Subject, Batch, BatchField, BatchStep } from "../ui/app.slint";
+    export { CanvasLayer, CanvasShape, Main, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, Cell, Theme, Command, EditBox, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Frames, ScanContrast, Planes, PlaneView, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, WithoutPatient, CoverBox, GoingRow, HospitalDisc, StudyRow, Aligning, AlignMark, MadePicture, MadeRow, TurnVideos, Subject, Batch, BatchField, BatchStep }
 }
 
 // Screens of the photo list's order and filters, of the photo's details and of Send to.
@@ -49,6 +49,144 @@ mod replace;
 #[allow(dead_code, reason = "moves and reveals of the viewer go unused here")]
 #[path = "../src/workspaces/viewer/library/lines.rs"]
 mod lines;
+
+/// A batch of photos with its steps, the one at `chosen` with its settings beside it.
+fn batch(ui: &Main, chosen: i32) {
+    let step = |title: &str, says: &str, on| BatchStep {
+        title: title.into(),
+        says: says.into(),
+        on,
+    };
+    let named = |kind, label: &str| BatchField {
+        kind,
+        label: label.into(),
+        ..BatchField::default()
+    };
+    let choice = |label: &str, options: &[&str], number| BatchField {
+        options: ModelRc::new(VecModel::from_iter(
+            options.iter().map(|option| SharedString::from(*option)),
+        )),
+        number,
+        ..named(1, label)
+    };
+    let number = |label: &str, number, (least, most, per), unit: &str| BatchField {
+        number,
+        least,
+        most,
+        per,
+        unit: unit.into(),
+        ..named(0, label)
+    };
+    let text = |kind, label: &str, text: &str| BatchField {
+        text: text.into(),
+        ..named(kind, label)
+    };
+    let tick = |label: &str, on| BatchField {
+        number: i32::from(on),
+        ..named(5, label)
+    };
+    let mut fields = match chosen {
+        0 => vec![
+            choice("Resize to", &["Longest side", "Width", "Height"], 0),
+            number("Pixels", 2048, (1, 30_000, 1), "px"),
+            tick("Smaller photos grow too", false),
+        ],
+        1 => vec![
+            number("Exposure", 35, (-300, 300, 100), "EV"),
+            number("Contrast", 12, (-100, 100, 1), ""),
+            number("Saturation", 0, (-100, 100, 1), ""),
+            number("Temperature", -8, (-100, 100, 1), ""),
+        ],
+        2 => vec![
+            text(4, "Text", "© {year} Ann Lee"),
+            choice("Place", &["Bottom right", "Middle", "Repeated"], 0),
+            number("Size", 35, (5, 300, 10), "%"),
+            text(2, "Colour", "#ffffff"),
+            number("Opacity", 80, (1, 100, 1), "%"),
+        ],
+        3 => vec![
+            choice("Model", &["Quick", "People", "Best"], 0),
+            choice("Behind it", &["Clear", "A colour", "Blurred photo"], 0),
+        ],
+        _ => vec![
+            choice("Format", &["As the photo", "JPEG", "PNG"], 1),
+            number("Quality", 90, (1, 100, 1), "%"),
+            text(3, "Name", "{date}_{n}"),
+            number("First number", 1, (0, 999_999, 1), ""),
+            tick("Keep the camera data", true),
+            tick("Keep the place", false),
+        ],
+    };
+    for (place, field) in (0..).zip(&mut fields) {
+        field.place = place;
+    }
+    let names = |names: &[&str]| {
+        ModelRc::new(VecModel::from_iter(
+            names.iter().map(|name| SharedString::from(*name)),
+        ))
+    };
+    let batch = ui.global::<Batch>();
+    batch.set_steps(ModelRc::new(VecModel::from(vec![
+        step("Resize", "Longest side 2048", true),
+        step("Light and colour", "Exposure 0.35 EV, Contrast 12", true),
+        step("Text or watermark", "© {year} Ann Lee, Bottom right", true),
+        step("Remove background", "Quick, clear", false),
+        step("Files", "JPEG, Quality 90%, {date}_{n}", true),
+    ])));
+    batch.set_chosen(chosen);
+    batch.set_fields(ModelRc::new(VecModel::from(fields)));
+    batch.set_kinds(names(&[
+        "Resize",
+        "Rotate",
+        "Rotate by an angle",
+        "Flip",
+        "Shape",
+        "Frame",
+        "Cut off even borders",
+        "Remove background",
+        "Auto level",
+        "Light and colour",
+        "Levels",
+        "Curve",
+        "Filter",
+        "Effect",
+        "Sharpen",
+        "Replace colour",
+        "Text or watermark",
+        "Clear parts on a colour",
+        "Set DPI",
+    ]));
+    batch.set_presets(names(&["No preset", "For the web", "Print, 300 DPI"]));
+    batch.set_preset(1);
+    batch.set_preset_name("For the web".into());
+    batch.set_count(24);
+    batch.set_going(22);
+    batch.set_line("24 photos, 2 skipped".into());
+    batch.set_at(2);
+    batch.set_name("DSC_0412.JPG".into());
+    batch.set_size("6000 × 4000".into());
+    batch.set_result("2026-03-15_3.jpg, 2048 × 1365".into());
+    batch.set_before(picture(1200, 800, 40));
+    batch.set_after(picture(1200, 800, 90));
+    batch.set_online(true);
+    batch.set_missing(if chosen == 3 { "4.7 MB" } else { "" }.into());
+    batch.set_over_offered(true);
+    batch.on_shown(|number, per| (f64::from(number) / f64::from(per)).to_string().into());
+    ui.set_workspace(5);
+}
+
+/// A click at a place of the window.
+fn click(ui: &Main, x: f32, y: f32) {
+    let position = slint::LogicalPosition::new(x, y);
+    let button = slint::platform::PointerEventButton::Left;
+    for event in [
+        slint::platform::WindowEvent::PointerMoved { position },
+        slint::platform::WindowEvent::PointerPressed { position, button },
+        slint::platform::WindowEvent::PointerReleased { position, button },
+    ] {
+        ui.window().dispatch_event(event);
+    }
+}
 
 /// The three planes of a body made of rings.
 fn planes(ui: &Main) {
@@ -1036,8 +1174,73 @@ const SCREENS: &[Screen] = &[
         setup: |ui| ui.invoke_run(Command::EditTags),
     },
     Screen {
-        name: "dialog-convert",
-        setup: |ui| ui.invoke_run(Command::ConvertAll),
+        name: "batch",
+        setup: |ui| batch(ui, 1),
+    },
+    Screen {
+        name: "batch-both",
+        setup: |ui| {
+            batch(ui, 0);
+            let batch = ui.global::<Batch>();
+            batch.set_view(1);
+            batch.set_own(true);
+            batch.set_line("24 photos, 2 skipped, 1 with steps of their own".into());
+            batch.set_busy(true);
+            batch.set_progress(0.4);
+            batch.set_status("9 of 22: DSC_0412.JPG".into());
+        },
+    },
+    Screen {
+        name: "batch-text",
+        setup: |ui| {
+            batch(ui, 2);
+            let batch = ui.global::<Batch>();
+            batch.set_skipped(true);
+            batch.set_problem("The text is empty: type one, or take the step out.".into());
+            batch.set_after(Image::default());
+        },
+    },
+    Screen {
+        name: "batch-files",
+        setup: |ui| {
+            batch(ui, 4);
+            let batch = ui.global::<Batch>();
+            batch.set_status(
+                "Saved 20 photos into /home/ann/Pictures/For the site. 2 photos failed.".into(),
+            );
+            batch.set_saved_in("/home/ann/Pictures/For the site".into());
+            batch.set_problems(ModelRc::new(VecModel::from(vec![
+                "DSC_0420.JPG: The file is no picture.".into(),
+                "DSC_0421.JPG: There is no room on the disk.".into(),
+            ])));
+            batch.set_over_offered(false);
+        },
+    },
+    Screen {
+        name: "batch-failed",
+        setup: |ui| {
+            batch(ui, 1);
+            ui.global::<Batch>()
+                .set_problems(ModelRc::new(VecModel::from(vec![
+                    "DSC_0420.JPG: The file is no picture.".into(),
+                    "DSC_0421.JPG: There is no room on the disk.".into(),
+                ])));
+            click(ui, 773.0, 742.0);
+        },
+    },
+    Screen {
+        name: "batch-add",
+        setup: |ui| {
+            batch(ui, 3);
+            click(ui, 224.0, 180.0);
+        },
+    },
+    Screen {
+        name: "batch-preset",
+        setup: |ui| {
+            batch(ui, 0);
+            click(ui, 994.0, 126.0);
+        },
     },
     Screen {
         name: "dialog-scan",
@@ -1140,15 +1343,6 @@ const SCREENS: &[Screen] = &[
     Screen {
         name: "dialog-join",
         setup: |ui| ui.invoke_run(Command::JoinImages),
-    },
-    Screen {
-        name: "dialog-batch-watermark",
-        setup: |ui| {
-            ui.invoke_run(Command::BatchWatermark);
-            // The tallest the dialog gets: a size limit and a longest side as well.
-            ui.set_export_mode(1);
-            ui.set_export_resize(1);
-        },
     },
     Screen {
         name: "dialog-structure",

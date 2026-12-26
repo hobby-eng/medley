@@ -1,0 +1,567 @@
+// Many photos through one chain of steps: the steps on the left, the settings of the one chosen
+// beside them, and the photo before and after on the right.
+import { LineEdit, ScrollView, Slider, SpinBox, TextEdit } from "std-widgets.slint";
+import { Theme } from "common/theme.slint";
+import { Picker, Seg, Tick } from "common/widgets.slint";
+import { Action, Caption, Heading, IconButton, Rule, TipText } from "common/browser.slint";
+import { ColourField } from "common/colour.slint";
+import { MenuPanel } from "common/menus.slint";
+import { Typing } from "common/typing.slint";
+
+export struct BatchStep {
+    title: string,
+    // Its settings in a few words.
+    says: string,
+    on: bool,
+}
+
+// A setting of the step chosen.
+export struct BatchField {
+    // Which of the step's settings it is.
+    place: int,
+    // 0 a number, 1 a choice, 2 a colour, 3 a line of text, 4 several lines, 5 on or off.
+    kind: int,
+    label: string,
+    // The number, the choice, or 1 for on; a number counts `per`ths of its unit.
+    number: int,
+    least: int, most: int, per: int,
+    unit: string,
+    options: [string],
+    text: string,
+    hint: string,
+}
+
+export global Batch {
+    // The steps, the last of them what is written of each photo.
+    in property <[BatchStep]> steps;
+    in property <int> chosen;
+    in property <[BatchField]> fields;
+    // What Add step offers.
+    in property <[string]> kinds;
+    // The presets, "No preset" first; the one the steps came from, and its name.
+    in property <[string]> presets;
+    in-out property <int> preset;
+    in property <string> preset-name;
+    // The photos: how many, how many are not skipped, and the one that shows.
+    in property <int> count;
+    in property <int> going;
+    in property <string> line;
+    in property <int> at;
+    in property <string> name;
+    in property <bool> skipped;
+    in property <bool> own;
+    in property <string> size;
+    // Its new file's name and size.
+    in property <string> result;
+    in property <image> before;
+    in property <image> after;
+    // Why it does not show, or what it waits for.
+    in property <string> problem;
+    in property <string> said;
+    // 0 after, 1 both, 2 before.
+    in-out property <int> view;
+    // The model the step chosen needs and does not have: its size.
+    in property <string> missing;
+    in property <bool> online;
+    // The saving: under way, how far, what it says, what failed and where the files went.
+    in property <bool> busy;
+    in property <float> progress;
+    in property <string> status;
+    in property <[string]> problems;
+    in property <string> saved-in;
+    // A saving ended while the window was elsewhere, and what it came to was not seen here yet.
+    in-out property <bool> unseen;
+    // Save into the photos themselves goes with the settings of the last row.
+    in property <bool> over-offered;
+    // Opens the window's workspace: 0 with the last steps, 1 to resize, 2 to turn, 3 to write on
+    // the photos, 4 to change their format.
+    callback open(int);
+    callback left();
+    callback tick();
+    callback choose(int);
+    callback toggle(int);
+    callback shift(int, int);
+    callback remove(int);
+    callback add(int);
+    callback number(int, int);
+    callback text(int, string);
+    // A number of so many `per`ths as people write it.
+    pure callback shown(int, int) -> string;
+    callback photo(int);
+    callback skip();
+    // The photo that shows gets steps of its own, or goes through everyone's again.
+    callback apart();
+    callback for-all();
+    callback choose-preset(int);
+    // Says why it could not be saved.
+    callback save-preset(string) -> string;
+    callback remove-preset();
+    // Saves into the photos themselves, or into a folder it asks for.
+    callback save(bool);
+    callback stop();
+    callback fetch();
+    callback fetched();
+    // A photo was saved over.
+    callback replaced(string);
+}
+
+// A number with its slider, where its range is short, and as it is typed.
+component Amount inherits VerticalLayout {
+    in property <BatchField> field;
+    property <int> number: root.field.number;
+    // The number as it is typed, and where the slider stands.
+    property <string> typed: Batch.shown(root.field.number, root.field.per);
+    property <float> slid: root.field.number;
+    property <bool> slides: root.field.most - root.field.least <= 4000;
+    callback changed(int);
+    spacing: 2px;
+    function take(number: int) {
+        root.number = Math.clamp(number, root.field.least, root.field.most);
+        root.slid = root.number;
+        root.changed(root.number);
+    }
+    // The number there is, in place of what was typed.
+    function show() { root.typed = Batch.shown(root.number, root.field.per); }
+    HorizontalLayout {
+        height: 32px;
+        spacing: 8px;
+        Caption { text: root.field.label; horizontal-stretch: 1; }
+        if root.slides: LineEdit {
+            width: 72px;
+            horizontal-alignment: right;
+            text <=> root.typed;
+            edited(text) => { if text.is-float() { root.take(Math.round(text.to-float() * root.field.per)); } }
+            accepted => { root.show(); }
+            changed has-focus => { if !self.has-focus { root.show(); } }
+        }
+        if !root.slides: SpinBox {
+            width: 116px;
+            minimum: root.field.least;
+            maximum: root.field.most;
+            value: root.field.number;
+            edited(v) => { root.take(v); }
+        }
+        Caption { text: root.field.unit; width: 26px; }
+    }
+    if root.slides: Slider {
+        height: 22px;
+        minimum: root.field.least;
+        maximum: root.field.most;
+        step: 1;
+        value <=> root.slid;
+        changed(v) => { root.take(Math.round(v)); root.show(); }
+    }
+}
+
+component Setting inherits VerticalLayout {
+    in property <BatchField> field;
+    // Something was chosen with the mouse: the page has the keys again.
+    callback used();
+    spacing: 4px;
+    if root.field.kind == 0: Amount {
+        field: root.field;
+        changed(number) => { Batch.number(root.field.place, number); }
+    }
+    if root.field.kind != 0 && root.field.kind != 5: Caption { text: root.field.label; height: 18px; }
+    if root.field.kind == 1: Picker {
+        options: root.field.options;
+        current: root.field.number;
+        changed => { Batch.number(root.field.place, self.current); root.used(); }
+        accessible-role: combobox;
+        accessible-label: root.field.label;
+    }
+    if root.field.kind == 2: ColourField {
+        text: root.field.text;
+        edited(code) => { Batch.text(root.field.place, code); }
+    }
+    if root.field.kind == 3: LineEdit {
+        text: root.field.text;
+        placeholder-text: root.field.hint;
+        edited(text) => { Batch.text(root.field.place, text); }
+    }
+    if root.field.kind == 4: TextEdit {
+        height: 84px;
+        text: root.field.text;
+        placeholder-text: root.field.hint;
+        wrap: word-wrap;
+        edited(text) => { Batch.text(root.field.place, text); }
+    }
+    if root.field.kind == 5: Tick {
+        property <bool> now: root.field.number != 0;
+        text: root.field.label;
+        on: self.now;
+        flipped => { self.now = !self.now; Batch.number(root.field.place, self.now ? 1 : 0); root.used(); }
+    }
+}
+
+// A step in the list, the last of which is what is written.
+component StepRow inherits Rectangle {
+    in property <int> index;
+    in property <int> last;
+    in property <BatchStep> step;
+    // Something was clicked: the page has the keys again.
+    callback used();
+    property <bool> files: root.index == root.last;
+    property <bool> chosen: Batch.chosen == root.index;
+    height: 46px;
+    border-radius: Theme.radius-sm;
+    background: root.chosen ? Theme.sel : area.has-hover ? Theme.hover : transparent;
+    border-width: root.chosen ? 1px : 0px;
+    border-color: Theme.sel-line;
+    accessible-role: list-item;
+    accessible-label: root.step.title + ", " + root.step.says;
+    accessible-item-selected: root.chosen;
+    accessible-action-default => { Batch.choose(root.index); }
+    area := TouchArea { clicked => { Batch.choose(root.index); root.used(); } }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        spacing: 6px;
+        if !root.files: Tick {
+            on: root.step.on;
+            label: "Go through " + root.step.title;
+            flipped => { Batch.toggle(root.index); root.used(); }
+        }
+        if root.files: VerticalLayout {
+            alignment: center;
+            width: 18px;
+            Image { width: 18px; height: 18px; source: @image-url("assets/icons/save.svg"); colorize: Theme.soft; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text { text: root.step.title; color: root.step.on ? Theme.text : Theme.muted; font-size: 13px; overflow: elide; }
+            Text { text: root.step.says; color: Theme.muted; font-size: 11px; overflow: elide; }
+        }
+        if root.chosen && !root.files: HorizontalLayout {
+            padding-top: 9px;
+            padding-bottom: 9px;
+            IconButton { icon: @image-url("assets/icons/chevron-up.svg"); tip: "Earlier (Alt+Up)"; available: root.index > 0; clicked => { Batch.shift(root.index, -1); root.used(); } }
+            IconButton { icon: @image-url("assets/icons/chevron-down.svg"); tip: "Later (Alt+Down)"; available: root.index < root.last - 1; clicked => { Batch.shift(root.index, 1); root.used(); } }
+            IconButton { icon: @image-url("assets/icons/x.svg"); tip: "Take this step out (Delete)"; clicked => { Batch.remove(root.index); root.used(); } }
+        }
+    }
+}
+
+// A picture as large as it fits, its clear parts on squares.
+component Sheet inherits Rectangle {
+    in property <image> picture;
+    in property <string> label;
+    property <float> scale: root.picture.width > 0 && root.picture.height > 0
+        ? Math.min(1, Math.min(root.width / 1px / root.picture.width, root.height / 1px / root.picture.height)) : 0;
+    shown := Rectangle {
+        width: root.picture.width * 1px * root.scale;
+        height: root.picture.height * 1px * root.scale;
+        background: Theme.v == 4 ? #ffffff : #3a3a3e;
+        Image {
+            width: 100%;
+            height: 100%;
+            source: @image-url("assets/checker.svg");
+            horizontal-tiling: repeat;
+            vertical-tiling: repeat;
+            image-fit: preserve;
+            opacity: 0.35;
+        }
+        Image { width: 100%; height: 100%; source: root.picture; image-fit: fill; image-rendering: smooth; }
+    }
+    if root.label != "" && root.scale > 0: Rectangle {
+        x: shown.x + 6px;
+        y: shown.y + 6px;
+        width: name.preferred-width + 16px;
+        height: 22px;
+        border-radius: 4px;
+        background: #000000a0;
+        name := Text { text: root.label; color: #ffffff; font-size: 12px; }
+    }
+}
+
+export component BatchPhotos inherits Rectangle {
+    // Changes whenever the batch should take the keys back.
+    in property <int> focus-request;
+    callback back();
+    // Asks, where Settings say so, and saves into the photos themselves.
+    callback save-over();
+    // Shows the folder the new files went into.
+    callback show-folder(string);
+    background: Theme.panel2;
+    property <int> last: Batch.steps.length - 1;
+    // The name typed for a preset, and why it could not be kept.
+    property <string> preset-name;
+    property <string> preset-problem;
+    property <bool> ready: Batch.going > 0;
+    function refocus() { keys.focus(); }
+    function go(by: int) {
+        let to = Batch.at + by;
+        if to >= 0 && to < Batch.count { Batch.photo(to); }
+    }
+    function key(e: KeyEvent) -> bool {
+        if Typing.keeps(e) { return true; }
+        if e.modifiers.alt && !e.modifiers.control && !e.modifiers.meta && Batch.chosen < root.last {
+            if e.text == Key.UpArrow { Batch.shift(Batch.chosen, -1); return true; }
+            if e.text == Key.DownArrow { Batch.shift(Batch.chosen, 1); return true; }
+        }
+        if e.modifiers.control || e.modifiers.alt || e.modifiers.meta { return false; }
+        // Out of a field first, then out of the page.
+        if e.text == Key.Escape {
+            if keys.has-focus { root.back(); } else { root.refocus(); }
+            return true;
+        }
+        if e.text == Key.LeftArrow || e.text == Key.PageUp { root.go(-1); return true; }
+        if e.text == Key.RightArrow || e.text == Key.PageDown { root.go(1); return true; }
+        if e.text == Key.UpArrow { if Batch.chosen > 0 { Batch.choose(Batch.chosen - 1); } return true; }
+        if e.text == Key.DownArrow { if Batch.chosen < root.last { Batch.choose(Batch.chosen + 1); } return true; }
+        if e.text == Key.Delete { if Batch.chosen < root.last { Batch.remove(Batch.chosen); } return true; }
+        return false;
+    }
+    Timer { interval: 33ms; running: true; triggered => { Batch.tick(); } }
+    keys := FocusScope {
+        property <int> request: root.focus-request;
+        changed request => { self.focus(); }
+        init => { self.focus(); }
+        key-pressed(e) => { return root.key(e) ? accept : reject; }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            HorizontalLayout {
+                height: Theme.control-height;
+                spacing: 8px;
+                Action { text: "Back"; width: 76px; focus-on-click: false; clicked => { root.back(); } }
+                Heading { text: "Batch"; horizontal-stretch: 0; }
+                Caption { text: Batch.line; horizontal-stretch: 1; }
+                Caption { text: "Preset"; }
+                Picker {
+                    width: 240px;
+                    options: Batch.presets;
+                    current <=> Batch.preset;
+                    changed => { Batch.choose-preset(Batch.preset); root.refocus(); }
+                    accessible-role: combobox;
+                    accessible-label: "Preset";
+                }
+                IconButton { icon: @image-url("assets/icons/bookmark.svg"); tip: "Keep these steps as a preset…"; clicked => { root.preset-name = Batch.preset-name; root.preset-problem = ""; naming.show(); } }
+                IconButton { icon: @image-url("assets/icons/trash-2.svg"); tip: "Take this preset out of the list"; available: Batch.preset > 0; clicked => { Batch.remove-preset(); root.refocus(); } }
+            }
+            Rule {}
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 16px;
+                VerticalLayout {
+                    width: 256px;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        height: Theme.control-height;
+                        Caption { text: Batch.own ? "The steps of this photo" : "The steps, in this order"; horizontal-stretch: 1; }
+                        add := Action { text: "Add step"; width: 96px; focus-on-click: false; clicked => { adding.show(); } }
+                    }
+                    list := ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            alignment: start;
+                            spacing: 2px;
+                            for row[i] in Batch.steps: StepRow { index: i; last: root.last; step: row; used => { root.refocus(); } }
+                            if Batch.steps.length <= 1: Text {
+                                text: "Nothing is done to the photos yet: add a step, or choose a preset.";
+                                color: Theme.soft;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+                Rectangle { width: 1px; background: Theme.line; }
+                VerticalLayout {
+                    width: 270px;
+                    spacing: 8px;
+                    Text { height: Theme.control-height; text: Batch.steps[Batch.chosen].title; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            alignment: start;
+                            spacing: 10px;
+                            padding-right: 12px;
+                            for row in Batch.fields: Setting { field: row; used => { root.refocus(); } }
+                            if Batch.fields.length == 0: Text { text: "This step has nothing to set."; color: Theme.soft; font-size: 12px; }
+                            if Batch.missing != "": Text {
+                                text: Batch.online ? "The model that looks is not on this computer yet. It comes from the internet once, and the photos never leave the computer." : "The model that looks is not on this computer, and this Medley was built without the network.";
+                                color: Theme.soft;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                            if Batch.missing != "" && Batch.online: Action { text: "Download " + Batch.missing; available: !Batch.busy; clicked => { Batch.fetch(); root.refocus(); } }
+                            if Batch.chosen == root.last: Text {
+                                text: "A name may hold {name}, {n}, {date}, {year}, {month}, {day}, {time} and {folder}. A name that is taken gets a number: no file is written over. To keep to the size of a file, a photo may get fewer pixels.";
+                                color: Theme.soft;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+                Rectangle { width: 1px; background: Theme.line; }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        height: Theme.control-height;
+                        spacing: 8px;
+                        IconButton { icon: @image-url("assets/icons/chevron-left.svg"); tip: "Photo before (Left)"; available: Batch.at > 0; clicked => { root.go(-1); root.refocus(); } }
+                        Caption { text: (Batch.at + 1) + " of " + Batch.count; horizontal-alignment: center; min-width: 64px; }
+                        IconButton { icon: @image-url("assets/icons/chevron-right.svg"); tip: "Next photo (Right)"; available: Batch.at < Batch.count - 1; clicked => { root.go(1); root.refocus(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                        Seg { width: 230px; height: Theme.control-height; items: ["After", "Both", "Before"]; current <=> Batch.view; changed => { root.refocus(); } }
+                    }
+                    pictures := Rectangle {
+                        vertical-stretch: 1;
+                        background: Theme.bg;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        clip: true;
+                        property <bool> both: Batch.view == 1;
+                        // Side by side where that is wider than it is high.
+                        property <bool> beside: self.width > self.height;
+                        if Batch.view != 0: Sheet {
+                            x: 8px;
+                            y: 8px;
+                            width: (pictures.both && pictures.beside ? (pictures.width - 8px) / 2 : pictures.width - 8px) - 8px;
+                            height: (pictures.both && !pictures.beside ? (pictures.height - 8px) / 2 : pictures.height - 8px) - 8px;
+                            picture: Batch.before;
+                            label: pictures.both ? "Before" : "";
+                        }
+                        if Batch.view != 2: Sheet {
+                            x: pictures.both && pictures.beside ? pictures.width / 2 + 4px : 8px;
+                            y: pictures.both && !pictures.beside ? pictures.height / 2 + 4px : 8px;
+                            width: pictures.width - self.x - 8px;
+                            height: pictures.height - self.y - 8px;
+                            picture: Batch.after;
+                            label: pictures.both ? "After" : "";
+                        }
+                        if Batch.skipped: Rectangle {
+                            background: #000000a0;
+                            Text { text: "This photo is skipped"; color: #ffffff; font-size: 14px; }
+                        }
+                        if Batch.problem != "" || Batch.said != "": Rectangle {
+                            y: parent.height - self.height;
+                            height: why.preferred-height + 16px;
+                            background: Theme.raise;
+                            why := Text {
+                                x: 10px;
+                                width: parent.width - 20px;
+                                text: Batch.problem != "" ? Batch.problem : Batch.said;
+                                color: Batch.problem != "" ? Theme.bad : Theme.text;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        height: 34px;
+                        Caption { text: Batch.name + (Batch.size == "" ? "" : ", " + Batch.size); }
+                        Caption { text: Batch.result == "" ? "" : "→ " + Batch.result; color: Theme.text; }
+                    }
+                    HorizontalLayout {
+                        height: Theme.control-height;
+                        spacing: 12px;
+                        Tick { text: "Skip it"; on: Batch.skipped; flipped => { Batch.skip(); root.refocus(); } }
+                        Tick { text: "Steps of its own"; on: Batch.own; flipped => { Batch.apart(); root.refocus(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                        if Batch.own: Action { text: "Use for all"; focus-on-click: false; clicked => { Batch.for-all(); root.refocus(); } }
+                    }
+                }
+            }
+            Rectangle {
+                height: 3px;
+                border-radius: 1.5px;
+                background: Batch.busy ? Theme.line : transparent;
+                if Batch.busy: Rectangle { x: 0px; width: parent.width * Batch.progress; border-radius: 1.5px; background: Theme.accent; }
+            }
+            HorizontalLayout {
+                height: Theme.control-height;
+                spacing: 8px;
+                Caption { text: Batch.status; color: Theme.text; horizontal-stretch: 1; }
+                if !Batch.busy && Batch.problems.length > 0: Action { text: "What failed…"; focus-on-click: false; clicked => { failures.show(); } }
+                if !Batch.busy && Batch.saved-in != "": Action { text: "Show them"; focus-on-click: false; clicked => { root.show-folder(Batch.saved-in); } }
+                if Batch.busy: Action { text: "Stop"; width: 76px; focus-on-click: false; clicked => { Batch.stop(); } }
+                if !Batch.busy: Rectangle {
+                    width: 76px;
+                    Action { text: "Save"; width: 76px; focus-on-click: false; available: root.ready && Batch.over-offered; clicked => { root.save-over(); } }
+                    TouchArea {
+                        enabled: false;
+                        Tooltip { TipText { text: Batch.over-offered ? "Into the photos themselves; the files as they were go to the trash" : "For the photos themselves: Files with their own format and the name {name}"; } }
+                    }
+                }
+                if !Batch.busy: Action { text: "Save to a folder…"; primary: true; focus-on-click: false; available: root.ready; clicked => { Batch.save(false); } }
+            }
+        }
+    }
+    adding := PopupWindow {
+        x: 16px;
+        y: 104px;
+        width: 424px;
+        height: offered.height;
+        close-policy: close-on-click-outside;
+        offered := MenuPanel {
+            property <int> rows: Math.ceil(Batch.kinds.length / 2);
+            height: self.rows * 30px + 12px;
+            for kind[i] in Batch.kinds: Rectangle {
+                x: i < parent.rows ? 6px : 212px;
+                y: 6px + Math.mod(i, parent.rows) * 30px;
+                width: 206px;
+                height: 30px;
+                border-radius: 4px;
+                background: pick.has-hover ? Theme.hover : transparent;
+                accessible-role: button;
+                accessible-label: kind;
+                accessible-action-default => { pick.clicked(); }
+                Text { x: 10px; text: kind; color: Theme.text; font-size: 13px; }
+                pick := TouchArea { clicked => { adding.close(); Batch.add(i); root.refocus(); } }
+            }
+        }
+    }
+    naming := PopupWindow {
+        x: root.width - self.width - 16px;
+        y: 52px;
+        width: 340px;
+        close-policy: close-on-click-outside;
+        function save() {
+            root.preset-problem = Batch.save-preset(root.preset-name);
+            if root.preset-problem == "" { naming.close(); root.refocus(); }
+        }
+        MenuPanel {
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Caption { text: "The name of the preset"; height: 18px; }
+                field := LineEdit { text <=> root.preset-name; accepted => { naming.save(); } init => { self.focus(); } }
+                if root.preset-problem != "": Text { text: root.preset-problem; color: Theme.bad; font-size: 12px; wrap: word-wrap; }
+                Text { text: "It keeps the steps and the settings of the files. A preset of this name is replaced."; color: Theme.soft; font-size: 12px; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Action { text: "Cancel"; clicked => { naming.close(); root.refocus(); } }
+                    Action { text: "Keep"; primary: true; available: root.preset-name != ""; clicked => { naming.save(); } }
+                }
+            }
+        }
+    }
+    failures := PopupWindow {
+        x: 80px;
+        y: 80px;
+        width: root.width - 160px;
+        close-policy: close-on-click-outside;
+        MenuPanel {
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Caption { text: "Photos that were not saved"; height: 18px; }
+                ScrollView {
+                    height: Math.min(root.height - 240px, Batch.problems.length * 34px + 4px);
+                    VerticalLayout {
+                        alignment: start;
+                        for line in Batch.problems: Text { text: line; height: 34px; color: Theme.text; font-size: 12px; wrap: word-wrap; overflow: elide; vertical-alignment: center; }
+                    }
+                }
+                HorizontalLayout { alignment: end; Action { text: "Close"; clicked => { failures.close(); root.refocus(); } } }
+            }
+        }
+    }
+}

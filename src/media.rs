@@ -5,6 +5,7 @@ pub mod align;
 pub mod annotate;
 #[cfg(feature = "music")]
 pub mod audio;
+pub mod batch;
 #[cfg(feature = "books")]
 pub mod books;
 pub mod canvas;

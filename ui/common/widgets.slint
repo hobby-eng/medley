@@ -1,6 +1,6 @@
 // The building blocks every part of the window shares.
 import { Theme } from "theme.slint";
-import { ScrollView } from "std-widgets.slint";
+import { CheckBox, ScrollView } from "std-widgets.slint";
 
 
 export struct Cell {
@@ -17,6 +17,23 @@ export component Card inherits Rectangle {
     border-radius: Theme.radius;
     border-width: 1px;
     border-color: frame;
+}
+
+// A check box that shows what is kept elsewhere: a click only asks for it to change, so it never
+// goes on showing what was so of something else.
+export component Tick inherits VerticalLayout {
+    in property <string> text;
+    in property <string> label: root.text;
+    in property <bool> on;
+    callback flipped();
+    alignment: center;
+    box := CheckBox {
+        text: root.text;
+        checked: root.on;
+        accessible-label: root.label;
+        toggled => { root.flipped(); self.checked = root.on; }
+    }
+    changed on => { box.checked = root.on; }
 }
 
 export component Seg inherits Rectangle {

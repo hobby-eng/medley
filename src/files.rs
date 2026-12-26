@@ -259,6 +259,10 @@ pub mod role {
 }
 
 pub fn choose(role: i32, operation: i32) -> Result<Vec<String>, String> {
+    if cfg!(test) {
+        // The tests open no window on the screen of the person who runs them.
+        return Err("The tests choose no file.".into());
+    }
     crate::platform::chooser::choose(role, operation)
 }
 
@@ -613,6 +617,9 @@ pub fn choose_new_kind(
     kind: &str,
     initial: &Path,
 ) -> Result<Option<PathBuf>, String> {
+    if cfg!(test) {
+        return Err("The tests choose no file.".into());
+    }
     let wanted = same_type(extension);
     let patterns = wanted
         .iter()
@@ -713,6 +720,17 @@ pub fn is_draft(path: &Path) -> bool {
 
 /// A name in `folder` that is free now: `stem.extension`, else `stem-2.extension` and on.
 pub fn free_name_in(folder: &Path, stem: &str, extension: &str) -> PathBuf {
+    free_name_among(folder, stem, extension, |_| true)
+}
+
+/// `free_name_in` that also passes over the names `free` says no to, which other work was given
+/// and has not written yet.
+pub fn free_name_among(
+    folder: &Path,
+    stem: &str,
+    extension: &str,
+    free: impl Fn(&Path) -> bool,
+) -> PathBuf {
     let name = |n: u32| {
         if n == 1 {
             folder.join(format!("{stem}.{extension}"))
@@ -720,9 +738,9 @@ pub fn free_name_in(folder: &Path, stem: &str, extension: &str) -> PathBuf {
             folder.join(format!("{stem}-{n}.{extension}"))
         }
     };
-    (1..1000)
+    (1..=100_000)
         .map(name)
-        .find(|path| path.symlink_metadata().is_err() && !sidecar_taken(path))
+        .find(|path| free(path) && path.symlink_metadata().is_err() && !sidecar_taken(path))
         .unwrap_or_else(|| name(1))
 }
 

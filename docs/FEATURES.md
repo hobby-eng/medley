@@ -514,7 +514,7 @@ Draw and text submenu
 
 Image, Add text… opens the editor's Text tool: one line or several, in any font of the system, bold, italic and underlined as you choose (bold and italic are made when a family has no such face), its lines aligned left, centred, right or justified; its size in the photo's pixels, its colour, opacity and a shadow. A click on the photo places the text there and a drag on its box moves it, or a corner, an edge or the middle holds it. It shows on the photo as you type; Apply text makes it a step that Undo takes back, in the panel too. On a photo of more than eight bits a channel, the pixels under the text are written at eight bits.
 
-### Add watermark… (Draw and text submenu)
+### Add watermark…
 
 Draw and text submenu
 
@@ -590,9 +590,9 @@ Tools, Batch actions applies one action to the selected photos, else to every li
 
 Batch actions submenu · Linux, with the file chooser
 
-Tools, Batch actions, Convert… saves the selected photos, else every listed one, into a folder you choose as new files, with the same choices as Save a copy and steps on the way: a turn, a flip, a filter and auto level. Resize… and Rotate… open it with a smaller size or a turn chosen; Combine steps… (Ctrl+B) with none. The originals never change.
+Tools, Batch actions, Convert…, Resize…, Rotate…, Add watermark… and Combine steps… (Ctrl+B) open one page: the selected photos, else every listed one, go through the steps on its left in their order, and the photo shows before and after them. Convert… starts with another format, Resize…, Rotate… and Add watermark… with their step, and Combine steps… with the steps of the last time. Add step offers sizes, turns, an angle, flips, a shape with the photo cut or room added round it, a frame, even borders cut off, the background removed, light, levels, curves, filters, effects, sharpening, a colour replaced, a text or watermark, clear parts filled and the DPI. Untick a step to pass it by, and move it with the arrows. Skip it leaves a photo out, and Steps of its own gives it others than the rest. The last row, Files, sets the format, how small a file must be, the name, such as {date}_{n}, and what is kept of the metadata. Save to a folder… writes new files and never writes over one; Save puts JPEG and PNG photos in the place of their files, which go to the trash. The steps can be kept as a preset, in ~/.config/medley/batch-presets.txt.
 
-Also shown as: Resize…; Rotate…; Combine steps…
+Also shown as: Resize…; Rotate…; Add watermark…; Combine steps…
 
 ### Rename… (Batch actions submenu)
 
@@ -617,12 +617,6 @@ Tools, Batch actions, Clean metadata… writes the selected photos, else every l
 Batch actions submenu · Linux, with the file chooser
 
 Tools, Batch actions, Without patient data… does the same for the DICOM files marked, else for every one listed: the same boxes over each, and one folder for the copies.
-
-### Add watermark… (Batch actions submenu)
-
-Batch actions submenu · Linux, with the file chooser
-
-Tools, Batch actions, Add watermark… opens the conversion with Add a watermark ticked: a line of text in white with a soft shadow, at half opacity and a twenty-fifth of each photo's shorter side high (smaller when the line would not fit), in the bottom left corner, the bottom middle, the bottom right corner or the middle. Every selected photo, else every listed one, is written into a folder you choose with its other steps; the originals never change.
 
 ### Find exact duplicates
 

@@ -9,6 +9,15 @@ pub struct Photo<'a> {
     pub date: &'a str,
 }
 
+impl Photo<'_> {
+    /// Its name without the ending.
+    pub fn stem(&self) -> String {
+        self.path
+            .file_stem()
+            .map_or_else(String::new, |s| s.to_string_lossy().into_owned())
+    }
+}
+
 /// How the new names are made: `{name}`, `{n}`, `{date}`, `{year}`, `{month}`, `{day}`, `{time}`
 /// and `{folder}` are replaced; the extension always stays. `{name}` is the old name after
 /// `find` is replaced in it, and the name made is put in `letters` last.
@@ -178,33 +187,65 @@ pub fn plan(
 }
 
 fn expand(photo: &Photo<'_>, pattern: &Pattern<'_>, number: u64, finder: &Finder) -> String {
-    let stem = photo
-        .path
-        .file_stem()
-        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-    let stem = finder.apply(&stem, pattern.find.with);
+    let stem = finder.apply(&photo.stem(), pattern.find.with);
+    filled(pattern.template, &stem, photo, number, pattern.digits, "-")
+        .trim()
+        .to_owned()
+        .to_letters(pattern.letters)
+}
+
+/// `template` with `{name}` replaced by `name`, `{n}` by `number` in at least `digits` digits,
+/// and `{date}`, `{year}`, `{month}`, `{day}`, `{time}` and `{folder}` by the photo's own;
+/// `clock` stands between the hours and minutes. What takes a place is not looked through
+/// again, and any other word in braces stays as it is.
+pub fn filled(
+    template: &str,
+    name: &str,
+    photo: &Photo<'_>,
+    number: u64,
+    digits: usize,
+    clock: &str,
+) -> String {
     let folder = photo
         .path
         .parent()
         .and_then(Path::file_name)
         .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
     let part = |range: std::ops::Range<usize>| photo.date.get(range).unwrap_or("").to_owned();
-    pattern
-        .template
-        .replace("{name}", &stem)
-        .replace(
-            "{n}",
-            &format!("{number:0width$}", width = pattern.digits.min(9)),
-        )
-        .replace("{date}", &part(0..10))
-        .replace("{year}", &part(0..4))
-        .replace("{month}", &part(5..7))
-        .replace("{day}", &part(8..10))
-        .replace("{time}", &part(11..16).replace(':', "-"))
-        .replace("{folder}", &folder)
-        .trim()
-        .to_owned()
-        .to_letters(pattern.letters)
+    let word = |key: &str| {
+        Some(match key {
+            "name" => name.to_owned(),
+            "n" => format!("{number:0width$}", width = digits.min(9)),
+            "date" => part(0..10),
+            "year" => part(0..4),
+            "month" => part(5..7),
+            "day" => part(8..10),
+            "time" => part(11..16).replace(':', clock),
+            "folder" => folder.clone(),
+            _ => return None,
+        })
+    };
+    let mut out = String::new();
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        rest = &rest[open..];
+        let found = rest
+            .find('}')
+            .and_then(|close| Some((close, word(&rest[1..close])?)));
+        match found {
+            Some((close, said)) => {
+                out.push_str(&said);
+                rest = &rest[close + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 trait ToLetters {
@@ -221,7 +262,8 @@ impl ToLetters for String {
     }
 }
 
-fn check_name(name: &str) -> Result<(), String> {
+/// Refuses what cannot be a file's name.
+pub fn check_name(name: &str) -> Result<(), String> {
     if name.starts_with('.') || name.contains(['/', '\\']) || name.chars().any(char::is_control) {
         return Err(format!(
             "{name} is not a file name; slashes and a leading dot are refused."

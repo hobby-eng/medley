@@ -2,6 +2,7 @@
 //! A folder may hold any number of photos: the window builds only the lines near the view and
 //! holds only the thumbnails near what shows (`gallery`, `lines`, `residency`).
 mod actions;
+mod batch;
 #[cfg(feature = "books")]
 mod books;
 mod browse;
@@ -121,6 +122,8 @@ struct Library {
     /// How scans show their greys.
     #[cfg(feature = "medical")]
     contrast: contrast::State,
+    /// Tools → Batch actions.
+    batching: batch::Batching,
     /// View → Three planes, while they show.
     #[cfg(feature = "medical")]
     planes: Option<planes::Open>,
@@ -1105,6 +1108,7 @@ pub(super) fn wire(
         stopped: false,
         #[cfg(feature = "medical")]
         contrast: contrast::State::default(),
+        batching: batch::Batching::default(),
         #[cfg(feature = "medical")]
         planes: None,
         items: Catalogue::default(),
@@ -1367,6 +1371,7 @@ fn wire_browse(ui: &Main, state: &Rc<RefCell<Library>>) {
     });
     ui.global::<Playback>().set_available(playback::available());
     turning::wire(ui, state);
+    batch::wire(ui, state);
     // The video chosen alone plays in its thumbnail.
     let library = state.clone();
     if playback::available() {

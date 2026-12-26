@@ -67,14 +67,12 @@ pub fn features() -> Features {
 
 /// The memory a program can still have without another being pushed out, in bytes, where the
 /// system says it.
-#[cfg_attr(not(feature = "subject"), allow(dead_code))]
 pub fn free_memory() -> Option<u64> {
     let said = std::fs::read_to_string("/proc/meminfo").ok()?;
     memory_in(&said)
 }
 
 /// The memory available as Linux's `/proc/meminfo` says it, which counts in KiB.
-#[cfg_attr(not(feature = "subject"), allow(dead_code))]
 fn memory_in(said: &str) -> Option<u64> {
     let line = said
         .lines()

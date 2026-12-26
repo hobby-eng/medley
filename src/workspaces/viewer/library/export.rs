@@ -38,6 +38,11 @@ impl Format {
         }
     }
 
+    /// Its index in the dialog, as `from_index` reads it.
+    pub fn index(self) -> i32 {
+        self as i32
+    }
+
     /// The file name extension of a new file.
     pub fn extension(self) -> &'static str {
         match self {
@@ -48,6 +53,11 @@ impl Format {
             Self::Gif => "gif",
             Self::Bmp => "bmp",
         }
+    }
+
+    /// Whether the format can hold a picture's clear parts, which else are laid over white.
+    pub fn holds_clear(self) -> bool {
+        !matches!(self, Self::Jpeg | Self::Bmp)
     }
 
     /// Whether the format can carry an ICC colour profile.
@@ -172,7 +182,7 @@ pub(super) fn icc_profile(bytes: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// Pixels without transparency: transparent areas are laid over white.
-fn opaque(image: &DynamicImage) -> DynamicImage {
+pub(super) fn opaque(image: &DynamicImage) -> DynamicImage {
     if !image.has_alpha() {
         return DynamicImage::ImageRgb8(image.to_rgb8());
     }

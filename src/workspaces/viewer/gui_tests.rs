@@ -2,6 +2,7 @@
 //! drop, photos are selected, grouped and searched for duplicates, keys switch views and panels,
 //! and the editor's steps undo, redo and reset. A folder of thousands of photos keeps the window's
 //! elements and thumbnails bounded. Only synthetic public photos are used.
+mod batch;
 #[cfg(feature = "books")]
 mod books;
 mod details;

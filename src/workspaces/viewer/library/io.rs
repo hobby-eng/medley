@@ -79,8 +79,6 @@ pub(super) enum Request {
     /// Move files to the desktop trash with their sidecars. An extra copy goes only while it
     /// still equals the copy that stays, given first in its pair.
     Trash(Vec<(Option<PathBuf>, PathBuf)>, Trashing),
-    /// Convert these photos into new files in a folder the user chooses.
-    Convert(u64, Vec<PathBuf>, SaveRequest),
     /// Writes cleaned copies of these photos into a folder the person chooses.
     CleanAll(u64, Vec<PathBuf>, Choice),
     Select(u64, PathBuf),
@@ -892,9 +890,6 @@ impl Worker {
                     }),
                 )?;
             }
-            Request::Convert(g, paths, request) => {
-                convert::convert(g, &paths, request, &self.scan, &self.events)?;
-            }
             Request::CleanAll(g, paths, choice) => {
                 convert::clean(g, &paths, choice, &self.scan, &self.events)?;
             }
@@ -1673,7 +1668,7 @@ pub(super) const SIDE: u32 = 32768;
 pub(super) const MEMORY: u64 = 256 * 1024 * 1024;
 
 /// Decodes within memory limits and turns the photo upright as its EXIF orientation says.
-fn decode_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
+pub(super) fn decode_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
     Ok(upright(
         crate::media::picture::decode(bytes, SIDE, MEMORY)?,
         bytes,

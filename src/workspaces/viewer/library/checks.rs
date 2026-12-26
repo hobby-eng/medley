@@ -36,6 +36,7 @@ fn library(requests: mpsc::Sender<Request>, events: &mpsc::Sender<Event>) -> Lib
         contrast: super::contrast::State::default(),
         #[cfg(feature = "medical")]
         planes: None,
+        batching: super::batch::Batching::default(),
         items,
         visible: vec![0],
         position: vec![Some(0)],

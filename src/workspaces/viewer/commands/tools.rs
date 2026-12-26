@@ -1,5 +1,6 @@
 //! Tools: StegoCode, metadata and file structure, the commands for many photos, duplicates and
 //! Settings.
+use super::super::Batch;
 #[cfg(feature = "medical")]
 use super::super::WithoutPatient;
 use super::image::TOOL_CLEAN;
@@ -274,27 +275,37 @@ pub(super) const ENTRIES: &[Entry] = &[
     Entry {
         needs: Needs::CHOOSER,
         enabled: some_photos,
-        run: |ui, _| ui.invoke_show_save(2),
+        run: |ui, _| ui.global::<Batch>().invoke_open(4),
         help: Help::Text(
-            "Tools, Batch actions, Convert… saves the selected photos, else every listed one, \
-             into a folder you choose as new files, with the same choices as Save a copy and \
-             steps on the way: a turn, a flip, a filter and auto level. Resize… and Rotate… \
-             open it with a smaller size or a turn chosen; Combine steps… (Ctrl+B) with none. \
-             The originals never change.",
+            "Tools, Batch actions, Convert…, Resize…, Rotate…, Add watermark… and Combine steps… \
+             (Ctrl+B) open one page: the selected photos, else every listed one, go through the \
+             steps on its left in their order, and the photo shows before and after them. \
+             Convert… starts with another format, Resize…, Rotate… and Add watermark… with their \
+             step, and Combine steps… with the steps of the last time. Add step offers sizes, \
+             turns, an angle, flips, a shape with the photo cut or room added round it, a frame, \
+             even borders cut off, the background removed, light, levels, curves, filters, \
+             effects, sharpening, a colour replaced, a text or watermark, clear parts filled and \
+             the DPI. Untick a step to pass it by, and move it with the arrows. Skip it leaves a \
+             photo out, and Steps of its own gives it others than the rest. The last row, Files, \
+             sets the format, how small a file must be, the name, such as {date}_{n}, and what \
+             is kept of the metadata. Save to a folder… writes new files and never writes over \
+             one; Save puts JPEG and PNG photos in the place of their files, which go to the \
+             trash. The steps can be kept as a preset, in \
+             ~/.config/medley/batch-presets.txt.",
         ),
         ..Entry::new(Command::ConvertAll, "Convert…")
     },
     Entry {
         needs: Needs::CHOOSER,
         enabled: some_photos,
-        run: |ui, _| ui.invoke_show_batch(1),
+        run: |ui, _| ui.global::<Batch>().invoke_open(1),
         help: Help::With(Command::ConvertAll),
         ..Entry::new(Command::BatchResize, "Resize…")
     },
     Entry {
         needs: Needs::CHOOSER,
         enabled: some_photos,
-        run: |ui, _| ui.invoke_show_batch(2),
+        run: |ui, _| ui.global::<Batch>().invoke_open(2),
         help: Help::With(Command::ConvertAll),
         ..Entry::new(Command::BatchRotate, "Rotate…")
     },
@@ -397,16 +408,8 @@ pub(super) const ENTRIES: &[Entry] = &[
     Entry {
         needs: Needs::CHOOSER,
         enabled: some_photos,
-        run: |ui, _| ui.invoke_show_batch(3),
-        help: Help::Text(
-            "Tools, Batch actions, Add watermark… opens the conversion with Add a watermark \
-             ticked: a line of text in white with a soft shadow, at half opacity and a \
-             twenty-fifth of each photo's shorter side high (smaller when the line would not \
-             fit), in the bottom left corner, the bottom middle, the bottom right corner or the \
-             middle. Every selected photo, else every \
-             listed one, is written into a folder you choose with its other steps; the \
-             originals never change.",
-        ),
+        run: |ui, _| ui.global::<Batch>().invoke_open(3),
+        help: Help::With(Command::ConvertAll),
         ..Entry::new(Command::BatchWatermark, "Add watermark…")
     },
     Entry {
@@ -437,7 +440,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         keys: &[ctrl(Key::Letter('b'))],
         needs: Needs::CHOOSER,
         enabled: some_photos,
-        run: |ui, _| ui.invoke_show_batch(0),
+        run: |ui, _| ui.global::<Batch>().invoke_open(0),
         help: Help::With(Command::ConvertAll),
         ..Entry::new(Command::Batch, "Combine steps…")
     },

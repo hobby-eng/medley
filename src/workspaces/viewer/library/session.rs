@@ -29,6 +29,7 @@ use std::{
 
 #[cfg(feature = "subject")]
 mod found;
+pub(super) mod over;
 #[cfg(feature = "subject")]
 pub(super) use found::{Asked, Search, Told};
 
@@ -183,70 +184,6 @@ pub(super) struct SaveRequest {
     pub keep_profile: bool,
     /// What a JPEG or PNG copy keeps of the photo's camera data.
     pub keep: crate::media::carry::Keep,
-    /// Steps each photo of a batch goes through before it is written; none for a single copy.
-    pub steps: BatchSteps,
-}
-
-/// The steps of a batch conversion, in the order they apply: a turn, a flip, auto level, a
-/// filter and a watermark.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct BatchSteps {
-    /// 0 none, 1 right, 2 half, 3 left.
-    pub turn: i32,
-    /// 0 none, 1 horizontal, 2 vertical.
-    pub flip: i32,
-    pub auto_level: bool,
-    /// −1 none, else the filter's index as `Filter::from_index` reads it.
-    pub filter: i32,
-    /// A line of text laid on each photo.
-    pub watermark: Option<Arc<TextMark>>,
-}
-
-impl Default for BatchSteps {
-    /// No step at all.
-    fn default() -> Self {
-        Self {
-            turn: 0,
-            flip: 0,
-            auto_level: false,
-            filter: -1,
-            watermark: None,
-        }
-    }
-}
-
-impl BatchSteps {
-    /// The steps as an edit recipe.
-    pub fn recipe(&self) -> Result<Recipe, String> {
-        let mut recipe = Recipe::default();
-        let turn = match self.turn {
-            1 => Some(Turn::Right),
-            2 => Some(Turn::Half),
-            3 => Some(Turn::Left),
-            _ => None,
-        };
-        if let Some(turn) = turn {
-            recipe.push(Step::Turn(turn))?;
-        }
-        let axis = match self.flip {
-            1 => Some(Axis::Horizontal),
-            2 => Some(Axis::Vertical),
-            _ => None,
-        };
-        if let Some(axis) = axis {
-            recipe.push(Step::Flip(axis))?;
-        }
-        if self.auto_level {
-            recipe.push(Step::AutoLevel)?;
-        }
-        if let Some(filter) = Filter::from_index(self.filter) {
-            recipe.push(Step::Filter(filter))?;
-        }
-        if let Some(mark) = &self.watermark {
-            recipe.push(Step::Text(mark.clone()))?;
-        }
-        Ok(recipe)
-    }
 }
 
 impl SaveRequest {
@@ -321,32 +258,6 @@ impl SaveRequest {
         }
         Ok(output)
     }
-}
-
-/// The namespaces of XMP that describe data a save does not keep, or edits it would make
-/// again: a phone's motion photo and its container, an HDR gain map, Camera Raw's settings and
-/// an extended packet in further segments.
-const STALE_XMP: [&str; 5] = [
-    "http://ns.google.com/photos/1.0/camera/",
-    "http://ns.google.com/photos/1.0/container/",
-    "http://ns.adobe.com/hdr-gain-map/",
-    "http://ns.adobe.com/camera-raw-settings/",
-    "HasExtendedXMP",
-];
-
-/// The file's own XMP as Save keeps it: its orientation, if it names one, set upright; none
-/// when it describes data the save drops, or when its form is not one Medley follows, so the
-/// orientation could not be set.
-fn kept_xmp(packet: &str) -> Option<String> {
-    if STALE_XMP.iter().any(|name| packet.contains(name)) {
-        return None;
-    }
-    let turned: Vec<_> = crate::media::xmp_list::properties(packet)?
-        .into_iter()
-        .filter(|p| p.path.ends_with("tiff:Orientation") && p.value != "1")
-        .map(|p| (p.at, "1".to_owned()))
-        .collect();
-    Some(crate::media::xmp_list::with_values(packet, &turned))
 }
 
 /// The points of a path `step` pixels apart along each piece, so an eraser dragged fast still
@@ -1023,7 +934,8 @@ impl Session {
         let looked = self.look.map(|look| look.on(&self.shown)).transpose()?;
         let base = looked.as_ref().unwrap_or(&self.shown);
         let straight = (self.angle != 0).then(|| edit::straighten(base, self.angle));
-        let image = edit::adjust(straight.as_ref().unwrap_or(base), self.tone);
+        let (full, _) = self.recipe.size(self.full());
+        let image = edit::adjust_copy(straight.as_ref().unwrap_or(base), self.tone, full);
         // The histogram Levels works on, while it is open: of the photo before the live levels.
         let counts = self
             .histogram
@@ -1172,57 +1084,6 @@ impl Session {
         export::encode_fitting(output.size.apply(image)?, &output)
     }
 
-    /// Why the edited photo cannot be saved over its original, or `None`: only a JPEG or a PNG,
-    /// whose camera data a save keeps, a still one of 8 bits a channel, and a JPEG only while
-    /// nothing in it was made see-through, which JPEG cannot hold.
-    fn refuses_save_over(&self, image: &DynamicImage) -> Option<String> {
-        let name = files::label(&self.path);
-        let extension = self
-            .path
-            .extension()
-            .map(|e| e.to_string_lossy().to_ascii_lowercase())
-            .unwrap_or_default();
-        let jpeg = files::same_type("jpg").contains(&extension.as_str())
-            && crate::media::container::is_jpeg(&self.bytes);
-        let png = extension == "png" && crate::media::container::is_png(&self.bytes);
-        if !jpeg && !png {
-            return Some(format!(
-                "Save writes over JPEG and PNG photos, whose camera data it keeps; {name} is \
-                 neither, so Save a copy… writes it as a new file."
-            ));
-        }
-        if png {
-            let Ok((chunks, _)) = crate::media::container::png_chunks(&self.bytes) else {
-                return Some(format!(
-                    "{name} does not read whole as a PNG, so it was not replaced."
-                ));
-            };
-            if chunks.iter().any(|c| &c.kind == b"acTL") {
-                return Some(format!(
-                    "{name} is animated; Save would keep only its first frame, so Save a copy… \
-                     writes it as a new file."
-                ));
-            }
-            if chunks
-                .first()
-                .is_some_and(|c| &c.kind == b"IHDR" && c.data.get(8) == Some(&16))
-            {
-                return Some(format!(
-                    "{name} keeps 16 bits a channel, more than Save writes, so Save a copy… \
-                     writes it as a new file."
-                ));
-            }
-        }
-        let clear = image.color().has_alpha() && image.to_rgba8().pixels().any(|p| p.0[3] < 255);
-        if jpeg && clear {
-            return Some(format!(
-                "Part of {name} is now see-through, which a JPEG cannot hold; Save a copy… \
-                 writes it as a PNG."
-            ));
-        }
-        None
-    }
-
     /// Writes the edited photo in place of the original, in the original's own format: the
     /// original goes to the desktop's trash first, where it can be restored, and its sidecar
     /// stays with the name. Nothing is written while StegoCode is open.
@@ -1238,7 +1099,7 @@ impl Session {
             return Err("The photo has no edits to save.".into());
         }
         let rendered = self.render()?;
-        if let Some(why) = self.refuses_save_over(&rendered) {
+        if let Some(why) = over::refuses(&self.path, &self.bytes, &rendered, "Save a copy…") {
             return Err(why);
         }
         let mut output = request.output_for(&self.path, self.bytes.len() as u64, &self.bytes)?;
@@ -1255,11 +1116,16 @@ impl Session {
             ));
         }
         // The file's own XMP stays, its orientation upright as the pixels now are.
-        output.xmp =
-            crate::media::annotate::own_xmp(&self.bytes).and_then(|packet| kept_xmp(&packet));
+        output.xmp = over::own_xmp(&self.bytes);
         send(events, Event::Message("Saving over the original…".into()))?;
         let (bytes, image) = self.encoded_from(rendered, output)?;
-        self.replace_original(&bytes, selection)?;
+        over::replace(
+            &self.path,
+            self.stamp.as_ref(),
+            &bytes,
+            crate::platform::trash::trash,
+            || self.still_selected(selection),
+        )?;
         send(
             events,
             Event::Message(format!(
@@ -1320,28 +1186,6 @@ impl Session {
         send(events, Event::EditsSaved)
     }
 
-    /// Puts `bytes` in the photo's place, the photo itself going to the trash, unless it changed
-    /// on disk since it was opened.
-    fn replace_original(&self, bytes: &[u8], selection: &AtomicU64) -> Result<(), String> {
-        // Of a camera raw file, a HEIF or a font the bytes here are a picture made of it.
-        if !crate::media::picture::is_own(&self.path) {
-            return Err(format!(
-                "{} is not a file Medley can write in place; save a copy instead.",
-                files::label(&self.path)
-            ));
-        }
-        super::io::thumbnails::wait_while_held();
-        self.still_selected(selection)?;
-        if super::io::stamp_of(&self.path) != self.stamp || self.stamp.is_none() {
-            return Err(format!(
-                "{} changed on disk since it was opened, so it was not replaced; open it again, \
-                 or save a copy.",
-                files::label(&self.path)
-            ));
-        }
-        files::replace_via_trash(&self.path, bytes, crate::platform::trash::trash)
-    }
-
     /// Writes the original file without the chosen groups of metadata: `over` itself, which goes
     /// to the trash, or into a new file whose name it asks for.
     pub fn clean(
@@ -1355,7 +1199,13 @@ impl Session {
         if over {
             let both = (self.bytes.as_slice(), cleaned.as_slice());
             let stands = super::io::with_metadata(events, &self.path, both, || {
-                self.replace_original(&cleaned, selection)
+                over::replace(
+                    &self.path,
+                    self.stamp.as_ref(),
+                    &cleaned,
+                    crate::platform::trash::trash,
+                    || self.still_selected(selection),
+                )
             })?;
             send(
                 events,
@@ -1443,16 +1293,16 @@ mod tests {
         let turned = packet(
             "xmlns:tiff=\"http://ns.adobe.com/tiff/1.0/\" tiff:Orientation=\"6\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"",
         );
-        let kept = kept_xmp(&turned).unwrap();
+        let kept = over::kept(&turned).unwrap();
         assert!(kept.contains("tiff:Orientation=\"1\""));
         let motion = packet(
             "xmlns:GCamera=\"http://ns.google.com/photos/1.0/camera/\" GCamera:MotionPhoto=\"1\"",
         );
         assert!(
-            kept_xmp(&motion).is_none(),
+            over::kept(&motion).is_none(),
             "the video it names is not saved"
         );
-        assert!(kept_xmp("<a><![CDATA[x]]></a>").is_none());
+        assert!(over::kept("<a><![CDATA[x]]></a>").is_none());
     }
     use image::{GenericImageView, Rgb, RgbImage};
     use std::sync::mpsc;
@@ -1778,92 +1628,6 @@ mod tests {
             }
             _ => panic!("the border's inside comes back"),
         }
-    }
-
-    #[test]
-    fn batch_steps_make_a_recipe_in_their_order() {
-        assert!(
-            BatchSteps::default().recipe().unwrap().is_empty(),
-            "no step chosen"
-        );
-        let steps = BatchSteps {
-            turn: 1,
-            flip: 2,
-            auto_level: true,
-            filter: 0,
-            watermark: None,
-        };
-        let recipe = steps.recipe().unwrap();
-        assert_eq!(recipe.len(), 4);
-        assert_eq!(
-            recipe.size((40, 30)),
-            (30, 40),
-            "a quarter turn swaps the sides"
-        );
-        let grey = recipe
-            .render(&DynamicImage::ImageRgb8(RgbImage::from_pixel(
-                4,
-                3,
-                Rgb([200, 40, 40]),
-            )))
-            .unwrap()
-            .to_rgb8();
-        let [r, g, b] = grey.get_pixel(0, 0).0;
-        assert!(r == g && g == b, "black and white comes last");
-        let odd = BatchSteps {
-            turn: 7,
-            flip: -1,
-            auto_level: false,
-            filter: 99,
-            watermark: None,
-        };
-        assert!(
-            odd.recipe().unwrap().is_empty(),
-            "unknown choices add nothing"
-        );
-        let Ok(font) = crate::platform::fonts::sans() else {
-            return;
-        };
-        let mark = Arc::new(TextMark {
-            text: "©".into(),
-            size: 40_000,
-            colour: [255, 255, 255],
-            opacity: 50,
-            place: 8,
-            shadow: true,
-            at: None,
-            style: crate::media::text::Style::default(),
-            font,
-            face: 0,
-        });
-        // Sepia, which would tint the white text if it came after it.
-        let marked = BatchSteps {
-            filter: 1,
-            watermark: Some(mark.clone()),
-            ..BatchSteps::default()
-        };
-        let recipe = marked.recipe().unwrap();
-        assert_eq!(recipe.len(), 2);
-        let bright = recipe
-            .render(&DynamicImage::ImageRgb8(RgbImage::from_pixel(
-                400,
-                300,
-                Rgb([0, 0, 0]),
-            )))
-            .unwrap()
-            .to_rgb8()
-            .pixels()
-            // Half-opaque white over black.
-            .filter(|p| p.0[0] > 60)
-            .map(|p| p.0)
-            .collect::<Vec<_>>();
-        assert!(!bright.is_empty(), "the watermark shows");
-        assert!(
-            bright
-                .iter()
-                .all(|[r, g, b]| r.abs_diff(*g) < 8 && g.abs_diff(*b) < 8),
-            "the watermark comes after the filter, untinted"
-        );
     }
 
     #[test]

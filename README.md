@@ -186,9 +186,16 @@ pixel size can stay, fit a longest side or scale by a percentage, and the colour
 kept. Every format takes a largest file size or a percentage smaller, and a copy saved so is
 named `small`.
 
-**Tools → Batch actions → Convert…** applies the same choices to every photo of the list and
-writes the new files into a folder you choose. Copies never include camera data, the GPS position
-or other metadata, and an existing file is never replaced.
+**Tools → Batch actions** takes the selected photos, else every one that shows, through a chain of
+steps: **Convert…**, **Resize…**, **Rotate…** and **Add watermark…** open the page with their step,
+**Combine steps…** (**Ctrl+B**) with the steps of the last time. **Add step** also has a rotation by
+any angle, a shape with the photo cut or room added, a frame, light, levels, curves, filters,
+effects, a colour replaced and the background removed. The photo shows before and after them;
+**Previous** and **Next** go through the photos, and each can be skipped or get steps of its own.
+The last row, **Files**, sets the format, the largest file size, the name, such as `{date}_{n}`, and
+what is kept of the metadata. **Save to a folder…** writes new files and never over an existing one;
+**Save** puts JPEG and PNG photos in the place of their files, which go to the trash. The steps can
+be kept as a preset, in `~/.config/medley/batch-presets.txt`.
 
 ## Files
 

@@ -61,14 +61,11 @@ export component Buttons inherits HorizontalLayout {
 }
 
 // Output choices for a new file: the format, how a JPEG is compressed, the pixel size and the
-// colour profile. The same dialog converts every photo of the list into a chosen folder.
+// colour profile.
 export component SaveDialog inherits DialogFrame {
-    // 0 a copy, 2 a conversion of the selection or of the whole list, 3 of one photo.
+    // 0 a copy, 3 one in another format.
     in property <int> purpose;
     in property <string> name;
-    in property <int> photos;
-    // The photos converted are the selected ones, not the whole list.
-    in property <bool> selection;
     in property <int> image-width;
     in property <int> image-height;
     in property <int> steps;
@@ -91,26 +88,12 @@ export component SaveDialog inherits DialogFrame {
     in-out property <bool> keep-author;
     in-out property <bool> keep-tags;
     in-out property <bool> keep-place;
-    // A batch's steps, before the size: 0 no turn, 1 right, 2 half, 3 left; 0 no flip, 1
-    // horizontal, 2 vertical; auto level; 0 no filter, else 1 Black and white, 2 Sepia, 3 Warm,
-    // 4 Cool, 5 Negative.
-    in-out property <int> turn;
-    in-out property <int> flip;
-    in-out property <bool> auto-level;
-    in-out property <int> filter;
-    // A batch's watermark: on or off, its text and its place (0 bottom left, 1 bottom middle,
-    // 2 bottom right, 3 middle).
-    in-out property <bool> watermark;
-    in-out property <string> watermark-text;
-    in-out property <int> watermark-place;
     callback cancel();
     callback save();
     VerticalLayout { padding: 20px; spacing: 12px;
-        Heading { text: root.purpose == 2 ? "Convert photos" : root.purpose == 3 ? "Convert to another format" : "Save a copy"; height: 28px; }
+        Heading { text: root.purpose == 3 ? "Convert to another format" : "Save a copy"; height: 28px; }
         Text {
-            text: root.purpose == 2
-                ? (root.photos == 1 ? "1 photo" : root.photos + " photos") + (root.selection ? " selected" : " of the list") + (root.photos == 1 ? ", as it is on disk." : ", as they are on disk.")
-                : root.name + " · " + root.image-width + " × " + root.image-height + " px" + (root.steps == 0 ? "" : root.steps == 1 ? " · 1 edit" : " · " + root.steps + " edits");
+            text: root.name + " · " + root.image-width + " × " + root.image-height + " px" + (root.steps == 0 ? "" : root.steps == 1 ? " · 1 edit" : " · " + root.steps + " edits");
             color: Theme.soft; wrap: word-wrap;
         }
         Caption { text: "Format"; height: 16px; font-size: 11px; }
@@ -146,21 +129,6 @@ export component SaveDialog inherits DialogFrame {
                 : root.format == 0 ? "Higher quality keeps more detail and makes a larger file." : "Every pixel stays as it is.";
             color: Theme.soft; wrap: word-wrap; font-size: 12px;
         }
-        if root.purpose == 2: Caption { text: "Turn, flip and colour"; height: 16px; font-size: 11px; }
-        if root.purpose == 2: Seg { items: ["No turn", "Right", "180°", "Left"]; current <=> root.turn; }
-        if root.purpose == 2: Seg { items: ["No flip", "Horizontal", "Vertical"]; current <=> root.flip; }
-        if root.purpose == 2: Seg { items: ["No filter", "B&W", "Sepia", "Warm", "Cool", "Negative"]; current <=> root.filter; }
-        if root.purpose == 2: HorizontalLayout { spacing: 16px;
-            CheckBox { text: "Auto level"; checked <=> root.auto-level; }
-            CheckBox { text: "Add a watermark"; checked <=> root.watermark; }
-            Rectangle { horizontal-stretch: 1; }
-        }
-        // The watermark's text and its place: the bottom left corner, the bottom middle, the
-        // bottom right corner or the middle.
-        if root.purpose == 2 && root.watermark: HorizontalLayout { spacing: 8px;
-            LineEdit { horizontal-stretch: 1; placeholder-text: "Text, such as © 2026 Your name"; text <=> root.watermark-text; }
-            Seg { width: 260px; items: ["↙", "↓", "↘", "Middle"]; current <=> root.watermark-place; accessible-role: list; accessible-label: "Place: bottom left, bottom, bottom right or middle"; }
-        }
         Caption { text: "Pixel size"; height: 16px; font-size: 11px; }
         Seg { items: ["Original", "Longest side", "Percent"]; current <=> root.resize; }
         if root.resize == 1: HorizontalLayout { spacing: 12px; height: 32px;
@@ -171,7 +139,7 @@ export component SaveDialog inherits DialogFrame {
             Caption { text: "Percent of each side"; horizontal-stretch: 1; }
             SpinBox { width: 128px; minimum: 1; maximum: 400; value <=> root.percent; }
         }
-        if (root.has-profile || root.purpose == 2) && root.format <= 3: CheckBox { text: "Keep the colour profile"; checked <=> root.keep-profile; }
+        if root.has-profile && root.format <= 3: CheckBox { text: "Keep the colour profile"; checked <=> root.keep-profile; }
         if root.format <= 1: HorizontalLayout { spacing: 16px; height: 24px;
             Caption { text: "Keep"; vertical-alignment: center; }
             CheckBox { text: "Date and camera"; checked <=> root.keep-camera; }
@@ -179,9 +147,8 @@ export component SaveDialog inherits DialogFrame {
             CheckBox { text: "Place (GPS)"; checked <=> root.keep-place; }
             CheckBox { text: "Tags"; checked <=> root.keep-tags; }
         }
-        Text { text: "Medley writes " + (root.purpose == 2 ? "new files" : "a new file") + " and never changes the original. " + (root.format <= 1 ? (root.keep-camera || root.keep-author || root.keep-place || root.keep-tags ? "Only what is ticked is copied: camera data from a JPEG or PNG photo, author and copyright, the place, and the tags and caption kept beside the photo; orientation, previews, comments, maker notes and serial numbers never are." : "No camera data or GPS position is copied.") : "This format gets no camera data or GPS position."); color: Theme.soft; wrap: word-wrap; font-size: 12px; }
-        // A watermark needs its text.
-        Buttons { confirm-text: root.purpose == 2 ? "Choose folder and convert…" : "Choose file and save…"; available: !(root.purpose == 2 && root.watermark && root.watermark-text == ""); cancel => { root.cancel(); } confirm => { root.save(); } }
+        Text { text: "Medley writes a new file and never changes the original. " + (root.format <= 1 ? (root.keep-camera || root.keep-author || root.keep-place || root.keep-tags ? "Only what is ticked is copied: camera data from a JPEG or PNG photo, author and copyright, the place, and the tags and caption kept beside the photo; orientation, previews, comments, maker notes and serial numbers never are." : "No camera data or GPS position is copied.") : "This format gets no camera data or GPS position."); color: Theme.soft; wrap: word-wrap; font-size: 12px; }
+        Buttons { confirm-text: "Choose file and save…"; cancel => { root.cancel(); } confirm => { root.save(); } }
     }
 }
 

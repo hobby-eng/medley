@@ -173,36 +173,82 @@ pub(super) fn find(
     stop: &AtomicBool,
     say: &dyn Fn(String),
 ) -> Result<image::GrayImage, String> {
-    thumbnails::wait_while_held();
-    let folder = models::model_folder().ok_or("There is no folder for the models.")?;
     if fetching && !finder.present() {
-        // Not for a model that could not look then.
-        enough_memory(finder)?;
-        models::fetch(&folder, [finder.file()], stop, |model, here, all| {
-            say(format!("{}: {here} of {all} MB…", model.name));
-        })?;
+        fetch(finder, stop, say)?;
     }
-    let _alone = alone(stop, say)?;
-    enough_memory(finder)?;
-    say("Looking for the subject…".into());
+    let still = || !stop.load(Ordering::Relaxed);
+    Looker::default().look(finder, photo, &still, say)
+}
+
+/// Fetches a model, not one that could not look then.
+pub(super) fn fetch(finder: Finder, stop: &AtomicBool, say: &dyn Fn(String)) -> Result<(), String> {
     thumbnails::wait_while_held();
-    let engine = Engine::load(&folder, finder)?;
-    go_on(stop)?;
-    let mask = engine.find(photo)?;
-    go_on(stop)?;
-    Ok(mask)
+    enough_memory(finder)?;
+    models::fetch(&folder()?, [finder.file()], stop, |model, here, all| {
+        say(format!("{}: {here} of {all} MB…", model.name));
+    })
+}
+
+fn folder() -> Result<std::path::PathBuf, String> {
+    models::model_folder().ok_or_else(|| "There is no folder for the models.".into())
+}
+
+/// A model that looks at one photo or, kept loaded, at one after another; while there is one no
+/// other has a model.
+#[derive(Default)]
+pub(super) struct Looker(Option<Loaded>);
+
+struct Loaded {
+    finder: Finder,
+    engine: Engine,
+    _alone: MutexGuard<'static, ()>,
+}
+
+impl Looker {
+    /// The mask of a photo's subject, as long as `still` says that someone waits for it.
+    pub fn look(
+        &mut self,
+        finder: Finder,
+        photo: &RgbImage,
+        still: &dyn Fn() -> bool,
+        say: &dyn Fn(String),
+    ) -> Result<image::GrayImage, String> {
+        if self.0.as_ref().is_none_or(|kept| kept.finder != finder) {
+            // The one before goes first, with its place.
+            self.0 = None;
+            let alone = alone(still, say)?;
+            enough_memory(finder)?;
+            thumbnails::wait_while_held();
+            self.0 = Some(Loaded {
+                finder,
+                engine: Engine::load(&folder()?, finder)?,
+                _alone: alone,
+            });
+        }
+        let Some(kept) = &self.0 else {
+            return Err("No model is loaded.".into());
+        };
+        say("Looking for the subject…".into());
+        go_on(still)?;
+        let mask = kept.engine.find(photo)?;
+        go_on(still)?;
+        Ok(mask)
+    }
 }
 
 /// Whether the search still has someone to look for.
-fn go_on(stop: &AtomicBool) -> Result<(), String> {
-    if stop.load(Ordering::Relaxed) || thumbnails::held() {
+fn go_on(still: &dyn Fn() -> bool) -> Result<(), String> {
+    if !still() || thumbnails::held() {
         return Err("The search was stopped.".into());
     }
     Ok(())
 }
 
 /// Waits until no other search has a model in memory.
-fn alone(stop: &AtomicBool, say: &dyn Fn(String)) -> Result<MutexGuard<'static, ()>, String> {
+fn alone(
+    still: &dyn Fn() -> bool,
+    say: &dyn Fn(String),
+) -> Result<MutexGuard<'static, ()>, String> {
     let mut said = false;
     loop {
         match LOOKING.try_lock() {
@@ -215,7 +261,7 @@ fn alone(stop: &AtomicBool, say: &dyn Fn(String)) -> Result<MutexGuard<'static, 
             said = true;
         }
         std::thread::sleep(Duration::from_millis(100));
-        go_on(stop)?;
+        go_on(still)?;
     }
 }
 
@@ -245,16 +291,18 @@ mod tests {
     #[test]
     fn one_search_waits_for_another_and_can_be_stopped_there() {
         let stop = AtomicBool::new(false);
-        let first = alone(&stop, &|_| ()).unwrap();
+        let still = || !stop.load(Ordering::Relaxed);
+        let first = alone(&still, &|_| ()).unwrap();
         let heard = std::cell::Cell::new(0);
-        let waited = alone(&stop, &|_| {
+        let waited = alone(&still, &|_| {
             heard.set(heard.get() + 1);
             stop.store(true, Ordering::Relaxed);
         });
         assert!(waited.is_err());
         assert_eq!(heard.get(), 1);
         drop(first);
-        assert!(alone(&stop, &|_| ()).is_ok());
+        stop.store(false, Ordering::Relaxed);
+        assert!(alone(&still, &|_| ()).is_ok());
     }
 
     /// Runs a model on the photo named by `MEDLEY_SUBJECT_PHOTO`, with the model in its folder.

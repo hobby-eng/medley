@@ -609,36 +609,9 @@ fn wire_output(ui: &Main, state: &Rc<RefCell<Library>>) {
                 tags: ui.get_export_keep_tags(),
                 place: ui.get_export_keep_place(),
             },
-            steps: if purpose == 2 {
-                session::BatchSteps {
-                    turn: ui.get_export_turn(),
-                    flip: ui.get_export_flip(),
-                    auto_level: ui.get_export_auto_level(),
-                    // The window counts "No filter" as 0.
-                    filter: ui.get_export_filter() - 1,
-                    watermark: if ui.get_export_watermark() {
-                        match batch_watermark(&ui) {
-                            Some(mark) => Some(mark),
-                            None => return,
-                        }
-                    } else {
-                        None
-                    },
-                }
-            } else {
-                session::BatchSteps::default()
-            },
         };
         let library = library.borrow();
-        if purpose == 2 {
-            let paths = library.batch_paths();
-            if paths.is_empty() {
-                ui.set_browser_status("There are no photos here to convert.".into());
-                return;
-            }
-            ui.set_browser_status("Choose the folder for the converted photos…".into());
-            library.send(&ui, Request::Convert(library.scan_id(), paths, request));
-        } else if library.selected.is_some() && purpose == 1 {
+        if library.selected.is_some() && purpose == 1 {
             // Save keeps what the file holds: its camera data, author, place and colours.
             let request = session::SaveRequest {
                 keep_profile: true,
@@ -921,50 +894,6 @@ fn curve_remove(ui: &Main, x: u8, y: u8) -> bool {
         return true;
     }
     false
-}
-
-/// The watermark the batch dialog asks for: its text in white with a shadow, a twenty-fifth of
-/// the shorter side high, at half opacity, in the place chosen; `None`, with the reason shown,
-/// when there is no text or no font.
-fn batch_watermark(ui: &Main) -> Option<std::sync::Arc<crate::media::text::TextMark>> {
-    let text = ui.get_export_watermark_text().trim().to_string();
-    if text.is_empty() {
-        ui.set_browser_status("Type the watermark's text, or untick Add a watermark.".into());
-        return None;
-    }
-    let font = match crate::platform::fonts::sans() {
-        Ok(font) => font,
-        Err(error) => {
-            ui.set_browser_status(error.into());
-            return None;
-        }
-    };
-    // The dialog's places in order: bottom left, bottom middle, bottom right, middle.
-    let place = match ui.get_export_watermark_place() {
-        0 => 6,
-        1 => 7,
-        3 => 4,
-        _ => 8,
-    };
-    let mark = crate::media::text::TextMark {
-        text,
-        size: 40_000,
-        colour: [255, 255, 255],
-        opacity: 50,
-        place,
-        at: None,
-        shadow: true,
-        style: crate::media::text::Style::default(),
-        font,
-        face: 0,
-    };
-    match mark.checked() {
-        Ok(mark) => Some(std::sync::Arc::new(mark)),
-        Err(error) => {
-            ui.set_browser_status(format!("The watermark: {error} Nothing was converted.").into());
-            None
-        }
-    }
 }
 
 /// The text the Text tool shows, while it is open and has text; a problem goes to the status.

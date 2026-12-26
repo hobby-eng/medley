@@ -145,6 +145,239 @@ pub fn straighten(image: &DynamicImage, tenths: i16) -> DynamicImage {
     })
 }
 
+/// What shows where the photo does not reach: in the corners of a turn, or round the photo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Behind {
+    Colour([u8; 3]),
+    /// Nothing: a transparent part.
+    Clear,
+    /// The photo itself, larger and blurred.
+    Blurred,
+}
+
+/// The most pixels of a picture made larger by a turn or by room round it.
+const MOST_ROOM: u64 = 120_000_000;
+
+/// Refuses a picture with room round the photo that would be too large.
+pub(super) fn check_room((width, height): (u32, u32)) -> Result<(), String> {
+    if width.max(height) > 2 * MAX_SIDE || u64::from(width) * u64::from(height) > MOST_ROOM {
+        return Err(format!(
+            "The picture would be {width} × {height} pixels, which is too large."
+        ));
+    }
+    Ok(())
+}
+
+/// The size of a `width` × `height` photo turned by `tenths` of a degree with nothing cut off.
+pub fn turned_size(width: u32, height: u32, tenths: i16) -> (u32, u32) {
+    let (sin, cos) = (f64::from(tenths) / 10.0).to_radians().sin_cos();
+    let (w, h) = (f64::from(width), f64::from(height));
+    // A quarter turn is exact, whatever the last digit of its sine.
+    let side = |length: f64| (length - 1e-6).ceil().max(1.0) as u32;
+    (
+        side(w * cos.abs() + h * sin.abs()),
+        side(w * sin.abs() + h * cos.abs()),
+    )
+}
+
+/// Turns the photo by `tenths` of a degree, clockwise when positive, with nothing cut off; the
+/// corners show what is `behind`.
+pub fn turn_whole(
+    image: &DynamicImage,
+    tenths: i16,
+    behind: Behind,
+) -> Result<DynamicImage, String> {
+    if tenths % 3600 == 0 {
+        return Ok(image.clone());
+    }
+    let (width, height) = turned_size(image.width(), image.height(), tenths);
+    check_room((width, height))?;
+    let (w, h) = (f64::from(image.width()), f64::from(image.height()));
+    let (sin, cos) = (f64::from(tenths) / 10.0).to_radians().sin_cos();
+    let (ox, oy) = (f64::from(width) / 2.0, f64::from(height) / 2.0);
+    let map = |x: f64, y: f64| {
+        let (u, v) = (x - ox, y - oy);
+        (cos * u + sin * v + w / 2.0, -sin * u + cos * v + h / 2.0)
+    };
+    // How much of the pixel round a point lies in the photo.
+    let inside = |x: f64, y: f64| (x.min(w - x).min(y).min(h - y) + 0.5).clamp(0.0, 1.0);
+    let turned = if is_float(image) {
+        DynamicImage::ImageRgba32F(read_through(
+            &image.to_rgba32f(),
+            width,
+            height,
+            &map,
+            &inside,
+        ))
+    } else if is_deep(image) {
+        DynamicImage::ImageRgba16(read_through(
+            &image.to_rgba16(),
+            width,
+            height,
+            &map,
+            &inside,
+        ))
+    } else {
+        DynamicImage::ImageRgba8(read_through(
+            &image.to_rgba8(),
+            width,
+            height,
+            &map,
+            &inside,
+        ))
+    };
+    Ok(match behind {
+        Behind::Clear => turned,
+        _ => {
+            let mut whole = backdrop(image, width, height, behind);
+            let own = image.color().has_alpha();
+            laid_on(&mut whole, &turned, (0, 0));
+            if own { whole } else { without_alpha(whole) }
+        }
+    })
+}
+
+/// The photo with room round it: `sides` pixels at its left, top, right and bottom, showing what
+/// is `behind`.
+pub fn pad(
+    image: &DynamicImage,
+    [left, top, right, bottom]: [u32; 4],
+    behind: Behind,
+) -> Result<DynamicImage, String> {
+    if [left, top, right, bottom] == [0; 4] {
+        return Ok(image.clone());
+    }
+    let side = |own: u32, a: u32, b: u32| own.saturating_add(a).saturating_add(b);
+    let (width, height) = (
+        side(image.width(), left, right),
+        side(image.height(), top, bottom),
+    );
+    check_room((width, height))?;
+    let own = image.color().has_alpha();
+    let mut whole = backdrop(image, width, height, behind);
+    // A photo with clear parts keeps them: it takes the place of what is behind it.
+    let photo = if whole.color() == image.color() {
+        std::borrow::Cow::Borrowed(image)
+    } else {
+        std::borrow::Cow::Owned(like(image, &whole))
+    };
+    put(&mut whole, &photo, (left, top));
+    Ok(if own || behind == Behind::Clear {
+        whole
+    } else {
+        without_alpha(whole)
+    })
+}
+
+/// A picture of `width` × `height` with transparency, at the photo's depth, that shows only what
+/// is `behind` it.
+fn backdrop(image: &DynamicImage, width: u32, height: u32, behind: Behind) -> DynamicImage {
+    let kind = if is_float(image) {
+        image::ColorType::Rgba32F
+    } else if is_deep(image) {
+        image::ColorType::Rgba16
+    } else {
+        image::ColorType::Rgba8
+    };
+    let filled = |[r, g, b]: [u8; 3]| {
+        let mut out = DynamicImage::new(width, height, kind);
+        match &mut out {
+            DynamicImage::ImageRgba8(pixels) => {
+                pixels.pixels_mut().for_each(|p| p.0 = [r, g, b, 255]);
+            }
+            DynamicImage::ImageRgba16(pixels) => {
+                let [r, g, b] = [r, g, b].map(|c| u16::from(c) * 257);
+                pixels.pixels_mut().for_each(|p| p.0 = [r, g, b, u16::MAX]);
+            }
+            DynamicImage::ImageRgba32F(pixels) => {
+                let [r, g, b] = [r, g, b].map(|c| f32::from(c) / 255.0);
+                pixels.pixels_mut().for_each(|p| p.0 = [r, g, b, 1.0]);
+            }
+            _ => {}
+        }
+        out
+    };
+    match behind {
+        Behind::Clear => DynamicImage::new(width, height, kind),
+        Behind::Colour(colour) => filled(colour),
+        Behind::Blurred => {
+            // A blur has no detail: made small, then stretched.
+            let shrink = 256.0 / f64::from(width.max(height));
+            let side = |length: u32| ((f64::from(length) * shrink).round() as u32).clamp(1, 256);
+            let small = DynamicImage::ImageRgb8(opaque_on(image, 256, [255; 3]))
+                .resize_to_fill(side(width), side(height), FilterType::Triangle)
+                .blur(10.0)
+                .resize_exact(width, height, FilterType::Triangle);
+            like(&small, &DynamicImage::new(0, 0, kind))
+        }
+    }
+}
+
+/// A copy of the photo no longer than `longest`, its clear parts on `colour`.
+fn opaque_on(image: &DynamicImage, longest: u32, colour: [u8; 3]) -> image::RgbImage {
+    let small = if image.width().max(image.height()) > longest {
+        image.thumbnail(longest, longest)
+    } else {
+        image.clone()
+    };
+    flatten(&small, colour).to_rgb8()
+}
+
+/// `image` in the colour type of `like`.
+fn like(image: &DynamicImage, like: &DynamicImage) -> DynamicImage {
+    match like {
+        DynamicImage::ImageRgba16(_) => DynamicImage::ImageRgba16(image.to_rgba16()),
+        DynamicImage::ImageRgba32F(_) => DynamicImage::ImageRgba32F(image.to_rgba32f()),
+        _ => DynamicImage::ImageRgba8(image.to_rgba8()),
+    }
+}
+
+/// The picture without transparency, which it does not use, at its depth.
+fn without_alpha(image: DynamicImage) -> DynamicImage {
+    match image {
+        DynamicImage::ImageRgba16(_) => DynamicImage::ImageRgb16(image.to_rgb16()),
+        DynamicImage::ImageRgba32F(_) => DynamicImage::ImageRgb32F(image.to_rgb32f()),
+        _ => DynamicImage::ImageRgb8(image.to_rgb8()),
+    }
+}
+
+/// Puts `photo` in the place of what `whole` shows at (`x`, `y`); both have one colour type.
+fn put(whole: &mut DynamicImage, photo: &DynamicImage, (x, y): (u32, u32)) {
+    use image::imageops::replace;
+    let (x, y) = (i64::from(x), i64::from(y));
+    match (whole, photo) {
+        (DynamicImage::ImageRgba8(whole), DynamicImage::ImageRgba8(photo)) => {
+            replace(whole, photo, x, y);
+        }
+        (DynamicImage::ImageRgba16(whole), DynamicImage::ImageRgba16(photo)) => {
+            replace(whole, photo, x, y);
+        }
+        (DynamicImage::ImageRgba32F(whole), DynamicImage::ImageRgba32F(photo)) => {
+            replace(whole, photo, x, y);
+        }
+        _ => {}
+    }
+}
+
+/// Lays `photo` over what `whole` shows at (`x`, `y`), which shines through its clear parts; both
+/// have one colour type.
+fn laid_on(whole: &mut DynamicImage, photo: &DynamicImage, (x, y): (u32, u32)) {
+    use image::imageops::overlay;
+    let (x, y) = (i64::from(x), i64::from(y));
+    match (whole, photo) {
+        (DynamicImage::ImageRgba8(whole), DynamicImage::ImageRgba8(photo)) => {
+            overlay(whole, photo, x, y);
+        }
+        (DynamicImage::ImageRgba16(whole), DynamicImage::ImageRgba16(photo)) => {
+            overlay(whole, photo, x, y);
+        }
+        (DynamicImage::ImageRgba32F(whole), DynamicImage::ImageRgba32F(photo)) => {
+            overlay(whole, photo, x, y);
+        }
+        _ => {}
+    }
+}
+
 /// A new `width` × `height` image whose pixel at a point (its centre, in pixels) is read from
 /// `image` at the point `map` gives, between pixels (bilinear) with colour weighed by
 /// transparency; 16-bit and floating-point photos keep their depth and the colour type stays.
@@ -154,12 +387,13 @@ pub(crate) fn remap(
     height: u32,
     map: impl Fn(f64, f64) -> (f64, f64),
 ) -> DynamicImage {
+    let all = |_: f64, _: f64| 1.0;
     let read = if is_float(image) {
-        DynamicImage::ImageRgba32F(read_through(&image.to_rgba32f(), width, height, &map))
+        DynamicImage::ImageRgba32F(read_through(&image.to_rgba32f(), width, height, &map, &all))
     } else if is_deep(image) {
-        DynamicImage::ImageRgba16(read_through(&image.to_rgba16(), width, height, &map))
+        DynamicImage::ImageRgba16(read_through(&image.to_rgba16(), width, height, &map, &all))
     } else {
-        DynamicImage::ImageRgba8(read_through(&image.to_rgba8(), width, height, &map))
+        DynamicImage::ImageRgba8(read_through(&image.to_rgba8(), width, height, &map, &all))
     };
     same_kind(read, image)
 }
@@ -230,12 +464,13 @@ impl Sample for u16 {
     }
 }
 
-/// `remap` on one pixel type.
+/// `remap` on one pixel type, each pixel as clear as `there` says of its point, from 0 to 1.
 fn read_through<S: Sample>(
     source: &image::ImageBuffer<image::Rgba<S>, Vec<S>>,
     width: u32,
     height: u32,
     map: &impl Fn(f64, f64) -> (f64, f64),
+    there: &impl Fn(f64, f64) -> f64,
 ) -> image::ImageBuffer<image::Rgba<S>, Vec<S>>
 where
     image::Rgba<S>: image::Pixel<Subpixel = S>,
@@ -248,6 +483,10 @@ where
     };
     image::ImageBuffer::from_fn(width, height, |x, y| {
         let (px, py) = map(f64::from(x) + 0.5, f64::from(y) + 0.5);
+        let there = there(px, py);
+        if there <= 0.0 {
+            return image::Rgba([S::from_value(0.0); 4]);
+        }
         // Into the source's grid of pixel centres.
         let (sx, sy) = (px - 0.5, py - 0.5);
         let (fx, fy) = (sx.floor(), sy.floor());
@@ -281,7 +520,7 @@ where
                 .sum();
             *slot = S::from_value(if alpha > 0.0 { sum / alpha } else { 0.0 });
         }
-        out[3] = S::from_value(alpha);
+        out[3] = S::from_value(alpha * there);
         image::Rgba(out)
     })
 }
@@ -303,9 +542,13 @@ pub fn check_size(width: u32, height: u32) -> Result<(), String> {
     Ok(())
 }
 
-/// Scales the image to exactly `width` × `height`.
+/// Scales the image to exactly `width` × `height`; a large photo made smaller may stay larger
+/// than one the editor makes.
 pub fn resize(image: &DynamicImage, width: u32, height: u32) -> Result<DynamicImage, String> {
-    check_size(width, height)?;
+    let smaller = width <= image.width() && height <= image.height();
+    if !smaller || width == 0 || height == 0 {
+        check_size(width, height)?;
+    }
     Ok(image.resize_exact(width, height, FilterType::Lanczos3))
 }
 
@@ -316,6 +559,14 @@ pub fn keep_ratio(side: u32, other: u32, new_side: u32) -> u32 {
     }
     let value = (f64::from(new_side) * f64::from(other) / f64::from(side)).round();
     value.clamp(1.0, f64::from(u32::MAX)) as u32
+}
+
+/// A length on a photo `full` pixels long as it is on a copy `copy` pixels long.
+pub fn scaled_to(length: u32, full: u32, copy: u32) -> u32 {
+    if full == copy || full == 0 {
+        return length;
+    }
+    (f64::from(length) * f64::from(copy) / f64::from(full)).round() as u32
 }
 
 /// Both sides scaled by `percent`, each at least 1.
@@ -477,6 +728,12 @@ fn roll_off(light: f64) -> f64 {
 /// Applies exposure and white balance, highlights and shadows, brightness, contrast, gamma,
 /// vibrance, saturation and sharpening, in that order.
 pub fn adjust(image: &DynamicImage, settings: Adjust) -> DynamicImage {
+    adjust_copy(image, settings, image.width())
+}
+
+/// As `adjust`, on a reduced copy of a photo `full` pixels wide: sharpening shows on it as strong
+/// as it does on the photo seen at the copy's size.
+pub fn adjust_copy(image: &DynamicImage, settings: Adjust, full: u32) -> DynamicImage {
     let settings = settings.clamped();
     if settings.is_neutral() {
         return image.clone();
@@ -529,13 +786,15 @@ pub fn adjust(image: &DynamicImage, settings: Adjust) -> DynamicImage {
     if settings.sharpen == 0 {
         return toned;
     }
-    sharpen(&toned, settings.sharpen)
+    let share = f64::from(image.width()) / f64::from(full.max(1));
+    sharpen(&toned, settings.sharpen, share)
 }
 
-/// Unsharp mask: each pixel moves away from its blurred surroundings.
-fn sharpen(image: &DynamicImage, amount: i32) -> DynamicImage {
+/// Unsharp mask: each pixel moves away from its blurred surroundings, a pixel of the photo wide,
+/// of which `image` shows this share of the width.
+fn sharpen(image: &DynamicImage, amount: i32, share: f64) -> DynamicImage {
     let strength = amount as f32 / 100.0 * 1.5;
-    let blurred = image.blur(1.0);
+    let blurred = image.blur(if share < 1.0 { narrow(share) } else { 1.0 });
     let mix = |c: u8, b: u8| {
         let (c, b) = (f32::from(c), f32::from(b));
         (c + strength * (c - b)).round().clamp(0.0, 255.0) as u8
@@ -561,6 +820,16 @@ fn sharpen(image: &DynamicImage, amount: i32) -> DynamicImage {
         }
         _ => image.clone(),
     }
+}
+
+/// The width to blur by so that the finest detail of a picture fades as by a true blur of `width`,
+/// which is less than a pixel: a blur weighs whole pixels, so one that narrow would do nothing.
+fn narrow(width: f64) -> f32 {
+    let finest = (-(std::f64::consts::PI * width).powi(2) / 2.0).exp();
+    // Three pixels weighed w, 1 − 2w and w leave 1 − 4w of it.
+    let beside = ((1.0 - finest) / 4.0).max(1e-6);
+    let ratio = beside / (1.0 - 2.0 * beside);
+    (-0.5 / ratio.ln()).sqrt() as f32
 }
 
 /// Runs `change` on every pixel's red, green and blue; alpha stays. The result is 8-bit RGB or
@@ -1113,6 +1382,54 @@ mod tests {
     use image::{GenericImageView, Rgb, RgbImage};
 
     #[test]
+    fn a_whole_turn_keeps_every_corner_and_shows_what_is_behind() {
+        let photo = DynamicImage::ImageRgb8(RgbImage::from_pixel(60, 40, Rgb([10, 200, 30])));
+        assert_eq!(turned_size(60, 40, 900), (40, 60));
+        assert_eq!(turned_size(60, 40, 0), (60, 40));
+        let turned = turn_whole(&photo, 450, Behind::Colour([255, 0, 0])).unwrap();
+        assert_eq!((turned.width(), turned.height()), turned_size(60, 40, 450));
+        assert_eq!(turned.color(), image::ColorType::Rgb8);
+        let pixels = turned.to_rgb8();
+        assert_eq!(pixels.get_pixel(0, 0).0, [255, 0, 0]);
+        let middle = pixels.get_pixel(turned.width() / 2, turned.height() / 2);
+        assert_eq!(middle.0, [10, 200, 30]);
+        let clear = turn_whole(&photo, -300, Behind::Clear).unwrap().to_rgba8();
+        assert_eq!(clear.get_pixel(0, 0).0, [0; 4]);
+        // As much of the photo is there as there was.
+        let there: f64 = clear.pixels().map(|p| f64::from(p.0[3]) / 255.0).sum();
+        assert!((there - 2400.0).abs() < 30.0, "{there}");
+        let half = turn_whole(&photo, 1800, Behind::Clear).unwrap();
+        assert_eq!((half.width(), half.height()), (60, 40));
+    }
+
+    #[test]
+    fn room_round_a_photo_shows_what_is_behind_and_keeps_its_depth() {
+        let photo = DynamicImage::ImageRgb16(image::ImageBuffer::from_pixel(
+            4,
+            2,
+            Rgb([1000_u16, 2000, 3000]),
+        ));
+        let framed = pad(&photo, [1, 2, 3, 4], Behind::Colour([255, 255, 255])).unwrap();
+        assert_eq!((framed.width(), framed.height()), (8, 8));
+        let DynamicImage::ImageRgb16(pixels) = &framed else {
+            panic!("another depth: {:?}", framed.color())
+        };
+        assert_eq!(pixels.get_pixel(0, 0).0, [u16::MAX; 3]);
+        assert_eq!(pixels.get_pixel(1, 2).0, [1000, 2000, 3000]);
+        assert_eq!(pixels.get_pixel(5, 2).0, [u16::MAX; 3]);
+        let clear = pad(&photo, [1; 4], Behind::Clear).unwrap();
+        assert_eq!(clear.to_rgba8().get_pixel(0, 0).0, [0; 4]);
+        let blurred = pad(&photo, [40, 0, 40, 0], Behind::Blurred).unwrap();
+        assert_eq!((blurred.width(), blurred.height()), (84, 2));
+        let [r, g, b] = blurred.to_rgb8().get_pixel(0, 0).0;
+        assert!(
+            r.abs_diff(4) < 3 && g.abs_diff(8) < 3 && b.abs_diff(12) < 3,
+            "{r} {g} {b}"
+        );
+        assert!(pad(&photo, [60_000, 0, 0, 0], Behind::Clear).is_err());
+    }
+
+    #[test]
     fn straightening_turns_clockwise_and_leaves_no_empty_corner() {
         assert_eq!(straightened_size(100, 100, 0), (100, 100));
         assert_eq!(straightened_size(100, 100, 450), (70, 70));
@@ -1651,6 +1968,42 @@ mod tests {
         assert!(pixel(&sharp, 3, 4)[0] < 60);
         assert!(pixel(&sharp, 4, 4)[0] > 180);
         assert_eq!(pixel(&sharp, 0, 4), [60; 3]);
+    }
+
+    #[test]
+    fn a_reduced_copy_is_sharpened_as_much_as_the_photo_seen_that_small() {
+        let photo = RgbImage::from_fn(600, 400, |x, y| {
+            // Edges and detail of many sizes.
+            let wave = |at: u32, by: f64| (f64::from(at) / by).sin();
+            let value = 128.0
+                + 40.0 * wave(x, 9.0) * wave(y, 7.0)
+                + 30.0 * wave(x + y, 3.0)
+                + if (x / 40 + y / 40) % 2 == 0 {
+                    25.0
+                } else {
+                    -25.0
+                };
+            Rgb([value.clamp(0.0, 255.0) as u8; 3])
+        });
+        let photo = DynamicImage::ImageRgb8(photo);
+        let settings = Adjust {
+            sharpen: 100,
+            ..Adjust::default()
+        };
+        let copy = photo.thumbnail(150, 100);
+        let file = adjust(&photo, settings).thumbnail(150, 100).to_rgb8();
+        let apart = |seen: DynamicImage| {
+            let seen = seen.to_rgb8();
+            let sum: u32 = (seen.as_raw().iter().zip(file.as_raw()))
+                .map(|(a, b)| u32::from(a.abs_diff(*b)))
+                .sum();
+            f64::from(sum) / file.as_raw().len() as f64
+        };
+        let (alike, as_a_photo) = (
+            apart(adjust_copy(&copy, settings, 600)),
+            apart(adjust(&copy, settings)),
+        );
+        assert!(alike < as_a_photo / 3.0, "{alike} against {as_a_photo}");
     }
 
     #[test]

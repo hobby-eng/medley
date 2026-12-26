@@ -1,25 +1,12 @@
-//! Converts the photos of the list into new files in a chosen folder, each through the batch's
-//! steps (a turn, a flip, auto level, a filter, a watermark) when any are chosen. Each photo keeps its name
-//! with the new extension, or gets a number when that name is taken.
+//! Pictures made of several photos of the list, and copies of many into a chosen folder: cleaned
+//! of their metadata, or the photos of a scan apart. Each copy keeps its photo's name, or gets a
+//! number when that name is taken.
 use super::{AtomicU64, Event, Ordering, decode_bytes, mpsc, send};
 use crate::files;
 use crate::media::align::{self, Fit};
 use crate::media::clean::{self, Choice};
-use crate::workspaces::viewer::library::{export, made::Made, session::SaveRequest};
+use crate::workspaces::viewer::library::made::Made;
 use std::path::{Path, PathBuf};
-
-/// Asks for a folder, then writes one new file per photo. Stops when another folder opens.
-pub(super) fn convert(
-    g: u64,
-    paths: &[PathBuf],
-    request: SaveRequest,
-    scan: &AtomicU64,
-    events: &mpsc::Sender<Event>,
-) -> Result<(), String> {
-    into_folder(g, paths, &CONVERT, scan, events, |path, folder| {
-        convert_one(path, folder, &request)
-    })
-}
 
 /// Asks for a folder, then writes each photo there without the chosen groups of metadata, its
 /// image data byte for byte. Stops when another folder opens.
@@ -65,12 +52,6 @@ struct Words {
     done: &'static str,
     whole: &'static str,
 }
-
-const CONVERT: Words = Words {
-    doing: "Converting",
-    done: "Converted",
-    whole: "Conversion",
-};
 
 const CLEAN: Words = Words {
     doing: "Cleaning",
@@ -203,28 +184,6 @@ fn into_folder(
         ),
     };
     send(events, Event::Message(summary))
-}
-
-fn convert_one(path: &Path, folder: &Path, request: &SaveRequest) -> Result<(), String> {
-    let bytes = read(path)?;
-    let output = request.output_for(path, bytes.len() as u64, &bytes)?;
-    let stepped = request.steps.recipe()?.render(&decode_bytes(&bytes)?)?;
-    let output = if request.steps.turn % 2 == 1 {
-        // A quarter turn turns the original's resolution with it. The EXIF orientation, which
-        // the decoding applies, is in `dpi` already.
-        export::Output {
-            dpi: output.dpi.map(|(x, y)| (y, x)),
-            ..output
-        }
-    } else {
-        output
-    };
-    let (encoded, _) = export::encode_fitting(output.size.apply(stepped)?, &output)?;
-    let stem = path
-        .file_stem()
-        .map_or_else(|| "photo".into(), |s| s.to_string_lossy().into_owned());
-    let target = files::free_name_in(folder, &stem, output.format.extension());
-    publish(&target, &encoded, path)
 }
 
 /// Compare's view of `paths`, each photo in its pane as it shows, laid out as `layout` says. The

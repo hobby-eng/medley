@@ -87,7 +87,7 @@ impl Effect {
     }
 
     /// The name the tool shows.
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Warmer => "Warmer",
             Self::Cooler => "Cooler",

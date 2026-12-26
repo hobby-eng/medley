@@ -3,7 +3,7 @@
 
 use super::curves::{self, Curve};
 use super::draw::{self, Stroke};
-use super::edit::{self, Adjust, Area, Axis, Channel, Filter, Levels, Order, Turn};
+use super::edit::{self, Adjust, Area, Axis, Behind, Channel, Filter, Levels, Order, Turn};
 use super::effects::{self, Effect};
 use super::perspective::{self, Quad};
 use super::replace::{self, Replace};
@@ -51,6 +51,11 @@ pub enum Step {
     Curves(Curve),
     /// A turn by tenths of a degree, clockwise when positive, cut to the largest area inside.
     Straighten(i16),
+    /// A turn by tenths of a degree, clockwise when positive, with nothing cut off; the corners
+    /// show what is behind.
+    TurnWhole(i16, Behind),
+    /// Room round the photo: pixels of the full photo at its left, top, right and bottom.
+    Pad([u32; 4], Behind),
     /// The shape inside four corners stretched into a straight rectangle.
     Perspective(Quad),
     /// A line of text laid on the photo.
@@ -72,8 +77,8 @@ pub enum Step {
 }
 
 impl Step {
-    /// Whether the step moves the photo's pixels about: a turn, flip, crop, size,
-    /// straightening, perspective or cut-out. Strokes drawn before it are part of the photo.
+    /// Whether the step moves the photo's pixels about: a turn, flip, crop, size, straightening,
+    /// room round it, perspective or cut-out. Strokes drawn before it are part of the photo.
     pub fn moves_pixels(&self) -> bool {
         matches!(
             self,
@@ -82,6 +87,8 @@ impl Step {
                 | Step::Crop(_)
                 | Step::Resize(..)
                 | Step::Straighten(_)
+                | Step::TurnWhole(..)
+                | Step::Pad(..)
                 | Step::Perspective(_)
                 | Step::CutOut(..)
         )
@@ -97,6 +104,11 @@ impl Step {
             }
             Step::Resize(w, h) => (*w, *h),
             Step::Straighten(tenths) => edit::straightened_size(width, height, *tenths),
+            Step::TurnWhole(tenths, _) => edit::turned_size(width, height, *tenths),
+            Step::Pad([left, top, right, bottom], _) => (
+                width.saturating_add(*left).saturating_add(*right),
+                height.saturating_add(*top).saturating_add(*bottom),
+            ),
             Step::Perspective(quad) => quad.size(width, height),
             Step::CutOut(selection, true) => {
                 let (_, _, w, h) = selection.trim_box(width, height);
@@ -108,7 +120,7 @@ impl Step {
 
     /// Applies the step. `full` is the size of the full photo before the step; a reduced copy is
     /// resized in proportion and kept within `limit`.
-    fn apply(
+    pub(crate) fn apply(
         &self,
         image: &DynamicImage,
         full: (u32, u32),
@@ -120,21 +132,13 @@ impl Step {
             Step::Crop(area) => edit::crop(image, *area),
             Step::Resize(w, h) => match limit {
                 None => edit::resize(image, *w, *h)?,
-                Some((max_w, max_h)) => {
-                    let side = |new: u32, copy: u32, whole: u32| {
-                        edit::keep_ratio(whole.max(1), copy, new).clamp(1, edit::MAX_SIDE)
-                    };
-                    let width = side(*w, image.width(), full.0);
-                    let height = side(*h, image.height(), full.1);
-                    let resized = image.resize_exact(width, height, FilterType::Triangle);
-                    if width > max_w || height > max_h {
-                        resized.thumbnail(max_w, max_h)
-                    } else {
-                        resized
-                    }
+                Some(limit) => {
+                    let copy = (image.width(), image.height());
+                    let (width, height) = copy_size((*w, *h), copy, full, limit);
+                    image.resize_exact(width, height, FilterType::Triangle)
                 }
             },
-            Step::Adjust(settings) => edit::adjust(image, *settings),
+            Step::Adjust(settings) => edit::adjust_copy(image, *settings, full.0),
             Step::RedEye(area) => edit::red_eye(image, *area),
             Step::AutoLevel => edit::auto_level(image),
             Step::Filter(filter) => edit::filter(image, *filter),
@@ -149,6 +153,17 @@ impl Step {
             Step::Resolution(_) => image.clone(),
             Step::Curves(curve) => curves::curves(image, *curve),
             Step::Straighten(tenths) => edit::straighten(image, *tenths),
+            Step::TurnWhole(tenths, behind) => {
+                edit::check_room(self.size(full))?;
+                within(edit::turn_whole(image, *tenths, *behind)?, limit)
+            }
+            Step::Pad([left, top, right, bottom], behind) => {
+                edit::check_room(self.size(full))?;
+                let across = |side: u32| edit::scaled_to(side, full.0, image.width());
+                let down = |side: u32| edit::scaled_to(side, full.1, image.height());
+                let sides = [across(*left), down(*top), across(*right), down(*bottom)];
+                within(edit::pad(image, sides, *behind)?, limit)
+            }
             Step::Perspective(quad) => perspective::correct(image, *quad),
             Step::Text(mark) => text::draw(image, mark),
             #[cfg(all(feature = "ocr", feature = "translate"))]
@@ -160,6 +175,39 @@ impl Step {
             Step::Fill(selection, colour) => select::fill(image, selection, *colour),
             Step::Hide(selection, how, strength) => select::hide(image, selection, *how, *strength),
         })
+    }
+}
+
+/// The size a reduced copy of a `full`-size photo takes as the photo becomes `to`: that size
+/// itself, but within `limit`, and no larger than what the copy holds, which grows only where
+/// the photo does.
+fn copy_size(to: (u32, u32), copy: (u32, u32), full: (u32, u32), limit: (u32, u32)) -> (u32, u32) {
+    let share = |to: u32, copy: u32, full: u32, limit: u32| {
+        let grown = (f64::from(to) / f64::from(full.max(1))).max(1.0);
+        (f64::from(copy) * grown).min(f64::from(limit)) / f64::from(to.max(1))
+    };
+    let share = share(to.0, copy.0, full.0, limit.0)
+        .min(share(to.1, copy.1, full.1, limit.1))
+        .min(1.0);
+    let side = |to: u32| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "at most the side itself"
+        )]
+        let side = (f64::from(to) * share).round() as u32;
+        side.max(1)
+    };
+    (side(to.0), side(to.1))
+}
+
+/// A reduced copy made smaller where it outgrew its `limit`.
+fn within(image: DynamicImage, limit: Option<(u32, u32)>) -> DynamicImage {
+    match limit {
+        Some((width, height)) if image.width() > width || image.height() > height => {
+            image.thumbnail(width, height)
+        }
+        _ => image,
     }
 }
 
@@ -450,9 +498,30 @@ mod tests {
         recipe.push(Step::Resize(60, 40)).unwrap();
         let copy = photo().thumbnail(30, 20);
         let preview = recipe.preview(&copy, (120, 80), (100, 100)).unwrap();
-        assert_eq!(preview.dimensions(), (15, 10));
+        assert_eq!(preview.dimensions(), (30, 20), "as much as the copy holds");
+        // Smaller than the copy, it is shown as the file has it.
+        let small = Step::Resize(12, 8);
+        let tiny = small.apply(&copy, (120, 80), Some((100, 100))).unwrap();
+        assert_eq!(tiny.dimensions(), (12, 8));
         recipe.push(Step::Resize(1200, 800)).unwrap();
         let grown = recipe.preview(&copy, (120, 80), (100, 100)).unwrap();
-        assert!(grown.width() <= 100 && grown.height() <= 100);
+        assert_eq!(grown.dimensions(), (100, 67));
+        // One axis alone.
+        assert_eq!(
+            copy_size((300, 4000), (1600, 1067), (6000, 4000), (1600, 1200)),
+            (80, 1067)
+        );
+        assert_eq!(
+            copy_size((400, 320), (100, 80), (100, 80), (1600, 1200)),
+            (400, 320)
+        );
+    }
+
+    #[test]
+    fn what_would_be_too_large_as_a_file_is_refused_on_the_copy_too() {
+        let room = Step::Pad([4500; 4], Behind::Clear);
+        let copy = photo();
+        assert!(room.apply(&copy, (9000, 6000), Some((1600, 1200))).is_err());
+        assert!(room.apply(&copy, (900, 600), Some((1600, 1200))).is_ok());
     }
 }

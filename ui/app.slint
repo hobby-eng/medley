@@ -33,8 +33,9 @@ import { JoinCanvas, CanvasLayer, CanvasShape } from "canvas.slint";
 import { SaveDialog, RenameDialog, TagsDialog, PersonDialog, DiscardDialog, ShortcutsDialog, AboutDialog, StructureDialog, PlanDialog, NameDialog, RenameAllDialog, SettingsDialog, GridDialog, FlattenDialog, SupportDialog, DpiDialog, JoinDialog, JoinSettings, ScanDialog, ScanSettings, AssociationsDialog, AssociationRow, ManualDialog, BatchCleanDialog, ToolbarDialog, ToolbarRow, MetaDialog, MetaFields, MetaTag, FaceModelsDialog, PrintDialog, SignatureDialog, SignatureTile, CompressPdfDialog, PdfShrink, PdfPagesDialog, PdfPages, PhotosPdfDialog, PhotosPdf, TurnVideosDialog, TurnVideos } from "dialogs.slint";
 import { WithoutPatientDialog, WithoutPatient, CoverBox, GoingRow, HospitalDiscDialog, HospitalDisc, StudyRow } from "scans.slint";
 import { MadePicture, MadePictureDialog, MadeRow } from "made.slint";
+import { Batch, BatchField, BatchPhotos, BatchStep } from "batch.slint";
 import { InkRun } from "common/ink.slint";
-export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, Frames, ScanContrast, Planes, PlaneView, WithoutPatient, CoverBox, GoingRow, HospitalDisc, StudyRow, Aligning, AlignMark, MadePicture, MadeRow, TurnVideos, Subject }
+export { CanvasLayer, CanvasShape, Cell, Theme, PhotoRow, PhotoGroup, PhotoLine, LineMetrics, FolderRow, EditBox, Command, Organizer, AlbumRow, CollectionRow, CountRow, AlbumPick, ShelfRow, Filters, Panels, Info, PropertyRow, System, MenuState, MenuItem, MenuRows, Choices, KeyRow, CleanRow, PhotoGrid, PixelInfo, PickedColour, Measure, MeasureFigure, MeasureHandle, Tone, EffectLook, LevelSettings, ReplaceSettings, CurvePoint, ManualRow, ToolbarRow, Quad, MetaFields, MetaTag, TextSettings, DrawSettings, StrokeBox, ComparePhoto, CompareView, SelectSettings, JoinSettings, ScanSettings, AssociationRow, Split, SideTile, MapView, MapTile, MapMark, Music, TrackRow, Books, BookRow, MarkRow, ContentsRow, ShelfCount, TextRecognition, Translation, Colours, EffectSettings, Playback, Assistant, ChatLine, InkRun, SignatureTile, PdfShrink, PdfPages, PhotosPdf, Frames, ScanContrast, Planes, PlaneView, WithoutPatient, CoverBox, GoingRow, HospitalDisc, StudyRow, Aligning, AlignMark, MadePicture, MadeRow, TurnVideos, Subject, Batch, BatchField, BatchStep }
 export component Main inherits Window {
     init => { Theme.v = 3; Palette.color-scheme = ColorScheme.dark; }
     title: "Medley";
@@ -59,10 +60,14 @@ export component Main inherits Window {
         // And the volume the three planes are cut from.
         if root.on-planes && root.workspace != 4 { Planes.left(); }
         root.on-planes = root.workspace == 4;
+        // The batch keeps its steps for the next time; its saving goes on.
+        if root.on-batch && root.workspace != 5 { Batch.left(); }
+        root.on-batch = root.workspace == 5;
         root.comparing = root.workspace == 2;
     }
     property <bool> comparing;
     property <bool> on-planes;
+    property <bool> on-batch;
     changed browser-native-preview => { if !self.browser-native-preview { root.photo-zoom = 0; } }
     preferred-width: 1060px;
     min-width: 960px;
@@ -108,11 +113,15 @@ export component Main inherits Window {
     property <int> compare-focus;
     // The same for the three planes.
     property <int> planes-focus;
+    // And for the batch.
+    property <int> batch-focus;
     function refocus() {
         if root.workspace == 2 {
             root.compare-focus += 1;
         } else if root.workspace == 4 {
             root.planes-focus += 1;
+        } else if root.workspace == 5 {
+            root.batch-focus += 1;
         } else {
             shortcuts.focus();
         }
@@ -191,7 +200,8 @@ export component Main inherits Window {
         }
     }
     function replace-agreed() {
-        if root.replacement-of != root.browser-path {
+        if root.replacement == 5 { Batch.save(true); }
+        else if root.replacement-of != root.browser-path {
             root.leave-after-save = false;
             root.browser-status = "Another photo was chosen meanwhile, so nothing was saved.";
         }
@@ -536,7 +546,7 @@ export component Main inherits Window {
     pure callback crop-typed(EditBox, int, bool, int, int, bool) -> EditBox;
     pure callback crop-initial(int, bool, int, int) -> EditBox;
 
-    // Saving, converting and cleaning. Purpose: 0 a copy, 2 converting the list,
+    // Saving and cleaning. Purpose: 0 a copy, 1 over the photo,
     // 3 converting one photo. Format: 0 JPEG, 1 PNG, 2 WebP, 3 TIFF, 4 GIF, 5 BMP.
     in-out property <int> save-purpose;
     in-out property <int> export-format;
@@ -551,15 +561,6 @@ export component Main inherits Window {
     in-out property <bool> export-keep-author: false;
     in-out property <bool> export-keep-tags: false;
     in-out property <bool> export-keep-place: false;
-    // A batch's steps; Batch actions' rows preset them.
-    in-out property <int> export-turn;
-    in-out property <int> export-flip;
-    in-out property <bool> export-auto-level;
-    // 0 no filter, else the filter's number plus one.
-    in-out property <int> export-filter;
-    in-out property <bool> export-watermark;
-    in-out property <string> export-watermark-text: "©";
-    in-out property <int> export-watermark-place: 2;
     in property <bool> clean-supported;
     in-out property <[CleanRow]> clean-rows;
     in property <bool> clean-profile;
@@ -683,7 +684,7 @@ export component Main inherits Window {
         root.replace-original(0);
     }
     public function show-save(purpose: int) {
-        if root.has-photo || (purpose == 2 && root.browser-rows.length > 0) {
+        if root.has-photo {
             root.save-purpose = purpose;
             root.export-format = purpose == 0 ? root.source-format() : purpose == 3 ? (root.source-format() == 0 ? 1 : 0) : 0;
             // A JPEG or BMP photo made transparent, by Cut out say, saves as PNG unless changed.
@@ -692,21 +693,8 @@ export component Main inherits Window {
             root.export-value = 92;
             root.export-megabytes = false;
             root.export-resize = 0;
-            root.export-turn = 0;
-            root.export-flip = 0;
-            root.export-auto-level = false;
-            root.export-filter = 0;
-            root.export-watermark = false;
             save-popup.show();
         }
-    }
-    // Batch actions: the conversion with a step chosen to start from: 1 a smaller size, 2 a
-    // turn to the right, 3 a watermark.
-    public function show-batch(start: int) {
-        root.show-save(2);
-        if start == 1 { root.export-resize = 1; }
-        if start == 2 { root.export-turn = 1; }
-        if start == 3 { root.export-watermark = true; }
     }
     public function show-rename() {
         if root.has-photo && root.workspace == 0 {
@@ -1210,6 +1198,13 @@ export component Main inherits Window {
                 focus-request: root.planes-focus;
                 back => { root.workspace = 0; root.refocus(); }
             }
+            if root.workspace == 5: BatchPhotos {
+                vertical-stretch: 1;
+                focus-request: root.batch-focus;
+                back => { root.workspace = 0; root.refocus(); }
+                save-over => { root.replace-original(5); }
+                show-folder(folder) => { root.workspace = 0; root.refocus(); root.browser-drop(folder); }
+            }
             if root.workspace == 2: Compare {
                 vertical-stretch: 1;
                 photos: root.compare-photos;
@@ -1317,16 +1312,13 @@ export component Main inherits Window {
         close-policy: close-on-click-outside;
         MenuPanel { MenuList { rows: MenuRows.top; pick(r) => { title-menu.close(); MenuRows.chosen(r); } } }
     }
-    // A batch's steps make the dialog taller; it starts higher so that its buttons stay in view.
-    save-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 540px) / 2; y: Math.max(16px, (root.height - (root.save-purpose == 2 ? 760px : 600px)) / 2); width: 540px;
+    save-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 540px) / 2; y: Math.max(16px, (root.height - 600px) / 2); width: 540px;
         SaveDialog {
-            purpose: root.save-purpose; photos: root.batch-photos; selection: root.has-selection; name: root.has-photo ? root.browser-rows[root.browser-selected].name : "";
+            purpose: root.save-purpose; name: root.has-photo ? root.browser-rows[root.browser-selected].name : "";
             image-width: root.edit-width; image-height: root.edit-height; steps: root.save-purpose >= 2 ? 0 : root.edit-steps; has-profile: root.clean-profile;
             format <=> root.export-format; mode <=> root.export-mode; value <=> root.export-value; megabytes <=> root.export-megabytes;
             compression <=> root.export-compression; resize <=> root.export-resize; side <=> root.export-side; percent <=> root.export-percent;
             keep-profile <=> root.export-keep-profile; keep-camera <=> root.export-keep-camera; keep-author <=> root.export-keep-author; keep-tags <=> root.export-keep-tags; keep-place <=> root.export-keep-place;
-            turn <=> root.export-turn; flip <=> root.export-flip; auto-level <=> root.export-auto-level; filter <=> root.export-filter;
-            watermark <=> root.export-watermark; watermark-text <=> root.export-watermark-text; watermark-place <=> root.export-watermark-place;
             cancel => { save-popup.close(); root.refocus(); }
             save => { save-popup.close(); root.refocus(); root.edit-save(); }
         }
@@ -1595,10 +1587,13 @@ export component Main inherits Window {
     }
     replace-popup := PopupWindow { close-policy: close-on-click-outside; x: (root.width - 520px) / 2; y: Math.max(72px, (root.height - 300px) / 2); width: 520px;
         PlanDialog {
-            title: root.replacement == 3 && root.turned-videos != 1 ? "Save the turns into " + root.turned-videos + " videos?"
+            title: root.replacement == 5 ? (Batch.going == 1 ? "Save over 1 photo?" : "Save over " + Batch.going + " photos?")
+                : root.replacement == 3 && root.turned-videos != 1 ? "Save the turns into " + root.turned-videos + " videos?"
                 : root.replacement == 3 ? "Save the turn into " + root.turned-video + "?"
                 : "Save over " + (root.has-photo ? root.browser-rows[root.browser-selected].name : "the photo") + "?";
-            text: root.replacement >= 3
+            text: root.replacement == 5
+                ? "Each photo goes through its steps and takes its own file's name and place. The files as they were go to the desktop's trash first, where you can restore them; their tags stay with the names. Save to a folder… keeps them as they are."
+                : root.replacement >= 3
                 ? "The turn goes into the file; its picture and sound stay as they are. An MP4 or MOV changes in place, and turning it back undoes that. An MKV or WebM is written again, and the file as it was goes to the desktop's trash. Save as… writes a copy."
                 : root.replacement == 0
                 ? "The edited photo takes the original's name and place, in its own format at the usual quality. The original goes to the desktop's trash first, where you can restore it; its tags stay with the name. Save a copy… keeps the original as it is."
